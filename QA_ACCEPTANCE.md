@@ -38,3 +38,5 @@ Dev.18 adds five instrumented tests covering Keystore rotation and missing-key r
 Device QA dev.17 run 47843149835 failed at cold Activity launch (PhoneWindow.getInsetsController, null DecorView). Five of seven tests completed, one failure, process crashed. Fix in dev.18 follow-up: attached current root controls status-bar visibility. Device QA must be rerun before acceptance.
 
 Dev.18 CI 47844037133 green, debug APK 2,990,992 bytes. Device QA 47844037238: 8/12 passed, four failures caused by targeted input injection UID mismatch; no process crash. Dev.19 uses direct Activity MotionEvent dispatch (not OS input injection); system edge arbitration remains manual/device acceptance. Per-folder access mask and storage roundtrip added. Runtime confirmation pending.
+
+Dev.19 run 47845516078: 11/13 passed; remaining drag tests fail at hold activation. Follow-up uses attached child screen-space hit testing, bounded overlay wait and gesture-state diagnostics. Confirmation pending; actual OS navigation still separate.

@@ -145,6 +145,11 @@ Status: 0.1.0-dev.19; folder access overrides and gesture test delivery, not an 
 - Per-folder access overrides (flat, continuous, quick row), independent from global defaults, optional inheritance; normal folder view remains reachable without changing global preferences. Persist mask in workspace schema 1 (optional field, old backups compatible), respect layout lock. Two JVM tests and one instrumented storage roundtrip.
 - Next: verify all test results, then actual OS gesture/device acceptance, SAF positive path, signed artifact and performance measurements.
 
+## Dev.19 gesture follow-up
+- Android CI 47845516003 green. Device QA 47845516078: 11/13 passed; search/settings gestures now pass, both long-press drag tests fail before the overlay appears.
+- Use one coordinate system (window-local events translated to screen coordinates), resolve attached GridView children directly by clipped bounds, and apply the same hit logic to the quick folder chooser. No changes to the required 300 ms hold duration or placement rules.
+- Instrumented tests wait for the real overlay with a bounded 2-second timeout and report actual gesture state on failure; no test removed or waived. Root cause of failed hold is not yet demonstrated; rerun required.
+ 
 ## Next increment — core interaction completion
 - Test and refine drag interaction, including multi-touch cancellation, hover target feedback, scrolling and lock; add fixed-workspace capacity constraints and gesture instrumentation.
 - Verify four access modes and improve per-folder customization, quick chooser scrolling, precise gesture arbitration and physical grid geometry.

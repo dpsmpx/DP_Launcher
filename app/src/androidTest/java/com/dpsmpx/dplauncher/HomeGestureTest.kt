@@ -30,6 +30,21 @@ class HomeGestureTest{
             }
         }finally{event.recycle()}
     }
+    private fun awaitDrag(activity:HomeActivity){
+        val inst=InstrumentationRegistry.getInstrumentation()
+        val deadline=SystemClock.uptimeMillis()+2000L
+        var state=""
+        var active=false
+        do{
+            inst.runOnMainSync{
+                active=activity.findViewById<View>(R.id.gesture_overlay)!=null
+                state=activity.gestureStateForTest()
+            }
+            if(active)return
+            SystemClock.sleep(25)
+        }while(SystemClock.uptimeMillis()<deadline)
+        fail("Long press activates drag; $state")
+    }
     private fun <T:View> find(root:View,type:Class<T>):T?{
         if(type.isInstance(root))return type.cast(root)
         if(root is ViewGroup)for(i in 0 until root.childCount)find(root.getChildAt(i),type)?.let{return it}
@@ -124,9 +139,7 @@ class HomeGestureTest{
             }
             event(MotionEvent.ACTION_DOWN,0f,0f)
             try{
-                SystemClock.sleep(400)
-                inst.waitForIdleSync()
-                inst.runOnMainSync{assertNotNull("Long press activates drag",activity.findViewById<View>(R.id.gesture_overlay))}
+                awaitDrag(activity as HomeActivity)
                 event(MotionEvent.ACTION_MOVE,64*ctx.resources.displayMetrics.density,48*ctx.resources.displayMetrics.density)
             }finally{event(MotionEvent.ACTION_CANCEL,0f,0f)}
             inst.waitForIdleSync()
@@ -174,15 +187,14 @@ class HomeGestureTest{
                 e.source=android.view.InputDevice.SOURCE_TOUCHSCREEN
                 dispatch(activity as HomeActivity,e)
             }
-            event(MotionEvent.ACTION_DOWN,x,y);SystemClock.sleep(400)
-            inst.waitForIdleSync()
-            inst.runOnMainSync{assertNotNull(activity.findViewById<View>(R.id.gesture_overlay))}
+            event(MotionEvent.ACTION_DOWN,x,y)
+            awaitDrag(activity as HomeActivity)
             // Release in the same Activity-dispatched gesture, without a second touch.
             for(i in 1..5){event(MotionEvent.ACTION_MOVE,x+(tx-x)*i/5,y+(ty-y)*i/5);SystemClock.sleep(20)}
             event(MotionEvent.ACTION_UP,tx,ty);inst.waitForIdleSync()
             val orientation=if(ctx.resources.configuration.orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE)
                 com.dpsmpx.dplauncher.core.Orientation.LANDSCAPE else com.dpsmpx.dplauncher.core.Orientation.PORTRAIT
-            assertEquals(destinationSlot,store.load().get(com.dpsmpx.dplauncher.core.Workspace.NEW)?.slot(orientation))
+            assertEquals("Drop must persist the actual destination slot",destinationSlot,store.load().get(com.dpsmpx.dplauncher.core.Workspace.NEW)?.slot(orientation))
         }finally{
             inst.runOnMainSync{activity.finish()};inst.waitForIdleSync()
             original?.let{store.save(it)}

@@ -1284,7 +1284,7 @@ class HomeActivity : Activity() {
         setColor(color);cornerRadius=dp(8).toFloat();if(stroke!=0)setStroke(dp(2),stroke)
     }
     private fun visibleAt(v:View,x:Float,y:Float):Boolean{
-        if(!v.isShown||v.width==0||v.height==0)return false
+        if(!v.isShown||!v.isAttachedToWindow||v.width==0||v.height==0)return false
         val local=Rect()
         if(!v.getLocalVisibleRect(local))return false
         val loc=IntArray(2);v.getLocationOnScreen(loc)
@@ -1294,9 +1294,16 @@ class HomeActivity : Activity() {
         val grid=recycledGrid
         if(grid!=null){
             if(!visibleAt(grid,x,y))return null
-            val loc=IntArray(2);grid.getLocationOnScreen(loc)
-            val position=grid.pointToPosition((x-loc[0]).toInt(),(y-loc[1]).toInt())
-            return position.takeIf{it!=AdapterView.INVALID_POSITION}
+            // GridView adapter positions can be invalid during child relayout. Resolve
+            // directly against attached, clipped child bounds in the same screen coordinates.
+            for(i in 0 until grid.childCount){
+                val child=grid.getChildAt(i)
+                if(visibleAt(child,x,y)){
+                    val slot=grid.firstVisiblePosition+i
+                    if(slot in 0 until grid.count)return slot
+                }
+            }
+            return null
         }
         return cells.entries.firstOrNull{visibleAt(it.value,x,y)}?.key
     }
@@ -1571,8 +1578,8 @@ class HomeActivity : Activity() {
     private fun updateQuick(x:Float,y:Float){
         val g=quickGrid
         val position=if(g!=null&&visibleAt(g,x,y)){
-            val loc=IntArray(2);g.getLocationOnScreen(loc)
-            g.pointToPosition((x-loc[0]).toInt(),(y-loc[1]).toInt())
+            (0 until g.childCount).firstOrNull{visibleAt(g.getChildAt(it),x,y)}
+                ?.let{g.firstVisiblePosition+it} ?: AdapterView.INVALID_POSITION
         }else AdapterView.INVALID_POSITION
         val entry=quickEntries.getOrNull(position)
         val target=entry?.let{Target("quick",it.id)}
@@ -1582,12 +1589,24 @@ class HomeActivity : Activity() {
             view?.let{highlighted=it;originalBackground=it.background;it.background=rounded(0x9979BFC6.toInt(),0xFFD4F7FF.toInt())}
         }
     }
+    internal fun gestureStateForTest():String=
+        "ready=$ready tracking=$tracking claimed=$gestureClaimed locked=${workspace.locked} "+
+            "holdPending=${hold!=null} source=${downEntry?.id} drag=${drag?.id} "+
+            "folder=$currentFolder searching=$searching settings=$settings "+
+            "down=($downX,$downY) slot=${cellAt(downX,downY)} resumed=$updateResumed"
+    private fun screenPoint(ev:MotionEvent):Pair<Float,Float>{
+        // Activity receives window-local events. Convert them using the attached decor
+        // origin, consistently with the screen-space view hit test.
+        val loc=IntArray(2);window.decorView.getLocationOnScreen(loc)
+        return (ev.x+loc[0]) to (ev.y+loc[1])
+    }
     override fun dispatchTouchEvent(ev:MotionEvent):Boolean{
         if(loadFailed||!::root.isInitialized)return super.dispatchTouchEvent(ev)
         if(ev.actionMasked==MotionEvent.ACTION_DOWN){
             clearGesture();swallowGestureTail=false
             if(searching||settings||!ready)return super.dispatchTouchEvent(ev)
-            tracking=true;pointer=ev.getPointerId(0);downX=ev.rawX;downY=ev.rawY
+            tracking=true;pointer=ev.getPointerId(0)
+            val (sx,sy)=screenPoint(ev);downX=sx;downY=sy
             lastX=downX;lastY=downY;downAt=ev.downTime;downEntry=entryAt(downX,downY)
             downBlank=downEntry==null&&visibleAt(root,downX,downY)&&dockView?.let{visibleAt(it,downX,downY)}!=true
             swipeOriginX=downX
@@ -1610,7 +1629,7 @@ class HomeActivity : Activity() {
             return super.dispatchTouchEvent(ev)
         }
         if(ev.findPointerIndex(pointer)<0){cancelChild();finishGesture();swallowGestureTail=true;return true}
-        val x=ev.rawX;val y=ev.rawY
+        val (x,y)=screenPoint(ev)
         if(ev.actionMasked==MotionEvent.ACTION_MOVE){
             lastX=x;lastY=y
             if(drag!=null){
