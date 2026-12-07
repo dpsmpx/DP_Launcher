@@ -1,5 +1,9 @@
 name: Signed Android release
 on:
+  workflow_run:
+    workflows: ['Android CI', 'Android device QA']
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
     inputs:
       publish:
@@ -16,13 +20,49 @@ concurrency:
   group: dp-launcher-release
   cancel-in-progress: false
 jobs:
-  signed:
-    if: github.ref == 'refs/heads/main'
+  candidate_gate:
+    if: github.event_name == 'workflow_run' && github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository && contains(github.event.workflow_run.head_commit.message, '[signed-candidate]')
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      approved: ${{ steps.gate.outputs.approved }}
+    steps:
+      - name: Require both successful checks for the exact trusted main commit
+        id: gate
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE_SHA: ${{ github.event.workflow_run.head_sha }}
+          TRIGGER_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          set -euo pipefail
+          echo 'approved=false' >> "$GITHUB_OUTPUT"
+          [[ "$CANDIDATE_SHA" =~ ^[0-9a-f]{40}$ ]] || exit 1
+          head="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
+          [[ "$head" == "$CANDIDATE_SHA" ]] || exit 0
+          rows=()
+          for workflow in android.yml device-qa.yml; do
+            row="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs?head_sha=$CANDIDATE_SHA&event=push&per_page=20" --jq '.workflow_runs | map(select(.event=="push")) | sort_by(.id) | last // {} | select(.conclusion=="success" and .status=="completed") | [.updated_at, (.id|tostring)] | @tsv')"
+            [[ -n "$row" ]] || exit 0
+            rows+=("$row")
+          done
+          # Both workflows trigger this gate; only the last successful completion signs.
+          newest="$(printf '%s\n' "${rows[@]}" | sort -k1,1 -k2,2n | tail -n 1 | cut -f2)"
+          [[ "$newest" == "$TRIGGER_ID" ]] || exit 0
+          echo 'approved=true' >> "$GITHUB_OUTPUT"
+  signed:
+    needs: candidate_gate
+    if: always() && ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || needs.candidate_gate.outputs.approved == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -30,6 +70,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.13'
+          cache-disabled: true
       - name: Prepare Android SDK 36
         shell: bash
         run: |
@@ -92,7 +133,7 @@ jobs:
           if-no-files-found: error
   publish:
     needs: signed
-    if: inputs.publish && github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: write

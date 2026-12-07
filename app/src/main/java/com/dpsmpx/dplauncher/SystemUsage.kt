@@ -12,7 +12,9 @@ import com.dpsmpx.dplauncher.core.UnusedPolicy
 class SystemUsage(private val context:Context) {
     fun allowed():Boolean=runCatching{
         val ops=context.getSystemService(AppOpsManager::class.java)
-        ops.unsafeCheckOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS,Process.myUid(),context.packageName)==AppOpsManager.MODE_ALLOWED
+        val mode=if(android.os.Build.VERSION.SDK_INT>=29)ops.unsafeCheckOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS,Process.myUid(),context.packageName)
+            else ops.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS,Process.myUid(),context.packageName)
+        mode==AppOpsManager.MODE_ALLOWED
     }.getOrDefault(false)
     // Only on a worker; no continuous polling, no external transmission.
     fun read(ids:Set<String>,days:Int=30):Map<String,LaunchStat>{
@@ -25,7 +27,7 @@ class SystemUsage(private val context:Context) {
         var lastPackage:String?=null
         while(events.hasNextEvent()){
             if(!events.getNextEvent(event))break
-            if(event.eventType!=UsageEvents.Event.ACTIVITY_RESUMED)continue
+            if(event.eventType!=UsageEvents.Event.MOVE_TO_FOREGROUND)continue // same event code on Android 8+
             val id="app:"+event.packageName
             if(id in ids){
                 val old=result[id]

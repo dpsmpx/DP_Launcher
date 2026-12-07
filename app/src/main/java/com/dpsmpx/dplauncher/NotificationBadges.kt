@@ -16,7 +16,10 @@ object NotificationBadges {
     @Volatile private var counts:Map<String,Int> = emptyMap()
     private val callbacks=CopyOnWriteArraySet<()->Unit>()
     fun allowed(c:Context):Boolean=runCatching{
-        c.getSystemService(NotificationManager::class.java).isNotificationListenerAccessGranted(ComponentName(c,LauncherNotificationListener::class.java))
+        val component=ComponentName(c,LauncherNotificationListener::class.java)
+        if(android.os.Build.VERSION.SDK_INT>=27)c.getSystemService(NotificationManager::class.java).isNotificationListenerAccessGranted(component)
+        else android.provider.Settings.Secure.getString(c.contentResolver,"enabled_notification_listeners")
+            ?.split(':')?.any{ComponentName.unflattenFromString(it)==component}==true
     }.getOrDefault(false)
     fun count(id:String):Int=counts[id] ?: 0
     fun observe(callback:()->Unit){callbacks.add(callback)}

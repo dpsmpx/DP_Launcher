@@ -252,7 +252,7 @@ internal class VideoConversion(
             context.cacheDir.listFiles()?.filter{it.isDirectory&&pattern.matches(it.name)}?.forEach{it.deleteRecursively()}
         }
         fun choose(activity:Activity,selected:(VideoConversionOptions,Pair<Int,Int>)->Unit){
-            val screen=activity.windowManager.maximumWindowMetrics.bounds
+            val screen=PlatformWindow.maximumBounds(activity)
             val pref=activity.getSharedPreferences("videoConversion",Activity.MODE_PRIVATE)
             val content=LinearLayout(activity).apply{orientation=LinearLayout.VERTICAL;setPadding(24,12,24,12)}
             fun chooser(title:Int,items:List<String>,index:Int):Spinner{
@@ -284,7 +284,7 @@ internal class VideoConversion(
         }
         fun saved(activity:Activity):Pair<VideoConversionOptions,Pair<Int,Int>>{
             val p=activity.getSharedPreferences("videoConversion",Activity.MODE_PRIVATE)
-            val bounds=activity.windowManager.maximumWindowMetrics.bounds
+            val bounds=PlatformWindow.maximumBounds(activity)
             val opt=VideoConversionOptions(listOf(100,75,50)[p.getInt("scaleIndex",0).coerceIn(0,2)],
                 listOf(10,15,20,24,25,30,50,60)[p.getInt("fpsIndex",5).coerceIn(0,7)],
                 listOf(500,1000,2000,4000,8000,12000)[p.getInt("rateIndex",3).coerceIn(0,5)],p.getInt("fitIndex",0)==0)

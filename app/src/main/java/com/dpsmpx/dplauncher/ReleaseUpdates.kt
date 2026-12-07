@@ -20,8 +20,8 @@ class ReleaseUpdates(private val context:Context){
     private val prefs=context.getSharedPreferences("updates",Context.MODE_PRIVATE)
     private val api="https://api.github.com/repos/"+UpdatePolicy.REPO+"/releases"
     private fun hex(bytes:ByteArray)=bytes.joinToString(""){String.format(Locale.ROOT,"%02x",it.toInt() and 255)}
-    private fun installed():PackageInfo=context.packageManager.getPackageInfo(context.packageName,PackageManager.GET_SIGNING_CERTIFICATES)
-    private fun signers(info:PackageInfo):Set<String> = info.signingInfo?.apkContentsSigners.orEmpty().mapTo(hashSetOf()){
+    private fun installed():PackageInfo=context.packageManager.getPackageInfo(context.packageName,PlatformPackage.signingFlags())
+    private fun signers(info:PackageInfo):Set<String> = PlatformPackage.signatures(info).mapTo(hashSetOf()){
         hex(MessageDigest.getInstance("SHA-256").digest(it.toByteArray()))
     }
     fun version()=installed().versionName ?: "?"
@@ -70,7 +70,7 @@ class ReleaseUpdates(private val context:Context){
         return if(pre){val a=JSONArray(raw);(0 until a.length()).map{a.getJSONObject(it)}}else listOf(JSONObject(raw))
     }
     fun check(pre:Boolean):Candidate?{
-        val code=installed().longVersionCode
+        val code=PlatformPackage.versionCode(installed())
         val candidates=mutableListOf<Candidate>()
         for(r in releases(pre)){
             if(r.optBoolean("draft")||(!pre&&r.optBoolean("prerelease")))continue
@@ -113,9 +113,9 @@ class ReleaseUpdates(private val context:Context){
             }
             require(count==candidate.size&&hex(digest.digest())==candidate.digest)
             val actual=installed()
-            val archive=context.packageManager.getPackageArchiveInfo(tmp.absolutePath,PackageManager.GET_SIGNING_CERTIFICATES) ?: error("Invalid APK")
-            require(archive.packageName==actual.packageName&&archive.longVersionCode==candidate.code&&archive.versionName==candidate.version&&
-                UpdatePolicy.newer(archive.longVersionCode,actual.longVersionCode)&&UpdatePolicy.sameSigners(signers(actual),signers(archive))){"APK identity or certificate mismatch"}
+            val archive=context.packageManager.getPackageArchiveInfo(tmp.absolutePath,PlatformPackage.signingFlags()) ?: error("Invalid APK")
+            require(archive.packageName==actual.packageName&&PlatformPackage.versionCode(archive)==candidate.code&&archive.versionName==candidate.version&&
+                UpdatePolicy.newer(PlatformPackage.versionCode(archive),PlatformPackage.versionCode(actual))&&UpdatePolicy.sameSigners(signers(actual),signers(archive))){"APK identity or certificate mismatch"}
             val dest=File(dir,"dp-launcher.apk")
             check(tmp.renameTo(dest))
             return dest

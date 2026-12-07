@@ -30,8 +30,8 @@ internal object ShortVideoTranscode{
     private const val SEMI=MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420SemiPlanar
     private data class Encoder(val name:String,val color:Int)
     private fun encoder(w:Int,h:Int,fps:Int):Encoder{
-        val candidates=MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.filter{it.isEncoder&&!it.isAlias}
-            .sortedBy{!it.isSoftwareOnly}
+        val candidates=MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.filter{it.isEncoder&&(android.os.Build.VERSION.SDK_INT<29||!it.isAlias)}
+            .sortedBy{if(android.os.Build.VERSION.SDK_INT>=29)!it.isSoftwareOnly else !it.name.startsWith("OMX.google.",ignoreCase=true)}
         for(info in candidates){
             val caps=runCatching{info.getCapabilitiesForType(MIME)}.getOrNull() ?: continue
             if(caps.videoCapabilities?.areSizeAndRateSupported(w,h,fps.toDouble())!=true)continue

@@ -8,10 +8,10 @@ android {
     defaultConfig {
         applicationId = "com.dpsmpx.dplauncher"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        minSdk = 30
+        minSdk = 26
         targetSdk = 36
-        versionCode = 48
-        versionName = "0.1.0-dev.48"
+        versionCode = 49
+        versionName = "0.1.0-dev.49"
     }
     val releaseStore = System.getenv("DP_RELEASE_KEYSTORE")
     val releasePassword = System.getenv("KEYSTORE_PASSWORD")

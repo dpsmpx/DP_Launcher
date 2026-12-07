@@ -1,10 +1,10 @@
 # DP Launcher
 
-Lightweight, local-first Android launcher. Android 11+, target SDK 36. GPL-3.0-only.
+Lightweight, local-first Android launcher. Android 8.0+ candidate (API 26), target SDK 36. GPL-3.0-only.
 
 [Requirements / требования](RESEARCH_AND_REQUIREMENTS.md) · [Roadmap](ROADMAP.md)
 
-**0.1.0-dev.48 — bounded native video fallback, not a finished MVP.**
+**0.1.0-dev.49 — Android 8+ compatibility and signed candidate, not a finished MVP.**
 Native HOME, personal and opt-in accessible additional-profile catalog, workspace persistence, basic grid/folders and search. Includes drag, continuous folder gestures, backup, optional dock/badges, widgets, icon packs, algorithmic and media wallpapers. Dev.44 Android CI and Android 15 emulator QA passed. Physical-device verification and a signed candidate remain pending; do not use as a sole launcher yet.
 
 Build: JDK 17, Android SDK 36, Gradle 8.13. Run `gradle :app:testDebugUnitTest :app:assembleDebug`.
@@ -51,3 +51,5 @@ Dev.46: in-app offline script syntax guide and copy-for-AI, per-value styling, f
 Dev.47: fix dev.46 compilation by connecting the custom decoder through DefaultAssetLoaderFactory and Transformer.Builder.setAssetLoaderFactory, verified against Media3 1.8.1 source. Software-priority retry and full transcode test retained. New CI pending.
 
 Dev.48: real bounded CPU frame-to-AVC fallback after Media3 errors, short SDR loops only (10s, 921600 output pixels, <=30 FPS); no automatic quality reduction. Dev.47 compiled and JVM/lint passed; emulator still stalled before encoder startup. New CI pending.
+
+Dev.49: lower minimum API to 26 (Android 8.0), preserve modern API paths and exact update-signature checks via legacy platform APIs. Full emulator QA matrix API 26/35. Dev.48 CI green (53/53 Android tests); Media3 primary still stalled in emulator and fallback succeeded. Explicit [signed-candidate] main commits can produce signed artifacts only after both exact-commit CI workflows succeed, existing signing secrets required; no automatic public release. New CI pending.

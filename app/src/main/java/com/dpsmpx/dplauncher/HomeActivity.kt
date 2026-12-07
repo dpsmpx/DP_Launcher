@@ -109,9 +109,9 @@ class HomeActivity : Activity() {
     private var widgetView:View?=null
     private var activityStarted=false
     private fun workspaceArea(cell:Int):Pair<Int,Int>{
-        val metrics=windowManager.currentWindowMetrics
-        val inset=displayInsets(metrics.windowInsets,true)
-        val (left,right)=edgePadding(metrics.windowInsets)
+        val metrics=PlatformWindow.current(this)
+        val inset=displayInsets(metrics.insets,true)
+        val (left,right)=edgePadding(metrics.insets)
         return metrics.bounds.width()-left-right to metrics.bounds.height()-inset.top-inset.bottom-dp(12)-dockHeight(cell)
     }
     private fun widgetTile(record:WidgetRecord,info:android.appwidget.AppWidgetProviderInfo,cell:Int):WidgetTile{
@@ -195,20 +195,16 @@ class HomeActivity : Activity() {
     private fun cellDp()=prefs.getInt("cellDp",48).coerceIn(40,72)
     private fun iconDp()=prefs.getInt("iconDp",32).coerceIn(20,40)
     private fun fixedRequested()=prefs.getBoolean("fixedDesktop",false)
-    private fun edgePadding(insets:WindowInsets):Pair<Int,Int>{
-        val bars=insets.getInsetsIgnoringVisibility(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
-        val gestures=insets.getInsets(WindowInsets.Type.systemGestures())
+    private fun edgePadding(insets:WindowInsets?):Pair<Int,Int>{
+        val bars=PlatformWindow.bars(this,insets,false)
+        val gestures=PlatformWindow.gestures(insets)
         val auto=prefs.getBoolean("edgeAuto",true)
         val left=WorkspaceGeometry.edge(dp(6),gestures.left,dp(prefs.getInt("edgeLeft",12).coerceIn(0,48)),auto)
         val right=WorkspaceGeometry.edge(dp(6),gestures.right,dp(prefs.getInt("edgeRight",12).coerceIn(0,48)),auto)
         return maxOf(left,bars.left+dp(6)) to maxOf(right,bars.right+dp(6))
     }
     private fun hideStatus()=prefs.getBoolean("hideStatus",false)
-    private fun displayInsets(insets:WindowInsets,desktop:Boolean):android.graphics.Insets{
-        val types=if(desktop&&hideStatus())WindowInsets.Type.navigationBars() or WindowInsets.Type.displayCutout()
-            else WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()
-        return insets.getInsetsIgnoringVisibility(types)
-    }
+    private fun displayInsets(insets:WindowInsets?,desktop:Boolean)=PlatformWindow.bars(this,insets,desktop&&hideStatus())
     private fun applyOrientation(){
         val desired=when(prefs.getString("orientationMode","AUTO")){
             "PORTRAIT"->android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
@@ -264,6 +260,7 @@ class HomeActivity : Activity() {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT,callback)
         }
         window.setFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER,WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
+        PlatformWindow.prepare(this)
         launcher=getSystemService(LauncherApps::class.java)
         store=WorkspaceStore(this)
         try{
@@ -422,9 +419,7 @@ class HomeActivity : Activity() {
         val currentRoot=root
         fun applyStatusBar(){
             if(root!==currentRoot||isDestroyed||!currentRoot.isAttachedToWindow)return
-            val controller=currentRoot.windowInsetsController ?: return
-            if(desktop&&hideStatus())controller.hide(WindowInsets.Type.statusBars())
-            else controller.show(WindowInsets.Type.statusBars())
+            PlatformWindow.statusBar(this,currentRoot,desktop&&hideStatus())
         }
         // PhoneWindow's controller may dereference a nonexistent DecorView during onCreate.
         // Resolve through the attached view instead; ignore callbacks from replaced roots.
@@ -438,9 +433,9 @@ class HomeActivity : Activity() {
         })
         root.setOnApplyWindowInsetsListener { v,insets ->
             val bars=displayInsets(insets,desktop)
-            val ime=insets.getInsets(WindowInsets.Type.ime())
+            val ime=PlatformWindow.keyboardBottom(insets)
             val (left,right)=if(!searching&&!settings)edgePadding(insets) else (bars.left+dp(6) to bars.right+dp(6))
-            v.setPadding(left,bars.top+dp(6),right,maxOf(bars.bottom,ime.bottom)+dp(6))
+            v.setPadding(left,bars.top+dp(6),right,maxOf(bars.bottom,ime)+dp(6))
             insets
         }
         root.requestApplyInsets()
@@ -1055,9 +1050,11 @@ class HomeActivity : Activity() {
                     }
                 }
                 button(R.string.default_home){
-                    val roles=getSystemService(RoleManager::class.java)
-                    if(roles.isRoleAvailable(RoleManager.ROLE_HOME)&&!roles.isRoleHeld(RoleManager.ROLE_HOME)) startActivity(roles.createRequestRoleIntent(RoleManager.ROLE_HOME))
-                    else startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
+                    if(Build.VERSION.SDK_INT>=29){
+                        val roles=getSystemService(RoleManager::class.java)
+                        if(roles.isRoleAvailable(RoleManager.ROLE_HOME)&&!roles.isRoleHeld(RoleManager.ROLE_HOME)) startActivity(roles.createRequestRoleIntent(RoleManager.ROLE_HOME))
+                        else startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
+                    }else startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
                 }
             }
             SettingsPage.DATA->{
@@ -1478,7 +1475,7 @@ class HomeActivity : Activity() {
                     require(snapshot.isNotEmpty())
                     val items=snapshot.map{a->
                         val pkg=a.componentName.packageName
-                        val installer=runCatching{packageManager.getInstallSourceInfo(pkg).installingPackageName}.getOrNull().orEmpty()
+                        val installer=PlatformPackage.installer(packageManager,pkg)
                         val installerLabel=if(installer.isEmpty())"" else runCatching{packageManager.getApplicationLabel(packageManager.getApplicationInfo(installer,0)).toString()}.getOrDefault("")
                         InventoryItem(pkg,a.label.toString(),installer,installerLabel)
                     }
