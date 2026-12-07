@@ -319,13 +319,28 @@ class HomeActivity : Activity() {
     private fun label(e:Entry)=when(e.id){Workspace.NEW->getString(R.string.new_apps);Workspace.ARCHIVE->getString(R.string.archive);else->if(e.kind==Kind.APP&&ProfileIdentity.secondary(e.id))getString(R.string.profile_app_label,e.label)else e.label}
     private fun resetRoot(){
         val desktop=!searching&&!settings
-        val controller=window.insetsController
-        if(desktop&&hideStatus())controller?.hide(WindowInsets.Type.statusBars()) else controller?.show(WindowInsets.Type.statusBars())
         root=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setBackgroundColor(if(desktop)backgroundTint() else if(lightUi())0xfff5f7fa.toInt() else 0xff202A34.toInt())
             setPadding(dp(6),dp(6),dp(6),dp(6)) }
         surface=FrameLayout(this).apply{addView(root,FrameLayout.LayoutParams(-1,-1))}
         cells.clear();cellEntries=emptyMap();gridScroll=null;recycledGrid=null;settingsBody=null;dockView=null
         setContentView(surface)
+        val currentRoot=root
+        fun applyStatusBar(){
+            if(root!==currentRoot||isDestroyed||!currentRoot.isAttachedToWindow)return
+            val controller=currentRoot.windowInsetsController ?: return
+            if(desktop&&hideStatus())controller.hide(WindowInsets.Type.statusBars())
+            else controller.show(WindowInsets.Type.statusBars())
+        }
+        // PhoneWindow's controller may dereference a nonexistent DecorView during onCreate.
+        // Resolve through the attached view instead; ignore callbacks from replaced roots.
+        if(currentRoot.isAttachedToWindow)applyStatusBar()
+        else currentRoot.addOnAttachStateChangeListener(object:View.OnAttachStateChangeListener{
+            override fun onViewAttachedToWindow(v:View){
+                v.removeOnAttachStateChangeListener(this)
+                v.post{applyStatusBar()}
+            }
+            override fun onViewDetachedFromWindow(v:View){v.removeOnAttachStateChangeListener(this)}
+        })
         root.setOnApplyWindowInsetsListener { v,insets ->
             val bars=displayInsets(insets,desktop)
             val ime=insets.getInsets(WindowInsets.Type.ime())

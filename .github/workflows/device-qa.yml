@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'app/src/androidTest/**'
+      - 'app/src/main/java/com/dpsmpx/dplauncher/HomeActivity.kt'
       - '.github/workflows/device-qa.yml'
 permissions:
   contents: read
