@@ -5,7 +5,7 @@ enum class Orientation { PORTRAIT, LANDSCAPE }
 enum class Collision { SWAP, APPEND_DISPLACED, SHIFT }
 enum class Kind { APP, FOLDER, WEB, PINNED }
 data class Entry(val id: String, val kind: Kind, val label: String, val parent: String,
-                 val portrait: Int, val landscape: Int, val folderColor: Int = 0xff80cbc4.toInt(), val folderIcon: String? = null, val payload: String? = null, val publisher: String? = null) {
+                 val portrait: Int, val landscape: Int, val folderColor: Int = 0xff80cbc4.toInt(), val folderIcon: String? = null, val payload: String? = null, val publisher: String? = null, val folderModes:Int?=null) {
     fun slot(o: Orientation) = if (o == Orientation.PORTRAIT) portrait else landscape
     fun at(o: Orientation, slot: Int) = if (o == Orientation.PORTRAIT) copy(portrait = slot) else copy(landscape = slot)
 }
@@ -61,6 +61,7 @@ class Workspace {
             map[ARCHIVE]?.let { it.kind == Kind.FOLDER && it.parent == ROOT } != true || ROOT in map) return false
         val pslots = hashSetOf<Pair<String, Int>>(); val lslots = hashSetOf<Pair<String, Int>>()
         for (e in map.values) {
+            if(e.folderModes!=null&&(e.kind!=Kind.FOLDER||e.folderModes !in 0..7))return false
             if ((e.kind==Kind.WEB && (e.payload==null||WebLink.normalize(e.payload)!=e.payload||WebLink.id(e.payload)!=e.id)) ||
                 (e.kind==Kind.PINNED && (e.payload.isNullOrBlank()||e.publisher.isNullOrBlank()||WebLink.pinnedId(e.publisher,e.payload)!=e.id))) return false
             if ((e.id!=ARCHIVE&&(e.portrait>MAX_SLOT||e.landscape>MAX_SLOT)) || e.portrait < 0 || e.landscape < 0 || !pslots.add(e.parent to e.portrait) ||
@@ -167,6 +168,14 @@ class Workspace {
         return transaction { map -> val e=map[id] ?: return@transaction false
             if (e.kind != Kind.FOLDER) return@transaction false
             map[id]=e.copy(label=name.trim()); true }
+    }
+    fun setFolderModes(id:String,mask:Int?):Boolean{
+        if(locked||(mask!=null&&mask !in 0..7))return false
+        return transaction{map->
+            val entry=map[id] ?: return@transaction false
+            if(entry.kind!=Kind.FOLDER)return@transaction false
+            map[id]=entry.copy(folderModes=mask);true
+        }
     }
     fun styleFolder(id: String, color: Int, iconId: String?): Boolean {
         if(locked) return false

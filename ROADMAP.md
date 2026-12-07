@@ -1,6 +1,6 @@
 # MVP implementation ledger
 
-Status: 0.1.0-dev.18; placement and backup integration QA, not an MVP release.
+Status: 0.1.0-dev.19; folder access overrides and gesture test delivery, not an MVP release.
 
 ## Increment 1 — implemented in source, pending CI/device verification
 - Android project (Kotlin, native Views, API 30–36), GPL-3.0-only, HOME role.
@@ -138,6 +138,12 @@ Status: 0.1.0-dev.18; placement and backup integration QA, not an MVP release.
 - Actual mutating UI test requires explicit dpDisposable=true runner argument (set on disposable CI emulator); restores original workspace afterward. Other integration tests use isolated files/key names. Positive SAF provider selection/write/rename/rotation is still unverified.
 - Signed release workflow now reports actual signed APK size; signing not performed/published by this commit.
 - Next: inspect emulator reports and correct any failures; expand runtime acceptance (including positive SAF grant and profile transitions), improve release readiness and measure startup/PSS.
+
+## Increment 19 — folder access overrides and gesture test delivery
+- Android CI 47844037133 green; APK 2,990,992 bytes. Device QA 47844037238: all 12 tests completed, eight passed, four gesture tests failed due to targeted input injection UID mismatch (not gesture assertions); previous launch crash no longer reproduced.
+- Gesture fixtures now dispatch MotionEvents on the Activity main thread with window-local coordinates and original raw screen coordinates. Tests still verify actual Activity/View logic and persisted layout; OS input routing, edge gesture arbitration and IME behavior require separate device QA. Wake/unlock disposable emulator before testing.
+- Per-folder access overrides (flat, continuous, quick row), independent from global defaults, optional inheritance; normal folder view remains reachable without changing global preferences. Persist mask in workspace schema 1 (optional field, old backups compatible), respect layout lock. Two JVM tests and one instrumented storage roundtrip.
+- Next: verify all test results, then actual OS gesture/device acceptance, SAF positive path, signed artifact and performance measurements.
 
 ## Next increment — core interaction completion
 - Test and refine drag interaction, including multi-touch cancellation, hover target feedback, scrolling and lock; add fixed-workspace capacity constraints and gesture instrumentation.

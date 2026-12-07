@@ -169,4 +169,6 @@
 <string name="unlock_layout">Unlock layout first</string>
 <string name="folder_back">%1$s. Go to parent folder</string>
 <string name="folder_accessibility">Folder: %1$s</string>
+    <string name="folder_modes">Access modes for this folder</string>
+    <string name="folder_inherit">Use global settings</string>
 </resources>

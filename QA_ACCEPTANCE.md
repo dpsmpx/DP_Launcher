@@ -1,4 +1,4 @@
-# MVP acceptance matrix — dev.18
+# MVP acceptance matrix — dev.19
 
 Source-level coverage is not Android acceptance. No physical-device or signed-release results asserted here.
 
@@ -36,3 +36,5 @@ Dev.17 adds a cancelled long-press drag and a durable journal recovery test usin
 Dev.18 adds five instrumented tests covering Keystore rotation and missing-key rejection, SAF missing grant, persisted collision strategies, nested folder deletion and committed New-folder drag. The mutating drag is skipped unless the disposable-emulator runner argument dpDisposable=true is explicitly set. Debug APK dev.17 measured 2,988,960 bytes in CI 47843149713; signed APK size pending. Positive SAF grant/write and real device timing remain open.
 
 Device QA dev.17 run 47843149835 failed at cold Activity launch (PhoneWindow.getInsetsController, null DecorView). Five of seven tests completed, one failure, process crashed. Fix in dev.18 follow-up: attached current root controls status-bar visibility. Device QA must be rerun before acceptance.
+
+Dev.18 CI 47844037133 green, debug APK 2,990,992 bytes. Device QA 47844037238: 8/12 passed, four failures caused by targeted input injection UID mismatch; no process crash. Dev.19 uses direct Activity MotionEvent dispatch (not OS input injection); system edge arbitration remains manual/device acceptance. Per-folder access mask and storage roundtrip added. Runtime confirmation pending.

@@ -169,4 +169,6 @@
 <string name="unlock_layout">Сначала разблокируйте раскладку</string>
 <string name="folder_back">%1$s. Вернуться в родительскую папку</string>
 <string name="folder_accessibility">Папка: %1$s</string>
+    <string name="folder_modes">Режимы доступа этой папки</string>
+    <string name="folder_inherit">Общие настройки</string>
 </resources>

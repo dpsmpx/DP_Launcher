@@ -58,4 +58,15 @@ class AndroidPlacementTest{
             assertEquals(2,restored.snapshot().count{it.kind==Kind.APP})
         }
     }
+    @Test fun folderModesPersistAndRestore(){
+        withStore{store->
+            val w=Workspace();assertTrue(w.createFolder("one","One",Workspace.ROOT))
+            assertTrue(w.setFolderModes("one",0));assertTrue(w.setFolderModes(Workspace.NEW,7))
+            store.save(w);val restored=store.load()
+            assertEquals(0,restored.get("one")?.folderModes)
+            assertEquals(7,restored.get(Workspace.NEW)?.folderModes)
+            assertNull(restored.get(Workspace.ARCHIVE)?.folderModes)
+            assertEquals(w.snapshot(),restored.snapshot())
+        }
+    }
 }

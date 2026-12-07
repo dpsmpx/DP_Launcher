@@ -17,6 +17,19 @@ import org.junit.runner.RunWith
 /** Fresh disposable emulator, no clearing or seeding of real user files. */
 @RunWith(AndroidJUnit4::class)
 class HomeGestureTest{
+    // Exercise the real Activity dispatch and Android View hierarchy without cross-UID
+    // InputManager injection. System navigation arbitration is a separate device test.
+    private fun dispatch(activity:HomeActivity,event:MotionEvent){
+        val inst=InstrumentationRegistry.getInstrumentation()
+        try{
+            inst.runOnMainSync{
+                val origin=IntArray(2)
+                activity.window.decorView.getLocationOnScreen(origin)
+                event.offsetLocation(-origin[0].toFloat(),-origin[1].toFloat())
+                activity.dispatchTouchEvent(event)
+            }
+        }finally{event.recycle()}
+    }
     private fun <T:View> find(root:View,type:Class<T>):T?{
         if(type.isInstance(root))return type.cast(root)
         if(root is ViewGroup)for(i in 0 until root.childCount)find(root.getChildAt(i),type)?.let{return it}
@@ -42,7 +55,7 @@ class HomeGestureTest{
                     val g=find(activity.window.decorView,GridView::class.java)
                     if(g!=null)for(i in 0 until g.childCount){
                         val child=g.getChildAt(i)
-                        if(child.contentDescription==ctx.getString(R.string.empty_cell)&&child.isShown&&child.height>0){
+                        if(i>=g.numColumns*2&&child.contentDescription==ctx.getString(R.string.empty_cell)&&child.isShown&&child.height>0){
                             val xy=IntArray(2);child.getLocationOnScreen(xy)
                             // Need room for a downward swipe, not a system edge.
                             if(xy[1]+child.height+120<activity.window.decorView.height&&xy[0]+child.width+120<activity.window.decorView.width){
@@ -59,7 +72,7 @@ class HomeGestureTest{
             fun event(action:Int,dy:Float){
                 val e=MotionEvent.obtain(down,SystemClock.uptimeMillis(),action,x+if(settingsSwipe)dy else 0f,y+if(settingsSwipe)0f else dy,0)
                 e.source=android.view.InputDevice.SOURCE_TOUCHSCREEN
-                try{inst.sendPointerSync(e)}finally{e.recycle()}
+                dispatch(activity as HomeActivity,e)
             }
             event(MotionEvent.ACTION_DOWN,0f)
             for(i in 1..5){SystemClock.sleep(25);event(MotionEvent.ACTION_MOVE,distance*i/5)}
@@ -107,7 +120,7 @@ class HomeGestureTest{
             fun event(action:Int,dx:Float,dy:Float){
                 val e=MotionEvent.obtain(down,SystemClock.uptimeMillis(),action,x+dx,y+dy,0)
                 e.source=android.view.InputDevice.SOURCE_TOUCHSCREEN
-                try{inst.sendPointerSync(e)}finally{e.recycle()}
+                dispatch(activity as HomeActivity,e)
             }
             event(MotionEvent.ACTION_DOWN,0f,0f)
             try{
@@ -159,12 +172,12 @@ class HomeGestureTest{
             fun event(action:Int,px:Float,py:Float){
                 val e=MotionEvent.obtain(down,SystemClock.uptimeMillis(),action,px,py,0)
                 e.source=android.view.InputDevice.SOURCE_TOUCHSCREEN
-                try{inst.sendPointerSync(e)}finally{e.recycle()}
+                dispatch(activity as HomeActivity,e)
             }
             event(MotionEvent.ACTION_DOWN,x,y);SystemClock.sleep(400)
             inst.waitForIdleSync()
             inst.runOnMainSync{assertNotNull(activity.findViewById<View>(R.id.gesture_overlay))}
-            // Release in the same gesture, without a second touch.
+            // Release in the same Activity-dispatched gesture, without a second touch.
             for(i in 1..5){event(MotionEvent.ACTION_MOVE,x+(tx-x)*i/5,y+(ty-y)*i/5);SystemClock.sleep(20)}
             event(MotionEvent.ACTION_UP,tx,ty);inst.waitForIdleSync()
             val orientation=if(ctx.resources.configuration.orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE)

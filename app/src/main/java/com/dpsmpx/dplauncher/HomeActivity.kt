@@ -406,6 +406,9 @@ class HomeActivity : Activity() {
                 GridLayout.LayoutParams(GridLayout.spec(i/cols),GridLayout.spec(i%cols,1f)).apply{width=0;height=dp(cellDp())})
         }
     }
+    private var normalFolderOverride:String?=null
+    private fun folderDefaults()=FolderAccess(prefs.getBoolean("flatFolder",false),prefs.getBoolean("quickEnabled",true),prefs.getBoolean("quickRow",false))
+    private fun folderAccess(id:String)=FolderAccess.resolve(workspace.get(id)?.folderModes,folderDefaults())
     private fun render(){
         val renderStart=SystemClock.elapsedRealtime()
         searching=false;settings=false;resetRoot()
@@ -420,7 +423,7 @@ class HomeActivity : Activity() {
         if(!ready && catalog.isEmpty()){root.addView(text(getString(R.string.loading)));return}
         if(currentFolder==Workspace.ROOT&&fixedRequested()&&rootCapacity==Int.MAX_VALUE)
             root.addView(text(getString(R.string.fixed_overflow)).apply{textSize=12f})
-        if(currentFolder!=Workspace.ROOT&&prefs.getBoolean("flatFolder",false)){
+        if(currentFolder!=Workspace.ROOT&&folderAccess(currentFolder).flat&&normalFolderOverride!=currentFolder){
             val rows=FolderRows.build(workspace,currentFolder,orientation(),cols)
             val list=ListView(this).apply{
                 divider=null;dividerHeight=0;setSelector(android.R.color.transparent)
@@ -459,11 +462,11 @@ class HomeActivity : Activity() {
                 }
             }
             root.addView(list,LinearLayout.LayoutParams(-1,0,1f))
-            root.addView(Button(this).apply{text=getString(R.string.normal_folder);setOnClickListener{prefs.edit().putBoolean("flatFolder",false).apply();render()}})
+            root.addView(Button(this).apply{text=getString(R.string.normal_folder);setOnClickListener{normalFolderOverride=currentFolder;render()}})
             renderSamples.add(SystemClock.elapsedRealtime()-renderStart)
             return
         }
-        if(currentFolder!=Workspace.ROOT&&prefs.getBoolean("quickRow",false)){
+        if(currentFolder!=Workspace.ROOT&&folderAccess(currentFolder).row){
             val ranked=UsageRanking.rank(workspace.folderApps(currentFolder,orientation(),true),stats(),true,cols)
             if(ranked.isNotEmpty())root.addView(virtualGrid(ranked,cols))
         }
@@ -571,7 +574,7 @@ class HomeActivity : Activity() {
         d.show()
     }
     private fun open(e:Entry){
-        if(e.kind==Kind.FOLDER){currentFolder=e.id;render();return}
+        if(e.kind==Kind.FOLDER){normalFolderOverride=null;currentFolder=e.id;render();return}
         if(e.kind==Kind.WEB||e.kind==Kind.PINNED){
             try{
                 (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(root.windowToken,0)
@@ -1309,6 +1312,8 @@ class HomeActivity : Activity() {
     private fun cancelChild(){
         val t=SystemClock.uptimeMillis()
         val ev=MotionEvent.obtain(downAt.coerceAtMost(t),t,MotionEvent.ACTION_CANCEL,downX,downY,0)
+        val loc=IntArray(2);window.decorView.getLocationOnScreen(loc)
+        ev.offsetLocation(-loc[0].toFloat(),-loc[1].toFloat())
         super.dispatchTouchEvent(ev);ev.recycle()
     }
     private fun cancelHold(){hold?.let{handler.removeCallbacks(it)};hold=null}
@@ -1500,8 +1505,9 @@ class HomeActivity : Activity() {
     private fun styleDialog(e:Entry){
         if(workspace.locked)return
         val palette=intArrayOf(0xff80cbc4.toInt(),0xff90caf9.toInt(),0xffce93d8.toInt(),0xffffcc80.toInt(),0xffef9a9a.toInt())
-        val options=listOf(getString(R.string.folder_color),getString(R.string.folder_app_icon))
+        val options=listOf(getString(R.string.folder_color),getString(R.string.folder_app_icon),getString(R.string.folder_modes))
         AlertDialog.Builder(this).setTitle(R.string.folder_appearance).setItems(options.toTypedArray()){_,which->
+            if(which==2){folderModeDialog(e);return@setItems}
             if(which==0){
                 val names=palette.map{String.format(java.util.Locale.ROOT,"#%06X",it and 0xffffff)}.toTypedArray()
                 AlertDialog.Builder(this).setItems(names){_,i->if(mutate{workspace.styleFolder(e.id,palette[i],null)})render()}.show()
@@ -1510,6 +1516,21 @@ class HomeActivity : Activity() {
                 AlertDialog.Builder(this).setItems(apps.map(::label).toTypedArray()){_,i->if(mutate{workspace.styleFolder(e.id,e.folderColor,apps[i].id)})render()}.show()
             }
         }.show()
+    }
+    private fun folderModeDialog(e:Entry){
+        if(workspace.locked)return
+        val current=folderAccess(e.id)
+        val checked=booleanArrayOf(current.flat,current.continuous,current.row)
+        val labels=arrayOf(getString(R.string.flat_folder),getString(R.string.quick_enabled),getString(R.string.quick_row))
+        AlertDialog.Builder(this).setTitle(R.string.folder_modes)
+            .setMultiChoiceItems(labels,checked){_,i,value->checked[i]=value}
+            .setPositiveButton(android.R.string.ok){_,_->
+                if(mutate{workspace.setFolderModes(e.id,FolderAccess(checked[0],checked[1],checked[2]).mask())}){
+                    normalFolderOverride=null;render()
+                }
+            }.setNeutralButton(R.string.folder_inherit){_,_->
+                if(mutate{workspace.setFolderModes(e.id,null)}){normalFolderOverride=null;render()}
+            }.setNegativeButton(android.R.string.cancel,null).show()
     }
     private fun beginQuick(folder:Entry){
         cancelHold();cancelChild();gestureClaimed=true;quickFolder=folder
@@ -1606,7 +1627,7 @@ class HomeActivity : Activity() {
             val e=downEntry
             when{
                 e!=null&&!workspace.locked&&dx< -dp(18)&&-dx>kotlin.math.abs(dy)*1.35f->{beginDrag(e,true);return true}
-                e?.kind==Kind.FOLDER&&prefs.getBoolean("quickEnabled",true)&&dy< -dp(26)&&-dy>kotlin.math.abs(dx)*1.35f->{beginQuick(e);updateQuick(x,y);return true}
+                e?.kind==Kind.FOLDER&&folderAccess(e.id).continuous&&dy< -dp(26)&&-dy>kotlin.math.abs(dx)*1.35f->{beginQuick(e);updateQuick(x,y);return true}
                 WorkspaceGeometry.searchSwipe(currentFolder==Workspace.ROOT,top,downBlank,dx,dy,dp(32).toFloat())->{cancelChild();gestureClaimed=true;search();return true}
                 currentFolder==Workspace.ROOT&&dx>dp(42)&&dx>kotlin.math.abs(dy)*1.5f->{cancelChild();gestureClaimed=true;showSettings();return true}
             }

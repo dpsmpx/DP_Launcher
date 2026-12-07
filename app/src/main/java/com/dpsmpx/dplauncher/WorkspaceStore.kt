@@ -14,10 +14,11 @@ class WorkspaceStore(context: Context) {
     private fun decode(it:JSONObject)=Entry(it.getString("id"),Kind.valueOf(it.getString("kind")),it.getString("label"),
         it.getString("parent"),it.getInt("portrait"),it.getInt("landscape"),it.optInt("folderColor",0xff80cbc4.toInt()),
         it.optString("folderIcon","").takeIf{v->v.isNotEmpty()},it.optString("payload","").takeIf{v->v.isNotEmpty()},
-        it.optString("publisher","").takeIf{v->v.isNotEmpty()})
+        it.optString("publisher","").takeIf{v->v.isNotEmpty()},
+        if(it.has("folderModes")&&!it.isNull("folderModes"))it.getInt("folderModes")else null)
     private fun encode(it:Entry)=JSONObject().put("id",it.id).put("kind",it.kind.name)
         .put("label",it.label).put("parent",it.parent).put("portrait",it.portrait).put("landscape",it.landscape)
-        .put("folderColor",it.folderColor).put("folderIcon",it.folderIcon ?: "").put("payload",it.payload ?: "").put("publisher",it.publisher ?: "")
+        .put("folderColor",it.folderColor).put("folderIcon",it.folderIcon ?: "").put("payload",it.payload ?: "").put("publisher",it.publisher ?: "").apply{if(it.folderModes!=null)put("folderModes",it.folderModes)}
     fun decodeWorkspace(raw:String):Workspace {
         val w=Workspace()
         val root=JSONObject(raw)
