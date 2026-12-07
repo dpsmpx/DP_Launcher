@@ -205,4 +205,11 @@
     <string name="widget_move_down">Move later</string>
     <string name="widget_limit">Up to four desktop widgets are supported.</string>
     <string name="performance_first_ready">First ready desktop pre-draw (activity elapsed)</string>
+    <string name="individual_icons">Individual app icons</string>
+    <string name="individual_icon">App icon</string>
+    <string name="icon_inherit">Use global icon pack</string>
+    <string name="icon_choose_drawable">Choose icon from a pack</string>
+    <string name="icon_drawable_search">Search icon resource name (up to 80 results)</string>
+    <string name="icon_no_matches">No matching icon available.</string>
+    <string name="icon_override_failed">Could not save icon choice (limit: 1000 apps and 16 packs).</string>
 </resources>

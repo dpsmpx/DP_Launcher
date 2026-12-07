@@ -16,7 +16,7 @@ class BackupDocuments(private val context:Context,private val store:WorkspaceSto
         // Permission-dependent settings and search/usage history are deliberately excluded.
         private val boolKeys=setOf("quickEnabled","quickDescendants","flatFolder","quickRow","fixedDesktop","independentLayout","extendedSearch","recommendUnused","edgeAuto","hideStatus","dockEnabled")
         private val intKeys=mapOf("cellDp" to 40..72,"iconDp" to 20..40,"unusedDays" to 1..365,"edgeLeft" to 0..48,"edgeRight" to 0..48,"wallpaperDim" to 0..100)
-        private val stringKeys=setOf("emptySearch","aliases","workspaceTint","orientationMode","dockMode","dockIds","uiTheme","iconPack")
+        private val stringKeys=setOf("emptySearch","aliases","workspaceTint","orientationMode","dockMode","dockIds","uiTheme","iconPack","iconOverrides")
     }
     data class Decoded(val workspace:Workspace,val settings:Map<String,Any>)
     fun encode(w:Workspace,prefs:SharedPreferences):String{
@@ -51,6 +51,11 @@ class BackupDocuments(private val context:Context,private val store:WorkspaceSto
             val v=data.get("iconPack")
             require(v is String&&(v.isEmpty()||v.length<=255&&v.matches(Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+"))))
             settings["iconPack"]=v
+        }
+        if(data.has("iconOverrides")){
+            val v=data.get("iconOverrides");require(v is String)
+            IconOverrideCodec.decode(v)
+            settings["iconOverrides"]=v
         }
         if(data.has("dockIds")){
             val v=data.getString("dockIds");val a=org.json.JSONArray(v);require(a.length()<=12)

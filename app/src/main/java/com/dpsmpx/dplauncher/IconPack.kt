@@ -18,9 +18,18 @@ internal class IconPack private constructor(
 ){
     fun drawable(component:ComponentName):Drawable?=runCatching{
         val name=mappings[component.flattenToString()] ?: return null
+        drawable(name)
+    }.getOrNull()
+    fun drawable(name:String):Drawable?=runCatching{
+        if(!IconOverride.validDrawable(name))return null
         val id=resources.getIdentifier(name,"drawable",packageName)
         if(id==0)null else resources.getDrawable(id,null)
     }.getOrNull()
+    fun names(query:String,limit:Int=80):List<String>{
+        val q=query.trim().lowercase(Locale.ROOT)
+        return mappings.values.asSequence().distinct().filter{q in it.lowercase(Locale.ROOT)}.sorted().take(limit.coerceIn(1,100)).toList()
+    }
+    fun mappedName(component:ComponentName)=mappings[component.flattenToString()]
 
     companion object{
         private val actions=listOf("org.adw.launcher.THEMES","com.novalauncher.THEME",

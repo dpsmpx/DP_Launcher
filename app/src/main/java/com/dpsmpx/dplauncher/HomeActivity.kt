@@ -150,6 +150,9 @@ class HomeActivity : Activity() {
     private val iconCache=LruCache<String,Drawable.ConstantState>(192)
     private var iconPack:IconPack?=null
     private var loadedIconPackId=""
+    private var individualIcons=emptyMap<String,IconOverride>()
+    private var individualPacks=emptyMap<String,IconPack>()
+    private fun overrideRaw()=prefs.getString("iconOverrides","{}").orEmpty()
     private fun selectedIconPack()=prefs.getString("iconPack","") ?: ""
     private var cellParent=Workspace.ROOT
     private val handler=Handler(Looper.getMainLooper())
@@ -184,7 +187,7 @@ class HomeActivity : Activity() {
     private var refreshAfterGesture=false
     private val prefs by lazy { getSharedPreferences("ui",MODE_PRIVATE) }
     private val backupSettingsListener=android.content.SharedPreferences.OnSharedPreferenceChangeListener{_,key->
-        if(key in setOf("quickEnabled","quickDescendants","flatFolder","quickRow","fixedDesktop","independentLayout","extendedSearch","recommendUnused","cellDp","iconDp","unusedDays","emptySearch","aliases","edgeAuto","edgeLeft","edgeRight","hideStatus","wallpaperDim","workspaceTint","orientationMode","dockEnabled","dockMode","dockIds","uiTheme","iconPack"))runCatching{AutoBackup.changed(this)}
+        if(key in setOf("quickEnabled","quickDescendants","flatFolder","quickRow","fixedDesktop","independentLayout","extendedSearch","recommendUnused","cellDp","iconDp","unusedDays","emptySearch","aliases","edgeAuto","edgeLeft","edgeRight","hideStatus","wallpaperDim","workspaceTint","orientationMode","dockEnabled","dockMode","dockIds","uiTheme","iconPack","iconOverrides"))runCatching{AutoBackup.changed(this)}
     }
     private fun dp(v:Int)=(v*resources.displayMetrics.density+.5f).toInt()
     private fun orientation()=if(prefs.getBoolean("independentLayout",true)&&resources.configuration.orientation==Configuration.ORIENTATION_LANDSCAPE) Orientation.LANDSCAPE else Orientation.PORTRAIT
@@ -329,8 +332,18 @@ class HomeActivity : Activity() {
         val packId=selectedIconPack()
         val previousPack=iconPack
         val reloadPack=forced||packId!=loadedIconPackId
+        val rawOverrides=overrideRaw()
+        val previousOverrides=individualIcons
+        val previousIndividualPacks=individualPacks
         worker.execute {
             val nextPack=if(reloadPack)IconPack.load(this,packId) else previousPack
+            val overrides=runCatching{IconOverrideCodec.decode(rawOverrides)}.getOrDefault(emptyMap())
+            val packs=if(forced||reloadPack||overrides!=previousOverrides){
+                overrides.values.mapNotNull{it.pack}.distinct().mapNotNull{pkg->
+                    val loadedPack=if(pkg==packId)nextPack else IconPack.load(this,pkg)
+                    loadedPack?.let{pkg to it}
+                }.toMap()
+            }else previousIndividualPacks
             val allowUsage=prefs.getBoolean("systemUsage",false)
             val loaded=runCatching {
                 val scan=profileCatalog.scan(includeProfiles)
@@ -348,8 +361,10 @@ class HomeActivity : Activity() {
                 if(tracking||drag!=null||quickFolder!=null){catalogDirty=catalogDirty||forced;refreshAfterGesture=true;return@runOnUiThread}
                 scanSamples.add(SystemClock.elapsedRealtime()-scanStart)
                 loaded.onSuccess { (scanned,metadata) ->
-                    if(includeProfiles!=prefs.getBoolean("otherProfiles",false)||packId!=selectedIconPack()||catalogDirty){pending=false;catalogDirty=true;refresh();return@runOnUiThread}
+                    if(includeProfiles!=prefs.getBoolean("otherProfiles",false)||packId!=selectedIconPack()||rawOverrides!=overrideRaw()||catalogDirty){pending=false;catalogDirty=true;refresh();return@runOnUiThread}
                     if(reloadPack){iconPack=nextPack;loadedIconPackId=packId;iconCache.evictAll()}
+                    if(forced||overrides!=individualIcons){iconCache.evictAll()}
+                    individualIcons=overrides;individualPacks=packs
                     val next=scanned.apps
                     val oldVisible=workspace.visibleProfileApps
                     scanScopes=scanned.authoritativeScopes
@@ -418,7 +433,12 @@ class HomeActivity : Activity() {
         iconCache.get(id)?.let{return it.newDrawable(resources).mutate()}
         val d=runCatching{catalog[id]?.firstOrNull()?.let{
             if(ProfileIdentity.secondary(id))it.getBadgedIcon(0)
-            else iconPack?.drawable(it.componentName) ?: it.getIcon(0)
+            else{
+                val custom=individualIcons[id]
+                if(custom==null)iconPack?.drawable(it.componentName) ?: it.getIcon(0)
+                else if(custom.pack==null)it.getIcon(0)
+                else individualPacks[custom.pack]?.drawable(requireNotNull(custom.drawable)) ?: it.getIcon(0)
+            }
         }}.getOrNull() ?: return null
         d.constantState?.let{iconCache.put(id,it)}
         return d.mutate()
@@ -957,6 +977,7 @@ class HomeActivity : Activity() {
             SettingsPage.APPEARANCE->{
                 button(R.string.wallpaper){wallpaper()}
                 button(R.string.icon_pack){chooseIconPack()}
+                button(R.string.individual_icons){chooseAppIcon()}
                 button(R.string.widgets){widgetMenu()}
                 toggle(R.string.hide_status,hideStatus()){v->
                     if(!workspace.locked)prefs.edit().putBoolean("hideStatus",v).apply()
@@ -1240,6 +1261,86 @@ class HomeActivity : Activity() {
         runCatching{
             if(requestCode==WidgetShelf.BIND_REQUEST)advanceWidget() else completeWidget()
         }.onFailure{widgetShelf.cancelPending();documentMessage(R.string.widget_failed)}
+    }
+    private fun chooseAppIcon(){
+        if(workspace.locked){documentMessage(R.string.backup_locked);return}
+        val entries=workspace.snapshot().filter{it.kind==Kind.APP&&!ProfileIdentity.secondary(it.id)&&it.id in catalog}
+            .sortedWith(compareBy<Entry>{it.label.lowercase(java.util.Locale.ROOT)}.thenBy{it.id})
+        if(entries.isEmpty())return
+        val labels=entries.map{label(it)+" ("+it.id.removePrefix(ProfileIdentity.PERSONAL)+")"}
+        AlertDialog.Builder(this).setTitle(R.string.individual_icons).setItems(labels.toTypedArray()){_,i->editAppIcon(entries[i])}
+            .setNegativeButton(android.R.string.cancel,null).show()
+    }
+    private fun editAppIcon(e:Entry){
+        if(workspace.locked||e.kind!=Kind.APP||ProfileIdentity.secondary(e.id)||workspace.get(e.id)==null)return
+        val current=runCatching{IconOverrideCodec.decode(overrideRaw())[e.id]}.getOrNull()
+        val values=arrayOf(getString(R.string.icon_inherit),getString(R.string.icon_pack_system),getString(R.string.icon_choose_drawable))
+        val selected=when{current==null->0;current.pack==null->1;else->2}
+        AlertDialog.Builder(this).setTitle(getString(R.string.individual_icon)+" · "+label(e))
+            .setSingleChoiceItems(values,selected){dialog,i->
+                dialog.dismiss()
+                when(i){0->saveAppIcon(e.id,null);1->saveAppIcon(e.id,IconOverride(null,null));2->chooseAppIconPack(e)}
+            }.setNegativeButton(android.R.string.cancel,null).show()
+    }
+    private fun chooseAppIconPack(e:Entry){
+        val component=catalog[e.id]?.firstOrNull()?.componentName ?: return
+        worker.execute{
+            val choices=IconPack.discover(this)
+            runOnUiThread{
+                if(isDestroyed||isFinishing||workspace.locked||workspace.get(e.id)==null)return@runOnUiThread
+                if(choices.isEmpty()){documentMessage(R.string.icon_pack_missing);return@runOnUiThread}
+                AlertDialog.Builder(this).setTitle(R.string.icon_pack)
+                    .setItems(choices.map{it.second+" ("+it.first+")"}.toTypedArray()){_,i->
+                        val pkg=choices[i].first
+                        worker.execute{
+                            val pack=IconPack.load(this,pkg)
+                            runOnUiThread{
+                                if(isDestroyed||isFinishing||workspace.locked||workspace.get(e.id)==null)return@runOnUiThread
+                                if(pack==null)documentMessage(R.string.icon_pack_missing)
+                                else chooseDrawable(e.id,pkg,pack,pack.mappedName(component).orEmpty())
+                            }
+                        }
+                    }.setNegativeButton(android.R.string.cancel,null).show()
+            }
+        }
+    }
+    private fun chooseDrawable(id:String,pkg:String,pack:IconPack,initial:String){
+        if(workspace.locked)return
+        val field=EditText(this).apply{hint=getString(R.string.icon_drawable_search);setSingleLine(true);setText(initial)}
+        AlertDialog.Builder(this).setTitle(R.string.icon_drawable_search).setView(field)
+            .setPositiveButton(android.R.string.ok){_,_->
+                if(workspace.locked)return@setPositiveButton
+                val q=field.text.toString().take(128)
+                worker.execute{
+                    val matches=pack.names(q)
+                    runOnUiThread{
+                        if(isDestroyed||isFinishing||workspace.locked||workspace.get(id)==null)return@runOnUiThread
+                        if(matches.isEmpty()){documentMessage(R.string.icon_no_matches);chooseDrawable(id,pkg,pack,q);return@runOnUiThread}
+                        AlertDialog.Builder(this).setTitle(R.string.icon_choose_drawable)
+                            .setItems(matches.toTypedArray()){_,i->
+                                val chosen=matches[i]
+                                val drawable=pack.drawable(chosen)
+                                if(drawable==null){documentMessage(R.string.icon_no_matches);return@setItems}
+                                val preview=ImageView(this).apply{setImageDrawable(drawable);scaleType=ImageView.ScaleType.FIT_CENTER;minimumHeight=dp(96);setPadding(dp(16),dp(16),dp(16),dp(16))}
+                                AlertDialog.Builder(this).setTitle(chosen).setView(preview)
+                                    .setPositiveButton(android.R.string.ok){_,_->saveAppIcon(id,IconOverride(pkg,chosen))}
+                                    .setNegativeButton(android.R.string.cancel,null).show()
+                            }.setNeutralButton(R.string.icon_drawable_search){_,_->chooseDrawable(id,pkg,pack,q)}
+                            .setNegativeButton(android.R.string.cancel,null).show()
+                    }
+                }
+            }.setNegativeButton(android.R.string.cancel,null).show()
+    }
+    private fun saveAppIcon(id:String,value:IconOverride?){
+        if(workspace.locked||workspace.get(id)?.kind!=Kind.APP||ProfileIdentity.secondary(id))return
+        val result=runCatching{
+            val map=IconOverrideCodec.decode(overrideRaw()).toMutableMap()
+            if(value==null)map.remove(id)else map[id]=value
+            val raw=IconOverrideCodec.encode(map)
+            check(prefs.edit().putString("iconOverrides",raw).commit())
+        }
+        if(result.isFailure){documentMessage(R.string.icon_override_failed);return}
+        iconCache.remove(id);catalogDirty=true;refresh()
     }
     private fun chooseIconPack(){
         worker.execute{
@@ -1551,6 +1652,7 @@ class HomeActivity : Activity() {
                 if(workspace.locked)return@setPositiveButton
                 val wasLight=lightUi()
                 val oldPack=selectedIconPack()
+                val oldOverrides=overrideRaw()
                 try{
                     incoming.visibleProfileApps=workspace.visibleProfileApps
                     require(incoming.reconcile(catalogMetadata,authoritativeScopes=scanScopes,preserveIds=temporarilyUnavailable))
@@ -1559,8 +1661,9 @@ class HomeActivity : Activity() {
                     runCatching{AutoBackup.changed(this)}
                     documentMessage(R.string.backup_saved)
                     if(wasLight!=lightUi())recreate() else {
-                        if(oldPack!=selectedIconPack()){
-                            iconPack=null;loadedIconPackId="";iconCache.evictAll();catalogDirty=true;refresh()
+                        if(oldPack!=selectedIconPack()||oldOverrides!=overrideRaw()){
+                            iconPack=null;loadedIconPackId="";individualIcons=emptyMap();individualPacks=emptyMap()
+                            iconCache.evictAll();catalogDirty=true;refresh()
                         }
                         applyOrientation();render()
                     }
@@ -1732,6 +1835,7 @@ class HomeActivity : Activity() {
         if(source.kind==Kind.APP){
             left.addView(targetRow(getString(R.string.app_info),Target("info",source.id)))
             left.addView(targetRow(getString(R.string.aliases),Target("aliases",source.id)))
+            if(!ProfileIdentity.secondary(source.id))left.addView(targetRow(getString(R.string.individual_icon),Target("icon",source.id)))
             catalog[source.id].orEmpty().drop(1).forEachIndexed{i,a->
                 left.addView(targetRow(a.label.toString()+" · "+a.componentName.shortClassName,Target("activity",source.id,activity=i+1)))
             }
@@ -1765,6 +1869,7 @@ class HomeActivity : Activity() {
         if(target.type=="extract")return getString(R.string.extract_folder_apps)
         if(target.type=="info")return getString(R.string.app_info)
         if(target.type=="aliases")return getString(R.string.aliases)
+        if(target.type=="icon")return getString(R.string.individual_icon)
         if(target.type=="activity")return getString(R.string.launch_activity)
         return getString(when(actionFor(target,SystemClock.uptimeMillis())){
             DropAction.NONE->R.string.cancel_move;DropAction.MOVE->R.string.move_here
@@ -1835,6 +1940,7 @@ class HomeActivity : Activity() {
             "extract"->{render();extractFolderDialog(e.id);return}
             "rename"->{render();nameDialog(label(e)){if(mutate{workspace.rename(e.id,it)})render()};return}
             "aliases"->{render();editAliases(e);return}
+            "icon"->{render();editAppIcon(e);return}
             "info"->{render();catalog[e.id]?.firstOrNull()?.let{runCatching{launcher.startAppDetailsActivity(it.componentName,it.user,null,null)}};return}
             "activity"->{render();catalog[e.id]?.getOrNull(target.activity)?.let(::start);return}
             "remove"->{

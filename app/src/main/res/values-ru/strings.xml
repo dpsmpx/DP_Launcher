@@ -205,4 +205,11 @@
     <string name="widget_move_down">Переместить позже</string>
     <string name="widget_limit">Поддерживается до четырёх виджетов рабочего стола.</string>
     <string name="performance_first_ready">Первый готовый рабочий стол перед отрисовкой (от создания Activity)</string>
+    <string name="individual_icons">Индивидуальные иконки приложений</string>
+    <string name="individual_icon">Иконка приложения</string>
+    <string name="icon_inherit">Использовать общий набор иконок</string>
+    <string name="icon_choose_drawable">Выбрать иконку из набора</string>
+    <string name="icon_drawable_search">Поиск по имени ресурса (до 80 результатов)</string>
+    <string name="icon_no_matches">Подходящих иконок нет.</string>
+    <string name="icon_override_failed">Не удалось сохранить выбор (до 1000 приложений и 16 наборов).</string>
 </resources>
