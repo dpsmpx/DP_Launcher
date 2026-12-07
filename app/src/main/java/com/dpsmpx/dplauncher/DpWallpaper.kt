@@ -79,7 +79,7 @@ internal class DpWallpaperRenderer{
         for(shape in scene.shapes){
             val offset=shape.offset(seconds)
             val x=(shape.x+shape.dx*offset)*w
-            val y=(shape.y+shape.dy*offset)*h
+            val y=(shape.y+shape.dy*(if(shape.yPhase==0.0)offset else shape.offsetY(seconds)))*h
             paint.color=shape.color
             paint.alpha=(paint.alpha*config.intensity/100).coerceIn(0,255)
             when(shape.shape){

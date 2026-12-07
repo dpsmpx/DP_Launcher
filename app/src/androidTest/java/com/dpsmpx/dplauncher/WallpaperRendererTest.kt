@@ -52,6 +52,26 @@ class WallpaperRendererTest{
         assertEquals(values,documents.decode(documents.encodeSettings(Workspace(),values)).settings)
         assertTrue(runCatching{documents.decode(documents.encodeSettings(Workspace(),mapOf("dpWallpaperSolid" to "#00112233")))}.isFailure)
     }
+    @Test fun particlesMoveAndStaticFrameIsStable(){
+        val bitmap=Bitmap.createBitmap(100,100,Bitmap.Config.ARGB_8888)
+        try{
+            val canvas=Canvas(bitmap);val renderer=DpWallpaperRenderer()
+            val scene=WallpaperDsl.parse("DPW 1\nbackground #000000 #000000\nparticles 1 .5 .5 .04 #ffffff .25 .25 4")
+            val config=WallpaperConfig(intensity=100)
+            renderer.draw(canvas,config,0L,scene)
+            assertEquals(android.graphics.Color.WHITE,bitmap.getPixel(50,75))
+            renderer.draw(canvas,config,1000L,scene)
+            assertEquals(android.graphics.Color.WHITE,bitmap.getPixel(75,50))
+            assertEquals(android.graphics.Color.BLACK,bitmap.getPixel(50,75))
+            renderer.draw(canvas,config.copy(still=true),1000L,scene)
+            assertEquals(android.graphics.Color.WHITE,bitmap.getPixel(50,75))
+            assertEquals(android.graphics.Color.BLACK,bitmap.getPixel(75,50))
+        }finally{bitmap.recycle()}
+        val context=InstrumentationRegistry.getInstrumentation().targetContext
+        val documents=BackupDocuments(context,WorkspaceStore(context))
+        val values=mapOf("dpWallpaperDsl" to WallpaperDsl.PARTICLE_EXAMPLE)
+        assertEquals(values,documents.decode(documents.encodeSettings(Workspace(),values)).settings)
+    }
     @Test fun portableWallpaperSettingsAndBounds(){
         val context=InstrumentationRegistry.getInstrumentation().targetContext
         val documents=BackupDocuments(context,WorkspaceStore(context))
