@@ -187,7 +187,7 @@ class HomeActivity : Activity() {
     private var refreshAfterGesture=false
     private val prefs by lazy { getSharedPreferences("ui",MODE_PRIVATE) }
     private val backupSettingsListener=android.content.SharedPreferences.OnSharedPreferenceChangeListener{_,key->
-        if(key in setOf("quickEnabled","quickDescendants","flatFolder","quickRow","fixedDesktop","independentLayout","extendedSearch","recommendUnused","cellDp","iconDp","unusedDays","emptySearch","aliases","edgeAuto","edgeLeft","edgeRight","hideStatus","wallpaperDim","workspaceTint","orientationMode","dockEnabled","dockMode","dockIds","uiTheme","iconPack","iconOverrides","dpWallpaperInside","dpWallpaperPreset","dpWallpaperPalette","dpWallpaperFps","dpWallpaperSpeed","dpWallpaperIntensity","dpWallpaperStill","dpWallpaperDsl"))runCatching{AutoBackup.changed(this)}
+        if(key in setOf("quickEnabled","quickDescendants","flatFolder","quickRow","fixedDesktop","independentLayout","extendedSearch","recommendUnused","cellDp","iconDp","unusedDays","emptySearch","aliases","edgeAuto","edgeLeft","edgeRight","hideStatus","wallpaperDim","workspaceTint","orientationMode","dockEnabled","dockMode","dockIds","uiTheme","iconPack","iconOverrides","dpWallpaperInside","dpWallpaperPreset","dpWallpaperPalette","dpWallpaperFps","dpWallpaperSpeed","dpWallpaperIntensity","dpWallpaperStill","dpWallpaperDsl","dpWallpaperSolid"))runCatching{AutoBackup.changed(this)}
     }
     private fun dp(v:Int)=(v*resources.displayMetrics.density+.5f).toInt()
     private fun orientation()=if(prefs.getBoolean("independentLayout",true)&&resources.configuration.orientation==Configuration.ORIENTATION_LANDSCAPE) Orientation.LANDSCAPE else Orientation.PORTRAIT
@@ -216,6 +216,7 @@ class HomeActivity : Activity() {
         }
         if(requestedOrientation!=desired)requestedOrientation=desired
     }
+    private fun activeSolid():Int?=if(prefs.getBoolean("dpWallpaperInside",false))DpWallpaperSettings.solid(this) else null
     private fun backgroundTint():Int{
         val alpha=prefs.getInt("wallpaperDim",50).coerceIn(0,100)*255/100
         val rgb=when(prefs.getString("workspaceTint","SLATE")){
@@ -398,7 +399,7 @@ class HomeActivity : Activity() {
     private fun resetRoot(){
         searchRefresh=null
         val desktop=!searching&&!settings
-        root=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setBackgroundColor(if(desktop)backgroundTint() else if(lightUi())0xfff5f7fa.toInt() else 0xff202A34.toInt())
+        root=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setBackgroundColor(if(desktop)if(activeSolid()!=null)Color.TRANSPARENT else backgroundTint() else if(lightUi())0xfff5f7fa.toInt() else 0xff202A34.toInt())
             setPadding(dp(6),dp(6),dp(6),dp(6)) }
         surface=FrameLayout(this).apply{
             if(desktop&&prefs.getBoolean("dpWallpaperInside",false))
@@ -448,7 +449,7 @@ class HomeActivity : Activity() {
         return d.mutate()
     }
     private fun lightUi()=prefs.getString("uiTheme","DARK")=="LIGHT"
-    private fun uiTextColor()=if((searching||settings)&&lightUi())0xff18232d.toInt() else Color.WHITE
+    private fun uiTextColor()=if(searching||settings){if(lightUi())0xff18232d.toInt() else Color.WHITE} else if(activeSolid()?.let(SolidWallpaper::darkText)==true)Color.BLACK else Color.WHITE
     private inner class BadgeIcon(var entry:Entry):ImageView(this@HomeActivity){
         private val paint=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
         override fun onDraw(canvas:android.graphics.Canvas){
@@ -549,7 +550,7 @@ class HomeActivity : Activity() {
                     override fun getView(position:Int,convertView:View?,parent:ViewGroup):View{
                         return when(val row=rows[position]){
                             is FolderRow.Header->(convertView as? TextView ?: text("")).apply{
-                                text=label(row.folder);setTextColor(Color.WHITE)
+                                text=label(row.folder);setTextColor(uiTextColor())
                                 importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_YES
                                 isAccessibilityHeading=true
                             }
@@ -639,7 +640,7 @@ class HomeActivity : Activity() {
             val entries=DockPolicy.entries(workspace,dockMode(),dockIds(),stats(),cols)
             for(e in entries)dock.addView(icon(e).apply{setOnClickListener{open(e)}},
                 LinearLayout.LayoutParams(0,dp(cellDp()),1f))
-            if(entries.isEmpty())dock.addView(text(getString(R.string.dock_empty)).apply{gravity=Gravity.CENTER;textSize=12f},LinearLayout.LayoutParams(-1,-1))
+            if(entries.isEmpty())dock.addView(text(getString(R.string.dock_empty)).apply{gravity=Gravity.CENTER;textSize=12f;setTextColor(Color.WHITE)},LinearLayout.LayoutParams(-1,-1))
             dockView=dock
             root.addView(dock,LinearLayout.LayoutParams(-1,dockHeight()))
         }
@@ -1694,10 +1695,30 @@ class HomeActivity : Activity() {
         }.show()
     }
     private fun wallpaper(){
-        val options=arrayOf(getString(R.string.wallpaper_system),getString(R.string.wallpaper_dp))
+        val options=arrayOf(getString(R.string.wallpaper_system),getString(R.string.wallpaper_dp),getString(R.string.wallpaper_solid))
         AlertDialog.Builder(this).setTitle(R.string.wallpaper).setItems(options){_,i->
             if(i==0)runCatching{startActivity(Intent(Intent.ACTION_SET_WALLPAPER))}.onFailure{documentMessage(R.string.wallpaper_unavailable)}
-            else dpWallpaperMenu()
+            else if(i==1)dpWallpaperMenu() else solidWallpaperMenu()
+        }.setNegativeButton(android.R.string.cancel,null).show()
+    }
+    private fun solidWallpaperMenu(){
+        val current=DpWallpaperSettings.solid(this)
+        val options=arrayOf(getString(R.string.wallpaper_standard_colors),getString(R.string.wallpaper_custom_color),getString(R.string.wallpaper_solid_reset))
+        val builder=AlertDialog.Builder(this)
+        // Show the exact selected color in the title, if active.
+        builder.setTitle(getString(R.string.wallpaper_solid)+(current?.let{": "+SolidWallpaper.format(it)} ?: ""))
+        builder.setItems(options){_,i->
+            if(workspace.locked){documentMessage(R.string.backup_locked);return@setItems}
+            if(i==2){
+                prefs.edit().remove("dpWallpaperSolid").apply()
+                if(!settings&&!searching)render()
+            }else SolidWallpaperPicker.show(this,current ?: Color.BLACK,i==1){color->
+                if(workspace.locked){documentMessage(R.string.backup_locked)}
+                else{
+                    prefs.edit().putString("dpWallpaperSolid",SolidWallpaper.format(color)).putBoolean("dpWallpaperInside",true).apply()
+                    if(!settings&&!searching)render()
+                }
+            }
         }.setNegativeButton(android.R.string.cancel,null).show()
     }
     private fun dpWallpaperMenu(){
@@ -1713,7 +1734,8 @@ class HomeActivity : Activity() {
             getString(R.string.wallpaper_intensity)+": "+config.intensity+"%",
             getString(R.string.wallpaper_static)+": "+getString(if(config.still)R.string.wallpaper_on else R.string.wallpaper_off),
             getString(R.string.wallpaper_dsl)+": "+getString(if(DpWallpaperSettings.scene(this)!=null)R.string.wallpaper_on else R.string.wallpaper_off),
-            getString(R.string.wallpaper_dsl_reset)
+            getString(R.string.wallpaper_dsl_reset),
+            getString(R.string.wallpaper_solid)
         )
         AlertDialog.Builder(this).setTitle(R.string.wallpaper_dp).setItems(options){_,i->
             when(i){
@@ -1734,7 +1756,7 @@ class HomeActivity : Activity() {
                 3->{
                     val values=WallpaperPreset.values()
                     AlertDialog.Builder(this).setSingleChoiceItems(values.map{getString(wallpaperPresetLabel(it))}.toTypedArray(),config.preset.ordinal){d,n->
-                        prefs.edit().putString("dpWallpaperPreset",values[n].name).apply();d.dismiss();dpWallpaperMenu()
+                        prefs.edit().putString("dpWallpaperPreset",values[n].name).remove("dpWallpaperSolid").remove("dpWallpaperDsl").apply();if(!settings&&!searching)render();d.dismiss();dpWallpaperMenu()
                     }.show()
                 }
                 4->{
@@ -1748,7 +1770,8 @@ class HomeActivity : Activity() {
                 7->wallpaperNumber("dpWallpaperIntensity",intArrayOf(0,25,50,75,100),config.intensity)
                 8->{prefs.edit().putBoolean("dpWallpaperStill",!config.still).apply();dpWallpaperMenu()}
                 9->editWallpaperDsl()
-                10->{prefs.edit().remove("dpWallpaperDsl").apply();dpWallpaperMenu()}
+                10->{prefs.edit().remove("dpWallpaperDsl").remove("dpWallpaperSolid").apply();if(!settings&&!searching)render();dpWallpaperMenu()}
+                11->solidWallpaperMenu()
             }
         }.setNegativeButton(android.R.string.cancel,null).show()
     }
@@ -1772,7 +1795,7 @@ class HomeActivity : Activity() {
                 val frame=FrameLayout(this).apply{addView(preview,FrameLayout.LayoutParams(-1,dp(300)))}
                 AlertDialog.Builder(this).setTitle(R.string.wallpaper_preview).setView(frame)
                     .setNegativeButton(android.R.string.cancel,null).setPositiveButton(R.string.wallpaper_dsl_apply){_,_->
-                        prefs.edit().putString("dpWallpaperDsl",source).apply();dialog.dismiss();dpWallpaperMenu()
+                        prefs.edit().putString("dpWallpaperDsl",source).remove("dpWallpaperSolid").apply();if(!settings&&!searching)render();dialog.dismiss();dpWallpaperMenu()
                     }.show()
             }
         }

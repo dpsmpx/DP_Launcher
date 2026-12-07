@@ -238,4 +238,13 @@
     <string name="wallpaper_dsl_reset">Use built-in effect instead</string>
     <string name="wallpaper_dsl_invalid">Invalid scene</string>
     <string name="wallpaper_dsl_apply">Apply scene</string>
+    <string name="wallpaper_solid">Solid color</string>
+    <string name="wallpaper_standard_colors">Standard colors</string>
+    <string name="wallpaper_custom_color">Custom HSV palette</string>
+    <string name="wallpaper_solid_reset">Return to previous effect</string>
+    <string name="wallpaper_hue">Hue</string>
+    <string name="wallpaper_saturation">Saturation</string>
+    <string name="wallpaper_value">Brightness</string>
+    <string name="wallpaper_hex">HEX color</string>
+    <string name="wallpaper_hex_invalid">Enter #RRGGBB</string>
 </resources>

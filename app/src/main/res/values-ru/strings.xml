@@ -238,4 +238,13 @@
     <string name="wallpaper_dsl_reset">Вернуть встроенный эффект</string>
     <string name="wallpaper_dsl_invalid">Некорректная сцена</string>
     <string name="wallpaper_dsl_apply">Применить сцену</string>
+    <string name="wallpaper_solid">Сплошной цвет</string>
+    <string name="wallpaper_standard_colors">Стандартные цвета</string>
+    <string name="wallpaper_custom_color">Своя палитра HSV</string>
+    <string name="wallpaper_solid_reset">Вернуться к предыдущему эффекту</string>
+    <string name="wallpaper_hue">Оттенок</string>
+    <string name="wallpaper_saturation">Насыщенность</string>
+    <string name="wallpaper_value">Яркость</string>
+    <string name="wallpaper_hex">Цвет HEX</string>
+    <string name="wallpaper_hex_invalid">Введите #RRGGBB</string>
 </resources>

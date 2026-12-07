@@ -3,7 +3,7 @@ package com.dpsmpx.dplauncher.core
 
 import kotlin.math.sin
 
-enum class SceneShape { CIRCLE, RECT }
+enum class SceneShape { CIRCLE, RECT, ELLIPSE }
 data class ScenePrimitive(val shape:SceneShape,val x:Float,val y:Float,val w:Float,val h:Float,
                           val color:Int,val dx:Float,val dy:Float,val period:Float){
     fun offset(seconds:Double):Float=sin(seconds*2.0*Math.PI/period).toFloat()
@@ -31,7 +31,7 @@ object WallpaperDsl{
             try{
                 val a=line.split(spaces)
                 val circle=a[0]=="circle"
-                require(circle||a[0]=="rect")
+                require(circle||a[0]=="rect"||a[0]=="ellipse")
                 val base=if(circle)5 else 6
                 require(a.size==base||a.size==base+3)
                 val x=num(a[1],0f,1f);val y=num(a[2],0f,1f)
@@ -40,7 +40,7 @@ object WallpaperDsl{
                 val dx=if(a.size>base)num(a[base],-1f,1f) else 0f
                 val dy=if(a.size>base)num(a[base+1],-1f,1f) else 0f
                 val period=if(a.size>base)num(a[base+2],1f,120f) else 1f
-                shapes.add(ScenePrimitive(if(circle)SceneShape.CIRCLE else SceneShape.RECT,x,y,w,h,c,dx,dy,period))
+                shapes.add(ScenePrimitive(when(a[0]){"circle"->SceneShape.CIRCLE;"ellipse"->SceneShape.ELLIPSE;else->SceneShape.RECT},x,y,w,h,c,dx,dy,period))
             }catch(e:IllegalArgumentException){throw IllegalArgumentException("Invalid command "+(index+3),e)}
         }
         return WallpaperScene(start,end,shapes.toList())

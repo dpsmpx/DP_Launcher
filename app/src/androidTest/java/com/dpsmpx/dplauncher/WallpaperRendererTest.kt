@@ -36,6 +36,22 @@ class WallpaperRendererTest{
         assertEquals(values,documents.decode(documents.encodeSettings(Workspace(),values)).settings)
         assertTrue(runCatching{documents.decode(documents.encodeSettings(Workspace(),mapOf("dpWallpaperDsl" to "exec shell")))}.isFailure)
     }
+    @Test fun solidColorOverridesSceneAndRoundtrips(){
+        val bitmap=Bitmap.createBitmap(32,32,Bitmap.Config.ARGB_8888)
+        try{
+            val renderer=DpWallpaperRenderer();val scene=WallpaperDsl.parse(WallpaperDsl.EXAMPLE)
+            for(value in SolidWallpaper.defaults){
+                val color=SolidWallpaper.parse(value)
+                renderer.draw(Canvas(bitmap),WallpaperConfig(solidColor=color),123456L,scene)
+                assertEquals(color,bitmap.getPixel(0,0));assertEquals(color,bitmap.getPixel(16,16));assertEquals(color,bitmap.getPixel(31,31))
+            }
+        }finally{bitmap.recycle()}
+        val context=InstrumentationRegistry.getInstrumentation().targetContext
+        val documents=BackupDocuments(context,WorkspaceStore(context))
+        val values=mapOf("dpWallpaperInside" to true,"dpWallpaperSolid" to "#FEDCBA","dpWallpaperDsl" to WallpaperDsl.EXAMPLE)
+        assertEquals(values,documents.decode(documents.encodeSettings(Workspace(),values)).settings)
+        assertTrue(runCatching{documents.decode(documents.encodeSettings(Workspace(),mapOf("dpWallpaperSolid" to "#00112233")))}.isFailure)
+    }
     @Test fun portableWallpaperSettingsAndBounds(){
         val context=InstrumentationRegistry.getInstrumentation().targetContext
         val documents=BackupDocuments(context,WorkspaceStore(context))

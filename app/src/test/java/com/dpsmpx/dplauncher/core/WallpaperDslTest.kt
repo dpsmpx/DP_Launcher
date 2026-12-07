@@ -21,6 +21,12 @@ class WallpaperDslTest{
         assertTrue(runCatching{WallpaperDsl.parse("DPW 2\nbackground #000000 #ffffff")}.isFailure)
         assertTrue(runCatching{WallpaperDsl.parse("DPW 1\nbackground #00000000 #ffffff")}.isFailure)
     }
+    @Test fun ellipseUsesBoundedRectangleGeometry(){
+        val scene=WallpaperDsl.parse("DPW 1\nbackground #000000 #ffffff\nellipse .5 .5 .3 .2 #ffffff")
+        assertEquals(SceneShape.ELLIPSE,scene.shapes.single().shape)
+        assertEquals(.3f,scene.shapes.single().w,0.0001f)
+        assertEquals(.2f,scene.shapes.single().h,0.0001f)
+    }
     @Test fun boundsSourceAndPrimitiveCount(){
         val prefix="DPW 1\nbackground #000000 #ffffff\n"
         val command="circle .5 .5 .1 #ffffff\n"

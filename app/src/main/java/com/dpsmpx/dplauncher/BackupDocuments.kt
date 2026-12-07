@@ -16,7 +16,7 @@ class BackupDocuments(private val context:Context,private val store:WorkspaceSto
         // Permission-dependent settings and search/usage history are deliberately excluded.
         private val boolKeys=setOf("quickEnabled","quickDescendants","flatFolder","quickRow","fixedDesktop","independentLayout","extendedSearch","recommendUnused","edgeAuto","hideStatus","dockEnabled","dpWallpaperInside","dpWallpaperStill")
         private val intKeys=mapOf("cellDp" to 40..72,"iconDp" to 20..40,"unusedDays" to 1..365,"edgeLeft" to 0..48,"edgeRight" to 0..48,"wallpaperDim" to 0..100,"dpWallpaperFps" to 5..30,"dpWallpaperSpeed" to 0..200,"dpWallpaperIntensity" to 0..100)
-        private val stringKeys=setOf("emptySearch","aliases","workspaceTint","orientationMode","dockMode","dockIds","uiTheme","iconPack","iconOverrides","dpWallpaperPreset","dpWallpaperPalette","dpWallpaperDsl")
+        private val stringKeys=setOf("emptySearch","aliases","workspaceTint","orientationMode","dockMode","dockIds","uiTheme","iconPack","iconOverrides","dpWallpaperPreset","dpWallpaperPalette","dpWallpaperDsl","dpWallpaperSolid")
     }
     data class Decoded(val workspace:Workspace,val settings:Map<String,Any>)
     fun encode(w:Workspace,prefs:SharedPreferences):String{
@@ -54,6 +54,10 @@ class BackupDocuments(private val context:Context,private val store:WorkspaceSto
         if(data.has("dpWallpaperPalette")){
             val v=data.get("dpWallpaperPalette");require(v is String&&com.dpsmpx.dplauncher.core.WallpaperPalette.values().any{it.name==v})
             settings["dpWallpaperPalette"]=v
+        }
+        if(data.has("dpWallpaperSolid")){
+            val v=data.get("dpWallpaperSolid");require(v is String)
+            com.dpsmpx.dplauncher.core.SolidWallpaper.parse(v);settings["dpWallpaperSolid"]=v
         }
         if(data.has("dpWallpaperDsl")){
             val v=data.get("dpWallpaperDsl");require(v is String)

@@ -29,10 +29,11 @@ internal object DpWallpaperSettings{
             WallpaperConfig(
                 runCatching{WallpaperPreset.valueOf(p.getString("dpWallpaperPreset","AURORA").orEmpty())}.getOrDefault(WallpaperPreset.AURORA),
                 runCatching{WallpaperPalette.valueOf(p.getString("dpWallpaperPalette","OCEAN").orEmpty())}.getOrDefault(WallpaperPalette.OCEAN),
-                p.getInt("dpWallpaperFps",15),p.getInt("dpWallpaperSpeed",100),p.getInt("dpWallpaperIntensity",50),p.getBoolean("dpWallpaperStill",false)
+                p.getInt("dpWallpaperFps",15),p.getInt("dpWallpaperSpeed",100),p.getInt("dpWallpaperIntensity",50),p.getBoolean("dpWallpaperStill",false),solid(context)
             ).bounded()
         }.getOrDefault(WallpaperConfig())
     }
+    fun solid(context:Context):Int?=runCatching{prefs(context).getString("dpWallpaperSolid",null)?.let(SolidWallpaper::parse)}.getOrNull()
     fun scene(context:Context):WallpaperScene?=runCatching{
         prefs(context).getString("dpWallpaperDsl",null)?.let(WallpaperDsl::parse)
     }.getOrNull()
@@ -83,6 +84,7 @@ internal class DpWallpaperRenderer{
             paint.alpha=(paint.alpha*config.intensity/100).coerceIn(0,255)
             when(shape.shape){
                 SceneShape.CIRCLE->canvas.drawCircle(x,y,shape.w*min(w,h),paint)
+                SceneShape.ELLIPSE->canvas.drawOval(x-shape.w*w/2,y-shape.h*h/2,x+shape.w*w/2,y+shape.h*h/2,paint)
                 SceneShape.RECT->canvas.drawRect(x-shape.w*w/2,y-shape.h*h/2,x+shape.w*w/2,y+shape.h*h/2,paint)
             }
         }
@@ -91,6 +93,7 @@ internal class DpWallpaperRenderer{
     fun draw(canvas:Canvas,config:WallpaperConfig,elapsedMs:Long,scene:WallpaperScene?=null){
         val w=canvas.width;val h=canvas.height
         if(w<=0||h<=0)return
+        if(config.solidColor!=null){canvas.drawColor(config.solidColor);return}
         if(scene!=null){drawScene(canvas,scene,config.bounded(),elapsedMs);return}
         prepare(w,h,config.palette)
         paint.style=Paint.Style.FILL;paint.alpha=255;paint.shader=gradient
@@ -160,11 +163,12 @@ private class WallpaperSignals(private val context:Context,private val changed:(
 internal class DpWallpaperView(context:Context,private val previewScene:WallpaperScene?=null):View(context){
     private val renderer=DpWallpaperRenderer()
     private val power=context.getSystemService(PowerManager::class.java)
-    private var config=DpWallpaperSettings.read(context)
+    private fun readConfig()=DpWallpaperSettings.read(context).let{if(previewScene!=null)it.copy(solidColor=null) else it}
+    private var config=readConfig()
     private var scene=previewScene ?: DpWallpaperSettings.scene(context)
-    private val signals=WallpaperSignals(context){config=DpWallpaperSettings.read(context);scene=previewScene ?: DpWallpaperSettings.scene(context);invalidate()}
+    private val signals=WallpaperSignals(context){config=readConfig();scene=previewScene ?: DpWallpaperSettings.scene(context);invalidate()}
     init{importantForAccessibility=IMPORTANT_FOR_ACCESSIBILITY_NO;isClickable=false;isFocusable=false}
-    override fun onAttachedToWindow(){super.onAttachedToWindow();signals.start();config=DpWallpaperSettings.read(context);scene=previewScene ?: DpWallpaperSettings.scene(context);invalidate()}
+    override fun onAttachedToWindow(){super.onAttachedToWindow();signals.start();config=readConfig();scene=previewScene ?: DpWallpaperSettings.scene(context);invalidate()}
     override fun onDetachedFromWindow(){signals.stop();super.onDetachedFromWindow()}
     override fun onWindowVisibilityChanged(visibility:Int){super.onWindowVisibilityChanged(visibility);if(visibility==VISIBLE)invalidate()}
     override fun onVisibilityAggregated(isVisible:Boolean){super.onVisibilityAggregated(isVisible);if(isVisible)invalidate()}
