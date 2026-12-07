@@ -69,6 +69,7 @@ class VideoWallpaperTest{
                 assertTrue(kotlin.math.abs(32-(buffer.get(0).toInt() and 255))<=2)
                 assertTrue(kotlin.math.abs(64-(buffer.get(1).toInt() and 255))<=2)
                 assertTrue(kotlin.math.abs(128-(buffer.get(2).toInt() and 255))<=2)
+                assertEquals(255,buffer.get(3).toInt() and 255)
             }
             instrumentation.runOnMainSync{
                 assertTrue(VideoFallback.draw(reader.surface,0xff000000.toInt()))

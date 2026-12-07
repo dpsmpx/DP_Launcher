@@ -259,4 +259,9 @@
     <string name="wallpaper_video_apply">Применить видео</string>
     <string name="wallpaper_video_system">Установить системные видеообои</string>
     <string name="wallpaper_video_system_notice">Android запросит подтверждение. Звук отключён. При остановке или удалении видео используется резервный цвет. Если устройство не примет кадр, Android может показать последний кадр или чёрный фон. Для выхода выберите другие системные обои.</string>
+    <string name="wallpaper_dsl_images">Изображения DSL (локальные слоты)</string>
+    <string name="wallpaper_image_slot">Слот изображения %1$d</string>
+    <string name="wallpaper_image_import">Импорт PNG или JPEG (до 512 пикселей, 1 МиБ)</string>
+    <string name="wallpaper_image_remove">Удалить изображение</string>
+    <string name="wallpaper_image_invalid">Некорректное изображение или превышен лимит ресурсов</string>
 </resources>

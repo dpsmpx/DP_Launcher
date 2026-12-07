@@ -6,7 +6,7 @@ import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.sin
 
-enum class SceneShape { CIRCLE, RECT, ELLIPSE }
+enum class SceneShape { CIRCLE, RECT, ELLIPSE, IMAGE }
 /** Fixed waveform functions, not an expression interpreter. Input is cycles, output is [-1,1]. */
 enum class SceneWave{
     SIN,COS,TRIANGLE,SAW;
@@ -23,12 +23,13 @@ enum class SceneWave{
 }
 data class ScenePrimitive(val shape:SceneShape,val x:Float,val y:Float,val w:Float,val h:Float,
                           val color:Int,val dx:Float,val dy:Float,val period:Float,
-                          val wave:SceneWave=SceneWave.SIN,val phase:Double=0.0,val yPhase:Double=0.0){
+                          val wave:SceneWave=SceneWave.SIN,val phase:Double=0.0,val yPhase:Double=0.0,val imageSlot:Int?=null){
     fun offset(seconds:Double):Float=wave.evaluate(seconds/period+phase)
     fun offsetY(seconds:Double):Float=if(yPhase==0.0)offset(seconds) else wave.evaluate(seconds/period+phase+yPhase)
 }
 data class WallpaperScene(val startColor:Int,val endColor:Int,val shapes:List<ScenePrimitive>){
     val animated=shapes.any{it.dx!=0f||it.dy!=0f}
+    val imageSlots=shapes.mapNotNull{it.imageSlot}.toSet()
 }
 object WallpaperDsl{
     const val MAX_CHARS=8192
@@ -65,6 +66,19 @@ object WallpaperDsl{
                     val motion=if(a.size==10)wave(a[9]) else SceneWave.SIN
                     // Expand once at parse time, with evenly spaced deterministic phases.
                     repeat(count){i->shapes.add(ScenePrimitive(SceneShape.CIRCLE,x,y,radius,radius,c,dx,dy,period,motion,i.toDouble()/count,0.25))}
+                }else if(a[0]=="image"){
+                    // image slot x y width height opacity [dx dy period [wave]]
+                    require(a.size in listOf(7,10,11)&&shapes.size<MAX_DRAWABLES)
+                    require(a[1] in listOf("1","2","3","4"))
+                    val slot=a[1].toInt()
+                    val x=num(a[2],0f,1f);val y=num(a[3],0f,1f)
+                    val w=num(a[4],0.001f,1f);val h=num(a[5],0.001f,1f)
+                    val alpha=(num(a[6],0f,1f)*255+0.5f).toInt()
+                    val dx=if(a.size>7)num(a[7],-1f,1f) else 0f
+                    val dy=if(a.size>7)num(a[8],-1f,1f) else 0f
+                    val period=if(a.size>7)num(a[9],1f,120f) else 1f
+                    val motion=if(a.size==11)wave(a[10]) else SceneWave.SIN
+                    shapes.add(ScenePrimitive(SceneShape.IMAGE,x,y,w,h,(alpha shl 24) or 0xffffff,dx,dy,period,motion,imageSlot=slot))
                 }else{
                     val circle=a[0]=="circle"
                     require(circle||a[0]=="rect"||a[0]=="ellipse")

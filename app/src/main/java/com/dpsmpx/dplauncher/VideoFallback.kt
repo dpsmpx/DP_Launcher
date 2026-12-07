@@ -36,7 +36,7 @@ internal object VideoFallback{
             val configs=arrayOfNulls<EGLConfig>(1);val count=IntArray(1)
             val attributes=intArrayOf(EGL14.EGL_SURFACE_TYPE,EGL14.EGL_WINDOW_BIT,
                 EGL14.EGL_RENDERABLE_TYPE,EGL14.EGL_OPENGL_ES2_BIT,EGL14.EGL_RED_SIZE,8,
-                EGL14.EGL_GREEN_SIZE,8,EGL14.EGL_BLUE_SIZE,8,EGL14.EGL_ALPHA_SIZE,0,EGL14.EGL_NONE)
+                EGL14.EGL_GREEN_SIZE,8,EGL14.EGL_BLUE_SIZE,8,EGL14.EGL_ALPHA_SIZE,8,EGL14.EGL_NONE)
             if(!EGL14.eglChooseConfig(display,attributes,0,configs,0,1,count,0)||count[0]==0)return false
             val config=configs[0] ?: return false
             context=EGL14.eglCreateContext(display,config,EGL14.EGL_NO_CONTEXT,

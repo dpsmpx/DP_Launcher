@@ -1441,6 +1441,10 @@ class HomeActivity : Activity() {
         if(requestCode==WidgetShelf.BIND_REQUEST||requestCode==WidgetShelf.CONFIG_REQUEST){
             widgetResult(requestCode,resultCode,data);return
         }
+        if(requestCode in 818..821){
+            if(resultCode==RESULT_OK&&!loadFailed&&!workspace.locked)data?.data?.let{importDslImage(requestCode-817,it)}
+            return
+        }
         if(requestCode==817){
             if(resultCode==RESULT_OK&&!loadFailed&&!workspace.locked)data?.data?.let(::prepareVideo)
             return
@@ -1892,7 +1896,8 @@ class HomeActivity : Activity() {
             getString(R.string.wallpaper_dsl_reset),
             getString(R.string.wallpaper_solid),
             getString(R.string.wallpaper_gif),
-            getString(R.string.wallpaper_video)
+            getString(R.string.wallpaper_video),
+            getString(R.string.wallpaper_dsl_images)
         )
         AlertDialog.Builder(this).setTitle(R.string.wallpaper_dp).setItems(options){_,i->
             when(i){
@@ -1931,8 +1936,42 @@ class HomeActivity : Activity() {
                 11->solidWallpaperMenu()
                 12->gifWallpaperMenu()
                 13->videoWallpaperMenu()
+                14->dslImagesMenu()
             }
         }.setNegativeButton(android.R.string.cancel,null).show()
+    }
+    private fun dslImagesMenu(){
+        if(workspace.locked){documentMessage(R.string.backup_locked);return}
+        val slots=(1..4).map{slot->getString(R.string.wallpaper_image_slot,slot)+": "+getString(
+            if(DslImageStore.file(this,slot).baseFile.exists())R.string.wallpaper_on else R.string.wallpaper_off)}
+        AlertDialog.Builder(this).setTitle(R.string.wallpaper_dsl_images).setItems(slots.toTypedArray()){_,i->
+            val slot=i+1
+            AlertDialog.Builder(this).setTitle(getString(R.string.wallpaper_image_slot,slot))
+                .setItems(arrayOf(getString(R.string.wallpaper_image_import),getString(R.string.wallpaper_image_remove))){_,action->
+                    if(workspace.locked){documentMessage(R.string.backup_locked);return@setItems}
+                    if(action==0)pickDocument(false,817+slot,"image/*","")
+                    else{
+                        DslImageStore.remove(this,slot);DslImageStore.notifyChanged(this)
+                        dslImagesMenu()
+                    }
+                }.setNegativeButton(android.R.string.cancel,null).show()
+        }.setNegativeButton(android.R.string.cancel,null).show()
+    }
+    private fun importDslImage(slot:Int,uri:Uri){
+        if(documentBusy||workspace.locked)return
+        documentBusy=true
+        documentWorker.execute{
+            val result=runCatching{
+                val bytes=(contentResolver.openInputStream(uri) ?: error("Cannot open image")).use(DslImageStore::read)
+                DslImageStore.save(this,slot,bytes)
+            }
+            runOnUiThread{
+                documentBusy=false
+                if(result.isSuccess)DslImageStore.notifyChanged(this)
+                if(isDestroyed||isFinishing)return@runOnUiThread
+                if(result.isSuccess)dslImagesMenu() else documentMessage(R.string.wallpaper_image_invalid)
+            }
+        }
     }
     private fun editWallpaperDsl(){
         val edit=EditText(this).apply{

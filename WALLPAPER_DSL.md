@@ -11,9 +11,9 @@ rect 0.7 0.65 0.24 0.18 #99748cf5 -0.10 0.08 12
 
 - Required exact header `DPW 1`, then one opaque diagonal gradient `background #RRGGBB #RRGGBB`.
 - `circle x y radius color [dx dy period]`, `rect x y width height color [dx dy period]`, `ellipse x y width height color [dx dy period]`. Centers and rectangle sizes relative to viewport, circle radius relative to shorter side. Coordinates 0–1, sizes 0.001–1. Colors #RRGGBB or #AARRGGBB; optional sinusoidal offset amplitudes -1–1 and period 1–120 seconds. Decimal notation only. Blank lines and full-line // comments allowed.
-- Maximum 8192 UTF-16 characters, 24 drawing commands and 64 expanded drawables. At most 32 particles per command. No user loops, general expressions, network, file access, executable code, external resources or event access. Parse only on settings changes, fixed bounded Canvas operations per frame. FPS, intensity (shape opacity), speed and static mode use existing controls; built-in palette/effect do not affect a custom scene. Static scenes do not schedule animation. Existing visibility/power gates apply.
+- Maximum 8192 UTF-16 characters, 24 drawing commands and 64 expanded drawables. At most 32 particles per command. No user loops, general expressions, network, file access, executable code, arbitrary resource access or event access. Parse only on settings changes, fixed bounded Canvas operations per frame. FPS, intensity (shape opacity), speed and static mode use existing controls; built-in palette/effect do not affect a custom scene. Static scenes do not schedule animation. Existing visibility/power gates apply.
 - Invalid stored scene falls back to selected built-in preset. Backup import rejects invalid source. The draft is not stored before Apply. No new permissions.
-- Version 1 is an engineering choice, not a complete implementation of the proposed DSL; images, general expressions, events, GIF and video are future work. Device battery/performance and system wallpaper selection still require real-device acceptance.
+- Version 1 is an engineering choice, not a complete implementation of the proposed DSL; general expressions and events are future DSL work. Device battery/performance and system wallpaper selection still require real-device acceptance.
 
 Solid color is a separate mode under Wallpaper. Choose standard swatches or full HSV/HEX, preview and apply. Clear solid to return to the previous scene; selecting a new preset or applying a scene also exits solid mode. No per-frame animation is scheduled for a solid color.
 
@@ -30,3 +30,16 @@ ellipse .5 .5 .18 .12 #88648CF5 .05 0 8 triangle
 - Append optional `sin`, `cos`, `triangle` or `saw` after the existing motion period on any animated primitive. Default sin is backward compatible. All functions are periodic and bounded to [-1,1]. Triangle starts at -1, peaks at half cycle; saw starts at -1 and rises to 1 before resetting. General arithmetic or arbitrary function calls are not supported.
 - Particle groups expand only during parsing. Rendering is stateless with a fixed maximum of 64 Canvas shape draws plus background per frame; no growing buffers or per-frame particle allocations. Existing FPS, visibility, power saver, speed and static-mode gates remain. Static mode uses time zero, not the most recent animated frame.
 - New commands are additive to DPW 1; older app versions reject unsupported commands instead of interpreting them differently. Diagnostics identify the actual source line even with comments. Physical performance and power use still need measurement.
+
+## Local image slots (dev.36)
+
+Import a PNG/JPEG via DP wallpaper > DSL images into slots 1–4 (max 1 MiB and 512 px per side each). Then use e.g.:
+
+```
+DPW 1
+background #000000 #142C48
+image 1 .5 .5 .6 .4 .9
+image 2 .5 .3 .2 .2 1 .1 .05 6 sin
+```
+
+`image slot x y width height opacity [dx dy period [wave]]`: normalized center and rectangle, stretch to rectangle, opacity 0–1 multiplied by intensity. Counts as one drawable. Missing/unavailable slot is skipped. Images are stored locally; backup carries the DSL source but not slot files. Reimport corresponding slots after reinstall or transfer. No arbitrary paths, URI loading, EXIF orientation adjustment, or image animation. Static slots decoded only on demand; loaded images released on visibility loss. System and internal Canvas wallpaper share this implementation.

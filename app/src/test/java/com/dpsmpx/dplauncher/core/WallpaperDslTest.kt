@@ -76,6 +76,17 @@ class WallpaperDslTest{
         val error=runCatching{WallpaperDsl.parse(prefix+"// comment\n\ninvalid")}.exceptionOrNull()
         assertEquals("Invalid command at line 5",error?.message)
     }
+    @Test fun imageSlotsAndMotionAreBounded(){
+        val prefix="DPW 1\nbackground #000000 #ffffff\n"
+        val command="image 2 .5 .5 .4 .3 .75 .1 .2 4 cos"
+        val scene=WallpaperDsl.parse(prefix+command)
+        assertEquals(setOf(2),scene.imageSlots)
+        assertEquals(SceneShape.IMAGE,scene.shapes.single().shape)
+        assertEquals(191,scene.shapes.single().color ushr 24)
+        assertTrue(scene.animated)
+        for(bad in listOf("image 0 .5 .5 .4 .3 1","image 5 .5 .5 .4 .3 1","image ../a .5 .5 .4 .3 1","image 1 .5 .5 .4 .3 2","image 1 .5 .5 .4 .3 1 0 0 0"))
+            assertTrue(bad,runCatching{WallpaperDsl.parse(prefix+bad)}.isFailure)
+    }
     @Test fun boundsSourceAndPrimitiveCount(){
         val prefix="DPW 1\nbackground #000000 #ffffff\n"
         val command="circle .5 .5 .1 #ffffff\n"

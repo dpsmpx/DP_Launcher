@@ -87,6 +87,29 @@ class WallpaperRendererTest{
             assertEquals(android.graphics.Color.RED,bitmap.getPixel(20,20))
         }finally{bitmap.recycle()}
     }
+    @Test fun localImagePrimitiveRendersAndMissingSlotIsSafe(){
+        val source=Bitmap.createBitmap(8,8,Bitmap.Config.ARGB_8888)
+        val target=Bitmap.createBitmap(40,40,Bitmap.Config.ARGB_8888)
+        val output=java.io.ByteArrayOutputStream()
+        source.eraseColor(android.graphics.Color.RED)
+        assertTrue(source.compress(Bitmap.CompressFormat.PNG,100,output))
+        val decoded=DslImageStore.decode(output.toByteArray())
+        try{
+            val scene=WallpaperDsl.parse("DPW 1\nbackground #000000 #000000\nimage 1 .5 .5 .5 .5 1")
+            val renderer=DpWallpaperRenderer();val config=WallpaperConfig(intensity=100)
+            renderer.draw(Canvas(target),config,0L,scene,mapOf(1 to decoded))
+            assertEquals(android.graphics.Color.RED,target.getPixel(20,20))
+            assertEquals(android.graphics.Color.BLACK,target.getPixel(0,0))
+            renderer.draw(Canvas(target),config,0L,scene)
+            assertEquals(android.graphics.Color.BLACK,target.getPixel(20,20))
+            val context=InstrumentationRegistry.getInstrumentation().targetContext
+            val docs=BackupDocuments(context,WorkspaceStore(context))
+            val values=mapOf("dpWallpaperDsl" to "DPW 1\nbackground #000000 #000000\nimage 1 .5 .5 .5 .5 1")
+            assertEquals(values,docs.decode(docs.encodeSettings(Workspace(),values)).settings)
+        }finally{source.recycle();target.recycle();decoded.recycle()}
+        assertTrue(runCatching{DslImageStore.decode(ByteArray(16))}.isFailure)
+        assertTrue(runCatching{DslImageStore.read(ByteArray(DslImageStore.MAX_BYTES+1).inputStream())}.isFailure)
+    }
     @Test fun portableWallpaperSettingsAndBounds(){
         val context=InstrumentationRegistry.getInstrumentation().targetContext
         val documents=BackupDocuments(context,WorkspaceStore(context))

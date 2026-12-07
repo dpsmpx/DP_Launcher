@@ -4,7 +4,7 @@ Lightweight, local-first Android launcher. Android 11+, target SDK 36. GPL-3.0-o
 
 [Requirements / требования](RESEARCH_AND_REQUIREMENTS.md) · [Roadmap](ROADMAP.md)
 
-**0.1.0-dev.35 — video fallback and surface tests, not a finished MVP.**
+**0.1.0-dev.36 — DSL local images and RGBA fallback correction, not a finished MVP.**
 Native HOME, personal and opt-in accessible additional-profile catalog, workspace persistence, basic grid/folders and search. Basic drag and continuous folder gesture are now implemented in source; Dev.27 Android CI and Android 15 instrumentation passed. Dev.28 adds native algorithmic wallpaper presets for in-launcher and system preview/application. Physical-device verification and dev.28 CI remain pending; do not use as a sole launcher yet.
 
 Build: JDK 17, Android SDK 36, Gradle 8.13. Run `gradle :app:testDebugUnitTest :app:assembleDebug`.
@@ -25,3 +25,5 @@ Dev.33: optional local H.264 MP4 video wallpaper within HOME. Dev.32 CI and emul
 Dev.34: separate video-only WallpaperService and Android confirmation; dev.33 Android CI and device QA green. New revision not yet verified. When the video service is stopped, Android may retain the last frame or show black; select a different system wallpaper to exit.
 
 Dev.35: best-effort static GPU fill after releasing system video, bounded internal player startup, and frame delivery / fallback color instrumentation. Dev.34 CI and emulator QA passed. New revision not yet verified.
+
+Dev.36: local PNG/JPEG slots in DSL; dev.35 Android CI green, device QA failed on RGBX vs RGBA mismatch. EGL now requests 8-bit alpha; device QA pending.

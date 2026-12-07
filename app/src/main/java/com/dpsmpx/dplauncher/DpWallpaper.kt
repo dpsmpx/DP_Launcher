@@ -40,9 +40,10 @@ internal object DpWallpaperSettings{
     fun relevant(key:String?)=key==null||key.startsWith("dpWallpaper")
 }
 
-/** Bounded Canvas primitives, no bitmaps, textures, scripts or per-frame object collections. */
+/** Bounded Canvas primitives and predecoded local images; no per-frame decoding. */
 internal class DpWallpaperRenderer{
-    private val paint=Paint(Paint.ANTI_ALIAS_FLAG)
+    private val paint=Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val imageRect=android.graphics.RectF()
     private var gradient:LinearGradient?=null
     private var oldWidth=0
     private var oldHeight=0
@@ -66,7 +67,7 @@ internal class DpWallpaperRenderer{
     private var sceneHeight=0
     private var sceneStart=0
     private var sceneEnd=0
-    private fun drawScene(canvas:Canvas,scene:WallpaperScene,config:WallpaperConfig,elapsedMs:Long){
+    private fun drawScene(canvas:Canvas,scene:WallpaperScene,config:WallpaperConfig,elapsedMs:Long,images:Map<Int,android.graphics.Bitmap>){
         val w=canvas.width;val h=canvas.height
         if(sceneGradient==null||sceneWidth!=w||sceneHeight!=h||sceneStart!=scene.startColor||sceneEnd!=scene.endColor){
             sceneWidth=w;sceneHeight=h;sceneStart=scene.startColor;sceneEnd=scene.endColor
@@ -85,16 +86,23 @@ internal class DpWallpaperRenderer{
             when(shape.shape){
                 SceneShape.CIRCLE->canvas.drawCircle(x,y,shape.w*min(w,h),paint)
                 SceneShape.ELLIPSE->canvas.drawOval(x-shape.w*w/2,y-shape.h*h/2,x+shape.w*w/2,y+shape.h*h/2,paint)
+                SceneShape.IMAGE->{
+                    val bitmap=images[shape.imageSlot]
+                    if(bitmap!=null){
+                        imageRect.set(x-shape.w*w/2,y-shape.h*h/2,x+shape.w*w/2,y+shape.h*h/2)
+                        canvas.drawBitmap(bitmap,null,imageRect,paint)
+                    }
+                }
                 SceneShape.RECT->canvas.drawRect(x-shape.w*w/2,y-shape.h*h/2,x+shape.w*w/2,y+shape.h*h/2,paint)
             }
         }
         paint.alpha=255
     }
-    fun draw(canvas:Canvas,config:WallpaperConfig,elapsedMs:Long,scene:WallpaperScene?=null){
+    fun draw(canvas:Canvas,config:WallpaperConfig,elapsedMs:Long,scene:WallpaperScene?=null,images:Map<Int,android.graphics.Bitmap> = emptyMap()){
         val w=canvas.width;val h=canvas.height
         if(w<=0||h<=0)return
         if(config.solidColor!=null){canvas.drawColor(config.solidColor);return}
-        if(scene!=null){drawScene(canvas,scene,config.bounded(),elapsedMs);return}
+        if(scene!=null){drawScene(canvas,scene,config.bounded(),elapsedMs,images);return}
         prepare(w,h,config.palette)
         paint.style=Paint.Style.FILL;paint.alpha=255;paint.shader=gradient
         canvas.drawRect(0f,0f,w.toFloat(),h.toFloat(),paint)
@@ -165,22 +173,24 @@ internal class DpWallpaperView(context:Context,private val previewScene:Wallpape
     private val power=context.getSystemService(PowerManager::class.java)
     private fun readConfig()=DpWallpaperSettings.read(context).let{if(previewScene!=null)it.copy(solidColor=null) else if(VideoWallpaperStore.selected(context)!=null)it.copy(still=true) else it}
     private val gif=GifPlayback(context.applicationContext){invalidate()}
+    private val assets=DslImagePlayback(context.applicationContext){invalidate()}
     private var config=readConfig()
     private var scene=previewScene ?: DpWallpaperSettings.scene(context)
-    private fun refreshGif(){gif.select(if(previewScene==null&&config.solidColor==null&&isAttachedToWindow&&isShown&&windowVisibility==VISIBLE)GifWallpaperStore.selected(context) else null)}
+    private fun refreshAssets(){assets.select(if(config.solidColor==null&&isAttachedToWindow&&isShown&&windowVisibility==VISIBLE)scene?.imageSlots.orEmpty() else emptySet())}
+    private fun refreshGif(){refreshAssets();gif.select(if(previewScene==null&&config.solidColor==null&&isAttachedToWindow&&isShown&&windowVisibility==VISIBLE)GifWallpaperStore.selected(context) else null)}
     private val signals=WallpaperSignals(context){config=readConfig();scene=previewScene ?: DpWallpaperSettings.scene(context);refreshGif();invalidate()}
     init{importantForAccessibility=IMPORTANT_FOR_ACCESSIBILITY_NO;isClickable=false;isFocusable=false}
     override fun onAttachedToWindow(){super.onAttachedToWindow();signals.start();config=readConfig();scene=previewScene ?: DpWallpaperSettings.scene(context);refreshGif();invalidate()}
-    override fun onDetachedFromWindow(){gif.clear();signals.stop();super.onDetachedFromWindow()}
-    override fun onWindowVisibilityChanged(visibility:Int){super.onWindowVisibilityChanged(visibility);if(visibility==VISIBLE){refreshGif();invalidate()}else gif.clear()}
-    override fun onVisibilityAggregated(isVisible:Boolean){super.onVisibilityAggregated(isVisible);if(isVisible){refreshGif();invalidate()}else gif.clear()}
+    override fun onDetachedFromWindow(){assets.clear();gif.clear();signals.stop();super.onDetachedFromWindow()}
+    override fun onWindowVisibilityChanged(visibility:Int){super.onWindowVisibilityChanged(visibility);if(visibility==VISIBLE){refreshGif();invalidate()}else{assets.clear();gif.clear()}}
+    override fun onVisibilityAggregated(isVisible:Boolean){super.onVisibilityAggregated(isVisible);if(isVisible){refreshGif();invalidate()}else{assets.clear();gif.clear()}}
     override fun onDraw(canvas:Canvas){
         super.onDraw(canvas)
         val interactive=power.isInteractive
         val movie=gif.frame
         val animate=WallpaperPolicy.animate(config,isShown&&windowVisibility==VISIBLE,isAttachedToWindow,interactive,power.isPowerSaveMode)&&(movie?.animated ?: (scene?.animated!=false))
         val elapsed=if(animate)SystemClock.elapsedRealtime() else 0L
-        if(movie!=null)movie.draw(canvas,config,elapsed) else renderer.draw(canvas,config,elapsed,scene)
+        if(movie!=null)movie.draw(canvas,config,elapsed) else renderer.draw(canvas,config,elapsed,scene,assets.images)
         if(animate)postInvalidateDelayed(WallpaperPolicy.frameDelay(config))
     }
 }
@@ -198,7 +208,8 @@ class DpWallpaperService:WallpaperService(){
         private var dead=false
         private val frame=Runnable{drawFrame()}
         private val gif=GifPlayback(this@DpWallpaperService){requestFrame()}
-        private fun refreshGif(){gif.select(if(visible&&ready&&config.solidColor==null)GifWallpaperStore.selected(this@DpWallpaperService) else null)}
+        private val assets=DslImagePlayback(this@DpWallpaperService){requestFrame()}
+        private fun refreshGif(){assets.select(if(visible&&ready&&config.solidColor==null)scene?.imageSlots.orEmpty() else emptySet());gif.select(if(visible&&ready&&config.solidColor==null)GifWallpaperStore.selected(this@DpWallpaperService) else null)}
         private val signals=WallpaperSignals(this@DpWallpaperService){
             config=DpWallpaperSettings.read(this@DpWallpaperService);scene=DpWallpaperSettings.scene(this@DpWallpaperService);refreshGif();requestFrame()
         }
@@ -214,10 +225,10 @@ class DpWallpaperService:WallpaperService(){
             super.onSurfaceChanged(holder,format,width,height);ready=width>0&&height>0;refreshGif();requestFrame()
         }
         override fun onSurfaceDestroyed(holder:SurfaceHolder){
-            ready=false;gif.clear();handler.removeCallbacks(frame);super.onSurfaceDestroyed(holder)
+            ready=false;assets.clear();gif.clear();handler.removeCallbacks(frame);super.onSurfaceDestroyed(holder)
         }
         override fun onDestroy(){
-            dead=true;ready=false;visible=false;gif.clear();handler.removeCallbacks(frame);signals.stop();super.onDestroy()
+            dead=true;ready=false;visible=false;assets.clear();gif.clear();handler.removeCallbacks(frame);signals.stop();super.onDestroy()
         }
         private fun requestFrame(){
             handler.removeCallbacks(frame)
@@ -230,7 +241,7 @@ class DpWallpaperService:WallpaperService(){
             val success=runCatching{
                 val canvas=surfaceHolder.lockCanvas() ?: return@runCatching false
                 try{val elapsed=if(animate)SystemClock.elapsedRealtime() else 0L
-                    if(movie!=null)movie.draw(canvas,config,elapsed) else renderer.draw(canvas,config,elapsed,scene)}
+                    if(movie!=null)movie.draw(canvas,config,elapsed) else renderer.draw(canvas,config,elapsed,scene,assets.images)}
                 finally{surfaceHolder.unlockCanvasAndPost(canvas)}
                 true
             }.getOrDefault(false)
