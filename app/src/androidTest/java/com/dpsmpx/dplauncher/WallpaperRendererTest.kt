@@ -110,6 +110,23 @@ class WallpaperRendererTest{
         assertTrue(runCatching{DslImageStore.decode(ByteArray(16))}.isFailure)
         assertTrue(runCatching{DslImageStore.read(ByteArray(DslImageStore.MAX_BYTES+1).inputStream())}.isFailure)
     }
+    @Test fun customMathMotionMovesPixelsAndRoundtrips(){
+        val raw="DPW 1\nbackground #000000 #000000\ncircle calc(1/2) .5 .05 #ffffff .25 0 4 expr(sin(p))"
+        val scene=WallpaperDsl.parse(raw)
+        val bitmap=Bitmap.createBitmap(100,100,Bitmap.Config.ARGB_8888)
+        try{
+            val renderer=DpWallpaperRenderer();val config=WallpaperConfig(intensity=100)
+            renderer.draw(Canvas(bitmap),config,1000L,scene)
+            assertEquals(android.graphics.Color.WHITE,bitmap.getPixel(75,50))
+            renderer.draw(Canvas(bitmap),config.copy(still=true),1000L,scene)
+            assertEquals(android.graphics.Color.WHITE,bitmap.getPixel(50,50))
+            assertEquals(android.graphics.Color.BLACK,bitmap.getPixel(75,50))
+        }finally{bitmap.recycle()}
+        val context=InstrumentationRegistry.getInstrumentation().targetContext
+        val docs=BackupDocuments(context,WorkspaceStore(context))
+        val values=mapOf("dpWallpaperDsl" to raw)
+        assertEquals(values,docs.decode(docs.encodeSettings(Workspace(),values)).settings)
+    }
     @Test fun portableWallpaperSettingsAndBounds(){
         val context=InstrumentationRegistry.getInstrumentation().targetContext
         val documents=BackupDocuments(context,WorkspaceStore(context))

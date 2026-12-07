@@ -45,3 +45,16 @@ image 2 .5 .3 .2 .2 1 .1 .05 6 sin
 `image slot x y width height opacity [dx dy period [wave]]`: normalized center and rectangle, stretch to rectangle, opacity 0–1 multiplied by intensity. Counts as one drawable. Missing/unavailable slot is skipped. Images are stored locally; backup carries the DSL source but not slot files. Reimport corresponding slots after reinstall or transfer. No arbitrary paths, URI loading, EXIF orientation adjustment, or image animation. Static slots decoded only on demand; loaded images released on visibility loss. System and internal Canvas wallpaper share this implementation.
 
 Dev.37: use Backup > Export/Import wallpaper media archive to transfer the DSL and its slot files together. This separate ZIP is unencrypted and replaces only wallpaper settings and resources after confirmation. The ordinary workspace backup still carries DSL source without image bytes.
+
+## Mathematical expressions (dev.38)
+
+```
+DPW 1
+background #000000 #142C48
+circle calc(1/2) .5 calc(.1*2) #ffffff .25 0 4 expr(sin(p)*.7+cos(p*2)*.3)
+image 1 .5 .3 .2 .2 calc(1/2) .1 .05 6 expr(abs(sin(p)))
+```
+
+- `calc(expression)` replaces a decimal numeric argument (not count, slot, or color). Evaluated at parse time; original argument limits still apply. `expr(expression)` replaces the optional named waveform after dx dy period, for all animated primitives and particle groups. Variable `p` is fractional cycle phase [0,1), including existing particle phase offsets; it is forbidden in calc.
+- Operators + - * /, unary +/-, parentheses, sin(x), cos(x) (argument in cycles), abs(x), min(x,y), max(x,y), clamp(x) to [-1,1]. No whitespace inside expression token, exponent notation, general variables or user functions. Constants 0–999 (signed via unary minus). Intermediate results saturate to +/-1000; near-zero division returns zero; waveform output clamped to [-1,1]. No exceptions or unbounded loops during rendering.
+- Per expression: max 128 characters, 32 nodes, depth 8. Combined scene drawing limits unchanged. Existing sin/cos/triangle/saw names retain their behavior. Older app versions reject new commands. Physical performance and events remain open.

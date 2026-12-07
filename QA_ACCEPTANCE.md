@@ -80,3 +80,5 @@ Dev.34 CI 47890295111 / Device QA 47890294950 green. Dev.35 adds actual video bu
 Dev.35 Android CI 47891780142 green; Device QA 47891780185 failed due to RGBX/RGBA buffer format mismatch. Dev.36 explicitly requests alpha 8 and retains RGB pixel test with opaque-alpha assertion. Also adds local DSL image syntax and bitmap tests. New results pending.
 
 Dev.36 Android CI 47893955302 / Device QA 47893955215 green. Dev.37 adds explicit wallpaper ZIP archive and staging/rejection tests. Full SAF export/import, durable activation/recovery under process death, archive encryption and playback after transfer not verified.
+
+Dev.37 CI 47895625960 / Device QA 47895626012 green. Dev.38 adds bounded arithmetic/motion parser tests and pixel/static/backup instrumentation; new results pending. Physical frame-time and power not measured.

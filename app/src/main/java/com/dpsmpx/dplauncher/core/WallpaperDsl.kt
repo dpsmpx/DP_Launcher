@@ -23,9 +23,10 @@ enum class SceneWave{
 }
 data class ScenePrimitive(val shape:SceneShape,val x:Float,val y:Float,val w:Float,val h:Float,
                           val color:Int,val dx:Float,val dy:Float,val period:Float,
-                          val wave:SceneWave=SceneWave.SIN,val phase:Double=0.0,val yPhase:Double=0.0,val imageSlot:Int?=null){
-    fun offset(seconds:Double):Float=wave.evaluate(seconds/period+phase)
-    fun offsetY(seconds:Double):Float=if(yPhase==0.0)offset(seconds) else wave.evaluate(seconds/period+phase+yPhase)
+                          val wave:SceneWave=SceneWave.SIN,val phase:Double=0.0,val yPhase:Double=0.0,val imageSlot:Int?=null,val motionExpression:SceneExpression?=null){
+    private fun evaluate(cycles:Double)=motionExpression?.motion(cycles) ?: wave.evaluate(cycles)
+    fun offset(seconds:Double):Float=evaluate(seconds/period+phase)
+    fun offsetY(seconds:Double):Float=if(yPhase==0.0)offset(seconds) else evaluate(seconds/period+phase+yPhase)
 }
 data class WallpaperScene(val startColor:Int,val endColor:Int,val shapes:List<ScenePrimitive>){
     val animated=shapes.any{it.dx!=0f||it.dy!=0f}
@@ -63,9 +64,9 @@ object WallpaperDsl{
                     val x=num(a[2],0f,1f);val y=num(a[3],0f,1f)
                     val radius=num(a[4],0.001f,1f);val c=color(a[5])
                     val dx=num(a[6],-1f,1f);val dy=num(a[7],-1f,1f);val period=num(a[8],1f,120f)
-                    val motion=if(a.size==10)wave(a[9]) else SceneWave.SIN
+                    val (motion,formula)=motion(a.getOrNull(9))
                     // Expand once at parse time, with evenly spaced deterministic phases.
-                    repeat(count){i->shapes.add(ScenePrimitive(SceneShape.CIRCLE,x,y,radius,radius,c,dx,dy,period,motion,i.toDouble()/count,0.25))}
+                    repeat(count){i->shapes.add(ScenePrimitive(SceneShape.CIRCLE,x,y,radius,radius,c,dx,dy,period,motion,i.toDouble()/count,0.25,motionExpression=formula))}
                 }else if(a[0]=="image"){
                     // image slot x y width height opacity [dx dy period [wave]]
                     require(a.size in listOf(7,10,11)&&shapes.size<MAX_DRAWABLES)
@@ -77,8 +78,8 @@ object WallpaperDsl{
                     val dx=if(a.size>7)num(a[7],-1f,1f) else 0f
                     val dy=if(a.size>7)num(a[8],-1f,1f) else 0f
                     val period=if(a.size>7)num(a[9],1f,120f) else 1f
-                    val motion=if(a.size==11)wave(a[10]) else SceneWave.SIN
-                    shapes.add(ScenePrimitive(SceneShape.IMAGE,x,y,w,h,(alpha shl 24) or 0xffffff,dx,dy,period,motion,imageSlot=slot))
+                    val (motion,formula)=motion(a.getOrNull(10))
+                    shapes.add(ScenePrimitive(SceneShape.IMAGE,x,y,w,h,(alpha shl 24) or 0xffffff,dx,dy,period,motion,imageSlot=slot,motionExpression=formula))
                 }else{
                     val circle=a[0]=="circle"
                     require(circle||a[0]=="rect"||a[0]=="ellipse")
@@ -91,12 +92,17 @@ object WallpaperDsl{
                     val dx=if(a.size>base)num(a[base],-1f,1f) else 0f
                     val dy=if(a.size>base)num(a[base+1],-1f,1f) else 0f
                     val period=if(a.size>base)num(a[base+2],1f,120f) else 1f
-                    val motion=if(a.size==base+4)wave(a[base+3]) else SceneWave.SIN
-                    shapes.add(ScenePrimitive(when(a[0]){"circle"->SceneShape.CIRCLE;"ellipse"->SceneShape.ELLIPSE;else->SceneShape.RECT},x,y,w,h,c,dx,dy,period,motion))
+                    val (motion,formula)=motion(a.getOrNull(base+3))
+                    shapes.add(ScenePrimitive(when(a[0]){"circle"->SceneShape.CIRCLE;"ellipse"->SceneShape.ELLIPSE;else->SceneShape.RECT},x,y,w,h,c,dx,dy,period,motion,motionExpression=formula))
                 }
             }catch(e:IllegalArgumentException){throw IllegalArgumentException("Invalid command at line "+lineNumber,e)}
         }
         return WallpaperScene(start,end,shapes.toList())
+    }
+    private fun motion(s:String?):Pair<SceneWave,SceneExpression?>{
+        if(s==null)return SceneWave.SIN to null
+        if(s.startsWith("expr(")&&s.endsWith(")"))return SceneWave.SIN to SceneExpression.parse(s.substring(5,s.length-1),true)
+        return wave(s) to null
     }
     private fun wave(s:String):SceneWave=when(s){
         "sin"->SceneWave.SIN;"cos"->SceneWave.COS;"triangle"->SceneWave.TRIANGLE;"saw"->SceneWave.SAW
@@ -108,7 +114,8 @@ object WallpaperDsl{
         return (if(s.length==7)v or 0xff000000L else v).toInt()
     }
     private fun num(s:String,min:Float,max:Float):Float{
-        require(decimal.matches(s))
-        return s.toFloat().also{require(it.isFinite()&&it in min..max)}
+        val value=if(s.startsWith("calc(")&&s.endsWith(")"))SceneExpression.parse(s.substring(5,s.length-1),false).evaluate(0.0).toFloat()
+            else {require(decimal.matches(s));s.toFloat()}
+        return value.also{require(it.isFinite()&&it in min..max)}
     }
 }
