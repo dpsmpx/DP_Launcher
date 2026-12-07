@@ -171,4 +171,10 @@
 <string name="folder_accessibility">Folder: %1$s</string>
     <string name="folder_modes">Access modes for this folder</string>
     <string name="folder_inherit">Use global settings</string>
+    <string name="backup_external_copies">Copies in external directory</string>
+    <string name="backup_now">Create backup now</string>
+    <string name="backup_protected">Encrypted</string>
+    <string name="backup_unprotected">Unencrypted</string>
+    <string name="backup_no_external">Select an external directory in automatic backup settings first</string>
+    <string name="backup_now_confirm">Destination: %1$s. Protection: %2$s. Keep up to %3$d latest copies; older copies will be removed according to your retention settings.</string>
 </resources>

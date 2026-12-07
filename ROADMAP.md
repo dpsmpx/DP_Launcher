@@ -172,3 +172,10 @@ Engineering choices: AGP 8.13.2, Gradle 8.13, Kotlin 2.2.21, JDK 17, no UI depen
 ### Dev.19 follow-up 3
 - Android CI 47848100072 green. Device QA 47848100159: 11/13; both drag fixtures timed out despite attached laid-out GridView with 48 children. Previous readiness hypothesis insufficient.
 - Replace screen coordinates with a window-local parent-chain geometry utility for hit testing, scrolling and floating icon placement. Avoid recycled child screen-location/attachment flags in fixtures; derive visible clipped geometry and cross-check GridView.pointToPosition. Add independent Android geometry regression. Preserve 300 ms activation and commit/cancel checks. Await CI.
+
+## Increment 20 — external backup browser and on-demand snapshots
+- Dev.19 Android CI 47849489059 and Device QA 47849489050 both green: 69 JVM + 14 instrumented tests, zero skips, debug APK 3,004,076 bytes. Long-press, committed drag and cancellation verified on API35 direct Activity dispatch.
+- External SAF backup browser for explicitly selected tree: newest completed unique copies, timestamp and encryption status, restore through existing password/preview/journal path or explicit Sharesheet. No folder creation on read; revalidate selected document and grant, reject ambiguous folder/names, verify renamed document before retention.
+- Create backup now with explicit destination/protection/retention confirmation; shares existing serialized automatic backup execution and encryption policy, works even if schedules disabled. Add one JVM and one Android missing-grant test.
+- Disposable emulator benchmark reports five force-stop/activity start measurements, PSS and gfxinfo after instrumented tests; no physical-device inference, benchmark failure warning separate from test success. Positive SAF provider grant/write remains unverified. Signed release still requires manual workflow and secrets.
+- Next: widget host integration, icon packs, positive SAF verification and real-device acceptance.

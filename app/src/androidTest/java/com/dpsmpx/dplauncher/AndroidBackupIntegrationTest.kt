@@ -44,4 +44,10 @@ class AndroidBackupIntegrationTest{
         val tree=Uri.parse("content://com.dpsmpx.invalid.qa/tree/no-permission")
         assertTrue(runCatching{SafBackupTarget(ctx,tree).write("test",false,2){false}}.isFailure)
     }
+    @Test fun externalBrowseWithoutGrantFailsClosed(){
+        val ctx=InstrumentationRegistry.getInstrumentation().targetContext
+        val target=SafBackupTarget(ctx,Uri.parse("content://com.dpsmpx.invalid.qa/tree/no-permission"))
+        assertTrue(runCatching{target.copies()}.isFailure)
+        assertTrue(runCatching{target.read(SafBackupTarget.Copy("other","other.json"))}.isFailure)
+    }
 }

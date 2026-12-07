@@ -7,6 +7,7 @@ on:
       - 'app/src/androidTest/**'
       - 'app/src/main/java/com/dpsmpx/dplauncher/HomeActivity.kt'
       - '.github/workflows/device-qa.yml'
+      - 'scripts/emulator-benchmark.sh'
 permissions:
   contents: read
 jobs:
@@ -51,6 +52,7 @@ jobs:
             adb shell input keyevent KEYCODE_WAKEUP
             adb shell wm dismiss-keyguard || true
             gradle --no-daemon :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.dpDisposable=true
+            DP_DISPOSABLE_EMULATOR=true bash scripts/emulator-benchmark.sh || echo '::warning::Emulator benchmark did not complete'
       - name: Upload device reports
         if: always()
         uses: actions/upload-artifact@v4
@@ -59,4 +61,5 @@ jobs:
           path: |
             app/build/reports/androidTests/
             app/build/outputs/androidTest-results/
+            app/build/reports/emulator-benchmark/
           if-no-files-found: warn

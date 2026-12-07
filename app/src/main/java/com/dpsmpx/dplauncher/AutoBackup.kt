@@ -16,6 +16,7 @@ import com.dpsmpx.dplauncher.core.BackupCrypto
 object AutoBackup {
     const val PERIODIC=7411
     const val CHANGE=7412
+    const val MANUAL=7413
     private const val DAY=86400000L
     private val lock=Any()
     fun config(context:Context)=context.getSharedPreferences("auto_backup",Context.MODE_PRIVATE)
@@ -43,7 +44,9 @@ object AutoBackup {
         ?.sortedByDescending{it.name} ?: emptyList()
     fun run(context:Context,job:Int,stopped:()->Boolean):Boolean=synchronized(lock){
         val p=config(context)
-        if(job==PERIODIC&&!p.getBoolean("periodic",false)||job==CHANGE&&!p.getBoolean("changes",false)||stopped())return@synchronized true
+        require(job in setOf(PERIODIC,CHANGE,MANUAL))
+        if(stopped())return@synchronized false
+        if(job==PERIODIC&&!p.getBoolean("periodic",false)||job==CHANGE&&!p.getBoolean("changes",false))return@synchronized true
         try{
             val raw=synchronized(WorkspaceStore.IO_LOCK){
                 val store=WorkspaceStore(context)

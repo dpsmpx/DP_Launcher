@@ -171,4 +171,10 @@
 <string name="folder_accessibility">Папка: %1$s</string>
     <string name="folder_modes">Режимы доступа этой папки</string>
     <string name="folder_inherit">Общие настройки</string>
+    <string name="backup_external_copies">Копии во внешнем каталоге</string>
+    <string name="backup_now">Создать копию сейчас</string>
+    <string name="backup_protected">Зашифровано</string>
+    <string name="backup_unprotected">Без шифрования</string>
+    <string name="backup_no_external">Сначала выберите внешний каталог в настройках авторезервирования</string>
+    <string name="backup_now_confirm">Каталог: %1$s. Защита: %2$s. Сохранится до %3$d последних копий; более старые копии будут удалены согласно настройкам.</string>
 </resources>
