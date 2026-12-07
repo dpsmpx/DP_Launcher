@@ -79,4 +79,19 @@
 <string name="backup_saved">Operation completed</string>
 <string name="inventory_summary">Total: %1$d · installed: %2$d · missing: %3$d. Current-profile visible apps only. Nothing is installed automatically.</string>
 <string name="backup_summary">Items: %1$d · folders: %2$d · missing apps: %3$d. Current layout will be replaced; a recovery copy is saved. Missing apps are remembered for restoration.</string>
+<string name="backup_encrypt_export">Export with password</string>
+<string name="backup_share">Share backup</string>
+<string name="backup_share_plain">Share unencrypted</string>
+<string name="backup_auto">Automatic backup</string>
+<string name="backup_local">Local automatic copies</string>
+<string name="backup_password">Backup password</string>
+<string name="backup_password_error">Enter a matching nonempty password</string>
+<string name="backup_never">No copies yet</string>
+<string name="backup_periodic">Scheduled</string>
+<string name="backup_changes">After layout changes</string>
+<string name="backup_interval">Interval (days)</string>
+<string name="backup_retention">Number of copies</string>
+<string name="backup_auto_encrypted">Encrypt automatic copies (Keystore)</string>
+<string name="backup_last">Last successful backup</string>
+<string name="backup_disable_encryption">Future automatic copies will be unencrypted. Existing copies will not change.</string>
 </resources>

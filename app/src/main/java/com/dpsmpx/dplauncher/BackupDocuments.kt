@@ -60,12 +60,12 @@ class BackupDocuments(private val context:Context,private val store:WorkspaceSto
         val input=context.contentResolver.openInputStream(uri) ?: error("Cannot open document")
         return input.use{stream->
             val out=ByteArrayOutputStream();val buffer=ByteArray(8192)
-            while(true){val n=stream.read(buffer);if(n<0)break;require(out.size()+n<=MAX_BYTES);out.write(buffer,0,n)}
+            while(true){val n=stream.read(buffer);if(n<0)break;require(out.size()+n<=12*1024*1024);out.write(buffer,0,n)}
             out.toString("UTF-8")
         }
     }
     fun write(uri:Uri,raw:String){
-        val bytes=raw.toByteArray(Charsets.UTF_8);require(bytes.size<=MAX_BYTES)
+        val bytes=raw.toByteArray(Charsets.UTF_8);require(bytes.size<=12*1024*1024)
         val stream=context.contentResolver.openOutputStream(uri,"wt") ?: error("Cannot open destination")
         stream.use{it.write(bytes)}
     }

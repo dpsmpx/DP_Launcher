@@ -1,6 +1,6 @@
 # MVP implementation ledger
 
-Status: 0.1.0-dev.6; manual backup and inventory increment, not an MVP release.
+Status: 0.1.0-dev.7; encrypted and automatic backup increment, not an MVP release.
 
 ## Increment 1 — implemented in source, pending CI/device verification
 - Android project (Kotlin, native Views, API 30–36), GPL-3.0-only, HOME role.
@@ -49,6 +49,14 @@ Status: 0.1.0-dev.6; manual backup and inventory increment, not an MVP release.
 - Bound import size, validate hierarchy/schema, positions, types and allowed settings; exclude usage/search history, system permission states. Six new JVM codec tests (delimited formats).
 - Manual backup currently unencrypted and saved only by explicit user choice. No sharing, schedules, encrypted backups or Keystore yet; import uses separate atomic workspace and preference stores, recovery snapshot available but cross-store crash atomicity not guaranteed. SAF/provider and actual device testing required.
 
+## Increment 7 — encrypted/automatic backup, verification pending
+- CI 47825323665 failed Lint SuspiciousIndentation in WorkspaceStore; indentation corrected, lint retained.
+- Portable password envelope DPBACKUP1: PBKDF2-HMAC-SHA256 600000 iterations, random salt, AES-256-GCM, per-copy random nonce, authenticated header, strict limits; encrypted SAF import/export and share.
+- Optional automatic key wrapping via Android Keystore; no plaintext password persisted, encrypted job fails closed if key unavailable. Password required for portable import.
+- Opt-in persisted JobScheduler periodic and coalesced change-trigger jobs, internal rotation (default 7 copies), status and local copy restore/share. Layout persistence schedules change job. Android schedules best-effort, not exact alarms. No foreground service.
+- Read-only scoped content URI provider for explicit Android Sharesheet, cache expiry on subsequent share. Three JVM crypto tests. Existing plaintext copies are not retroactively encrypted.
+- Pending: external SAF directory for automatic backups, settings-only change triggers, notification on failed job, cross-store crash atomicity, password rotation/recovery UI and Android runtime verification. Internal pre-import recovery remains plaintext inside app sandbox.
+
 ## Next increment — core interaction completion
 - Test and refine drag interaction, including multi-touch cancellation, hover target feedback, scrolling and lock; add fixed-workspace capacity constraints and gesture instrumentation.
 - Verify four access modes and improve per-folder customization, quick chooser scrolling, precise gesture arbitration and physical grid geometry.
@@ -56,7 +64,7 @@ Status: 0.1.0-dev.6; manual backup and inventory increment, not an MVP release.
 - Refine search and usage after CI, accessibility, RU/EN refinement, insets and gesture tests.
 
 ## Following increments — completeness
-- Backup continuation: sharing, periodic/change-trigger jobs, optional password encryption + Keystore, atomic recovery improvements and device verification; manual SAF and inventory implemented in increment 6.
+- Backup continuation: external automatic SAF destination, settings change triggers, failure notification, recovery atomicity and real-device validation. Manual SAF/inventory in increment 6; encrypted/automatic/share in increment 7.
 - Browser pinned shortcuts, PWA, manual URL, recommendations, system wallpaper and themes, optional dock/badges.
 - Signed release pipeline using KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD; signed update checks and installer verification. No secret values stored.
 - Device/CI verification against AT01–AT22; performance budget measurement; no 1.0 release before acceptance.

@@ -45,6 +45,7 @@ class HomeActivity : Activity() {
     private val documents by lazy{BackupDocuments(this,store)}
     private var documentBusy=false
     private var pendingFormat=InventoryFormat.JSON
+    private val autoPrefs by lazy{AutoBackup.config(this)}
     private val documentWorker=Executors.newSingleThreadExecutor()
     private var catalog=emptyMap<String,List<LauncherActivityInfo>>()
     private var currentFolder=Workspace.ROOT
@@ -126,6 +127,7 @@ class HomeActivity : Activity() {
         launcher.registerCallback(callback)
         refresh()
         receivePin(intent)
+        runCatching{AutoBackup.schedule(this)}
     }
     override fun onResume(){ super.onResume(); if(!loadFailed && ::workspace.isInitialized){
         if(startedExternal){startedExternal=false; currentFolder=Workspace.ROOT; searching=false; settings=false; render()}
@@ -179,7 +181,7 @@ class HomeActivity : Activity() {
             }
         }
     }
-    private fun persist():Boolean=try{store.save(workspace);true}catch(e:Exception){
+    private fun persist():Boolean=try{store.save(workspace);runCatching{AutoBackup.changed(this)};true}catch(e:Exception){
         Toast.makeText(this,"Save failed; changes not durable",Toast.LENGTH_LONG).show();false
     }
     private fun label(e:Entry)=when(e.id){Workspace.NEW->getString(R.string.new_apps);Workspace.ARCHIVE->getString(R.string.archive);else->e.label}
@@ -508,7 +510,7 @@ class HomeActivity : Activity() {
         }
     }
     private fun backupMenu(){
-        val options=arrayOf(getString(R.string.backup_export),getString(R.string.backup_import),getString(R.string.inventory_export),getString(R.string.inventory_import),getString(R.string.backup_recover))
+        val options=arrayOf(getString(R.string.backup_export),getString(R.string.backup_import),getString(R.string.inventory_export),getString(R.string.inventory_import),getString(R.string.backup_recover),getString(R.string.backup_encrypt_export),getString(R.string.backup_share),getString(R.string.backup_auto),getString(R.string.backup_local))
         AlertDialog.Builder(this).setTitle(R.string.backup_title).setItems(options){_,i->
             when(i){
                 0->pickDocument(true,810,"application/json","dp-launcher-backup.json")
@@ -518,6 +520,10 @@ class HomeActivity : Activity() {
                 }.show()
                 3->pickDocument(false,813,"*/*","")
                 4->if(!workspace.locked)documentTask({documents.decode(documents.recoveryText())}){previewBackup(it)}else documentMessage(R.string.backup_locked)
+                5->pickDocument(true,814,"application/octet-stream","dp-launcher-backup.dpb")
+                6->shareBackupDialog()
+                7->autoBackupMenu()
+                8->localBackups()
             }
         }.show()
     }
@@ -536,14 +542,14 @@ class HomeActivity : Activity() {
     @Deprecated("Native SAF activity result")
     override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?){
         super.onActivityResult(requestCode,resultCode,data)
-        if(requestCode !in 810..813||resultCode!=RESULT_OK||loadFailed)return
+        if(requestCode !in 810..814||resultCode!=RESULT_OK||loadFailed)return
         val uri=data?.data ?: return
         when(requestCode){
             810->{
                 val raw=documents.encode(workspace,prefs)
                 documentTask({documents.write(uri,raw)}){documentMessage(R.string.backup_saved)}
             }
-            811->if(!workspace.locked)documentTask({documents.decode(documents.read(uri))}){previewBackup(it)}
+            811->if(!workspace.locked)documentTask({documents.read(uri)}){readBackup(it)}
             812->{
                 val snapshot=catalog.values.mapNotNull{it.firstOrNull()}
                 val format=pendingFormat
@@ -559,7 +565,95 @@ class HomeActivity : Activity() {
                 }){documentMessage(R.string.backup_saved)}
             }
             813->documentTask({InventoryCodec.decode(documents.read(uri))}){previewInventory(it)}
+            814->passwordDialog(true){password->
+                val raw=documents.encode(workspace,prefs)
+                documentTask({try{val m=BackupCrypto.newMaterial(password);try{documents.write(uri,BackupCrypto.encrypt(raw,m))}finally{m.key.fill(0)}}finally{password.fill(0.toChar())}}){documentMessage(R.string.backup_saved)}
+            }
         }
+    }
+    private fun passwordDialog(confirm:Boolean,action:(CharArray)->Unit){
+        val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(16),dp(8),dp(16),dp(8))}
+        fun field()=EditText(this).apply{hint=getString(R.string.backup_password);inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD;isSaveEnabled=false;isSingleLine=true}
+        val first=field();box.addView(first)
+        val second=if(confirm)field().also{box.addView(it)}else null
+        val d=AlertDialog.Builder(this).setTitle(R.string.backup_password).setView(box).setPositiveButton(android.R.string.ok,null).setNegativeButton(android.R.string.cancel,null).create()
+        d.setOnShowListener{d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
+            if(first.text.isEmpty()||first.text.length>1024||(second!=null&&!first.text.toString().contentEquals(second.text))){
+                first.error=getString(R.string.backup_password_error);return@setOnClickListener
+            }
+            val pass=CharArray(first.text.length){first.text[it]};first.text.clear();second?.text?.clear();d.dismiss()
+            action(pass)
+        }};d.show()
+    }
+    private fun readBackup(raw:String){
+        if(BackupCrypto.encrypted(raw))passwordDialog(false){pass->
+            documentTask({try{documents.decode(BackupCrypto.decrypt(raw,pass))}finally{pass.fill(0.toChar())}}){previewBackup(it)}
+        }else documentTask({documents.decode(raw)}){previewBackup(it)}
+    }
+    private fun shareBackupDialog(){
+        AlertDialog.Builder(this).setItems(arrayOf(getString(R.string.backup_share_plain),getString(R.string.backup_encrypt_export))){_,i->
+            val raw=documents.encode(workspace,prefs)
+            if(i==0)documentTask({BackupShareProvider.create(this,raw,false)}){shareUri(it,false)}
+            else passwordDialog(true){pass->
+                documentTask({try{val m=BackupCrypto.newMaterial(pass);try{BackupShareProvider.create(this,BackupCrypto.encrypt(raw,m),true)}finally{m.key.fill(0)}}finally{pass.fill(0.toChar())}}){shareUri(it,true)}
+            }
+        }.show()
+    }
+    private fun shareUri(uri:Uri,encrypted:Boolean){
+        val intent=Intent(Intent.ACTION_SEND).apply{
+            type=if(encrypted)"application/octet-stream" else "application/json"
+            putExtra(Intent.EXTRA_STREAM,uri);clipData=android.content.ClipData.newRawUri("Backup",uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        runCatching{startActivity(Intent.createChooser(intent,getString(R.string.backup_share)))}.onFailure{documentMessage(R.string.backup_failed)}
+    }
+    private fun autoBackupMenu(){
+        val p=autoPrefs
+        val last=p.getLong("lastSuccess",0L)
+        val status=if(last==0L)getString(R.string.backup_never)else java.text.DateFormat.getDateTimeInstance().format(java.util.Date(last))
+        val options=arrayOf(
+            getString(R.string.backup_periodic)+": "+p.getBoolean("periodic",false),
+            getString(R.string.backup_changes)+": "+p.getBoolean("changes",false),
+            getString(R.string.backup_interval)+": "+p.getInt("days",1),
+            getString(R.string.backup_retention)+": "+p.getInt("retention",7),
+            getString(R.string.backup_auto_encrypted)+": "+p.getBoolean("encrypted",false),
+            getString(R.string.backup_last)+": "+status+(if(p.contains("lastError"))" · "+getString(R.string.backup_failed)else "")
+        )
+        AlertDialog.Builder(this).setTitle(R.string.backup_auto).setItems(options){_,i->
+            when(i){
+                0,1->{
+                    val key=if(i==0)"periodic" else "changes"
+                    p.edit().putBoolean(key,!p.getBoolean(key,false)).commit()
+                    runCatching{AutoBackup.schedule(this);AutoBackup.changed(this)}.onFailure{documentMessage(R.string.backup_failed)}
+                    autoBackupMenu()
+                }
+                2,3->{
+                    val key=if(i==2)"days" else "retention";val values=intArrayOf(1,3,7,14,30)
+                    AlertDialog.Builder(this).setItems(values.map{it.toString()}.toTypedArray()){_,n->
+                        p.edit().putInt(key,values[n]).commit()
+                        runCatching{AutoBackup.schedule(this);AutoBackup.changed(this)}.onFailure{documentMessage(R.string.backup_failed)}
+                        autoBackupMenu()
+                    }.show()
+                }
+                4->if(p.getBoolean("encrypted",false)){
+                    AlertDialog.Builder(this).setMessage(R.string.backup_disable_encryption).setPositiveButton(android.R.string.ok){_,_->p.edit().putBoolean("encrypted",false).commit();autoBackupMenu()}.setNegativeButton(android.R.string.cancel,null).show()
+                }else passwordDialog(true){pass->
+                    documentTask({try{BackupKey(this).configure(pass);check(p.edit().putBoolean("encrypted",true).commit())}finally{pass.fill(0.toChar())}}){autoBackupMenu()}
+                }
+            }
+        }.show()
+    }
+    private fun localBackups(){
+        val copies=AutoBackup.copies(this)
+        if(copies.isEmpty()){documentMessage(R.string.backup_never);return}
+        AlertDialog.Builder(this).setTitle(R.string.backup_local).setItems(copies.map{it.name}.toTypedArray()){_,i->
+            val f=copies[i]
+            AlertDialog.Builder(this).setItems(arrayOf(getString(R.string.backup_import),getString(R.string.backup_share))){_,choice->
+                if(choice==0){
+                    if(!workspace.locked)documentTask({require(f.length()<=12*1024*1024);f.readText()}){readBackup(it)}else documentMessage(R.string.backup_locked)
+                }else documentTask({require(f.length()<=12*1024*1024);BackupShareProvider.create(this,f.readText(),f.extension=="dpb")}){shareUri(it,f.extension=="dpb")}
+            }.show()
+        }.show()
     }
     private fun documentMessage(res:Int){Toast.makeText(this,res,Toast.LENGTH_LONG).show()}
     private fun <T> documentTask(task:()->T,done:(T)->Unit){

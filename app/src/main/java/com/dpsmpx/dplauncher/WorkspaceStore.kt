@@ -20,14 +20,14 @@ class WorkspaceStore(context: Context) {
     fun decodeWorkspace(raw:String):Workspace {
         val w=Workspace()
         val root=JSONObject(raw)
-            require(root.getInt("schema")==1)
-            val a=root.getJSONArray("entries");require(a.length()<=10000)
-            val entries=(0 until a.length()).map { i -> decode(a.getJSONObject(i)) }
-            require(w.restore(entries,root.optBoolean("initialized")))
-            w.showNew=root.optBoolean("showNew",true); w.locked=root.optBoolean("locked")
-            w.restoreReinstalled=root.optBoolean("restoreReinstalled",true)
-            root.optJSONArray("removed")?.let{arr->require(arr.length()<=4000);w.restoreRemoved((0 until arr.length()).map{i->decode(arr.getJSONObject(i))})}
-            w.includeHidden=root.optBoolean("includeHidden"); w.collision=Collision.valueOf(root.optString("collision","SWAP"))
+        require(root.getInt("schema")==1)
+        val a=root.getJSONArray("entries");require(a.length()<=10000)
+        val entries=(0 until a.length()).map { i -> decode(a.getJSONObject(i)) }
+        require(w.restore(entries,root.optBoolean("initialized")))
+        w.showNew=root.optBoolean("showNew",true); w.locked=root.optBoolean("locked")
+        w.restoreReinstalled=root.optBoolean("restoreReinstalled",true)
+        root.optJSONArray("removed")?.let{arr->require(arr.length()<=4000);w.restoreRemoved((0 until arr.length()).map{i->decode(arr.getJSONObject(i))})}
+        w.includeHidden=root.optBoolean("includeHidden"); w.collision=Collision.valueOf(root.optString("collision","SWAP"))
         return w
     }
     fun load():Workspace=try{decodeWorkspace(String(file.readFully(),Charsets.UTF_8))}

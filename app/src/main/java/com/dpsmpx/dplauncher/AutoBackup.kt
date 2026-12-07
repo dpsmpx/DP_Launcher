@@ -1,0 +1,76 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package com.dpsmpx.dplauncher
+
+import android.app.job.JobInfo
+import android.app.job.JobParameters
+import android.app.job.JobScheduler
+import android.app.job.JobService
+import android.content.ComponentName
+import android.content.Context
+import android.util.AtomicFile
+import java.io.File
+import java.util.UUID
+import java.util.concurrent.Executors
+import com.dpsmpx.dplauncher.core.BackupCrypto
+
+object AutoBackup {
+    const val PERIODIC=7411
+    const val CHANGE=7412
+    private const val DAY=86400000L
+    private val lock=Any()
+    fun config(context:Context)=context.getSharedPreferences("auto_backup",Context.MODE_PRIVATE)
+    private fun scheduler(context:Context)=context.getSystemService(JobScheduler::class.java)
+    fun schedule(context:Context){
+        val p=config(context);val s=scheduler(context)
+        s.cancel(PERIODIC);s.cancel(CHANGE)
+        if(p.getBoolean("periodic",false)){
+            check(s.schedule(JobInfo.Builder(PERIODIC,ComponentName(context,BackupJob::class.java))
+                .setPeriodic(p.getInt("days",1).coerceIn(1,30)*DAY).setPersisted(true).build())==JobScheduler.RESULT_SUCCESS)
+        }
+    }
+    fun changed(context:Context){
+        if(!config(context).getBoolean("changes",false))return
+        val s=scheduler(context)
+        if(s.getPendingJob(CHANGE)!=null)return
+        s.schedule(JobInfo.Builder(CHANGE,ComponentName(context,BackupJob::class.java))
+            .setMinimumLatency(60000L).setPersisted(true).build())
+    }
+    fun directory(context:Context)=File(context.filesDir,"backups").apply{mkdirs()}
+    fun copies(context:Context):List<File> = directory(context).listFiles()?.filter{it.isFile&&(it.name.endsWith(".json")||it.name.endsWith(".dpb"))}
+        ?.sortedByDescending{it.name} ?: emptyList()
+    fun run(context:Context,job:Int,stopped:()->Boolean):Boolean=synchronized(lock){
+        val p=config(context)
+        if(job==PERIODIC&&!p.getBoolean("periodic",false)||job==CHANGE&&!p.getBoolean("changes",false)||stopped())return@synchronized true
+        try{
+            val store=WorkspaceStore(context);val w=store.load()
+            require(w.initialized)
+            val raw=BackupDocuments(context,store).encode(w,context.getSharedPreferences("ui",Context.MODE_PRIVATE))
+            val encrypted=p.getBoolean("encrypted",false)
+            val data=if(encrypted)BackupKey(context).encrypt(raw) else raw
+            if(stopped())return@synchronized false
+            // Abort if the selected encryption policy changed during the job.
+            require(encrypted==p.getBoolean("encrypted",false))
+            val name=System.currentTimeMillis().toString()+"-"+UUID.randomUUID()+if(encrypted)".dpb" else ".json"
+            val file=AtomicFile(File(directory(context),name));val out=file.startWrite()
+            try{out.write(data.toByteArray(Charsets.UTF_8));file.finishWrite(out)}
+            catch(e:Exception){file.failWrite(out);throw e}
+            copies(context).drop(p.getInt("retention",7).coerceIn(1,30)).forEach{it.delete()}
+            p.edit().putLong("lastSuccess",System.currentTimeMillis()).remove("lastError").apply()
+            true
+        }catch(e:Exception){p.edit().putString("lastError","backup_failed").apply();false}
+    }
+}
+class BackupJob:JobService(){
+    private val executor=Executors.newSingleThreadExecutor()
+    private val running=java.util.concurrent.ConcurrentHashMap<Int,Any>()
+    override fun onStartJob(params:JobParameters):Boolean{
+        val token=Any();running[params.jobId]=token
+        executor.execute{
+            val ok=AutoBackup.run(applicationContext,params.jobId){running[params.jobId]!==token}
+            if(running.remove(params.jobId,token))android.os.Handler(mainLooper).post{jobFinished(params,!ok&&params.jobId==AutoBackup.CHANGE)}
+        }
+        return true
+    }
+    override fun onStopJob(params:JobParameters):Boolean{running.remove(params.jobId);return true}
+    override fun onDestroy(){running.clear();executor.shutdownNow();super.onDestroy()}
+}

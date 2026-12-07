@@ -79,4 +79,19 @@
 <string name="backup_saved">Операция завершена</string>
 <string name="inventory_summary">Всего: %1$d · установлено: %2$d · отсутствует: %3$d. Сравнение только доступных приложений текущего профиля. Установка не выполняется.</string>
 <string name="backup_summary">Элементов: %1$d · папок: %2$d · отсутствующих приложений: %3$d. Текущая раскладка будет заменена, страховочная копия сохранена. Отсутствующие приложения запоминаются для восстановления.</string>
+<string name="backup_encrypt_export">Экспорт с паролем</string>
+<string name="backup_share">Отправить резервную копию</string>
+<string name="backup_share_plain">Отправить без шифрования</string>
+<string name="backup_auto">Автоматическое резервирование</string>
+<string name="backup_local">Локальные автоматические копии</string>
+<string name="backup_password">Пароль резервной копии</string>
+<string name="backup_password_error">Введите непустой совпадающий пароль</string>
+<string name="backup_never">Копий пока нет</string>
+<string name="backup_periodic">По расписанию</string>
+<string name="backup_changes">После изменений раскладки</string>
+<string name="backup_interval">Интервал (дни)</string>
+<string name="backup_retention">Количество копий</string>
+<string name="backup_auto_encrypted">Шифрование автоматических копий (Keystore)</string>
+<string name="backup_last">Последняя успешная копия</string>
+<string name="backup_disable_encryption">Будущие автоматические копии будут незашифрованными. Уже созданные копии не изменятся.</string>
 </resources>
