@@ -31,7 +31,7 @@ jobs:
           yes | "$manager" --sdk_root="$sdk" --licenses
           set -o pipefail
           "$manager" --sdk_root="$sdk" "platforms;android-36" "build-tools;36.0.0"
-      - run: gradle --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+      - run: gradle --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Upload diagnostics (including failed builds)
         if: always()
         uses: actions/upload-artifact@v4

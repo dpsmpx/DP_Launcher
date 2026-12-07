@@ -1,4 +1,4 @@
-# MVP acceptance matrix — dev.13
+# MVP acceptance matrix — dev.14
 
 Source-level coverage is not Android acceptance. No physical-device or signed-release results asserted here.
 
@@ -26,3 +26,5 @@ Device matrix: Android 11, 13, 15, 16 where available; prioritize Redmi Note 13 
 Performance targets from requirements: cold startup p95 <=500ms, warm HOME <=150ms, search <=50ms, folder <=100ms, PSS <=60MiB at 500 apps, 2000-entry stress, APK <=5MiB provisional. Use actual measurements, not inferred timings from JVM tests.
 
 Device smoke (non-destructive): `bash scripts/device-smoke.sh`. Reports am start -W, PSS and gfxinfo for an already installed APK; not a controlled cold-start benchmark. In-app Settings → Performance diagnostics displays preparation latency (not frame presentation), current PSS and cell reuse counts. Record actual test results separately.
+
+Android test APK: `gradle :app:assembleDebugAndroidTest`. Run on a fresh disposable emulator: `gradle :app:connectedDebugAndroidTest` or dispatch Android device QA. Initial four tests: private isolated AtomicFile roundtrip/corruption, JSON inventory, crypto, downward swipe from empty cell. Compilation is part of regular CI; runtime is not until separate workflow executes. Full AT matrix remains open.

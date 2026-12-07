@@ -94,6 +94,7 @@ class HomeActivity : Activity() {
     private var downEntry:Entry?=null
     private var gestureClaimed=false
     private var tracking=false
+    private var swallowGestureTail=false
     private var hold:Runnable?=null
     private var drag:Entry?=null
     private var quickFolder:Entry?=null
@@ -102,7 +103,8 @@ class HomeActivity : Activity() {
     private var floating:ImageView?=null
     private var hint:TextView?=null
     private var folderScroll:ScrollView?=null
-    private var quickScroll:ScrollView?=null
+    private var quickGrid:GridView?=null
+    private var quickEntries=emptyList<Entry>()
     private var quickTick:Runnable?=null
     private var downBlank=false
     private var swipeOriginX=0f
@@ -372,21 +374,46 @@ class HomeActivity : Activity() {
         if(currentFolder==Workspace.ROOT&&fixedRequested()&&rootCapacity==Int.MAX_VALUE)
             root.addView(text(getString(R.string.fixed_overflow)).apply{textSize=12f})
         if(currentFolder!=Workspace.ROOT&&prefs.getBoolean("flatFolder",false)){
-            val list=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
-            val folders=listOfNotNull(workspace.get(currentFolder))+workspace.folderTargets(orientation()).map{it.first}.filter{f->
-                var id=f.parent;var inside=false
-                while(id!=Workspace.ROOT){if(id==currentFolder){inside=true;break};id=workspace.get(id)?.parent?:Workspace.ROOT}
-                inside
-            }
-            for(folder in folders){
-                val apps=workspace.folderApps(folder.id,orientation(),false)
-                if(apps.isNotEmpty()){
-                    list.addView(text(label(folder)))
-                    list.addView(virtualGrid(apps,cols))
+            val rows=FolderRows.build(workspace,currentFolder,orientation(),cols)
+            val list=ListView(this).apply{
+                divider=null;dividerHeight=0;setSelector(android.R.color.transparent)
+                adapter=object:BaseAdapter(){
+                    override fun getCount()=rows.size
+                    override fun getItem(position:Int)=rows[position]
+                    override fun getItemId(position:Int)=position.toLong()
+                    override fun getViewTypeCount()=2
+                    override fun getItemViewType(position:Int)=if(rows[position] is FolderRow.Header)0 else 1
+                    override fun isEnabled(position:Int)=false
+                    override fun areAllItemsEnabled()=false
+                    override fun getView(position:Int,convertView:View?,parent:ViewGroup):View{
+                        return when(val row=rows[position]){
+                            is FolderRow.Header->(convertView as? TextView ?: text("")).apply{
+                                text=label(row.folder);setTextColor(Color.WHITE)
+                                importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_YES
+                                isAccessibilityHeading=true
+                            }
+                            is FolderRow.Icons->{
+                                val container=convertView as? LinearLayout ?: LinearLayout(this@HomeActivity).apply{
+                                    orientation=LinearLayout.HORIZONTAL
+                                    for(i in 0 until cols)addView(FrameLayout(this@HomeActivity),LinearLayout.LayoutParams(0,dp(cellDp()),1f))
+                                }
+                                for(i in 0 until cols){
+                                    val frame=container.getChildAt(i) as FrameLayout
+                                    val entry=row.entries.getOrNull(i)
+                                    if(entry==null){frame.removeAllViews();continue}
+                                    val old=frame.getChildAt(0) as? BadgeIcon
+                                    val v=icon(entry,old).apply{setOnClickListener{open(entry)}}
+                                    if(old==null){frame.removeAllViews();frame.addView(v,FrameLayout.LayoutParams(-1,-1))}
+                                }
+                                container
+                            }
+                        }
+                    }
                 }
             }
-            root.addView(ScrollView(this).apply{addView(list)},LinearLayout.LayoutParams(-1,0,1f))
+            root.addView(list,LinearLayout.LayoutParams(-1,0,1f))
             root.addView(Button(this).apply{text=getString(R.string.normal_folder);setOnClickListener{prefs.edit().putBoolean("flatFolder",false).apply();render()}})
+            renderSamples.add(SystemClock.elapsedRealtime()-renderStart)
             return
         }
         if(currentFolder!=Workspace.ROOT&&prefs.getBoolean("quickRow",false)){
@@ -1177,7 +1204,7 @@ class HomeActivity : Activity() {
         cancelHold();hoverTick?.let{handler.removeCallbacks(it)};hoverTick=null
         clearHighlight()
         overlay?.let{if(::surface.isInitialized)surface.removeView(it)}
-        overlay=null;floating=null;hint=null;folderScroll=null;quickScroll=null;quickTick?.let{handler.removeCallbacks(it)};quickTick=null;targets.clear()
+        overlay=null;floating=null;hint=null;folderScroll=null;quickGrid=null;quickEntries=emptyList();quickTick?.let{handler.removeCallbacks(it)};quickTick=null;targets.clear()
         drag=null;quickFolder=null;hovered=null;downEntry=null;expanded=false
         tracking=false;gestureClaimed=false;pointer=-1
     }
@@ -1279,8 +1306,8 @@ class HomeActivity : Activity() {
         if(y<loc[1]+edge)sc.scrollBy(0,-dp(24))
         else if(y>loc[1]+sc.height-edge)sc.scrollBy(0,dp(24))
     }
-    private fun scrollRecycledGrid(x:Float,y:Float){
-        val g=recycledGrid ?: return
+    private fun scrollAdapterAtEdge(grid:GridView?,x:Float,y:Float){
+        val g=grid ?: return
         if(!visibleAt(g,x,y))return
         val loc=IntArray(2);g.getLocationOnScreen(loc)
         val delta=when{
@@ -1296,7 +1323,7 @@ class HomeActivity : Activity() {
             if(drag!=null){
                 // Keep hover time advancing even when the finger is stationary.
                 if(folderScroll?.let{visibleAt(it,lastX,lastY)}==true)scrollAtEdge(folderScroll,lastX,lastY)
-                else if(recycledGrid!=null)scrollRecycledGrid(lastX,lastY) else scrollAtEdge(gridScroll,lastX,lastY)
+                else if(recycledGrid!=null)scrollAdapterAtEdge(recycledGrid,lastX,lastY) else scrollAtEdge(gridScroll,lastX,lastY)
                 updateDrag(lastX,lastY,false);scheduleHover()
             }
         }.also{handler.postDelayed(it,60)}
@@ -1370,36 +1397,55 @@ class HomeActivity : Activity() {
         val layer=overlayFrame()
         val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setBackground(rounded(0xDD263543.toInt()))}
         panel.addView(text(label(folder)))
-        val grid=GridLayout(this).apply{columnCount=5}
         val entries=workspace.folderApps(folder.id,orientation(),prefs.getBoolean("quickDescendants",true))
-        entries.forEachIndexed{i,e->
-            val v=icon(e);targets[v]=Target("quick",e.id)
-            grid.addView(v,GridLayout.LayoutParams(GridLayout.spec(i/5),GridLayout.spec(i%5,1f)).apply{width=0;height=dp(54)})
+        quickEntries=entries
+        val grid=GridView(this).apply{
+            numColumns=5;stretchMode=GridView.STRETCH_COLUMN_WIDTH
+            horizontalSpacing=0;verticalSpacing=0
+            isVerticalScrollBarEnabled=false;setSelector(android.R.color.transparent)
+            adapter=object:BaseAdapter(){
+                override fun getCount()=entries.size
+                override fun getItem(position:Int)=entries[position]
+                override fun getItemId(position:Int)=position.toLong()
+                override fun getView(position:Int,convertView:View?,parent:ViewGroup):View{
+                    val v=icon(entries[position],convertView as? BadgeIcon,54)
+                    v.layoutParams=AbsListView.LayoutParams(-1,dp(54))
+                    v.isClickable=false;v.isFocusable=false
+                    return v
+                }
+            }
         }
-        val sc=ScrollView(this).apply{addView(grid)};quickScroll=sc
-        panel.addView(sc,LinearLayout.LayoutParams(-1,0,1f))
+        quickGrid=grid
+        panel.addView(grid,LinearLayout.LayoutParams(-1,0,1f))
         layer.addView(panel,FrameLayout.LayoutParams(-1,(surface.height*.65f).toInt(),Gravity.TOP).apply{
             topMargin=root.paddingTop+dp(6);leftMargin=root.paddingLeft+dp(6);rightMargin=root.paddingRight+dp(6)
         })
         quickTick=object:Runnable{
             override fun run(){
                 if(quickFolder==null)return
-                scrollAtEdge(quickScroll,lastX,lastY);updateQuick(lastX,lastY)
+                scrollAdapterAtEdge(quickGrid,lastX,lastY);updateQuick(lastX,lastY)
                 handler.postDelayed(this,60)
             }
         }.also{handler.postDelayed(it,60)}
     }
     private fun updateQuick(x:Float,y:Float){
-        val pair=targets.entries.firstOrNull{visibleAt(it.key,x,y)}
-        if(pair?.key!==highlighted){
-            clearHighlight();hovered=pair?.value
-            pair?.key?.let{highlighted=it;originalBackground=it.background;it.background=rounded(0x9979BFC6.toInt(),0xFFD4F7FF.toInt())}
+        val g=quickGrid
+        val position=if(g!=null&&visibleAt(g,x,y)){
+            val loc=IntArray(2);g.getLocationOnScreen(loc)
+            g.pointToPosition((x-loc[0]).toInt(),(y-loc[1]).toInt())
+        }else AdapterView.INVALID_POSITION
+        val entry=quickEntries.getOrNull(position)
+        val target=entry?.let{Target("quick",it.id)}
+        val view=if(g==null)null else GridSlots.visibleChildIndex(position,g.firstVisiblePosition,g.childCount)?.let{g.getChildAt(it)}
+        if(view!==highlighted||target!=hovered){
+            clearHighlight();hovered=target
+            view?.let{highlighted=it;originalBackground=it.background;it.background=rounded(0x9979BFC6.toInt(),0xFFD4F7FF.toInt())}
         }
     }
     override fun dispatchTouchEvent(ev:MotionEvent):Boolean{
         if(loadFailed||!::root.isInitialized)return super.dispatchTouchEvent(ev)
         if(ev.actionMasked==MotionEvent.ACTION_DOWN){
-            clearGesture()
+            clearGesture();swallowGestureTail=false
             if(searching||settings||!ready)return super.dispatchTouchEvent(ev)
             tracking=true;pointer=ev.getPointerId(0);downX=ev.rawX;downY=ev.rawY
             lastX=downX;lastY=downY;downAt=ev.downTime;downEntry=entryAt(downX,downY)
@@ -1412,13 +1458,18 @@ class HomeActivity : Activity() {
             val handled=super.dispatchTouchEvent(ev)
             return handled||tracking
         }
+        if(swallowGestureTail){
+            if(ev.actionMasked==MotionEvent.ACTION_UP||ev.actionMasked==MotionEvent.ACTION_CANCEL)swallowGestureTail=false
+            return true
+        }
         if(!tracking)return super.dispatchTouchEvent(ev)
         if(ev.actionMasked==MotionEvent.ACTION_POINTER_DOWN||ev.actionMasked==MotionEvent.ACTION_CANCEL){
             val claimed=gestureClaimed
             finishGesture()
-            return if(claimed)true else super.dispatchTouchEvent(ev)
+            if(claimed){swallowGestureTail=ev.actionMasked!=MotionEvent.ACTION_CANCEL;return true}
+            return super.dispatchTouchEvent(ev)
         }
-        if(ev.findPointerIndex(pointer)<0){finishGesture();return true}
+        if(ev.findPointerIndex(pointer)<0){cancelChild();finishGesture();swallowGestureTail=true;return true}
         val x=ev.rawX;val y=ev.rawY
         if(ev.actionMasked==MotionEvent.ACTION_MOVE){
             lastX=x;lastY=y

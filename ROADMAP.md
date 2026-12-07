@@ -1,6 +1,6 @@
 # MVP implementation ledger
 
-Status: 0.1.0-dev.13; recycled grid and performance diagnostics, not an MVP release.
+Status: 0.1.0-dev.14; folder recycling and Android QA, not an MVP release.
 
 ## Increment 1 — implemented in source, pending CI/device verification
 - Android project (Kotlin, native Views, API 30–36), GPL-3.0-only, HOME role.
@@ -103,6 +103,14 @@ Status: 0.1.0-dev.13; recycled grid and performance diagnostics, not an MVP rele
 - Skip rebuilding unchanged workspace on catalog resume unless package callback, layout change or dynamic dock usage change. Package callbacks invalidate display. Precompute transliterated query.
 - Bounded process-only render/search/scan preparation samples, PSS snapshot, creation/reuse counters and read-only ADB smoke helper. Four JVM tests. Flat folder and continuous chooser still eager; device testing needed for GridView touch, accessibility, hover and scroll behavior; no measured latency claim.
 - Next: Android instrumentation/device acceptance, further recycling, profile handling and signed workflow execution.
+
+## Increment 14 — recycled folder views and Android instrumentation
+- CI 47837494557 green: 57 JVM tests, lint, APK and reports.
+- Continuous quick folder chooser now uses recycled GridView, pointer position maps directly to current visible entry and hover/edge scroll use adapter position; prevent stale selection after recycled children.
+- Grouped flat folder view uses recycled ListView rows with headers and bounded icon cells, retains launch-only behavior and hierarchy; three JVM grouping tests.
+- Claimed gesture cancellation consumes remaining multi-touch tail rather than forwarding unmatched events.
+- Add AndroidX test-only runner and four instrumented tests: isolated AtomicFile roundtrip/corruption, Android JSON inventory, Android crypto, empty-cell downward search gesture. Regular CI compiles test APK; separate manual disposable Android 35 emulator workflow runs connected tests and uploads reports. No runtime results yet.
+- Remaining: full gesture/SAF/Keystore/device matrix, profile identity, signed release validation. No extra production UI dependencies.
 
 ## Next increment — core interaction completion
 - Test and refine drag interaction, including multi-touch cancellation, hover target feedback, scrolling and lock; add fixed-workspace capacity constraints and gesture instrumentation.
