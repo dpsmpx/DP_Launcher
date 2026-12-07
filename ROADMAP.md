@@ -1,6 +1,6 @@
 # MVP implementation ledger
 
-Status: 0.1.0-dev.46; latest fully verified dev.44, styled wallpaper and CI recovery increment, not an MVP release.
+Status: 0.1.0-dev.47; latest fully verified dev.44, Media3 integration fix, not an MVP release.
 
 ## Increment 1 — implemented in source, pending CI/device verification
 - Android project (Kotlin, native Views, API 30–36), GPL-3.0-only, HOME role.
@@ -327,3 +327,6 @@ Engineering choices: AGP 8.13.2, Gradle 8.13, Kotlin 2.2.21, JDK 17, no UI depen
 ## Increment 46 — rich wallpaper DSL and decoder recovery
 - Dev.45 Android CI 47910815668 green, Device QA 47910815663 failed 1/51: actual Media3 smoke. Downloaded XML/logcat artifact 16101880482 confirms watchdog 25s no muxer sample, Goldfish AVC decoder/EGL errors before encoder startup. Try software-prioritized decoder in real smoke and retry once on production exporter error, preserving output bounds, same options and no disabled test/watchdog. Actual root cause and fix not yet verified.
 - DPW 1 additive grid C R and optional snap on shape/image/particle/value (nearest x/y grid point, free sizes and animation), matrix C R optional explicit integer cells, values with per-element size relative short side, font, weight, horizontal/vertical alignment, spacing, clipping/ellipsis/shrink, source-specific bounded formatting, quoted template placeholders and static literal text. Old syntax valid. All source/command/drawable/privacy limits retained; no private data in guide, clipboard only explicit action; no arbitrary code. Guide bundled asset, reachable from editor and wallpaper menu; copy full syntax and AI prompt without network. RU/EN controls, English detailed specification with Russian introduction. New JVM/parser and Android text/consent tests; physical layout/font/codec validation pending.
+
+## Increment 47 — Media3 API compatibility
+- Dev.46 Android CI 47912834988 and Device QA 47912834922 both failed at compileDebugKotlin, unresolved setDecoderFactory (VideoTranscode.kt:29). Verified upstream androidx/media tag 1.8.1: DefaultAssetLoaderFactory(Context, Codec.DecoderFactory, Clock, nullable LogSessionId), Transformer.Builder.setAssetLoaderFactory. Wire the same decoder factory and fallback policy through the supported API. Keep Media3 version, all DSL additions, watchdog, actual export test and output verification. Include exception cause in instrumentation failure message for future runtime diagnosis. No tests removed. New CI pending; the earlier runtime muxer stall is not yet resolved by evidence.

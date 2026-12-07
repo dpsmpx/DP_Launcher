@@ -81,7 +81,7 @@ class VideoWallpaperTest{
                 }catch(e:Exception){failure.set(e);done.countDown()}
             }
             assertTrue("Media3 export timeout",done.await(60,java.util.concurrent.TimeUnit.SECONDS))
-            failure.get()?.let{throw AssertionError("Media3 export failed",it)}
+            failure.get()?.let{throw AssertionError("Media3 export failed: "+it.javaClass.simpleName+": "+it.message+"; cause="+it.cause,it)}
             val info=VideoTranscode.verify(output,size,clip,options)
             assertTrue("Trim did not shorten video",info.durationUs<500_000L)
             assertTrue(info.samples in 1..5)

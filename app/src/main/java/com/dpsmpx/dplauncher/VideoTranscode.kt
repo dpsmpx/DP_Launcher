@@ -25,8 +25,10 @@ internal object VideoTranscode{
             androidx.media3.exoplayer.mediacodec.MediaCodecSelector.DEFAULT.getDecoderInfos(mime,secure,tunneling)
                 .sortedBy{!it.softwareOnly}
         })
+        // Media3 1.8.1 wires a custom decoder through the asset loader, not Transformer.Builder.
+        val loader=DefaultAssetLoaderFactory(context.applicationContext,decoder.build(),androidx.media3.common.util.Clock.DEFAULT,null)
         return Transformer.Builder(context.applicationContext).setVideoMimeType(MimeTypes.VIDEO_H264)
-            .setDecoderFactory(decoder.build()).setEncoderFactory(encoder).addListener(listener).build()
+            .setAssetLoaderFactory(loader).setEncoderFactory(encoder).addListener(listener).build()
     }
     fun item(source:File,options:VideoConversionOptions,size:Pair<Int,Int>,clip:VideoClip):EditedMediaItem{
         require(source.isFile&&VideoConversionOptions.validDimensions(size))
