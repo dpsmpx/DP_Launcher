@@ -217,13 +217,6 @@ class Workspace {
         while(p!=ROOT) { if(p==id) return false; p=get(p)?.parent ?: return false }
         return true
     }
-    fun search(query: String): List<Entry> {
-        val q=query.trim().lowercase(java.util.Locale.ROOT).replace('ё','е')
-        if(q.isEmpty()) return emptyList()
-        return entries.values.filter { it.kind==Kind.APP && (includeHidden || !isArchived(it.id)) }
-            .map { it to it.label.lowercase(java.util.Locale.ROOT).replace('ё','е') }
-            .filter { (_,s) -> q in s }
-            .sortedWith(compareBy<Pair<Entry,String>>({ if(it.second==q) 0 else if(it.second.startsWith(q)) 1 else 2 }, {it.second}, {it.first.id}))
-            .map { it.first }
-    }
+    fun search(query:String,aliases:Map<String,List<String>> = emptyMap(),extended:Boolean=true):List<Entry> =
+        SearchMatcher.search(query,entries.values.filter{it.kind==Kind.APP&&(includeHidden||!isArchived(it.id))},aliases,extended)
 }

@@ -22,6 +22,10 @@ import android.os.Looper
 import android.os.SystemClock
 import android.net.Uri
 import android.os.Bundle
+import android.os.Build
+import android.window.OnBackInvokedCallback
+import android.window.OnBackInvokedDispatcher
+import android.annotation.SuppressLint
 import android.os.Process
 import android.provider.Settings
 import android.text.Editable
@@ -45,6 +49,9 @@ class HomeActivity : Activity() {
     private var ready=false
     private var startedExternal=false
     private var loadFailed=false
+    private var platformBack:OnBackInvokedCallback?=null
+    private val systemUsage by lazy { SystemUsage(this) }
+    private var usageSnapshot=emptyMap<String,LaunchStat>()
     private lateinit var root: LinearLayout
     private lateinit var surface: FrameLayout
     private val cells=linkedMapOf<Int,View>()
@@ -101,6 +108,11 @@ class HomeActivity : Activity() {
     }
     override fun onCreate(state:Bundle?){
         super.onCreate(state)
+        if(Build.VERSION.SDK_INT>=33){
+            val callback=OnBackInvokedCallback{handleBack()}
+            platformBack=callback
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT,callback)
+        }
         window.setFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER,WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
         launcher=getSystemService(LauncherApps::class.java)
         store=WorkspaceStore(this)
@@ -115,7 +127,7 @@ class HomeActivity : Activity() {
     } }
     override fun onNewIntent(intent:Intent){super.onNewIntent(intent); if(!loadFailed){ currentFolder=Workspace.ROOT; searching=false; settings=false; render() }}
     override fun onPause(){ clearGesture(); super.onPause() }
-    override fun onDestroy(){ handler.removeCallbacksAndMessages(null); if(::launcher.isInitialized && !loadFailed) launcher.unregisterCallback(callback); worker.shutdownNow(); super.onDestroy() }
+    override fun onDestroy(){ if(Build.VERSION.SDK_INT>=33)platformBack?.let{onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it)}; handler.removeCallbacksAndMessages(null); if(::launcher.isInitialized && !loadFailed) launcher.unregisterCallback(callback); worker.shutdownNow(); super.onDestroy() }
     private fun category(info:LauncherActivityInfo):String?=when(info.applicationInfo.category){
         ApplicationInfo.CATEGORY_GAME -> getString(R.string.games)
         ApplicationInfo.CATEGORY_AUDIO,ApplicationInfo.CATEGORY_VIDEO,ApplicationInfo.CATEGORY_IMAGE -> getString(R.string.media)
@@ -132,10 +144,12 @@ class HomeActivity : Activity() {
         if(tracking||drag!=null||quickFolder!=null){refreshAfterGesture=true;return}
         if(refreshing){pending=true;return};refreshing=true
         worker.execute {
+            val allowUsage=prefs.getBoolean("systemUsage",false)
             val loaded=runCatching { launcher.getActivityList(null,Process.myUserHandle())
                 .filter { it.componentName.packageName!=packageName }
                 .groupBy { "app:"+it.componentName.packageName }
                 .mapValues { (_,a)->a.sortedBy{it.componentName.className} } }
+            val usage=if(allowUsage)runCatching{systemUsage.read(loaded.getOrNull()?.keys ?: emptySet())}.getOrDefault(emptyMap())else emptyMap()
             runOnUiThread {
                 refreshing=false
                 if(isDestroyed)return@runOnUiThread
@@ -143,6 +157,8 @@ class HomeActivity : Activity() {
                 loaded.onSuccess { next ->
                     if(catalog.keys!=next.keys)iconCache.evictAll()
                     catalog=next
+                    usageSnapshot=if(prefs.getBoolean("systemUsage",false)&&systemUsage.allowed())usage else emptyMap()
+                    recordObserved(next.keys)
                     val before=workspace.snapshot(); val wasInitialized=workspace.initialized
                     val changed=workspace.reconcile(next.map{(id,a)->CatalogItem(id,a.first().label.toString(),category(a.first()))})
                     if(changed && (before!=workspace.snapshot()||!wasInitialized)) persist()
@@ -262,15 +278,69 @@ class HomeActivity : Activity() {
             recordLaunch("app:"+info.componentName.packageName)
         }catch(e:Exception){startedExternal=false;Toast.makeText(this,R.string.launch_error,Toast.LENGTH_SHORT).show()}
     }
-    private fun stats():Map<String,LaunchStat>{
+    private fun localStats():Map<String,LaunchStat>{
         val json=runCatching{JSONObject(prefs.getString("launchStats","{}") ?: "{}")}.getOrDefault(JSONObject())
         return json.keys().asSequence().mapNotNull{key->json.optJSONObject(key)?.let{key to LaunchStat(it.optLong("count"),it.optLong("last"))}}.toMap()
     }
     private fun recordLaunch(id:String){
-        val old=stats().toMutableMap();val stat=old[id]
+        val old=localStats().toMutableMap();val stat=old[id]
         old[id]=LaunchStat((stat?.count?:0)+1,System.currentTimeMillis())
         val json=JSONObject();old.forEach{(key,value)->json.put(key,JSONObject().put("count",value.count).put("last",value.last))}
         prefs.edit().putString("launchStats",json.toString()).apply()
+    }
+    private fun stats():Map<String,LaunchStat>{
+        val local=localStats()
+        if(!prefs.getBoolean("systemUsage",false)||!systemUsage.allowed())return local
+        return (local.keys+usageSnapshot.keys).associateWith{id->
+            val a=local[id];val b=usageSnapshot[id]
+            // Do not add two overlapping counts.
+            LaunchStat(maxOf(a?.count ?: 0,b?.count ?: 0),maxOf(a?.last ?: 0,b?.last ?: 0))
+        }
+    }
+    private fun observed():Map<String,Long>{
+        val data=runCatching{JSONObject(prefs.getString("observed","{}") ?: "{}")}.getOrDefault(JSONObject())
+        return data.keys().asSequence().associateWith{data.optLong(it)}
+    }
+    private fun recordObserved(ids:Set<String>){
+        val old=observed();val now=System.currentTimeMillis()
+        val next=ids.associateWith{old[it] ?: now}
+        if(next==old)return
+        val data=JSONObject();next.forEach{(id,t)->data.put(id,t)}
+        prefs.edit().putString("observed",data.toString()).apply()
+    }
+    private fun aliases():Map<String,List<String>>{
+        val data=runCatching{JSONObject(prefs.getString("aliases","{}") ?: "{}")}.getOrDefault(JSONObject())
+        return data.keys().asSequence().associateWith{id->
+            val a=data.optJSONArray(id) ?: JSONArray()
+            (0 until a.length()).map{a.optString(it)}.filter{it.isNotBlank()}
+        }
+    }
+    private fun editAliases(e:Entry){
+        val edit=EditText(this).apply{setText(aliases()[e.id].orEmpty().joinToString(", "));hint=getString(R.string.alias_hint)}
+        AlertDialog.Builder(this).setTitle(R.string.aliases).setView(edit).setPositiveButton(android.R.string.ok){_,_->
+            val map=aliases().toMutableMap()
+            val values=edit.text.toString().split(',').map{it.trim()}.filter{it.isNotBlank()}.distinct().take(20)
+            if(values.isEmpty())map.remove(e.id)else map[e.id]=values
+            val data=JSONObject();map.forEach{(id,a)->data.put(id,JSONArray(a))}
+            prefs.edit().putString("aliases",data.toString()).apply()
+        }.setNegativeButton(android.R.string.cancel,null).show()
+    }
+    private fun matches(q:String)=workspace.search(q,aliases(),prefs.getBoolean("extendedSearch",true))
+    private fun recommendations(){
+        if(!prefs.getBoolean("recommendUnused",false))return
+        val entries=workspace.snapshot().filter{it.kind==Kind.APP&&!workspace.isArchived(it.id)}
+        val suggestions=UnusedPolicy.candidates(entries,observed(),stats(),System.currentTimeMillis(),prefs.getInt("unusedDays",30))
+        if(suggestions.isEmpty()){AlertDialog.Builder(this).setMessage(R.string.no_recommendations).setPositiveButton(android.R.string.ok,null).show();return}
+        val selected=BooleanArray(suggestions.size)
+        AlertDialog.Builder(this).setTitle(R.string.unused_recommendations)
+            .setMultiChoiceItems(suggestions.map(::label).toTypedArray(),selected){_,i,v->selected[i]=v}
+            .setPositiveButton(R.string.archive){_,_->
+                if(!workspace.locked)mutate{
+                    val ids=suggestions.filterIndexed{i,_->selected[i]}.map{it.id}
+                    ids.all{workspace.moveInto(it,Workspace.ARCHIVE)}
+                }
+                showSettings()
+            }.setNegativeButton(android.R.string.cancel,null).show()
     }
     private fun history():List<String>{
         val a=runCatching{JSONArray(prefs.getString("history","[]"))}.getOrDefault(JSONArray())
@@ -291,14 +361,14 @@ class HomeActivity : Activity() {
                 val row=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
                 row.addView(icon(e),LinearLayout.LayoutParams(dp(42),dp(42)))
                 row.addView(text(label(e)),LinearLayout.LayoutParams(0,-2,1f))
-                row.setOnClickListener{remember(q.trim());open(e)};results.addView(row)
+                row.setOnClickListener{remember(q.trim());open(e)};row.setOnLongClickListener{editAliases(e);true};results.addView(row)
             }
             if(q.isBlank()){
                 val mode=runCatching{EmptySearch.valueOf(prefs.getString("emptySearch","HISTORY") ?: "HISTORY")}.getOrDefault(EmptySearch.HISTORY)
-                if(mode==EmptySearch.HISTORY)history().filter { workspace.search(it).isNotEmpty() }.forEach { h ->
+                if(mode==EmptySearch.HISTORY)history().filter { matches(it).isNotEmpty() }.forEach { h ->
                     results.addView(text(h).apply{setOnClickListener{field.setText(h);field.setSelection(h.length)}})
                 }else UsageRanking.rank(workspace.snapshot().filter{workspace.includeHidden||!workspace.isArchived(it.id)},stats(),mode==EmptySearch.FREQUENT,30).forEach(::row)
-            }else workspace.search(q).forEach(::row)
+            }else matches(q).forEach(::row)
         }
         field.addTextChangedListener(object:TextWatcher{
             override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int){}
@@ -337,6 +407,24 @@ class HomeActivity : Activity() {
             val labels=arrayOf(getString(R.string.search_history),getString(R.string.search_recent),getString(R.string.search_frequent))
             val current=modes.indexOfFirst{it.name==prefs.getString("emptySearch","HISTORY")}.coerceAtLeast(0)
             AlertDialog.Builder(this).setSingleChoiceItems(labels,current){d,i->prefs.edit().putString("emptySearch",modes[i].name).apply();d.dismiss()}.show()
+        }
+        toggle(R.string.extended_search,prefs.getBoolean("extendedSearch",true)){prefs.edit().putBoolean("extendedSearch",it).apply()}
+        toggle(R.string.system_usage,prefs.getBoolean("systemUsage",false)){v->
+            prefs.edit().putBoolean("systemUsage",v).apply()
+            if(v&&!systemUsage.allowed())runCatching{startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))}
+            if(!v)usageSnapshot=emptyMap()
+            refresh()
+        }
+        toggle(R.string.recommend_unused,prefs.getBoolean("recommendUnused",false)){prefs.edit().putBoolean("recommendUnused",it).apply()}
+        button(R.string.unused_period){
+            val values=intArrayOf(7,14,30,60,90,180)
+            AlertDialog.Builder(this).setSingleChoiceItems(values.map{getString(R.string.days,it)}.toTypedArray(),values.indexOf(prefs.getInt("unusedDays",30))){d,i->
+                prefs.edit().putInt("unusedDays",values[i]).apply();d.dismiss()
+            }.show()
+        }
+        button(R.string.unused_recommendations){
+            if(prefs.getBoolean("recommendUnused",false))recommendations()
+            else Toast.makeText(this,R.string.enable_recommendations,Toast.LENGTH_SHORT).show()
         }
         button(R.string.clear_history){prefs.edit().remove("history").apply()}
         button(R.string.clear_usage){prefs.edit().remove("launchStats").apply()}
@@ -461,6 +549,7 @@ class HomeActivity : Activity() {
         left.addView(text(label(source)).apply{textSize=12f})
         if(source.kind==Kind.APP){
             left.addView(targetRow(getString(R.string.app_info),Target("info",source.id)))
+            left.addView(targetRow(getString(R.string.aliases),Target("aliases",source.id)))
             catalog[source.id].orEmpty().drop(1).forEachIndexed{i,a->
                 left.addView(targetRow(a.label.toString()+" · "+a.componentName.shortClassName,Target("activity",source.id,activity=i+1)))
             }
@@ -489,6 +578,7 @@ class HomeActivity : Activity() {
         if(target.type=="rename")return getString(R.string.rename)
         if(target.type=="style")return getString(R.string.folder_appearance)
         if(target.type=="info")return getString(R.string.app_info)
+        if(target.type=="aliases")return getString(R.string.aliases)
         if(target.type=="activity")return getString(R.string.launch_activity)
         return getString(when(actionFor(target,SystemClock.uptimeMillis())){
             DropAction.NONE->R.string.cancel_move;DropAction.MOVE->R.string.move_here
@@ -543,6 +633,7 @@ class HomeActivity : Activity() {
             }
             "style"->{render();styleDialog(e);return}
             "rename"->{render();nameDialog(label(e)){if(mutate{workspace.rename(e.id,it)})render()};return}
+            "aliases"->{render();editAliases(e);return}
             "info"->{render();catalog[e.id]?.firstOrNull()?.let{runCatching{launcher.startAppDetailsActivity(it.componentName,it.user,null,null)}};return}
             "activity"->{render();catalog[e.id]?.getOrNull(target.activity)?.let(::start);return}
             "remove"->{
@@ -656,9 +747,12 @@ class HomeActivity : Activity() {
         }
         return super.dispatchTouchEvent(ev)
     }
-    @Deprecated("Legacy back handler for API 30+")
-    override fun onBackPressed(){
-        if(loadFailed){super.onBackPressed();return}
+    // Android 11–12 fallback only; API 33+ uses the native dispatcher above.
+    @SuppressLint("GestureBackNavigation")
+    @Deprecated("API 30–32 fallback")
+    override fun onBackPressed(){ if(Build.VERSION.SDK_INT<33)handleBack() }
+    private fun handleBack(){
+        if(loadFailed){finish();return}
         if(drag!=null||quickFolder!=null){finishGesture();return}
         if(searching||settings){render();return}
         if(currentFolder!=Workspace.ROOT){currentFolder=workspace.get(currentFolder)?.parent?:Workspace.ROOT;render()}

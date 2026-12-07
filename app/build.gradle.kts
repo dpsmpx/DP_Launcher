@@ -9,8 +9,8 @@ android {
         applicationId = "com.dpsmpx.dplauncher"
         minSdk = 30
         targetSdk = 36
-        versionCode = 3
-        versionName = "0.1.0-dev.3"
+        versionCode = 4
+        versionName = "0.1.0-dev.4"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

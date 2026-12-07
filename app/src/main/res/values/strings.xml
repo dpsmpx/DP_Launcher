@@ -53,4 +53,14 @@
 <string name="folder_appearance">Folder appearance</string>
 <string name="folder_color">Folder color</string>
 <string name="folder_app_icon">Choose app icon from folder</string>
+<string name="aliases">Search aliases</string>
+<string name="alias_hint">Comma separated</string>
+<string name="extended_search">Transliteration and keyboard layout correction</string>
+<string name="system_usage">System usage (Android permission required)</string>
+<string name="recommend_unused">Unused app recommendations</string>
+<string name="unused_period">Inactivity period</string>
+<string name="days">%1$d days</string>
+<string name="unused_recommendations">Recommendations from observed usage</string>
+<string name="no_recommendations">No candidates from available statistics. This does not prove lack of usage.</string>
+<string name="enable_recommendations">Enable recommendations first</string>
 </resources>

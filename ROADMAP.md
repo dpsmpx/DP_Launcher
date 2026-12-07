@@ -1,6 +1,6 @@
 # MVP implementation ledger
 
-Status: 0.1.0-dev.3; workspace and search increment, not an MVP release.
+Status: 0.1.0-dev.4; search and usage increment, not an MVP release.
 
 ## Increment 1 — implemented in source, pending CI/device verification
 - Android project (Kotlin, native Views, API 30–36), GPL-3.0-only, HOME role.
@@ -27,11 +27,19 @@ Status: 0.1.0-dev.3; workspace and search increment, not an MVP release.
 - Added capacity, style/lock, usage ranking tests. Device verification still required.
 - Known limits: no real fixed-mode testing, only current profile, no full adaptive coordinate migration, flat view not editable, search stats local only, quick chooser long-list scrolling pending, no signed release.
 
+## Increment 4 — search and usage, verification pending
+- CI 47821645904: SDK, Kotlin compilation, unit tests and assembleDebug succeeded; lint failed GestureBackNavigation. Native OnBackInvokedDispatcher for API 33+, explicitly limited legacy fallback for API 30–32. Lint retained.
+- Local aliases, RU/EN transliteration, keyboard correction, stable match ranking and archive filtering. Edit alias from search result long press or extended drag.
+- Optional system Usage Access using Android app-op and worker event scan; local stats remain default, overlapping counts are not added. No continuous polling. Usage estimates limited to available event history.
+- Opt-in unused-app recommendations with configurable observation interval; explicit multi-select archive confirmation; lock respected. No automatic archival.
+- Four new JVM tests for search, archive privacy and observation rules.
+- Pending: reinstall tombstones, browser PWA/pinned shortcuts, profile catalog, backup, signed release, real device validation.
+
 ## Next increment — core interaction completion
 - Test and refine drag interaction, including multi-touch cancellation, hover target feedback, scrolling and lock; add fixed-workspace capacity constraints and gesture instrumentation.
 - Verify four access modes and improve per-folder customization, quick chooser scrolling, precise gesture arbitration and physical grid geometry.
 - Harden capacity and orientation transitions, reinstalls and profile identity; catalog async/diff and robust failure handling; measure icon cache.
-- Search aliases/transliteration, Usage Access optional, recommendations, accessibility, RU/EN refinement, insets and gesture tests.
+- Refine search and usage after CI, accessibility, RU/EN refinement, insets and gesture tests.
 
 ## Following increments — completeness
 - Manual/periodic/change-trigger backup, SAF/share, import preview, optional password encryption + Keystore, inventory roundtrip JSON/CSV/TXT.

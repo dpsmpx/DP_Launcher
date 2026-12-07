@@ -53,4 +53,14 @@
 <string name="folder_appearance">Оформление папки</string>
 <string name="folder_color">Цвет папки</string>
 <string name="folder_app_icon">Иконка приложения из папки</string>
+<string name="aliases">Псевдонимы поиска</string>
+<string name="alias_hint">Через запятую</string>
+<string name="extended_search">Транслитерация и исправление раскладки</string>
+<string name="system_usage">Системная статистика (требуется разрешение Android)</string>
+<string name="recommend_unused">Рекомендации неиспользуемых приложений</string>
+<string name="unused_period">Период неиспользования</string>
+<string name="days">%1$d дн.</string>
+<string name="unused_recommendations">Рекомендации по локальным наблюдениям</string>
+<string name="no_recommendations">Нет кандидатов по доступной статистике. Это не доказательство отсутствия использования.</string>
+<string name="enable_recommendations">Сначала включите рекомендации</string>
 </resources>
