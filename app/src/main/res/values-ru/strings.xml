@@ -234,4 +234,8 @@
     <string name="wallpaper_dusk">Сумерки</string>
     <string name="wallpaper_mono">Монохром</string>
     <string name="wallpaper_unavailable">Системное окно обоев недоступно.</string>
+    <string name="wallpaper_dsl">Своя сцена обоев (DSL)</string>
+    <string name="wallpaper_dsl_reset">Вернуть встроенный эффект</string>
+    <string name="wallpaper_dsl_invalid">Некорректная сцена</string>
+    <string name="wallpaper_dsl_apply">Применить сцену</string>
 </resources>

@@ -33,6 +33,9 @@ internal object DpWallpaperSettings{
             ).bounded()
         }.getOrDefault(WallpaperConfig())
     }
+    fun scene(context:Context):WallpaperScene?=runCatching{
+        prefs(context).getString("dpWallpaperDsl",null)?.let(WallpaperDsl::parse)
+    }.getOrNull()
     fun relevant(key:String?)=key==null||key.startsWith("dpWallpaper")
 }
 
@@ -57,9 +60,38 @@ internal class DpWallpaperRenderer{
         accent=colors[2];secondary=colors[3]
         gradient=LinearGradient(0f,0f,w.toFloat(),h.toFloat(),colors[0],colors[1],Shader.TileMode.CLAMP)
     }
-    fun draw(canvas:Canvas,config:WallpaperConfig,elapsedMs:Long){
+    private var sceneGradient:LinearGradient?=null
+    private var sceneWidth=0
+    private var sceneHeight=0
+    private var sceneStart=0
+    private var sceneEnd=0
+    private fun drawScene(canvas:Canvas,scene:WallpaperScene,config:WallpaperConfig,elapsedMs:Long){
+        val w=canvas.width;val h=canvas.height
+        if(sceneGradient==null||sceneWidth!=w||sceneHeight!=h||sceneStart!=scene.startColor||sceneEnd!=scene.endColor){
+            sceneWidth=w;sceneHeight=h;sceneStart=scene.startColor;sceneEnd=scene.endColor
+            sceneGradient=LinearGradient(0f,0f,w.toFloat(),h.toFloat(),sceneStart,sceneEnd,Shader.TileMode.CLAMP)
+        }
+        paint.style=Paint.Style.FILL;paint.alpha=255;paint.shader=sceneGradient
+        canvas.drawRect(0f,0f,w.toFloat(),h.toFloat(),paint)
+        paint.shader=null
+        val seconds=if(config.still)0.0 else elapsedMs.coerceAtLeast(0)/1000.0*config.speed/100.0
+        for(shape in scene.shapes){
+            val offset=shape.offset(seconds)
+            val x=(shape.x+shape.dx*offset)*w
+            val y=(shape.y+shape.dy*offset)*h
+            paint.color=shape.color
+            paint.alpha=(paint.alpha*config.intensity/100).coerceIn(0,255)
+            when(shape.shape){
+                SceneShape.CIRCLE->canvas.drawCircle(x,y,shape.w*min(w,h),paint)
+                SceneShape.RECT->canvas.drawRect(x-shape.w*w/2,y-shape.h*h/2,x+shape.w*w/2,y+shape.h*h/2,paint)
+            }
+        }
+        paint.alpha=255
+    }
+    fun draw(canvas:Canvas,config:WallpaperConfig,elapsedMs:Long,scene:WallpaperScene?=null){
         val w=canvas.width;val h=canvas.height
         if(w<=0||h<=0)return
+        if(scene!=null){drawScene(canvas,scene,config.bounded(),elapsedMs);return}
         prepare(w,h,config.palette)
         paint.style=Paint.Style.FILL;paint.alpha=255;paint.shader=gradient
         canvas.drawRect(0f,0f,w.toFloat(),h.toFloat(),paint)
@@ -125,21 +157,22 @@ private class WallpaperSignals(private val context:Context,private val changed:(
     }
 }
 
-internal class DpWallpaperView(context:Context):View(context){
+internal class DpWallpaperView(context:Context,private val previewScene:WallpaperScene?=null):View(context){
     private val renderer=DpWallpaperRenderer()
     private val power=context.getSystemService(PowerManager::class.java)
     private var config=DpWallpaperSettings.read(context)
-    private val signals=WallpaperSignals(context){config=DpWallpaperSettings.read(context);invalidate()}
+    private var scene=previewScene ?: DpWallpaperSettings.scene(context)
+    private val signals=WallpaperSignals(context){config=DpWallpaperSettings.read(context);scene=previewScene ?: DpWallpaperSettings.scene(context);invalidate()}
     init{importantForAccessibility=IMPORTANT_FOR_ACCESSIBILITY_NO;isClickable=false;isFocusable=false}
-    override fun onAttachedToWindow(){super.onAttachedToWindow();signals.start();config=DpWallpaperSettings.read(context);invalidate()}
+    override fun onAttachedToWindow(){super.onAttachedToWindow();signals.start();config=DpWallpaperSettings.read(context);scene=previewScene ?: DpWallpaperSettings.scene(context);invalidate()}
     override fun onDetachedFromWindow(){signals.stop();super.onDetachedFromWindow()}
     override fun onWindowVisibilityChanged(visibility:Int){super.onWindowVisibilityChanged(visibility);if(visibility==VISIBLE)invalidate()}
     override fun onVisibilityAggregated(isVisible:Boolean){super.onVisibilityAggregated(isVisible);if(isVisible)invalidate()}
     override fun onDraw(canvas:Canvas){
         super.onDraw(canvas)
         val interactive=power.isInteractive
-        val animate=WallpaperPolicy.animate(config,isShown&&windowVisibility==VISIBLE,isAttachedToWindow,interactive,power.isPowerSaveMode)
-        renderer.draw(canvas,config,if(animate)SystemClock.elapsedRealtime() else 0L)
+        val animate=WallpaperPolicy.animate(config,isShown&&windowVisibility==VISIBLE,isAttachedToWindow,interactive,power.isPowerSaveMode)&&scene?.animated!=false
+        renderer.draw(canvas,config,if(animate)SystemClock.elapsedRealtime() else 0L,scene)
         if(animate)postInvalidateDelayed(WallpaperPolicy.frameDelay(config))
     }
 }
@@ -151,12 +184,13 @@ class DpWallpaperService:WallpaperService(){
         private val renderer=DpWallpaperRenderer()
         private val power=getSystemService(PowerManager::class.java)
         private var config=DpWallpaperSettings.read(this@DpWallpaperService)
+        private var scene=DpWallpaperSettings.scene(this@DpWallpaperService)
         private var visible=false
         private var ready=false
         private var dead=false
         private val frame=Runnable{drawFrame()}
         private val signals=WallpaperSignals(this@DpWallpaperService){
-            config=DpWallpaperSettings.read(this@DpWallpaperService);requestFrame()
+            config=DpWallpaperSettings.read(this@DpWallpaperService);scene=DpWallpaperSettings.scene(this@DpWallpaperService);requestFrame()
         }
         override fun onCreate(surfaceHolder:SurfaceHolder){
             super.onCreate(surfaceHolder);setTouchEventsEnabled(false);signals.start()
@@ -181,10 +215,10 @@ class DpWallpaperService:WallpaperService(){
         }
         private fun drawFrame(){
             if(dead||!ready||!visible||!power.isInteractive||!surfaceHolder.surface.isValid)return
-            val animate=WallpaperPolicy.animate(config,visible,ready,true,power.isPowerSaveMode)
+            val animate=WallpaperPolicy.animate(config,visible,ready,true,power.isPowerSaveMode)&&scene?.animated!=false
             val success=runCatching{
                 val canvas=surfaceHolder.lockCanvas() ?: return@runCatching false
-                try{renderer.draw(canvas,config,if(animate)SystemClock.elapsedRealtime() else 0L)}
+                try{renderer.draw(canvas,config,if(animate)SystemClock.elapsedRealtime() else 0L,scene)}
                 finally{surfaceHolder.unlockCanvasAndPost(canvas)}
                 true
             }.getOrDefault(false)

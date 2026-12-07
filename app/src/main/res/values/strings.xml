@@ -234,4 +234,8 @@
     <string name="wallpaper_dusk">Dusk</string>
     <string name="wallpaper_mono">Monochrome</string>
     <string name="wallpaper_unavailable">System wallpaper activity unavailable.</string>
+    <string name="wallpaper_dsl">Custom wallpaper scene (DSL)</string>
+    <string name="wallpaper_dsl_reset">Use built-in effect instead</string>
+    <string name="wallpaper_dsl_invalid">Invalid scene</string>
+    <string name="wallpaper_dsl_apply">Apply scene</string>
 </resources>

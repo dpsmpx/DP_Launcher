@@ -62,3 +62,5 @@ Dev.25 CI 47861321662 / Device QA 47861321611 green; APK 3,120,848 bytes; emulat
 Dev.26 CI 47868347864 / Device QA 47868348083 green. Dev.27 adds individual personal app icon overrides and portable backup validation. Actual icon pack installation, resource previews and physical-device rendering remain unverified. No user image import or dynamic calendar support.
 
 Dev.27 CI 47870587780 / Device QA 47870587861 green. Dev.28 adds optional internal and system algorithmic wallpapers, bounded policy and bitmap rendering tests. Actual system wallpaper picker/application, background scheduling, thermal/battery and physical rendering acceptance remain pending. No DSL, GIF or video yet.
+
+Dev.28 CI 47872556880 / Device QA 47872556967 green. Dev.29 adds bounded DSL parser/renderer and portable source tests; no new runtime results yet. Physical wallpaper lifecycle, battery and performance remain open.

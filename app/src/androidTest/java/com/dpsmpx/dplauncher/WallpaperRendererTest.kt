@@ -22,6 +22,20 @@ class WallpaperRendererTest{
             }
         }finally{bitmap.recycle()}
     }
+    @Test fun customSceneRendersAndBackupValidates(){
+        val bitmap=Bitmap.createBitmap(100,100,Bitmap.Config.ARGB_8888)
+        try{
+            val scene=WallpaperDsl.parse("DPW 1\nbackground #000000 #000000\ncircle .5 .5 .2 #ffffff")
+            DpWallpaperRenderer().draw(Canvas(bitmap),WallpaperConfig(intensity=100),0L,scene)
+            assertEquals(android.graphics.Color.WHITE,bitmap.getPixel(50,50))
+            assertEquals(android.graphics.Color.BLACK,bitmap.getPixel(0,0))
+        }finally{bitmap.recycle()}
+        val context=InstrumentationRegistry.getInstrumentation().targetContext
+        val documents=BackupDocuments(context,WorkspaceStore(context))
+        val values=mapOf("dpWallpaperDsl" to WallpaperDsl.EXAMPLE)
+        assertEquals(values,documents.decode(documents.encodeSettings(Workspace(),values)).settings)
+        assertTrue(runCatching{documents.decode(documents.encodeSettings(Workspace(),mapOf("dpWallpaperDsl" to "exec shell")))}.isFailure)
+    }
     @Test fun portableWallpaperSettingsAndBounds(){
         val context=InstrumentationRegistry.getInstrumentation().targetContext
         val documents=BackupDocuments(context,WorkspaceStore(context))

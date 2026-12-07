@@ -187,7 +187,7 @@ class HomeActivity : Activity() {
     private var refreshAfterGesture=false
     private val prefs by lazy { getSharedPreferences("ui",MODE_PRIVATE) }
     private val backupSettingsListener=android.content.SharedPreferences.OnSharedPreferenceChangeListener{_,key->
-        if(key in setOf("quickEnabled","quickDescendants","flatFolder","quickRow","fixedDesktop","independentLayout","extendedSearch","recommendUnused","cellDp","iconDp","unusedDays","emptySearch","aliases","edgeAuto","edgeLeft","edgeRight","hideStatus","wallpaperDim","workspaceTint","orientationMode","dockEnabled","dockMode","dockIds","uiTheme","iconPack","iconOverrides","dpWallpaperInside","dpWallpaperPreset","dpWallpaperPalette","dpWallpaperFps","dpWallpaperSpeed","dpWallpaperIntensity","dpWallpaperStill"))runCatching{AutoBackup.changed(this)}
+        if(key in setOf("quickEnabled","quickDescendants","flatFolder","quickRow","fixedDesktop","independentLayout","extendedSearch","recommendUnused","cellDp","iconDp","unusedDays","emptySearch","aliases","edgeAuto","edgeLeft","edgeRight","hideStatus","wallpaperDim","workspaceTint","orientationMode","dockEnabled","dockMode","dockIds","uiTheme","iconPack","iconOverrides","dpWallpaperInside","dpWallpaperPreset","dpWallpaperPalette","dpWallpaperFps","dpWallpaperSpeed","dpWallpaperIntensity","dpWallpaperStill","dpWallpaperDsl"))runCatching{AutoBackup.changed(this)}
     }
     private fun dp(v:Int)=(v*resources.displayMetrics.density+.5f).toInt()
     private fun orientation()=if(prefs.getBoolean("independentLayout",true)&&resources.configuration.orientation==Configuration.ORIENTATION_LANDSCAPE) Orientation.LANDSCAPE else Orientation.PORTRAIT
@@ -1711,7 +1711,9 @@ class HomeActivity : Activity() {
             getString(R.string.wallpaper_fps)+": "+config.fps,
             getString(R.string.wallpaper_speed)+": "+config.speed+"%",
             getString(R.string.wallpaper_intensity)+": "+config.intensity+"%",
-            getString(R.string.wallpaper_static)+": "+getString(if(config.still)R.string.wallpaper_on else R.string.wallpaper_off)
+            getString(R.string.wallpaper_static)+": "+getString(if(config.still)R.string.wallpaper_on else R.string.wallpaper_off),
+            getString(R.string.wallpaper_dsl)+": "+getString(if(DpWallpaperSettings.scene(this)!=null)R.string.wallpaper_on else R.string.wallpaper_off),
+            getString(R.string.wallpaper_dsl_reset)
         )
         AlertDialog.Builder(this).setTitle(R.string.wallpaper_dp).setItems(options){_,i->
             when(i){
@@ -1745,8 +1747,36 @@ class HomeActivity : Activity() {
                 6->wallpaperNumber("dpWallpaperSpeed",intArrayOf(0,25,50,100,150,200),config.speed)
                 7->wallpaperNumber("dpWallpaperIntensity",intArrayOf(0,25,50,75,100),config.intensity)
                 8->{prefs.edit().putBoolean("dpWallpaperStill",!config.still).apply();dpWallpaperMenu()}
+                9->editWallpaperDsl()
+                10->{prefs.edit().remove("dpWallpaperDsl").apply();dpWallpaperMenu()}
             }
         }.setNegativeButton(android.R.string.cancel,null).show()
+    }
+    private fun editWallpaperDsl(){
+        val edit=EditText(this).apply{
+            inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            typeface=android.graphics.Typeface.MONOSPACE
+            minLines=5;maxLines=10
+            filters=arrayOf(android.text.InputFilter.LengthFilter(WallpaperDsl.MAX_CHARS))
+            setText(prefs.getString("dpWallpaperDsl",null) ?: WallpaperDsl.EXAMPLE)
+        }
+        val dialog=AlertDialog.Builder(this).setTitle(R.string.wallpaper_dsl).setView(edit)
+            .setNegativeButton(android.R.string.cancel,null).setPositiveButton(R.string.wallpaper_preview,null).create()
+        dialog.setOnShowListener{
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
+                val source=edit.text.toString()
+                val scene=runCatching{WallpaperDsl.parse(source)}.getOrElse{
+                    edit.error=getString(R.string.wallpaper_dsl_invalid)+": "+(it.message ?: "");return@setOnClickListener
+                }
+                val preview=DpWallpaperView(this,scene)
+                val frame=FrameLayout(this).apply{addView(preview,FrameLayout.LayoutParams(-1,dp(300)))}
+                AlertDialog.Builder(this).setTitle(R.string.wallpaper_preview).setView(frame)
+                    .setNegativeButton(android.R.string.cancel,null).setPositiveButton(R.string.wallpaper_dsl_apply){_,_->
+                        prefs.edit().putString("dpWallpaperDsl",source).apply();dialog.dismiss();dpWallpaperMenu()
+                    }.show()
+            }
+        }
+        dialog.show()
     }
     private fun wallpaperNumber(key:String,values:IntArray,current:Int){
         AlertDialog.Builder(this).setSingleChoiceItems(values.map{it.toString()}.toTypedArray(),values.indexOf(current)){d,n->
