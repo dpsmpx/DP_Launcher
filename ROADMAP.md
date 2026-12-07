@@ -168,3 +168,7 @@ Engineering choices: AGP 8.13.2, Gradle 8.13, Kotlin 2.2.21, JDK 17, no UI depen
 ### Dev.19 follow-up 2
 - Android CI 47846693675 green; Device QA 47846693509 still 11/13. Diagnostic state: tracking=true, locked=false, source=null, slot=null, holdPending=false, down=(29.5,24.0). Hold never scheduled because no hit cell.
 - Gesture fixture now waits for attached and laid-out grid/children, intersects visible bounds with grid/decor, cross-checks screen origin independently, and sends DOWN in the same main-thread pass as geometry capture. Commit/cancel checks retained; exact runtime cause (stale fixture coordinates suspected) still needs verification. Additional geometry in failure diagnostics.
+
+### Dev.19 follow-up 3
+- Android CI 47848100072 green. Device QA 47848100159: 11/13; both drag fixtures timed out despite attached laid-out GridView with 48 children. Previous readiness hypothesis insufficient.
+- Replace screen coordinates with a window-local parent-chain geometry utility for hit testing, scrolling and floating icon placement. Avoid recycled child screen-location/attachment flags in fixtures; derive visible clipped geometry and cross-check GridView.pointToPosition. Add independent Android geometry regression. Preserve 300 ms activation and commit/cancel checks. Await CI.

@@ -42,3 +42,5 @@ Dev.18 CI 47844037133 green, debug APK 2,990,992 bytes. Device QA 47844037238: 8
 Dev.19 run 47845516078: 11/13 passed; remaining drag tests fail at hold activation. Follow-up uses attached child screen-space hit testing, bounded overlay wait and gesture-state diagnostics. Confirmation pending; actual OS navigation still separate.
 
 Run 47846693509: 11/13; both drag tests miss source slot before hold. Fixture now validates attached visible geometry and dispatches DOWN atomically with coordinate capture. No test disabled; runtime confirmation pending.
+
+Run 47848100159: 11/13; both drag fixtures timed out with attached grid containing 48 children. Follow-up replaces screen coordinate hit testing with window-local layout bounds and adds Android geometry regression; no existing test disabled. Actual system input routing remains outside direct dispatch coverage.

@@ -1283,19 +1283,14 @@ class HomeActivity : Activity() {
     private fun rounded(color:Int, stroke:Int=0):GradientDrawable=GradientDrawable().apply {
         setColor(color);cornerRadius=dp(8).toFloat();if(stroke!=0)setStroke(dp(2),stroke)
     }
-    private fun visibleAt(v:View,x:Float,y:Float):Boolean{
-        if(!v.isShown||!v.isAttachedToWindow||v.width==0||v.height==0)return false
-        val local=Rect()
-        if(!v.getLocalVisibleRect(local))return false
-        val loc=IntArray(2);v.getLocationOnScreen(loc)
-        return x>=loc[0]+local.left&&x<loc[0]+local.right&&y>=loc[1]+local.top&&y<loc[1]+local.bottom
-    }
+    private fun visibleAt(v:View,x:Float,y:Float):Boolean=
+        WindowHitBounds.visible(window.decorView,v)?.contains(x,y)==true
     private fun cellAt(x:Float,y:Float):Int?{
         val grid=recycledGrid
         if(grid!=null){
             if(!visibleAt(grid,x,y))return null
             // GridView adapter positions can be invalid during child relayout. Resolve
-            // directly against attached, clipped child bounds in the same screen coordinates.
+            // directly against clipped child layout bounds in window coordinates.
             for(i in 0 until grid.childCount){
                 val child=grid.getChildAt(i)
                 if(visibleAt(child,x,y)){
@@ -1319,8 +1314,6 @@ class HomeActivity : Activity() {
     private fun cancelChild(){
         val t=SystemClock.uptimeMillis()
         val ev=MotionEvent.obtain(downAt.coerceAtMost(t),t,MotionEvent.ACTION_CANCEL,downX,downY,0)
-        val loc=IntArray(2);window.decorView.getLocationOnScreen(loc)
-        ev.offsetLocation(-loc[0].toFloat(),-loc[1].toFloat())
         super.dispatchTouchEvent(ev);ev.recycle()
     }
     private fun cancelHold(){hold?.let{handler.removeCallbacks(it)};hold=null}
@@ -1429,18 +1422,18 @@ class HomeActivity : Activity() {
     }
     private fun scrollAtEdge(sc:ScrollView?,x:Float,y:Float){
         if(sc==null||!visibleAt(sc,x,y))return
-        val loc=IntArray(2);sc.getLocationOnScreen(loc)
+        val bounds=WindowHitBounds.visible(window.decorView,sc) ?: return
         val edge=dp(30)
-        if(y<loc[1]+edge)sc.scrollBy(0,-dp(24))
-        else if(y>loc[1]+sc.height-edge)sc.scrollBy(0,dp(24))
+        if(y<bounds.top+edge)sc.scrollBy(0,-dp(24))
+        else if(y>bounds.bottom-edge)sc.scrollBy(0,dp(24))
     }
     private fun scrollAdapterAtEdge(grid:GridView?,x:Float,y:Float){
         val g=grid ?: return
         if(!visibleAt(g,x,y))return
-        val loc=IntArray(2);g.getLocationOnScreen(loc)
+        val bounds=WindowHitBounds.visible(window.decorView,g) ?: return
         val delta=when{
-            y<loc[1]+dp(30)->-dp(24)
-            y>loc[1]+g.height-dp(30)->dp(24)
+            y<bounds.top+dp(30)->-dp(24)
+            y>bounds.bottom-dp(30)->dp(24)
             else->0
         }
         if(delta!=0){clearHighlight();g.scrollListBy(delta)}
@@ -1458,8 +1451,8 @@ class HomeActivity : Activity() {
     }
     private fun updateDrag(x:Float,y:Float,reschedule:Boolean=true){
         lastX=x;lastY=y
-        val pos=IntArray(2);surface.getLocationOnScreen(pos)
-        floating?.apply{translationX=x-pos[0]-width.coerceAtLeast(dp(54))/2f;translationY=y-pos[1]-dp(60)}
+        val (sx,sy)=WindowHitBounds.origin(window.decorView,surface) ?: (0f to 0f)
+        floating?.apply{translationX=x-sx-width.coerceAtLeast(dp(54))/2f;translationY=y-sy-dp(60)}
         val (view,target)=targetAt(x,y)
         if(target!=hovered||view!==highlighted){
             val changed=target!=hovered
@@ -1592,9 +1585,9 @@ class HomeActivity : Activity() {
     internal fun gestureStateForTest():String{
         fun bounds(v:View?):String{
             if(v==null)return "null"
-            val loc=IntArray(2);v.getLocationOnScreen(loc)
-            val rect=Rect();val visible=v.getLocalVisibleRect(rect)
-            return "origin=(${loc[0]},${loc[1]}) size=${v.width}x${v.height} attached=${v.isAttachedToWindow} visible=$visible rect=$rect"
+            val origin=WindowHitBounds.origin(window.decorView,v)
+            val rect=WindowHitBounds.visible(window.decorView,v)
+            return "origin=$origin layout=(${v.left},${v.top},${v.right},${v.bottom}) attached=${v.isAttachedToWindow} rect=$rect"
         }
         val grid=recycledGrid
         return "ready=$ready tracking=$tracking claimed=$gestureClaimed locked=${workspace.locked} "+
@@ -1603,19 +1596,13 @@ class HomeActivity : Activity() {
             "down=($downX,$downY) slot=${cellAt(downX,downY)} resumed=$updateResumed "+
             "decor=${bounds(window.decorView)} grid=${bounds(grid)} first=${bounds(grid?.getChildAt(0))}"
     }
-    private fun screenPoint(ev:MotionEvent):Pair<Float,Float>{
-        // Activity receives window-local events. Convert them using the attached decor
-        // origin, consistently with the screen-space view hit test.
-        val loc=IntArray(2);window.decorView.getLocationOnScreen(loc)
-        return (ev.x+loc[0]) to (ev.y+loc[1])
-    }
     override fun dispatchTouchEvent(ev:MotionEvent):Boolean{
         if(loadFailed||!::root.isInitialized)return super.dispatchTouchEvent(ev)
         if(ev.actionMasked==MotionEvent.ACTION_DOWN){
             clearGesture();swallowGestureTail=false
             if(searching||settings||!ready)return super.dispatchTouchEvent(ev)
             tracking=true;pointer=ev.getPointerId(0)
-            val (sx,sy)=screenPoint(ev);downX=sx;downY=sy
+            downX=ev.x;downY=ev.y
             lastX=downX;lastY=downY;downAt=ev.downTime;downEntry=entryAt(downX,downY)
             downBlank=downEntry==null&&visibleAt(root,downX,downY)&&dockView?.let{visibleAt(it,downX,downY)}!=true
             swipeOriginX=downX
@@ -1638,7 +1625,7 @@ class HomeActivity : Activity() {
             return super.dispatchTouchEvent(ev)
         }
         if(ev.findPointerIndex(pointer)<0){cancelChild();finishGesture();swallowGestureTail=true;return true}
-        val (x,y)=screenPoint(ev)
+        val x=ev.x;val y=ev.y
         if(ev.actionMasked==MotionEvent.ACTION_MOVE){
             lastX=x;lastY=y
             if(drag!=null){
@@ -1650,8 +1637,8 @@ class HomeActivity : Activity() {
             val dx=x-downX;val dy=y-downY
             val slop=ViewConfiguration.get(this).scaledTouchSlop
             if(kotlin.math.abs(dx)>slop||kotlin.math.abs(dy)>slop)cancelHold()
-            val pos=IntArray(2);root.getLocationOnScreen(pos)
-            val top=downY>=pos[1]+root.paddingTop&&downY<=pos[1]+root.paddingTop+dp(60)
+            val rootTop=WindowHitBounds.origin(window.decorView,root)?.second ?: 0f
+            val top=downY>=rootTop+root.paddingTop&&downY<=rootTop+root.paddingTop+dp(60)
             val e=downEntry
             when{
                 e!=null&&!workspace.locked&&dx< -dp(18)&&-dx>kotlin.math.abs(dy)*1.35f->{beginDrag(e,true);return true}

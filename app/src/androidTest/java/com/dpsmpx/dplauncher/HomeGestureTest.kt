@@ -23,37 +23,27 @@ class HomeGestureTest{
         val inst=InstrumentationRegistry.getInstrumentation()
         try{
             inst.runOnMainSync{
-                val origin=IntArray(2)
-                activity.window.decorView.getLocationOnScreen(origin)
-                event.offsetLocation(-origin[0].toFloat(),-origin[1].toFloat())
                 activity.dispatchTouchEvent(event)
             }
         }finally{event.recycle()}
     }
     private data class Cell(val slot:Int,val x:Float,val y:Float)
     private data class DragFixture(val source:Cell,val destination:Cell?,val down:Long)
-    // A GridView may expose measured children before its window is attached or
-    // while a new layout is pending. Never send a touch to such stale bounds.
+    // Use real laid-out cell geometry in the Activity's window coordinate space.
+    // AbsListView's recycled child flags and child screen locations are not a
+    // reliable readiness signal; the current parent's actual layout is.
     private fun visibleCell(decor:View,grid:GridView,index:Int):Cell?{
         if(!decor.isAttachedToWindow||!grid.isAttachedToWindow||!grid.isLaidOut||grid.isLayoutRequested)return null
         val child=grid.getChildAt(index) ?: return null
-        if(!child.isAttachedToWindow||!child.isLaidOut||child.isLayoutRequested||!child.isShown)return null
-        val clipped=android.graphics.Rect()
-        if(!child.getLocalVisibleRect(clipped)||clipped.width()<2||clipped.height()<2)return null
-        val bounds=android.graphics.Rect(clipped)
-        (decor as ViewGroup).offsetDescendantRectToMyCoords(child,bounds)
-        val gridBounds=android.graphics.Rect(0,0,grid.width,grid.height)
-        decor.offsetDescendantRectToMyCoords(grid,gridBounds)
-        if(!bounds.intersect(gridBounds)||!bounds.intersect(0,0,decor.width,decor.height))return null
-        val origin=IntArray(2);decor.getLocationOnScreen(origin)
-        val x=origin[0]+bounds.exactCenterX()
-        val y=origin[1]+bounds.exactCenterY()
-        val actual=IntArray(2);child.getLocationOnScreen(actual)
-        // Independently cross-check the actual screen bounds rather than accepting
-        // a child whose screen position is still (0,0) before attachment/layout.
-        if(x<actual[0]+clipped.left||x>=actual[0]+clipped.right||
-            y<actual[1]+clipped.top||y>=actual[1]+clipped.bottom)return null
-        return Cell(grid.firstVisiblePosition+index,x,y)
+        if(child.parent!==grid||child.width<=0||child.height<=0)return null
+        val rect=WindowHitBounds.visible(decor,child) ?: return null
+        if(rect.width()<2||rect.height()<2)return null
+        val x=rect.centerX();val y=rect.centerY()
+        // Independently verify that Android's grid recognizes the chosen cell.
+        val (gx,gy)=WindowHitBounds.origin(decor,grid) ?: return null
+        val slot=grid.firstVisiblePosition+index
+        if(grid.pointToPosition((x-gx).toInt(),(y-gy).toInt())!=slot)return null
+        return Cell(slot,x,y)
     }
     private fun beginFolderHold(activity:HomeActivity,needDestination:Boolean):DragFixture{
         val inst=InstrumentationRegistry.getInstrumentation()
@@ -69,9 +59,11 @@ class HomeGestureTest{
                 val grid=find(decor,GridView::class.java)
                 if(grid!=null){
                     var source:Cell?=null;var destination:Cell?=null
-                    detail="attached=${grid.isAttachedToWindow} laidOut=${grid.isLaidOut} requested=${grid.isLayoutRequested} children=${grid.childCount}"
+                    detail="attached=${grid.isAttachedToWindow} laidOut=${grid.isLaidOut} requested=${grid.isLayoutRequested} children=${grid.childCount} grid=${WindowHitBounds.visible(decor,grid)}"
+                    val sample=mutableListOf<String>()
                     for(i in 0 until grid.childCount){
                         val child=grid.getChildAt(i)
+                        if(i<3||child.contentDescription==label)sample.add("i=$i label=${child.contentDescription} pos=(${child.left},${child.top}) size=${child.width}x${child.height} bounds=${WindowHitBounds.visible(decor,child)}")
                         val cell=visibleCell(decor,grid,i) ?: continue
                         if(child.contentDescription==label)source=cell
                         if(child.contentDescription==ctx.getString(R.string.empty_cell)&&i>=grid.numColumns&&i<grid.childCount-grid.numColumns){
@@ -80,14 +72,13 @@ class HomeGestureTest{
                             destination=cell
                         }
                     }
+                    detail+=" source=$source dest=$destination sample=$sample"
                     val src=source
                     val dst=destination
                     if(src!=null&&(!needDestination||dst!=null)){
                         val down=SystemClock.uptimeMillis()
                         val e=MotionEvent.obtain(down,down,MotionEvent.ACTION_DOWN,src.x,src.y,0)
                         e.source=android.view.InputDevice.SOURCE_TOUCHSCREEN
-                        val origin=IntArray(2);decor.getLocationOnScreen(origin)
-                        e.offsetLocation(-origin[0].toFloat(),-origin[1].toFloat())
                         try{activity.dispatchTouchEvent(e)}finally{e.recycle()}
                         result=DragFixture(src,dst,down)
                     }
@@ -138,10 +129,11 @@ class HomeGestureTest{
                     if(g!=null)for(i in 0 until g.childCount){
                         val child=g.getChildAt(i)
                         if(i>=g.numColumns*2&&child.contentDescription==ctx.getString(R.string.empty_cell)&&child.isShown&&child.height>0){
-                            val xy=IntArray(2);child.getLocationOnScreen(xy)
-                            // Need room for a downward swipe, not a system edge.
-                            if(xy[1]+child.height+120<activity.window.decorView.height&&xy[0]+child.width+120<activity.window.decorView.width){
-                                point=(xy[0]+child.width/2f) to (xy[1]+child.height/2f);break
+                            val cell=visibleCell(activity.window.decorView,g,i) ?: continue
+                            // Need room for a downward or rightward swipe, not a system edge.
+                            val distance=64*ctx.resources.displayMetrics.density
+                            if(cell.y+distance<activity.window.decorView.height&&cell.x+distance<activity.window.decorView.width){
+                                point=cell.x to cell.y;break
                             }
                         }
                     }
