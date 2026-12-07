@@ -35,6 +35,53 @@ class WallpaperMediaArchiveTest{
         }finally{archive.discard(staged)}
         assertFalse(DslImageStore.file(context,2,staged.generation).baseFile.exists())
     }
+    @Test fun recoveryDiscardsUncommittedCandidateAndKeepsActiveGeneration(){
+        val context=InstrumentationRegistry.getInstrumentation().targetContext
+        val archive=WallpaperMediaArchive(context)
+        val journal=WallpaperImportJournal(context)
+        val old=DslImageStore.generation(context)
+        val bitmap=Bitmap.createBitmap(8,8,Bitmap.Config.ARGB_8888)
+        val png=ByteArrayOutputStream()
+        try{bitmap.eraseColor(Color.RED);assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG,100,png))}finally{bitmap.recycle()}
+        val staged=archive.read(zip("manifest.json" to manifest("{}"),"image2" to png.toByteArray()).inputStream())
+        try{
+            assertEquals(staged.generation,journal.pending()?.candidate)
+            assertTrue(DslImageStore.generationExists(context,staged.generation))
+            assertTrue(journal.recover())
+            assertFalse(DslImageStore.generationExists(context,staged.generation))
+            assertEquals(old,DslImageStore.generation(context))
+            assertFalse(journal.recover())
+        }finally{archive.discard(staged)}
+    }
+    @Test fun recoveryKeepsCommittedCandidateAndDeletesOnlyJournaledOldFiles(){
+        val context=InstrumentationRegistry.getInstrumentation().targetContext
+        val prefs=DpWallpaperSettings.prefs(context)
+        val previous=prefs.getString(DslImageStore.GENERATION,null)
+        val journal=WallpaperImportJournal(context)
+        val old=DslImageStore.newGeneration();val candidate=DslImageStore.newGeneration();val unrelated=DslImageStore.newGeneration()
+        val bitmap=Bitmap.createBitmap(8,8,Bitmap.Config.ARGB_8888)
+        val png=ByteArrayOutputStream()
+        try{bitmap.eraseColor(Color.GREEN);assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG,100,png))}finally{bitmap.recycle()}
+        try{
+            DslImageStore.save(context,1,png.toByteArray(),old)
+            DslImageStore.save(context,1,png.toByteArray(),unrelated)
+            assertTrue(prefs.edit().putString(DslImageStore.GENERATION,old).commit())
+            journal.begin(candidate)
+            DslImageStore.save(context,1,png.toByteArray(),candidate)
+            journal.prepareCommit(candidate,WallpaperImportJournal.Previous(old,null,null))
+            // Simulate process death after the preference commit but before cleanup.
+            assertTrue(prefs.edit().putString(DslImageStore.GENERATION,candidate).commit())
+            assertTrue(journal.recover())
+            assertTrue(DslImageStore.generationExists(context,candidate))
+            assertFalse(DslImageStore.generationExists(context,old))
+            assertTrue(DslImageStore.generationExists(context,unrelated))
+            assertNull(journal.pending())
+        }finally{
+            journal.recover()
+            assertTrue(prefs.edit().putString(DslImageStore.GENERATION,previous).commit())
+            for(id in listOf(old,candidate,unrelated))DslImageStore.deleteGeneration(context,id)
+        }
+    }
     @Test fun rejectsPathsBadSettingsAndMissingManifest(){
         val archive=WallpaperMediaArchive(InstrumentationRegistry.getInstrumentation().targetContext)
         for(bytes in listOf(

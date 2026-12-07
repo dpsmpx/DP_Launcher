@@ -59,10 +59,9 @@ internal object VideoWallpaperStore{
             return VideoInfo(width,height,duration,samples)
         }finally{extractor.release()}
     }
-    fun stage(context:Context,input:InputStream):Pair<String,VideoInfo>{
+    fun stage(context:Context,input:InputStream,id:String=UUID.randomUUID().toString().replace("-","")):Pair<String,VideoInfo>{
         val dir=directory(context);check(dir.isDirectory||dir.mkdirs())
-        val id=UUID.randomUUID().toString().replace("-","")
-        val target=file(context,id)
+        val target=file(context,id);check(!target.exists())
         try{
             target.outputStream().use{VideoPolicy.copy(input,it);it.fd.sync()}
             return id to inspect(target)

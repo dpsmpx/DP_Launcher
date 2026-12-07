@@ -86,3 +86,5 @@ Dev.37 CI 47895625960 / Device QA 47895626012 green. Dev.38 adds bounded arithme
 Dev.38 CI 47897417870 / Device QA 47897417583 green. Dev.39 adds integer grid, privacy gates, Matrix frame and live field tests; real notification permission/lock screen and physical viewport/performance pending.
 
 Dev.39 CI 47899292840 / Device QA 47899292698 green. Dev.40 conditional state tests, scheduling tests and bitmap fail-closed test added; physical broadcast, lock/revocation and power behavior unverified.
+
+Dev.41 adds two simulated cold-start archive recovery tests, including preservation of unrelated and active image generations. Dev.40 CI was queued at inspection. Actual abrupt process death, filesystem failure and manual-media concurrency not validated.

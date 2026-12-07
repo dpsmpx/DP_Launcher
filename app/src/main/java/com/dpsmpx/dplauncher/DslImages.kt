@@ -27,6 +27,10 @@ internal object DslImageStore{
         val name=if(generation==null)"wallpaper-image-$slot.bin" else "wallpaper-image-$generation-$slot.bin"
         return AtomicFile(File(context.filesDir,name))
     }
+    fun generationExists(context:Context,generation:String?):Boolean=(1..4).any{slot->
+        val base=file(context,slot,generation).baseFile
+        base.exists()||File(base.path+".bak").exists()||File(base.path+".new").exists()
+    }
     fun deleteGeneration(context:Context,generation:String?){
         for(slot in 1..4)file(context,slot,generation).delete()
     }

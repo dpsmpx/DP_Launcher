@@ -30,16 +30,17 @@ internal object GifWallpaperStore{
         require(idPattern.matches(id))
         return File(directory(context),"$id.gif").inputStream().use(GifPolicy::read)
     }
-    @Synchronized fun save(context:Context,bytes:ByteArray):String{
+    @Synchronized fun save(context:Context,bytes:ByteArray,id:String=UUID.randomUUID().toString().replace("-","")):String{
+        require(idPattern.matches(id))
         GifPolicy.inspect(bytes)
         val dir=directory(context);check(dir.isDirectory||dir.mkdirs())
-        val id=UUID.randomUUID().toString().replace("-","")
-        val target=File(dir,"$id.gif")
+        val target=File(dir,"$id.gif");check(!target.exists())
         try{
             target.outputStream().use{it.write(bytes);it.fd.sync()}
             return id
         }catch(e:Exception){target.delete();throw e}
     }
+    fun exists(context:Context,id:String):Boolean{require(idPattern.matches(id));return File(directory(context),"$id.gif").exists()}
     @Synchronized fun delete(context:Context,id:String){require(idPattern.matches(id));File(directory(context),"$id.gif").delete()}
     @Synchronized fun prune(context:Context,keep:String?){
         directory(context).listFiles()?.filter{it.name.endsWith(".gif")&&idPattern.matches(it.name.removeSuffix(".gif"))&&it.name!="$keep.gif"}?.forEach{it.delete()}

@@ -15,6 +15,7 @@ import java.util.zip.ZipEntry
 internal class WallpaperMediaArchive(private val context:Context){
     private val prefs=DpWallpaperSettings.prefs(context)
     private val docs=BackupDocuments(context,WorkspaceStore(context))
+    private val journal=WallpaperImportJournal(context)
     data class Staged(val settings:Map<String,Any>,val generation:String,val slots:Int,val gif:String?,val video:String?)
     companion object{
         val keys=setOf("dpWallpaperInside","dpWallpaperStill","dpWallpaperFps","dpWallpaperSpeed","dpWallpaperIntensity",
@@ -75,8 +76,9 @@ internal class WallpaperMediaArchive(private val context:Context){
         }
     }
     fun stage(uri:Uri):Staged=(context.contentResolver.openInputStream(uri) ?: error("Cannot open archive")).use(::read)
-    fun read(input:InputStream):Staged{
+    fun read(input:InputStream):Staged=synchronized(WallpaperImportJournal.LOCK){
         val generation=DslImageStore.newGeneration()
+        journal.begin(generation)
         var gif:String?=null;var video:String?=null;var settings:Map<String,Any>?=null
         var slots=0;var total=0L
         val seen=hashSetOf<String>()
@@ -88,7 +90,7 @@ internal class WallpaperMediaArchive(private val context:Context){
                     require(!entry.isDirectory&&name in names&&seen.add(name))
                     // Each entry is independently bounded; no untrusted path is opened.
                     if(name=="wallpaper.mp4"){
-                        val pair=VideoWallpaperStore.stage(context,zip);video=pair.first
+                        val pair=VideoWallpaperStore.stage(context,zip,generation);video=pair.first
                         total+=VideoWallpaperStore.file(context,pair.first).length()
                     }else{
                         val out=ByteArrayOutputStream();total+=copy(zip,out,limit(name));val bytes=out.toByteArray()
@@ -98,7 +100,7 @@ internal class WallpaperMediaArchive(private val context:Context){
                                 require(root.getString("type")=="dp-wallpaper-media"&&root.getInt("schema")==1)
                                 settings=validatedSettings(root.getJSONObject("settings"))
                             }
-                            "wallpaper.gif"->{GifFrame.decode(bytes);gif=GifWallpaperStore.save(context,bytes)}
+                            "wallpaper.gif"->{GifFrame.decode(bytes);gif=GifWallpaperStore.save(context,bytes,generation)}
                             else->{DslImageStore.save(context,name.last().digitToInt(),bytes,generation);slots++}
                         }
                     }
@@ -109,23 +111,21 @@ internal class WallpaperMediaArchive(private val context:Context){
             val parsed=settings ?: error("Missing manifest")
             require(gif==null||video==null)
             require("dpWallpaperSolid" !in parsed||(gif==null&&video==null))
-            return Staged(parsed,generation,slots,gif,video)
+            Staged(parsed,generation,slots,gif,video)
         }catch(e:Exception){
-            DslImageStore.deleteGeneration(context,generation)
-            gif?.let{GifWallpaperStore.delete(context,it)}
-            video?.let{VideoWallpaperStore.delete(context,it)}
+            runCatching{journal.finish(generation)}
             throw e
         }
     }
-    fun discard(staged:Staged){
-        // Never delete a generation or media that became active, even after a failed commit.
-        if(DslImageStore.generation(context)!=staged.generation)DslImageStore.deleteGeneration(context,staged.generation)
-        staged.gif?.takeIf{it!=GifWallpaperStore.selected(context)}?.let{GifWallpaperStore.delete(context,it)}
-        staged.video?.takeIf{it!=VideoWallpaperStore.selected(context)}?.let{VideoWallpaperStore.delete(context,it)}
+    fun discard(staged:Staged)=synchronized(WallpaperImportJournal.LOCK){
+        // A prepared commit is uncertain until a cold start; do not discard it here.
+        val entry=journal.pending() ?: return@synchronized
+        if(entry.candidate==staged.generation&&entry.previous==null)journal.finish(staged.generation)
     }
-    fun apply(staged:Staged):Boolean{
+    fun apply(staged:Staged):Boolean=synchronized(WallpaperImportJournal.LOCK){
         val oldGeneration=DslImageStore.generation(context)
         val oldGif=GifWallpaperStore.selected(context);val oldVideo=VideoWallpaperStore.selected(context)
+        journal.prepareCommit(staged.generation,WallpaperImportJournal.Previous(oldGeneration,oldGif,oldVideo))
         val previous=prefs.all.filterKeys{it in keys||it in localKeys}
         fun SharedPreferences.Editor.put(key:String,value:Any?){
             when(value){is Boolean->putBoolean(key,value);is Int->putInt(key,value);is String->putString(key,value);else->remove(key)}
@@ -141,11 +141,10 @@ internal class WallpaperMediaArchive(private val context:Context){
             val rollback=prefs.edit();(keys+localKeys).forEach{rollback.remove(it)}
             previous.forEach{(key,value)->rollback.put(key,value)}
             rollback.commit()
-            return false
+            return@synchronized false
         }
-        if(oldGeneration!=staged.generation)DslImageStore.deleteGeneration(context,oldGeneration)
-        oldGif?.takeIf{it!=staged.gif}?.let{GifWallpaperStore.delete(context,it)}
-        oldVideo?.takeIf{it!=staged.video}?.let{VideoWallpaperStore.delete(context,it)}
-        return true
+        // Activation is durable; failed cleanup leaves the journal for a cold-start retry.
+        runCatching{journal.finish(staged.generation)}
+        true
     }
 }
