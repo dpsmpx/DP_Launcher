@@ -11,6 +11,41 @@ class VideoWallpaperTest{
         // Original synthetic red 64x64, 10 fps, 0.5s, no audio.
         return android.util.Base64.decode("AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAN1bW9vdgAAAGxtdmhkAAAAAAAAAAAAAAAAAAAD6AAAAfQAAQAAAQAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAqB0cmFrAAAAXHRraGQAAAADAAAAAAAAAAAAAAABAAAAAAAAAfQAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAEAAAABAAAAAAAAkZWR0cwAAABxlbHN0AAAAAAAAAAEAAAH0AAAIAAABAAAAAAIYbWRpYQAAACBtZGhkAAAAAAAAAAAAAAAAAAAoAAAAFABVxAAAAAAALWhkbHIAAAAAAAAAAHZpZGUAAAAAAAAAAAAAAABWaWRlb0hhbmRsZXIAAAABw21pbmYAAAAUdm1oZAAAAAEAAAAAAAAAAAAAACRkaW5mAAAAHGRyZWYAAAAAAAAAAQAAAAx1cmwgAAAAAQAAAYNzdGJsAAAAv3N0c2QAAAAAAAAAAQAAAK9hdmMxAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAEAAQABIAAAASAAAAAAAAAABFUxhdmM2MS4xOS4xMDEgbGlieDI2NAAAAAAAAAAAAAAAGP//AAAANWF2Y0MBZAAK/+EAGGdkAAqs2UQmwEQAAAMABAAAAwBQPEiWWAEABmjr48siwP34+AAAAAAQcGFzcAAAAAEAAAABAAAAFGJ0cnQAAAAAAAAw8AAABdAAAAAYc3R0cwAAAAAAAAABAAAABQAABAAAAAAUc3RzcwAAAAAAAAABAAAAAQAAADhjdHRzAAAAAAAAAAUAAAABAAAIAAAAAAEAABQAAAAAAQAACAAAAAABAAAAAAAAAAEAAAQAAAAAHHN0c2MAAAAAAAAAAQAAAAEAAAAFAAAAAQAAAChzdHN6AAAAAAAAAAAAAAAFAAAAKwAAAA4AAAAMAAAADAAAAAwAAAAUc3RjbwAAAAAAAAABAAADpQAAAGF1ZHRhAAAAWW1ldGEAAAAAAAAAIWhkbHIAAAAAAAAAAG1kaXJhcHBsAAAAAAAAAAAAAAAALGlsc3QAAAAkqXRvbwAAABxkYXRhAAAAAQAAAABMYXZmNjEuNy4xMDMAAAAIZnJlZQAAAGVtZGF0AAAAJ2WIhAAQ//7mwPmWVQ1Xf/1pPSv4zSLlJeKSOrCiJeV3ezaG+F4beQAAAApBmiRsQ3/+p4+IAAAACEGeQniHfwW9AAAACAGeYXRDfwd8AAAACAGeY2pDfwd9",android.util.Base64.DEFAULT)
     }
+    @Test fun failedVideoSelectionRestoresEveryAffectedPreference(){
+        val context=InstrumentationRegistry.getInstrumentation().targetContext
+        val prefs=context.getSharedPreferences("video_selection_test",android.content.Context.MODE_PRIVATE)
+        val old="a".repeat(32);val gif="b".repeat(32);val candidate="c".repeat(32)
+        try{
+            assertTrue(prefs.edit().clear().putString(VideoWallpaperStore.KEY,old)
+                .putString(GifWallpaperStore.KEY,gif).putString("dpWallpaperSolid","#abcdef")
+                .putBoolean("dpWallpaperInside",false).putString("unrelated","keep").commit())
+            val before=prefs.all.toMap()
+            var calls=0
+            val result=VideoSelection.apply(prefs,candidate){editor->
+                assertTrue(editor.commit())
+                ++calls>1 // Simulate an uncertain write after in-memory settings changed.
+            }
+            assertEquals(VideoSelection.Result.ROLLED_BACK,result)
+            assertEquals(before,prefs.all);assertEquals(2,calls)
+            assertEquals(VideoSelection.Result.APPLIED,VideoSelection.apply(prefs,candidate))
+            assertEquals(candidate,prefs.getString(VideoWallpaperStore.KEY,null))
+            assertFalse(prefs.contains(GifWallpaperStore.KEY));assertFalse(prefs.contains("dpWallpaperSolid"))
+            assertTrue(prefs.getBoolean("dpWallpaperInside",false))
+            assertEquals("keep",prefs.getString("unrelated",null))
+        }finally{prefs.edit().clear().commit()}
+    }
+    @Test fun failedRollbackIsReportedAsUncertain(){
+        val context=InstrumentationRegistry.getInstrumentation().targetContext
+        val prefs=context.getSharedPreferences("video_selection_test_uncertain",android.content.Context.MODE_PRIVATE)
+        try{
+            assertTrue(prefs.edit().clear().putBoolean("unrelated",true).commit())
+            var calls=0
+            val result=VideoSelection.apply(prefs,"d".repeat(32)){editor->editor.commit();calls++;false}
+            assertEquals(VideoSelection.Result.UNCERTAIN,result);assertEquals(2,calls)
+            assertTrue(prefs.getBoolean("unrelated",false))
+            assertFalse(prefs.contains("dpWallpaperInside"))
+        }finally{prefs.edit().clear().commit()}
+    }
     @Test fun nativeExtractorValidatesLocalAvc(){
         val bytes=fixture()
         val context=InstrumentationRegistry.getInstrumentation().targetContext

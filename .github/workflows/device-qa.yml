@@ -4,12 +4,17 @@ on:
   push:
     branches: [main]
     paths:
-      - 'app/src/androidTest/**'
-      - 'app/src/main/java/com/dpsmpx/dplauncher/HomeActivity.kt'
+      - 'app/**'
+      - '**.gradle.kts'
+      - 'gradle.properties'
+      - 'gradle/**'
       - '.github/workflows/device-qa.yml'
       - 'scripts/emulator-benchmark.sh'
 permissions:
   contents: read
+concurrency:
+  group: dp-launcher-device-qa-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   emulator:
     runs-on: ubuntu-latest

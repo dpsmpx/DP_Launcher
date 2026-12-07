@@ -1788,25 +1788,37 @@ class HomeActivity : Activity() {
             addView(preview,FrameLayout.LayoutParams(-1,dp(300)))
         }
         dialog.setView(box)
-        dialog.setOnDismissListener{if(!accepted)VideoWallpaperStore.delete(this,id)}
+        dialog.setOnDismissListener{if(!accepted&&VideoWallpaperStore.selected(this)!=id)VideoWallpaperStore.delete(this,id)}
         dialog.setOnShowListener{
             val button=dialog.getButton(AlertDialog.BUTTON_POSITIVE)
             button.isEnabled=playable
             button.setOnClickListener{
                 if(workspace.locked){documentMessage(R.string.backup_locked);return@setOnClickListener}
                 if(!playable)return@setOnClickListener
-                val previous=prefs.getString(VideoWallpaperStore.KEY,null)
-            val saved=prefs.edit().putString(VideoWallpaperStore.KEY,id)
-                    .remove(GifWallpaperStore.KEY).remove("dpWallpaperSolid").putBoolean("dpWallpaperInside",true).commit()
-                if(!saved){
-                // On uncertain disk commit retain staged media; do not delete a potentially selected file.
-                accepted=true
-                prefs.edit().putString(VideoWallpaperStore.KEY,previous).commit()
-                documentMessage(R.string.wallpaper_video_invalid);dialog.dismiss();return@setOnClickListener
-            }
-                accepted=true;dialog.dismiss()
-                VideoWallpaperStore.prune(this,id);GifWallpaperStore.prune(this,null)
-                if(!settings&&!searching)render()
+                // A failed archive activation may still own both old and candidate files.
+                val pending=runCatching{WallpaperImportJournal(this).pending()!=null}.getOrDefault(true)
+                if(pending){
+                    documentMessage(R.string.backup_failed)
+                    return@setOnClickListener
+                }
+                val oldVideo=VideoWallpaperStore.selected(this)
+                val oldGif=GifWallpaperStore.selected(this)
+                when(VideoSelection.apply(prefs,id)){
+                    VideoSelection.Result.APPLIED->{
+                        accepted=true;dialog.dismiss()
+                        oldVideo?.takeIf{it!=id}?.let{VideoWallpaperStore.delete(this,it)}
+                        oldGif?.let{GifWallpaperStore.delete(this,it)}
+                        if(!settings&&!searching)render()
+                    }
+                    VideoSelection.Result.ROLLED_BACK->{
+                        // Dismiss removes only the candidate; prior selection is durable.
+                        documentMessage(R.string.wallpaper_video_invalid);dialog.dismiss()
+                    }
+                    VideoSelection.Result.UNCERTAIN->{
+                        // Keep both media files until the persistent selection can be inspected.
+                        accepted=true;documentMessage(R.string.wallpaper_video_invalid);dialog.dismiss()
+                    }
+                }
             }
         }
         dialog.show()

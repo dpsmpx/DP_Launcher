@@ -4,7 +4,7 @@ Lightweight, local-first Android launcher. Android 11+, target SDK 36. GPL-3.0-o
 
 [Requirements / требования](RESEARCH_AND_REQUIREMENTS.md) · [Roadmap](ROADMAP.md)
 
-**0.1.0-dev.42 — local video conversion and trimming, not a finished MVP.**
+**0.1.0-dev.43 — CI recovery and safe video activation, not a finished MVP.**
 Native HOME, personal and opt-in accessible additional-profile catalog, workspace persistence, basic grid/folders and search. Basic drag and continuous folder gesture are now implemented in source; Dev.27 Android CI and Android 15 instrumentation passed. Dev.28 adds native algorithmic wallpaper presets for in-launcher and system preview/application. Physical-device verification and dev.28 CI remain pending; do not use as a sole launcher yet.
 
 Build: JDK 17, Android SDK 36, Gradle 8.13. Run `gradle :app:testDebugUnitTest :app:assembleDebug`.
@@ -39,3 +39,5 @@ Dev.40: opt-in state conditions, event-driven clock/battery/notification invalid
 Dev.41: journaled wallpaper media import, startup cleanup restricted to transaction IDs. Dev.40 CI was queued when this increment was prepared; new revision pending verification.
 
 Dev.42: local Media3 video conversion, screen-sized crop/scale, configurable FPS/bitrate and trim loop. Dev.41 CI failed before runner start; retry rejected by GitHub. New revision pending verification.
+
+Dev.43: fixed the dev.42 lint indentation error, transactional video preference rollback, CI timeouts and superseded-run concurrency, broader device QA source triggers. Dev.42 Device QA passed; Android lint failed (one error, 36 warnings). New CI pending.
