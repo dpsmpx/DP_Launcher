@@ -36,4 +36,21 @@
 <string name="launch_activity">Launch activity</string>
 <string name="quick_enabled">Folder swipe quick access</string>
 <string name="quick_descendants">Quick access: include descendants</string>
+<string name="fixed_desktop">Fixed desktop</string>
+<string name="fixed_overflow">Layout exceeds available space. Scrolling prevents lost items.</string>
+<string name="independent_layout">Independent orientation coordinates</string>
+<string name="cell_size">Cell size</string>
+<string name="icon_size">Icon size</string>
+<string name="flat_folder">Show all nested apps</string>
+<string name="normal_folder">Normal folder mode</string>
+<string name="quick_row">Frequent apps row</string>
+<string name="empty_search">Empty search</string>
+<string name="search_history">Query history</string>
+<string name="search_recent">Recent apps</string>
+<string name="search_frequent">Frequent apps</string>
+<string name="clear_history">Clear search history</string>
+<string name="clear_usage">Clear launch statistics</string>
+<string name="folder_appearance">Folder appearance</string>
+<string name="folder_color">Folder color</string>
+<string name="folder_app_icon">Choose app icon from folder</string>
 </resources>

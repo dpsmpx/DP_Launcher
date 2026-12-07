@@ -5,7 +5,7 @@ enum class Orientation { PORTRAIT, LANDSCAPE }
 enum class Collision { SWAP, APPEND_DISPLACED, SHIFT }
 enum class Kind { APP, FOLDER }
 data class Entry(val id: String, val kind: Kind, val label: String, val parent: String,
-                 val portrait: Int, val landscape: Int) {
+                 val portrait: Int, val landscape: Int, val folderColor: Int = 0xff80cbc4.toInt(), val folderIcon: String? = null) {
     fun slot(o: Orientation) = if (o == Orientation.PORTRAIT) portrait else landscape
     fun at(o: Orientation, slot: Int) = if (o == Orientation.PORTRAIT) copy(portrait = slot) else copy(landscape = slot)
 }
@@ -100,8 +100,8 @@ class Workspace {
         if (ok) initialized = true
         return ok
     }
-    fun createFolder(id: String, name: String, parent: String): Boolean {
-        if (locked || id in entries || name.isBlank()) return false
+    fun createFolder(id: String, name: String, parent: String, orientation: Orientation = Orientation.PORTRAIT, capacity: Int = Int.MAX_VALUE): Boolean {
+        if (locked || id in entries || name.isBlank() || freeSlot(parent,orientation)>=capacity) return false
         return transaction { add(it,id,Kind.FOLDER,name.trim(),parent); true }
     }
     fun rename(id: String, name: String): Boolean {
@@ -110,6 +110,17 @@ class Workspace {
             if (e.kind != Kind.FOLDER) return@transaction false
             map[id]=e.copy(label=name.trim()); true }
     }
+    fun styleFolder(id: String, color: Int, iconId: String?): Boolean {
+        if(locked) return false
+        return transaction { map ->
+            val e=map[id] ?: return@transaction false
+            if(e.kind!=Kind.FOLDER || (iconId!=null && folderApps(id,Orientation.PORTRAIT,true).none{it.id==iconId})) return@transaction false
+            map[id]=e.copy(folderColor=color,folderIcon=iconId);true
+        }
+    }
+    fun fitsRoot(o: Orientation, capacity: Int): Boolean =
+        capacity>0 && children(ROOT,o).all { it.slot(o)<capacity }
+    fun freeSlot(parent: String,o: Orientation): Int = firstFree(entries,parent,o)
     fun setNewVisible(visible: Boolean): Boolean {
         if (locked) return false
         showNew=visible; return true
@@ -125,8 +136,8 @@ class Workspace {
                 portrait=firstFree(map,NEW,Orientation.PORTRAIT),landscape=firstFree(map,NEW,Orientation.LANDSCAPE)) }; true
         }
     }
-    fun moveInto(id: String, parent: String): Boolean {
-        if (!canMoveInto(id,parent)) return false
+    fun moveInto(id: String, parent: String, orientation: Orientation = Orientation.PORTRAIT, capacity: Int = Int.MAX_VALUE): Boolean {
+        if (!canMoveInto(id,parent) || (get(id)?.parent!=parent && freeSlot(parent,orientation)>=capacity)) return false
         return transaction { map ->
             val e=map.remove(id) ?: return@transaction false
             map[id]=e.copy(parent=parent, portrait=firstFree(map,parent,Orientation.PORTRAIT),
@@ -183,7 +194,7 @@ class Workspace {
         fun visit(parent: String, depth: Int) {
             for(e in children(parent,o,false).filter { it.kind==Kind.FOLDER }) {
                 result.add(e to depth)
-                if(e.id!=ARCHIVE) visit(e.id,depth+1)
+                visit(e.id,depth+1)
             }
         }
         visit(ROOT,0)
@@ -201,7 +212,7 @@ class Workspace {
     }
     fun canMoveInto(id: String, dest: String): Boolean {
         if(locked || id==NEW || id==ARCHIVE || id==dest || (dest!=ROOT && get(dest)?.kind!=Kind.FOLDER)) return false
-        if(get(id)==null) return false
+        if(get(id)==null || get(id)?.parent==dest) return false
         var p=dest
         while(p!=ROOT) { if(p==id) return false; p=get(p)?.parent ?: return false }
         return true

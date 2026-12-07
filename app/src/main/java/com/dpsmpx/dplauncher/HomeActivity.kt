@@ -13,6 +13,10 @@ import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.Drawable
+import android.graphics.drawable.LayerDrawable
+import android.util.LruCache
+import org.json.JSONObject
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -35,7 +39,7 @@ class HomeActivity : Activity() {
     private lateinit var launcher: LauncherApps
     private val worker=Executors.newSingleThreadExecutor()
     private var catalog=emptyMap<String,List<LauncherActivityInfo>>()
-    private var parent=Workspace.ROOT
+    private var currentFolder=Workspace.ROOT
     private var searching=false
     private var settings=false
     private var ready=false
@@ -45,6 +49,9 @@ class HomeActivity : Activity() {
     private lateinit var surface: FrameLayout
     private val cells=linkedMapOf<Int,View>()
     private var gridScroll: ScrollView?=null
+    private var settingsBody:LinearLayout?=null
+    private var rootCapacity=Int.MAX_VALUE
+    private val iconCache=LruCache<String,Drawable.ConstantState>(192)
     private var cellParent=Workspace.ROOT
     private val handler=Handler(Looper.getMainLooper())
     private var downX=0f; private var downY=0f
@@ -72,11 +79,23 @@ class HomeActivity : Activity() {
     private var refreshAfterGesture=false
     private val prefs by lazy { getSharedPreferences("ui",MODE_PRIVATE) }
     private fun dp(v:Int)=(v*resources.displayMetrics.density+.5f).toInt()
-    private fun orientation()=if(resources.configuration.orientation==Configuration.ORIENTATION_LANDSCAPE) Orientation.LANDSCAPE else Orientation.PORTRAIT
+    private fun orientation()=if(prefs.getBoolean("independentLayout",true)&&resources.configuration.orientation==Configuration.ORIENTATION_LANDSCAPE) Orientation.LANDSCAPE else Orientation.PORTRAIT
+    private fun cellDp()=prefs.getInt("cellDp",48).coerceIn(40,72)
+    private fun iconDp()=prefs.getInt("iconDp",32).coerceIn(20,40)
+    private fun fixedRequested()=prefs.getBoolean("fixedDesktop",false)
+    private fun geometry(cell:Int=cellDp()):Pair<Int,Int>{
+        val metrics=windowManager.currentWindowMetrics
+        val inset=metrics.windowInsets.getInsetsIgnoringVisibility(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+        val w=metrics.bounds.width()-inset.left-inset.right-dp(12)
+        val h=metrics.bounds.height()-inset.top-inset.bottom-dp(12)
+        val cols=maxOf(1,w/dp(cell))
+        return cols to (cols*maxOf(1,h/dp(cell)))
+    }
+    private fun capacityFor(folder:String)=if(folder==Workspace.ROOT)rootCapacity else Int.MAX_VALUE
     private val callback=object: LauncherApps.Callback(){
         override fun onPackageAdded(packageName:String,user:android.os.UserHandle){refresh()}
         override fun onPackageRemoved(packageName:String,user:android.os.UserHandle){refresh()}
-        override fun onPackageChanged(packageName:String,user:android.os.UserHandle){refresh()}
+        override fun onPackageChanged(packageName:String,user:android.os.UserHandle){iconCache.remove("app:"+packageName);refresh()}
         override fun onPackagesAvailable(packageNames:Array<out String>,user:android.os.UserHandle,replacing:Boolean){refresh()}
         override fun onPackagesUnavailable(packageNames:Array<out String>,user:android.os.UserHandle,replacing:Boolean){if(!replacing) refresh()}
     }
@@ -91,10 +110,10 @@ class HomeActivity : Activity() {
         refresh()
     }
     override fun onResume(){ super.onResume(); if(!loadFailed && ::workspace.isInitialized){
-        if(startedExternal){startedExternal=false; parent=Workspace.ROOT; searching=false; settings=false; render()}
+        if(startedExternal){startedExternal=false; currentFolder=Workspace.ROOT; searching=false; settings=false; render()}
         if(ready) refresh()
     } }
-    override fun onNewIntent(intent:Intent){super.onNewIntent(intent); if(!loadFailed){ parent=Workspace.ROOT; searching=false; settings=false; render() }}
+    override fun onNewIntent(intent:Intent){super.onNewIntent(intent); if(!loadFailed){ currentFolder=Workspace.ROOT; searching=false; settings=false; render() }}
     override fun onPause(){ clearGesture(); super.onPause() }
     override fun onDestroy(){ handler.removeCallbacksAndMessages(null); if(::launcher.isInitialized && !loadFailed) launcher.unregisterCallback(callback); worker.shutdownNow(); super.onDestroy() }
     private fun category(info:LauncherActivityInfo):String?=when(info.applicationInfo.category){
@@ -122,12 +141,13 @@ class HomeActivity : Activity() {
                 if(isDestroyed)return@runOnUiThread
                 if(tracking||drag!=null||quickFolder!=null){refreshAfterGesture=true;return@runOnUiThread}
                 loaded.onSuccess { next ->
+                    if(catalog.keys!=next.keys)iconCache.evictAll()
                     catalog=next
                     val before=workspace.snapshot(); val wasInitialized=workspace.initialized
                     val changed=workspace.reconcile(next.map{(id,a)->CatalogItem(id,a.first().label.toString(),category(a.first()))})
                     if(changed && (before!=workspace.snapshot()||!wasInitialized)) persist()
                     ready=true
-                    if(workspace.get(parent)==null && parent!=Workspace.ROOT) parent=Workspace.ROOT
+                    if(workspace.get(currentFolder)==null && currentFolder!=Workspace.ROOT) currentFolder=Workspace.ROOT
                     if(!searching&&!settings) render()
                 }.onFailure { Toast.makeText(this,R.string.launch_error,Toast.LENGTH_SHORT).show() }
                 if(pending){pending=false;refresh()}
@@ -142,7 +162,7 @@ class HomeActivity : Activity() {
         root=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setBackgroundColor(0x80202A34.toInt())
             setPadding(dp(6),dp(6),dp(6),dp(6)) }
         surface=FrameLayout(this).apply{addView(root,FrameLayout.LayoutParams(-1,-1))}
-        cells.clear();gridScroll=null
+        cells.clear();gridScroll=null;settingsBody=null
         setContentView(surface)
         root.setOnApplyWindowInsetsListener { v,insets ->
             val bars=insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
@@ -152,36 +172,86 @@ class HomeActivity : Activity() {
         }
         root.requestApplyInsets()
     }
+    private fun appDrawable(id:String):Drawable? {
+        iconCache.get(id)?.let{return it.newDrawable(resources).mutate()}
+        val d=runCatching{catalog[id]?.firstOrNull()?.getIcon(0)}.getOrNull() ?: return null
+        d.constantState?.let{iconCache.put(id,it)}
+        return d.mutate()
+    }
     private fun icon(e:Entry)=ImageView(this).apply {
-        contentDescription=label(e); scaleType=ImageView.ScaleType.FIT_CENTER
-        if(e.kind==Kind.APP) setImageDrawable(runCatching {catalog[e.id]?.firstOrNull()?.getIcon(0)}.getOrNull())
-        else setImageResource(android.R.drawable.ic_menu_agenda)
-        setPadding(dp(7),dp(7),dp(7),dp(7))
+        contentDescription=label(e);scaleType=ImageView.ScaleType.FIT_CENTER
+        if(e.kind==Kind.APP)setImageDrawable(appDrawable(e.id))
+        else{
+            val base=e.folderIcon?.let(::appDrawable) ?: getDrawable(android.R.drawable.ic_menu_agenda)!!.mutate().apply{setTint(e.folderColor)}
+            val mark=rounded(0xffeff8fc.toInt(),0xff263238.toInt())
+            val layers=LayerDrawable(arrayOf(base,mark))
+            layers.setLayerWidth(1,dp(9));layers.setLayerHeight(1,dp(9))
+            layers.setLayerGravity(1,Gravity.BOTTOM or Gravity.RIGHT)
+            setImageDrawable(layers)
+        }
+        val pad=dp(maxOf(2,(cellDp()-iconDp())/2))
+        setPadding(pad,pad,pad,pad)
     }
     private fun text(s:String)=TextView(this).apply{ text=s;setTextColor(Color.WHITE);textSize=16f;gravity=Gravity.CENTER_VERTICAL;setPadding(dp(8),dp(6),dp(8),dp(6)) }
+    private fun virtualGrid(items:List<Entry>, cols:Int):GridLayout=GridLayout(this).apply{
+        columnCount=cols
+        items.forEachIndexed{i,e->
+            addView(icon(e).apply{setOnClickListener{open(e)}},
+                GridLayout.LayoutParams(GridLayout.spec(i/cols),GridLayout.spec(i%cols,1f)).apply{width=0;height=dp(cellDp())})
+        }
+    }
     private fun render(){
         searching=false;settings=false;resetRoot()
-        if(parent!=Workspace.ROOT) root.addView(text(workspace.get(parent)?.let(::label)?: "").apply{
-            setOnClickListener{parent=workspace.get(parent)?.parent?:Workspace.ROOT;render()}
+        val cols=geometry().first
+        val physicalCapacity=geometry().second
+        rootCapacity=if(fixedRequested()&&workspace.fitsRoot(orientation(),physicalCapacity))physicalCapacity else Int.MAX_VALUE
+        if(currentFolder!=Workspace.ROOT) root.addView(text(workspace.get(currentFolder)?.let(::label)?: "").apply{
+            setOnClickListener{currentFolder=workspace.get(currentFolder)?.parent?:Workspace.ROOT;render()}
         })
         if(!ready && catalog.isEmpty()){root.addView(text(getString(R.string.loading)));return}
-        val scroll=ScrollView(this).apply{isFillViewport=true}; gridScroll=scroll;cellParent=parent
-        val grid=GridLayout(this).apply{columnCount=maxOf(4,resources.displayMetrics.widthPixels/dp(48))}
-        val items=workspace.children(parent,orientation())
+        if(currentFolder==Workspace.ROOT&&fixedRequested()&&rootCapacity==Int.MAX_VALUE)
+            root.addView(text(getString(R.string.fixed_overflow)).apply{textSize=12f})
+        if(currentFolder!=Workspace.ROOT&&prefs.getBoolean("flatFolder",false)){
+            val list=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+            val folders=listOfNotNull(workspace.get(currentFolder))+workspace.folderTargets(orientation()).map{it.first}.filter{f->
+                var id=f.parent;var inside=false
+                while(id!=Workspace.ROOT){if(id==currentFolder){inside=true;break};id=workspace.get(id)?.parent?:Workspace.ROOT}
+                inside
+            }
+            for(folder in folders){
+                val apps=workspace.folderApps(folder.id,orientation(),false)
+                if(apps.isNotEmpty()){
+                    list.addView(text(label(folder)))
+                    list.addView(virtualGrid(apps,cols))
+                }
+            }
+            root.addView(ScrollView(this).apply{addView(list)},LinearLayout.LayoutParams(-1,0,1f))
+            root.addView(Button(this).apply{text=getString(R.string.normal_folder);setOnClickListener{prefs.edit().putBoolean("flatFolder",false).apply();render()}})
+            return
+        }
+        if(currentFolder!=Workspace.ROOT&&prefs.getBoolean("quickRow",false)){
+            val ranked=UsageRanking.rank(workspace.folderApps(currentFolder,orientation(),true),stats(),true,cols)
+            if(ranked.isNotEmpty())root.addView(virtualGrid(ranked,cols))
+        }
+        val scroll=ScrollView(this).apply{isFillViewport=true}; gridScroll=scroll;cellParent=currentFolder
+        val grid=GridLayout(this).apply{columnCount=cols}
+        val items=workspace.children(currentFolder,orientation())
         val bySlot=items.associateBy { it.slot(orientation()) }
         val last=(items.maxOfOrNull{it.slot(orientation())}?:-1)+1
-        val count=maxOf(grid.columnCount*2,((last+grid.columnCount-1)/grid.columnCount+1)*grid.columnCount)
+        val count=if(currentFolder==Workspace.ROOT&&rootCapacity!=Int.MAX_VALUE)rootCapacity else maxOf(cols*2,((last+cols-1)/cols+1)*cols)
         for(i in 0 until count){
             val e=bySlot[i];val child=if(e==null) View(this) else icon(e)
-            val lp=GridLayout.LayoutParams(GridLayout.spec(i/grid.columnCount),GridLayout.spec(i%grid.columnCount,1f)).apply{width=0;height=dp(48)}
+            val lp=GridLayout.LayoutParams(GridLayout.spec(i/cols),GridLayout.spec(i%cols,1f)).apply{width=0;height=dp(cellDp())}
             grid.addView(child,lp);cells[i]=child
             if(e!=null){child.setOnClickListener{open(e)}}else child.setOnLongClickListener{emptyMenu();true}
         }
         grid.setOnLongClickListener{emptyMenu();true}
-        scroll.addView(grid);root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
+        if(currentFolder==Workspace.ROOT&&rootCapacity!=Int.MAX_VALUE){
+            root.addView(grid,LinearLayout.LayoutParams(-1,0,1f));gridScroll=null
+        }else{scroll.addView(grid);root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))}
     }
     private fun open(e:Entry){
-        if(e.kind==Kind.FOLDER){parent=e.id;render();return}
+        if(e.kind==Kind.FOLDER){currentFolder=e.id;render();return}
         val info=catalog[e.id]?.firstOrNull() ?: return
         start(info)
     }
@@ -189,7 +259,18 @@ class HomeActivity : Activity() {
         try{
             (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(root.windowToken,0)
             startedExternal=true;launcher.startMainActivity(info.componentName,info.user,null,null)
+            recordLaunch("app:"+info.componentName.packageName)
         }catch(e:Exception){startedExternal=false;Toast.makeText(this,R.string.launch_error,Toast.LENGTH_SHORT).show()}
+    }
+    private fun stats():Map<String,LaunchStat>{
+        val json=runCatching{JSONObject(prefs.getString("launchStats","{}") ?: "{}")}.getOrDefault(JSONObject())
+        return json.keys().asSequence().mapNotNull{key->json.optJSONObject(key)?.let{key to LaunchStat(it.optLong("count"),it.optLong("last"))}}.toMap()
+    }
+    private fun recordLaunch(id:String){
+        val old=stats().toMutableMap();val stat=old[id]
+        old[id]=LaunchStat((stat?.count?:0)+1,System.currentTimeMillis())
+        val json=JSONObject();old.forEach{(key,value)->json.put(key,JSONObject().put("count",value.count).put("last",value.last))}
+        prefs.edit().putString("launchStats",json.toString()).apply()
     }
     private fun history():List<String>{
         val a=runCatching{JSONArray(prefs.getString("history","[]"))}.getOrDefault(JSONArray())
@@ -206,14 +287,18 @@ class HomeActivity : Activity() {
         root.addView(ScrollView(this).apply{addView(results)},LinearLayout.LayoutParams(-1,0,1f))
         fun update(q:String){
             results.removeAllViews()
-            if(q.isBlank()) history().filter { workspace.search(it).isNotEmpty() }.forEach { h ->
-                results.addView(text(h).apply{setOnClickListener{field.setText(h);field.setSelection(h.length)}})
-            } else workspace.search(q).forEach { e ->
+            fun row(e:Entry){
                 val row=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
                 row.addView(icon(e),LinearLayout.LayoutParams(dp(42),dp(42)))
                 row.addView(text(label(e)),LinearLayout.LayoutParams(0,-2,1f))
                 row.setOnClickListener{remember(q.trim());open(e)};results.addView(row)
             }
+            if(q.isBlank()){
+                val mode=runCatching{EmptySearch.valueOf(prefs.getString("emptySearch","HISTORY") ?: "HISTORY")}.getOrDefault(EmptySearch.HISTORY)
+                if(mode==EmptySearch.HISTORY)history().filter { workspace.search(it).isNotEmpty() }.forEach { h ->
+                    results.addView(text(h).apply{setOnClickListener{field.setText(h);field.setSelection(h.length)}})
+                }else UsageRanking.rank(workspace.snapshot().filter{workspace.includeHidden||!workspace.isArchived(it.id)},stats(),mode==EmptySearch.FREQUENT,30).forEach(::row)
+            }else workspace.search(q).forEach(::row)
         }
         field.addTextChangedListener(object:TextWatcher{
             override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int){}
@@ -222,18 +307,41 @@ class HomeActivity : Activity() {
         })
         update("");field.requestFocus();field.post{(getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(field,InputMethodManager.SHOW_IMPLICIT)}
     }
-    private fun button(label:Int,action:()->Unit){root.addView(Button(this).apply{text=getString(label);setOnClickListener{action()}})}
-    private fun toggle(label:Int,checked:Boolean,action:(Boolean)->Unit){root.addView(Switch(this).apply{text=getString(label);isChecked=checked;setOnCheckedChangeListener{_,v->action(v)}})}
+    private fun button(label:Int,action:()->Unit){(settingsBody?:root).addView(Button(this).apply{text=getString(label);setOnClickListener{action()}})}
+    private fun toggle(label:Int,checked:Boolean,action:(Boolean)->Unit){(settingsBody?:root).addView(Switch(this).apply{text=getString(label);isChecked=checked;setOnCheckedChangeListener{_,v->action(v)}})}
     private fun showSettings(){
         settings=true;searching=false;resetRoot()
         root.addView(text(getString(R.string.settings)))
+        val body=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+        settingsBody=body
+        root.addView(ScrollView(this).apply{addView(body)},LinearLayout.LayoutParams(-1,0,1f))
         toggle(R.string.locked,workspace.locked){workspace.locked=it;persist();showSettings()}
-        toggle(R.string.show_new,workspace.showNew){workspace.setNewVisible(it);persist();showSettings()}
+        toggle(R.string.show_new,workspace.showNew){mutate{workspace.setNewVisible(it) && (!it||!fixedRequested()||workspace.fitsRoot(orientation(),geometry().second))};showSettings()}
         toggle(R.string.search_hidden,workspace.includeHidden){workspace.includeHidden=it;persist()}
         toggle(R.string.quick_enabled,prefs.getBoolean("quickEnabled",true)){prefs.edit().putBoolean("quickEnabled",it).apply()}
         toggle(R.string.quick_descendants,prefs.getBoolean("quickDescendants",true)){prefs.edit().putBoolean("quickDescendants",it).apply()}
-        button(R.string.open_new){parent=Workspace.NEW;render()}
-        button(R.string.open_archive){parent=Workspace.ARCHIVE;render()}
+        toggle(R.string.flat_folder,prefs.getBoolean("flatFolder",false)){prefs.edit().putBoolean("flatFolder",it).apply()}
+        toggle(R.string.quick_row,prefs.getBoolean("quickRow",false)){prefs.edit().putBoolean("quickRow",it).apply()}
+        toggle(R.string.fixed_desktop,fixedRequested()){v->
+            if(!workspace.locked&&(!v||workspace.fitsRoot(orientation(),geometry().second)))prefs.edit().putBoolean("fixedDesktop",v).apply()
+            else Toast.makeText(this,R.string.fixed_overflow,Toast.LENGTH_SHORT).show()
+            showSettings()
+        }
+        toggle(R.string.independent_layout,prefs.getBoolean("independentLayout",true)){v->
+            if(!workspace.locked)prefs.edit().putBoolean("independentLayout",v).apply();showSettings()
+        }
+        button(R.string.cell_size){chooseSize("cellDp",intArrayOf(40,48,56,64,72),cellDp(),true)}
+        button(R.string.icon_size){chooseSize("iconDp",intArrayOf(20,24,28,32,36,40),iconDp(),false)}
+        button(R.string.empty_search){
+            val modes=EmptySearch.values()
+            val labels=arrayOf(getString(R.string.search_history),getString(R.string.search_recent),getString(R.string.search_frequent))
+            val current=modes.indexOfFirst{it.name==prefs.getString("emptySearch","HISTORY")}.coerceAtLeast(0)
+            AlertDialog.Builder(this).setSingleChoiceItems(labels,current){d,i->prefs.edit().putString("emptySearch",modes[i].name).apply();d.dismiss()}.show()
+        }
+        button(R.string.clear_history){prefs.edit().remove("history").apply()}
+        button(R.string.clear_usage){prefs.edit().remove("launchStats").apply()}
+        button(R.string.open_new){currentFolder=Workspace.NEW;render()}
+        button(R.string.open_archive){currentFolder=Workspace.ARCHIVE;render()}
         button(R.string.default_home){
             val roles=getSystemService(RoleManager::class.java)
             if(roles.isRoleAvailable(RoleManager.ROLE_HOME)&&!roles.isRoleHeld(RoleManager.ROLE_HOME)) startActivity(roles.createRequestRoleIntent(RoleManager.ROLE_HOME))
@@ -246,6 +354,16 @@ class HomeActivity : Activity() {
             }.setNegativeButton(android.R.string.cancel,null).show()
         }
     }
+    private fun chooseSize(key:String,values:IntArray,current:Int,affectsCapacity:Boolean){
+        if(workspace.locked)return
+        AlertDialog.Builder(this).setSingleChoiceItems(values.map{"$it dp"}.toTypedArray(),values.indexOf(current)){d,i->
+            val value=values[i]
+            if(affectsCapacity&&fixedRequested()&&!workspace.fitsRoot(orientation(),geometry(value).second)){
+                Toast.makeText(this,R.string.fixed_overflow,Toast.LENGTH_SHORT).show()
+            }else prefs.edit().putInt(key,value).apply()
+            d.dismiss()
+        }.show()
+    }
     private fun wallpaper(){runCatching{startActivity(Intent(Intent.ACTION_SET_WALLPAPER))}}
     private fun nameDialog(initial:String="",action:(String)->Unit){
         val edit=EditText(this).apply{setText(initial)}
@@ -255,7 +373,7 @@ class HomeActivity : Activity() {
         val options=mutableListOf(getString(R.string.settings),getString(R.string.wallpaper))
         if(!workspace.locked) options.add(getString(R.string.create_folder))
         AlertDialog.Builder(this).setItems(options.toTypedArray()){_,i->when(i){
-            0->showSettings();1->wallpaper();2->nameDialog{if(workspace.createFolder(Workspace.newFolderId(),it,parent)){persist();render()}}
+            0->showSettings();1->wallpaper();2->nameDialog{if(mutate{workspace.createFolder(Workspace.newFolderId(),it,currentFolder,orientation(),capacityFor(currentFolder))})render()}
         }}.show()
     }
     private fun rounded(color:Int, stroke:Int=0):GradientDrawable=GradientDrawable().apply {
@@ -346,8 +464,9 @@ class HomeActivity : Activity() {
             catalog[source.id].orEmpty().drop(1).forEachIndexed{i,a->
                 left.addView(targetRow(a.label.toString()+" · "+a.componentName.shortClassName,Target("activity",source.id,activity=i+1)))
             }
-        }else if(source.id!=Workspace.NEW&&source.id!=Workspace.ARCHIVE){
-            left.addView(targetRow(getString(R.string.rename),Target("rename",source.id)))
+        }else if(source.kind==Kind.FOLDER){
+            if(source.id!=Workspace.NEW&&source.id!=Workspace.ARCHIVE)left.addView(targetRow(getString(R.string.rename),Target("rename",source.id)))
+            left.addView(targetRow(getString(R.string.folder_appearance),Target("style",source.id)))
         }
         layer.addView(ScrollView(this).apply{addView(left)},FrameLayout.LayoutParams(width,dp(220),Gravity.START or Gravity.CENTER_VERTICAL).apply{leftMargin=root.paddingLeft})
         floating?.bringToFront()
@@ -368,6 +487,7 @@ class HomeActivity : Activity() {
         if(target.type=="folder")return getString(R.string.move_to,workspace.get(target.id)?.let(::label)?:getString(R.string.desktop))
         if(target.type=="remove")return getString(R.string.remove)
         if(target.type=="rename")return getString(R.string.rename)
+        if(target.type=="style")return getString(R.string.folder_appearance)
         if(target.type=="info")return getString(R.string.app_info)
         if(target.type=="activity")return getString(R.string.launch_activity)
         return getString(when(actionFor(target,SystemClock.uptimeMillis())){
@@ -406,7 +526,7 @@ class HomeActivity : Activity() {
     }
     private fun mutate(block:()->Boolean):Boolean{
         val before=workspace.snapshot();val newVisible=workspace.showNew;val init=workspace.initialized
-        if(!block())return false
+        if(!block()){workspace.restore(before,init);workspace.showNew=newVisible;return false}
         if(persist())return true
         workspace.restore(before,init);workspace.showNew=newVisible;return false
     }
@@ -414,13 +534,14 @@ class HomeActivity : Activity() {
         if(target==null||workspace.locked||workspace.get(e.id)==null){render();return}
         var ok=true
         when(target.type){
-            "folder"->ok=mutate{workspace.moveInto(e.id,target.id)}
+            "folder"->ok=mutate{workspace.moveInto(e.id,target.id,orientation(),capacityFor(target.id))}
             "cell"->ok=when(action){
                 DropAction.NONE->true
                 DropAction.CREATE_FOLDER->mutate{workspace.mergeApps(e.id,target.id,Workspace.newFolderId(),getString(R.string.create_folder))}
                 DropAction.INTO_FOLDER->mutate{workspace.moveInto(e.id,target.id)}
-                else->mutate{workspace.place(e.id,cellParent,target.slot,orientation())}
+                else->mutate{workspace.place(e.id,cellParent,target.slot,orientation(),capacityFor(cellParent))}
             }
+            "style"->{render();styleDialog(e);return}
             "rename"->{render();nameDialog(label(e)){if(mutate{workspace.rename(e.id,it)})render()};return}
             "info"->{render();catalog[e.id]?.firstOrNull()?.let{runCatching{launcher.startAppDetailsActivity(it.componentName,it.user,null,null)}};return}
             "activity"->{render();catalog[e.id]?.getOrNull(target.activity)?.let(::start);return}
@@ -437,6 +558,20 @@ class HomeActivity : Activity() {
         }
         if(!ok)Toast.makeText(this,R.string.cancel_move,Toast.LENGTH_SHORT).show()
         render()
+    }
+    private fun styleDialog(e:Entry){
+        if(workspace.locked)return
+        val palette=intArrayOf(0xff80cbc4.toInt(),0xff90caf9.toInt(),0xffce93d8.toInt(),0xffffcc80.toInt(),0xffef9a9a.toInt())
+        val options=listOf(getString(R.string.folder_color),getString(R.string.folder_app_icon))
+        AlertDialog.Builder(this).setTitle(R.string.folder_appearance).setItems(options.toTypedArray()){_,which->
+            if(which==0){
+                val names=palette.map{String.format(java.util.Locale.ROOT,"#%06X",it and 0xffffff)}.toTypedArray()
+                AlertDialog.Builder(this).setItems(names){_,i->if(mutate{workspace.styleFolder(e.id,palette[i],null)})render()}.show()
+            }else{
+                val apps=workspace.folderApps(e.id,orientation(),true)
+                AlertDialog.Builder(this).setItems(apps.map(::label).toTypedArray()){_,i->if(mutate{workspace.styleFolder(e.id,e.folderColor,apps[i].id)})render()}.show()
+            }
+        }.show()
     }
     private fun beginQuick(folder:Entry){
         cancelHold();cancelChild();gestureClaimed=true;quickFolder=folder
@@ -499,8 +634,8 @@ class HomeActivity : Activity() {
             when{
                 e!=null&&!workspace.locked&&dx< -dp(26)&&-dx>kotlin.math.abs(dy)*1.35f->{beginDrag(e,true);return true}
                 e?.kind==Kind.FOLDER&&prefs.getBoolean("quickEnabled",true)&&dy< -dp(26)&&-dy>kotlin.math.abs(dx)*1.35f->{beginQuick(e);updateQuick(x,y);return true}
-                parent==Workspace.ROOT&&top&&dy>dp(40)&&dy>kotlin.math.abs(dx)*1.5f->{cancelChild();gestureClaimed=true;search();return true}
-                parent==Workspace.ROOT&&dx>dp(55)&&dx>kotlin.math.abs(dy)*1.5f->{cancelChild();gestureClaimed=true;showSettings();return true}
+                currentFolder==Workspace.ROOT&&top&&dy>dp(40)&&dy>kotlin.math.abs(dx)*1.5f->{cancelChild();gestureClaimed=true;search();return true}
+                currentFolder==Workspace.ROOT&&dx>dp(55)&&dx>kotlin.math.abs(dy)*1.5f->{cancelChild();gestureClaimed=true;showSettings();return true}
             }
         }
         if(ev.actionMasked==MotionEvent.ACTION_UP){
@@ -526,6 +661,6 @@ class HomeActivity : Activity() {
         if(loadFailed){super.onBackPressed();return}
         if(drag!=null||quickFolder!=null){finishGesture();return}
         if(searching||settings){render();return}
-        if(parent!=Workspace.ROOT){parent=workspace.get(parent)?.parent?:Workspace.ROOT;render()}
+        if(currentFolder!=Workspace.ROOT){currentFolder=workspace.get(currentFolder)?.parent?:Workspace.ROOT;render()}
     }
 }

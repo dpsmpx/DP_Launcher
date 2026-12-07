@@ -18,7 +18,7 @@ class WorkspaceStore(context: Context) {
             val a=root.getJSONArray("entries")
             val entries=(0 until a.length()).map { i -> a.getJSONObject(i).let {
                 Entry(it.getString("id"),Kind.valueOf(it.getString("kind")),it.getString("label"),
-                    it.getString("parent"),it.getInt("portrait"),it.getInt("landscape"))
+                    it.getString("parent"),it.getInt("portrait"),it.getInt("landscape"),it.optInt("folderColor",0xff80cbc4.toInt()),it.optString("folderIcon","").takeIf{v->v.isNotEmpty()})
             } }
             require(w.restore(entries,root.optBoolean("initialized")))
             w.showNew=root.optBoolean("showNew",true); w.locked=root.optBoolean("locked")
@@ -35,7 +35,7 @@ class WorkspaceStore(context: Context) {
             .put("locked",w.locked).put("includeHidden",w.includeHidden).put("collision",w.collision.name)
         val a=JSONArray()
         w.snapshot().forEach { a.put(JSONObject().put("id",it.id).put("kind",it.kind.name)
-            .put("label",it.label).put("parent",it.parent).put("portrait",it.portrait).put("landscape",it.landscape)) }
+            .put("label",it.label).put("parent",it.parent).put("portrait",it.portrait).put("landscape",it.landscape).put("folderColor",it.folderColor).put("folderIcon",it.folderIcon ?: "")) }
         root.put("entries",a)
         val stream=file.startWrite()
         try { stream.write(root.toString().toByteArray(Charsets.UTF_8)); file.finishWrite(stream) }

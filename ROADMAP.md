@@ -1,6 +1,6 @@
 # MVP implementation ledger
 
-Status: 0.1.0-dev.2; interaction increment, not an MVP release.
+Status: 0.1.0-dev.3; workspace and search increment, not an MVP release.
 
 ## Increment 1 — implemented in source, pending CI/device verification
 - Android project (Kotlin, native Views, API 30–36), GPL-3.0-only, HOME role.
@@ -18,11 +18,20 @@ Status: 0.1.0-dev.2; interaction increment, not an MVP release.
 - Archive no longer consumes ordinary root slot (storage migration); folder target traversal and scope tests added. Save rollback on drag failures.
 - Known limits: no physical screen capacity mode yet; scroll grid renders all entries; translucent panel hit priorities and gesture arbitration need device tests; quick grid long-list scrolling and visual polish pending; current personal profile only; no signed APK.
 
+## Increment 3 — source implemented, verification pending
+- CI 47820558920: SDK setup passed; Kotlin compilation failed because View.parent shadowed HomeActivity.parent. Rename the container field to currentFolder.
+- Four folder access representations: ordinary, continuous upward gesture, grouped flat descendant view (launch-only, return to normal view to edit), optional frequent-app row.
+- Adjustable cell and icon size, fixed root capacity with cancelled overflow drops, configurable shared/independent orientation slots. If a changed window cannot fit existing layout, show explicit scrolling fallback instead of hiding entries. Fixed capacity measured from window metrics; physical testing pending.
+- Folder color/app-icon choice and small folder marker; persisted appearance, capped drawable-state cache.
+- Local launch count and time, empty-search history/recent/frequent, reset actions, scrollable settings. No system Usage Access yet.
+- Added capacity, style/lock, usage ranking tests. Device verification still required.
+- Known limits: no real fixed-mode testing, only current profile, no full adaptive coordinate migration, flat view not editable, search stats local only, quick chooser long-list scrolling pending, no signed release.
+
 ## Next increment — core interaction completion
 - Test and refine drag interaction, including multi-touch cancellation, hover target feedback, scrolling and lock; add fixed-workspace capacity constraints and gesture instrumentation.
-- Complete four access modes (ordinary tap and continuous upward gesture implemented; flat tree and quick row pending), precise gesture arbitration and scroll/physical single-screen modes.
-- Improve grid capacity: reserved archive is not a visible slot, fit/bounds, no off-screen entries; icon and folder appearance; orientation policy; lock semantics for all changes; reinstall positions and profile identity; catalog async/diff and robust failure handling (currently only personal profile, no icon cache).
-- Search modes/history/recents/frequency, aliases/transliteration, Usage Access optional, accessibility, RU/EN refinement, insets and gesture tests.
+- Verify four access modes and improve per-folder customization, quick chooser scrolling, precise gesture arbitration and physical grid geometry.
+- Harden capacity and orientation transitions, reinstalls and profile identity; catalog async/diff and robust failure handling; measure icon cache.
+- Search aliases/transliteration, Usage Access optional, recommendations, accessibility, RU/EN refinement, insets and gesture tests.
 
 ## Following increments — completeness
 - Manual/periodic/change-trigger backup, SAF/share, import preview, optional password encryption + Keystore, inventory roundtrip JSON/CSV/TXT.

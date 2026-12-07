@@ -36,4 +36,21 @@
 <string name="launch_activity">Запустить активность</string>
 <string name="quick_enabled">Быстрый доступ свайпом вверх</string>
 <string name="quick_descendants">Быстрый доступ: все вложенные приложения</string>
+<string name="fixed_desktop">Фиксированный рабочий стол</string>
+<string name="fixed_overflow">Сетка не вмещает раскладку. Используется прокрутка без потери элементов.</string>
+<string name="independent_layout">Раздельные координаты ориентаций</string>
+<string name="cell_size">Размер ячейки</string>
+<string name="icon_size">Размер иконки</string>
+<string name="flat_folder">Показывать все вложенные приложения</string>
+<string name="normal_folder">Обычный режим папки</string>
+<string name="quick_row">Быстрый ряд частых приложений</string>
+<string name="empty_search">Пустой поиск</string>
+<string name="search_history">История запросов</string>
+<string name="search_recent">Недавние приложения</string>
+<string name="search_frequent">Частые приложения</string>
+<string name="clear_history">Очистить историю поиска</string>
+<string name="clear_usage">Очистить статистику запусков</string>
+<string name="folder_appearance">Оформление папки</string>
+<string name="folder_color">Цвет папки</string>
+<string name="folder_app_icon">Иконка приложения из папки</string>
 </resources>
