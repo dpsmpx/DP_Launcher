@@ -204,4 +204,5 @@
     <string name="widget_move_up">Переместить раньше</string>
     <string name="widget_move_down">Переместить позже</string>
     <string name="widget_limit">Поддерживается до четырёх виджетов рабочего стола.</string>
+    <string name="performance_first_ready">Первый готовый рабочий стол перед отрисовкой (от создания Activity)</string>
 </resources>

@@ -55,6 +55,14 @@ class HomeActivity : Activity() {
     private val autoPrefs by lazy{AutoBackup.config(this)}
     private val documentWorker=Executors.newSingleThreadExecutor()
     private var catalog=emptyMap<String,List<LauncherActivityInfo>>()
+    private var catalogMetadata=emptyList<CatalogItem>()
+    private var searchRefresh:(()->Unit)?=null
+    private var searchIndex:SearchMatcher.Prepared?=null
+    private var searchIndexEntries=emptyList<Entry>()
+    private var searchIndexAliases=""
+    private var searchIndexExtended=true
+    private val activityCreatedAt=SystemClock.elapsedRealtime()
+    private var firstReadyMs:Long?=null
     private val profileCatalog by lazy{ProfileCatalog(this,launcher)}
     private var scanScopes=emptySet<String>()
     private val temporarilyUnavailable=mutableSetOf<String>()
@@ -68,6 +76,8 @@ class HomeActivity : Activity() {
         if(!::workspace.isInitialized)return
         workspace.visibleProfileApps=emptySet()
         catalog=catalog.filterKeys{!ProfileIdentity.secondary(it)}
+        catalogMetadata=catalogMetadata.filterNot{ProfileIdentity.secondary(it.id)}
+        searchRefresh?.invoke()
         iconCache.evictAll()
         if(ready&&!settings){finishGesture();render()}
     }
@@ -322,14 +332,22 @@ class HomeActivity : Activity() {
         worker.execute {
             val nextPack=if(reloadPack)IconPack.load(this,packId) else previousPack
             val allowUsage=prefs.getBoolean("systemUsage",false)
-            val loaded=runCatching { profileCatalog.scan(includeProfiles) }
-            val usage=if(allowUsage)runCatching{systemUsage.read(loaded.getOrNull()?.apps?.keys?.filter{!ProfileIdentity.secondary(it)}?.toSet() ?: emptySet())}.getOrDefault(emptyMap())else emptyMap()
+            val loaded=runCatching {
+                val scan=profileCatalog.scan(includeProfiles)
+                val metadata=scan.apps.map{(id,a)->
+                    val info=a.first()
+                    val label=runCatching{info.label.toString()}.getOrDefault(info.componentName.packageName)
+                    CatalogItem(id,label,category(info))
+                }
+                scan to metadata
+            }
+            val usage=if(allowUsage)runCatching{systemUsage.read(loaded.getOrNull()?.first?.apps?.keys?.filter{!ProfileIdentity.secondary(it)}?.toSet() ?: emptySet())}.getOrDefault(emptyMap())else emptyMap()
             runOnUiThread {
                 refreshing=false
                 if(isDestroyed||loadFailed||!callbackRegistered)return@runOnUiThread
                 if(tracking||drag!=null||quickFolder!=null){catalogDirty=catalogDirty||forced;refreshAfterGesture=true;return@runOnUiThread}
                 scanSamples.add(SystemClock.elapsedRealtime()-scanStart)
-                loaded.onSuccess { scanned ->
+                loaded.onSuccess { (scanned,metadata) ->
                     if(includeProfiles!=prefs.getBoolean("otherProfiles",false)||packId!=selectedIconPack()||catalogDirty){pending=false;catalogDirty=true;refresh();return@runOnUiThread}
                     if(reloadPack){iconPack=nextPack;loadedIconPackId=packId;iconCache.evictAll()}
                     val next=scanned.apps
@@ -340,17 +358,19 @@ class HomeActivity : Activity() {
                     val oldUsage=usageSnapshot
                     if(catalog.keys!=next.keys)iconCache.evictAll()
                     catalog=next
+                    catalogMetadata=metadata
                     usageSnapshot=if(prefs.getBoolean("systemUsage",false)&&systemUsage.allowed())usage else emptyMap()
                     recordObserved(next.keys+workspace.snapshot().filter{it.kind==Kind.APP&&it.id !in next&&(!ProfileIdentity.removable(it.id,scanScopes,temporarilyUnavailable))}.map{it.id})
                     val before=workspace.snapshot(); val wasInitialized=workspace.initialized
                     val beforeRemoved=workspace.removedSnapshot()
-                    val changed=workspace.reconcile(next.map{(id,a)->CatalogItem(id,a.first().label.toString(),category(a.first()))},rootCapacity=if(fixedRequested())geometry().second else Int.MAX_VALUE,orientation=orientation(),authoritativeScopes=scanScopes,preserveIds=temporarilyUnavailable)
+                    val changed=workspace.reconcile(metadata,rootCapacity=if(fixedRequested())geometry().second else Int.MAX_VALUE,orientation=orientation(),authoritativeScopes=scanScopes,preserveIds=temporarilyUnavailable)
                     if(changed && (before!=workspace.snapshot()||!wasInitialized||beforeRemoved!=workspace.removedSnapshot()) && !persist()){
                         workspace.restore(before,wasInitialized);workspace.restoreRemoved(beforeRemoved)
                     }
                     ready=true
                     if(workspace.get(currentFolder)==null && currentFolder!=Workspace.ROOT) currentFolder=Workspace.ROOT
                     if(!searching&&!settings&&(!wasReady||forced||oldVisible!=workspace.visibleProfileApps||before!=workspace.snapshot()||oldUsage!=usageSnapshot&&dockEnabled()&&dockMode()!=DockMode.MANUAL))render()
+                    else if(searching&&(!wasReady||forced||oldVisible!=workspace.visibleProfileApps||before!=workspace.snapshot()||oldUsage!=usageSnapshot))searchRefresh?.invoke()
                 }.onFailure { catalogDirty=true;Toast.makeText(this,R.string.launch_error,Toast.LENGTH_SHORT).show() }
                 if(pending){pending=false;refresh()}
             }
@@ -361,6 +381,7 @@ class HomeActivity : Activity() {
     }
     private fun label(e:Entry)=when(e.id){Workspace.NEW->getString(R.string.new_apps);Workspace.ARCHIVE->getString(R.string.archive);else->if(e.kind==Kind.APP&&ProfileIdentity.secondary(e.id))getString(R.string.profile_app_label,e.label)else e.label}
     private fun resetRoot(){
+        searchRefresh=null
         val desktop=!searching&&!settings
         root=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setBackgroundColor(if(desktop)backgroundTint() else if(lightUi())0xfff5f7fa.toInt() else 0xff202A34.toInt())
             setPadding(dp(6),dp(6),dp(6),dp(6)) }
@@ -458,7 +479,9 @@ class HomeActivity : Activity() {
     private fun render(){
         val renderStart=SystemClock.elapsedRealtime()
         searching=false;settings=false;resetRoot()
-        val metrics=gridMetrics()
+        val (areaWidth,areaHeight)=workspaceArea(cellDp())
+        val widgetRowsForRender=widgetRows(areaWidth,areaHeight,cellDp())
+        val metrics=WorkspaceGeometry.measure(areaWidth,areaHeight-widgetRowsForRender.sumOf{it.height},dp(cellDp()))
         val cols=metrics.columns
         val physicalCapacity=metrics.capacity
         rootCapacity=if(fixedRequested()&&workspace.fitsRoot(orientation(),physicalCapacity))physicalCapacity else Int.MAX_VALUE
@@ -468,8 +491,7 @@ class HomeActivity : Activity() {
         })
         if(!ready && catalog.isEmpty()){root.addView(text(getString(R.string.loading)));return}
         if(currentFolder==Workspace.ROOT){
-            val (w,h)=workspaceArea(cellDp())
-            val rows=widgetRows(w,h,cellDp())
+            val rows=widgetRowsForRender
             if(rows.isNotEmpty()){
                 val shelf=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
                 for(row in rows){
@@ -598,6 +620,24 @@ class HomeActivity : Activity() {
             root.addView(dock,LinearLayout.LayoutParams(-1,dockHeight()))
         }
         renderSamples.add(SystemClock.elapsedRealtime()-renderStart)
+        if(desktop)markReadyFrame()
+    }
+    private fun markReadyFrame(){
+        if(firstReadyMs!=null||!ready)return
+        val frameRoot=root
+        val observer=frameRoot.viewTreeObserver
+        observer.addOnPreDrawListener(object:ViewTreeObserver.OnPreDrawListener{
+            override fun onPreDraw():Boolean{
+                val current=frameRoot.viewTreeObserver
+                if(current.isAlive)current.removeOnPreDrawListener(this)
+                if(frameRoot===root&&ready&&!searching&&!settings&&currentFolder==Workspace.ROOT&&firstReadyMs==null){
+                    firstReadyMs=SystemClock.elapsedRealtime()-activityCreatedAt
+                    android.util.Log.i("DPLauncherPerf","ready_pre_draw_ms="+firstReadyMs)
+                    reportFullyDrawn()
+                }
+                return true
+            }
+        })
     }
     private fun pinnedDrawable(e:Entry):Drawable?=runCatching{
         val query=LauncherApps.ShortcutQuery().setPackage(e.publisher).setShortcutIds(listOf(e.payload ?: return null))
@@ -708,9 +748,19 @@ class HomeActivity : Activity() {
             if(values.isEmpty())map.remove(e.id)else map[e.id]=values
             val data=JSONObject();map.forEach{(id,a)->data.put(id,JSONArray(a))}
             prefs.edit().putString("aliases",data.toString()).apply()
+            searchRefresh?.invoke()
         }.setNegativeButton(android.R.string.cancel,null).show()
     }
-    private fun matches(q:String)=workspace.search(q,aliases(),prefs.getBoolean("extendedSearch",true))
+    private fun matches(q:String):List<Entry>{
+        val entries=workspace.searchEntries()
+        val raw=prefs.getString("aliases","{}").orEmpty()
+        val extended=prefs.getBoolean("extendedSearch",true)
+        if(searchIndex==null||entries!=searchIndexEntries||raw!=searchIndexAliases||extended!=searchIndexExtended){
+            searchIndex=SearchMatcher.prepare(entries,aliases(),extended)
+            searchIndexEntries=entries;searchIndexAliases=raw;searchIndexExtended=extended
+        }
+        return searchIndex!!.search(q)
+    }
     private fun recommendations(){
         if(!prefs.getBoolean("recommendUnused",false))return
         val entries=workspace.snapshot().filter{workspace.visible(it)&&it.id in catalog&&it.kind==Kind.APP&&!workspace.isArchived(it.id)}
@@ -793,6 +843,7 @@ class HomeActivity : Activity() {
             override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int){update(s.toString())}
             override fun afterTextChanged(s:Editable?){}
         })
+        searchRefresh={update(field.text.toString())}
         update("");field.requestFocus();field.post{(getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(field,InputMethodManager.SHOW_IMPLICIT)}
     }
     private fun button(label:Int,action:()->Unit){(settingsBody?:root).addView(Button(this).apply{text=getString(label);minHeight=dp(48);isAllCaps=false;setOnClickListener{action()}})}
@@ -1001,6 +1052,7 @@ class HomeActivity : Activity() {
             sample(R.string.performance_render,renderSamples),
             sample(R.string.performance_search,searchSamples),
             sample(R.string.performance_scan,scanSamples),
+            getString(R.string.performance_first_ready)+": "+(firstReadyMs?.let{"$it ms"} ?: "—"),
             getString(R.string.performance_note)
         )
         AlertDialog.Builder(this).setTitle(R.string.performance_title).setMessage(lines.joinToString("\n\n"))
@@ -1496,7 +1548,7 @@ class HomeActivity : Activity() {
                 val wasLight=lightUi()
                 try{
                     incoming.visibleProfileApps=workspace.visibleProfileApps
-                    require(incoming.reconcile(catalog.map{(id,a)->CatalogItem(id,a.first().label.toString(),category(a.first()))},authoritativeScopes=scanScopes,preserveIds=temporarilyUnavailable))
+                    require(incoming.reconcile(catalogMetadata,authoritativeScopes=scanScopes,preserveIds=temporarilyUnavailable))
                     restoreJournal.replace(workspace,incoming,decoded.settings,prefs)
                     workspace=incoming;currentFolder=Workspace.ROOT
                     runCatching{AutoBackup.changed(this)}

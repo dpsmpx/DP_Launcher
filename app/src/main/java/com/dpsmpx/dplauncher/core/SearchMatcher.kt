@@ -12,34 +12,51 @@ object SearchMatcher {
     fun latin(s:String)=buildString{normalize(s).forEach{append(translit[it] ?: it.toString())}}
     fun keyboard(s:String,from:String,to:String)=buildString{s.forEach{c->val i=from.indexOf(c);append(if(i>=0)to[i] else c)}}
     private val words=Regex("[^\\p{L}\\p{N}]+")
-    private fun rank(q:String,s:String):Int?=when{
-        s==q->0
-        s.startsWith(q)->2
-        s.split(words).any{it.startsWith(q)}->3
-        q in s->4
-        else->null
+    private data class Term(val text:String,val tokens:List<String>){
+        fun rank(q:String):Int?=when{
+            text==q->0
+            text.startsWith(q)->2
+            tokens.any{it.startsWith(q)}->3
+            q in text->4
+            else->null
+        }
     }
-    fun search(query:String,entries:List<Entry>,aliases:Map<String,List<String>> = emptyMap(),extended:Boolean=true):List<Entry>{
-        val q=normalize(query);if(q.isEmpty())return emptyList()
-        val latinQuery=if(extended)latin(q)else ""
-        // Single-character queries remain literal rather than matching accidental keyboard substitutions.
-        val alternate=if(extended&&q.length>=2) listOf(keyboard(q,ru,en),keyboard(q,en,ru)).filter{it!=q&&it.any(Char::isLetterOrDigit)}.distinct() else emptyList()
-        return entries.mapNotNull{e->
-            val name=normalize(e.label)
-            val a=aliases[e.id].orEmpty().map(::normalize)
-            val direct=listOfNotNull(rank(q,name),a.mapNotNull{rank(q,it)?.let{n->if(n==0)1 else n+1}}.minOrNull()).minOrNull()
-            val extra=if(extended) (alternate.flatMap{v->(listOf(name)+a).mapNotNull{rank(v,it)?.plus(10)}}+
-                (listOf(name)+a).mapNotNull{if(latinQuery.isNotEmpty())rank(latinQuery,latin(it))?.plus(20) else null}).minOrNull() else null
+    private fun term(s:String)=Term(s,s.split(words))
+    private data class Indexed(val entry:Entry,val name:Term,val aliases:List<Term>,val latin:List<Term>,val pkg:Term?)
+    class Prepared internal constructor(entries:List<Entry>,aliases:Map<String,List<String>>,private val extended:Boolean){
+        private val index=entries.map{e->
+            val name=term(normalize(e.label))
+            val a=aliases[e.id].orEmpty().map{term(normalize(it))}
             val pkg=when{
                 e.kind!=Kind.APP->null
                 e.id.startsWith(ProfileIdentity.PERSONAL)->e.id.removePrefix(ProfileIdentity.PERSONAL)
                 ProfileIdentity.secondary(e.id)->e.id.substringAfterLast(':')
                 else->null
             }
-            // Package matches rank below labels/aliases and do not use transliteration.
-            val packageScore=if(q.length>=2&&pkg!=null)rank(q,normalize(pkg))?.plus(30) else null
-            val score=listOfNotNull(direct,extra,packageScore).minOrNull()
-            score?.let{Triple(e,it,name)}
-        }.sortedWith(compareBy<Triple<Entry,Int,String>>({it.second},{it.third},{it.first.id})).map{it.first}
+            Indexed(e,name,a,if(extended)(listOf(name)+a).map{term(latin(it.text))}else emptyList(),pkg?.let{term(normalize(it))})
+        }
+        fun search(query:String):List<Entry>{
+            val q=normalize(query);if(q.isEmpty())return emptyList()
+            val latinQuery=if(extended)latin(q)else ""
+            val alternate=if(extended&&q.length>=2)listOf(keyboard(q,ru,en),keyboard(q,en,ru)).filter{it!=q&&it.any(Char::isLetterOrDigit)}.distinct()else emptyList()
+            return index.mapNotNull{item->
+                var best=Int.MAX_VALUE
+                fun accept(rank:Int?){if(rank!=null&&rank<best)best=rank}
+                accept(item.name.rank(q))
+                for(a in item.aliases)accept(a.rank(q)?.let{if(it==0)1 else it+1})
+                if(extended){
+                    for(v in alternate){
+                        accept(item.name.rank(v)?.plus(10))
+                        for(a in item.aliases)accept(a.rank(v)?.plus(10))
+                    }
+                    if(latinQuery.isNotEmpty())for(a in item.latin)accept(a.rank(latinQuery)?.plus(20))
+                }
+                if(q.length>=2)accept(item.pkg?.rank(q)?.plus(30))
+                if(best==Int.MAX_VALUE)null else Triple(item.entry,best,item.name.text)
+            }.sortedWith(compareBy<Triple<Entry,Int,String>>({it.second},{it.third},{it.first.id})).map{it.first}
+        }
     }
+    fun prepare(entries:List<Entry>,aliases:Map<String,List<String>> = emptyMap(),extended:Boolean=true)=Prepared(entries,aliases,extended)
+    fun search(query:String,entries:List<Entry>,aliases:Map<String,List<String>> = emptyMap(),extended:Boolean=true):List<Entry> =
+        prepare(entries,aliases,extended).search(query)
 }
