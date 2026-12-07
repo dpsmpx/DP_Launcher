@@ -184,4 +184,7 @@
     <string name="no_desktop_apps">На рабочем столе нет приложений для сортировки</string>
     <string name="no_folder_apps">Нет доступных приложений для переноса</string>
     <string name="batch_move_failed">Операция отменена: недостаточно места, раскладка заблокирована или не удалось сохранить изменения.</string>
+    <string name="icon_pack">Набор иконок</string>
+    <string name="icon_pack_system">Системные иконки</string>
+    <string name="icon_pack_missing">Набор иконок недоступен — выберите другой</string>
 </resources>

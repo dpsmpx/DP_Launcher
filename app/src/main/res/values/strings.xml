@@ -184,4 +184,7 @@
     <string name="no_desktop_apps">No desktop apps to sort</string>
     <string name="no_folder_apps">No available apps to move</string>
     <string name="batch_move_failed">Operation cancelled: insufficient space, locked layout or save failed.</string>
+    <string name="icon_pack">Icon pack</string>
+    <string name="icon_pack_system">System icons</string>
+    <string name="icon_pack_missing">Icon pack unavailable — choose another</string>
 </resources>

@@ -102,6 +102,9 @@ class HomeActivity : Activity() {
     private var settingsBody:LinearLayout?=null
     private var rootCapacity=Int.MAX_VALUE
     private val iconCache=LruCache<String,Drawable.ConstantState>(192)
+    private var iconPack:IconPack?=null
+    private var loadedIconPackId=""
+    private fun selectedIconPack()=prefs.getString("iconPack","") ?: ""
     private var cellParent=Workspace.ROOT
     private val handler=Handler(Looper.getMainLooper())
     private var downX=0f; private var downY=0f
@@ -278,7 +281,11 @@ class HomeActivity : Activity() {
         val forced=catalogDirty;catalogDirty=false
         val scanStart=SystemClock.elapsedRealtime()
         val includeProfiles=prefs.getBoolean("otherProfiles",false)
+        val packId=selectedIconPack()
+        val previousPack=iconPack
+        val reloadPack=forced||packId!=loadedIconPackId
         worker.execute {
+            val nextPack=if(reloadPack)IconPack.load(this,packId) else previousPack
             val allowUsage=prefs.getBoolean("systemUsage",false)
             val loaded=runCatching { profileCatalog.scan(includeProfiles) }
             val usage=if(allowUsage)runCatching{systemUsage.read(loaded.getOrNull()?.apps?.keys?.filter{!ProfileIdentity.secondary(it)}?.toSet() ?: emptySet())}.getOrDefault(emptyMap())else emptyMap()
@@ -288,7 +295,8 @@ class HomeActivity : Activity() {
                 if(tracking||drag!=null||quickFolder!=null){catalogDirty=catalogDirty||forced;refreshAfterGesture=true;return@runOnUiThread}
                 scanSamples.add(SystemClock.elapsedRealtime()-scanStart)
                 loaded.onSuccess { scanned ->
-                    if(includeProfiles!=prefs.getBoolean("otherProfiles",false)||catalogDirty){pending=false;refresh();return@runOnUiThread}
+                    if(includeProfiles!=prefs.getBoolean("otherProfiles",false)||packId!=selectedIconPack()||catalogDirty){pending=false;catalogDirty=true;refresh();return@runOnUiThread}
+                    if(reloadPack){iconPack=nextPack;loadedIconPackId=packId;iconCache.evictAll()}
                     val next=scanned.apps
                     val oldVisible=workspace.visibleProfileApps
                     scanScopes=scanned.authoritativeScopes
@@ -352,7 +360,10 @@ class HomeActivity : Activity() {
     }
     private fun appDrawable(id:String):Drawable? {
         iconCache.get(id)?.let{return it.newDrawable(resources).mutate()}
-        val d=runCatching{catalog[id]?.firstOrNull()?.let{if(ProfileIdentity.secondary(id))it.getBadgedIcon(0)else it.getIcon(0)}}.getOrNull() ?: return null
+        val d=runCatching{catalog[id]?.firstOrNull()?.let{
+            if(ProfileIdentity.secondary(id))it.getBadgedIcon(0)
+            else iconPack?.drawable(it.componentName) ?: it.getIcon(0)
+        }}.getOrNull() ?: return null
         d.constantState?.let{iconCache.put(id,it)}
         return d.mutate()
     }
@@ -840,6 +851,7 @@ class HomeActivity : Activity() {
             }
             SettingsPage.APPEARANCE->{
                 button(R.string.wallpaper){wallpaper()}
+                button(R.string.icon_pack){chooseIconPack()}
                 toggle(R.string.hide_status,hideStatus()){v->
                     if(!workspace.locked)prefs.edit().putBoolean("hideStatus",v).apply()
                     showSettings()
@@ -1003,6 +1015,29 @@ class HomeActivity : Activity() {
         val intent=Intent(Intent.ACTION_VIEW).setDataAndType(uri,"application/vnd.android.package-archive")
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         runCatching{startActivity(intent)}.onFailure{documentMessage(R.string.update_error)}
+    }
+    private fun chooseIconPack(){
+        worker.execute{
+            val choices=IconPack.discover(this)
+            runOnUiThread{
+                if(isDestroyed||!settings)return@runOnUiThread
+                val ids=listOf("")+choices.map{it.first}
+                val names=listOf(getString(R.string.icon_pack_system))+choices.map{it.second+" ("+it.first+")"}
+                val selected=selectedIconPack()
+                AlertDialog.Builder(this).setTitle(R.string.icon_pack)
+                    .setMessageIfMissing(selected,ids)
+                    .setSingleChoiceItems(names.toTypedArray(),ids.indexOf(selected)){dialog,index->
+                        prefs.edit().putString("iconPack",ids[index]).apply()
+                        iconPack=null;loadedIconPackId="";iconCache.evictAll()
+                        catalogDirty=true;refresh();dialog.dismiss()
+                    }.setNegativeButton(android.R.string.cancel,null).show()
+            }
+        }
+    }
+    private fun AlertDialog.Builder.setMessageIfMissing(selected:String,ids:List<String>):AlertDialog.Builder{
+        // A missing pack is retained for reinstall; no app or layout is modified.
+        if(selected.isNotEmpty()&&selected !in ids)setTitle(getString(R.string.icon_pack_missing))
+        return this
     }
     private fun selectDock(){
         if(workspace.locked)return
