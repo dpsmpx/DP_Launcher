@@ -45,6 +45,12 @@ class HomeActivity : Activity() {
     private val documents by lazy{BackupDocuments(this,store)}
     private var documentBusy=false
     private var pendingFormat=InventoryFormat.JSON
+    private val updates by lazy{ReleaseUpdates(this)}
+    private val updatePrefs by lazy{getSharedPreferences("updates",MODE_PRIVATE)}
+    private val updateWorker=Executors.newSingleThreadExecutor()
+    private var updateBusy=false
+    private var updateResumed=false
+    private var pendingInstall=false
     private val autoPrefs by lazy{AutoBackup.config(this)}
     private val documentWorker=Executors.newSingleThreadExecutor()
     private var catalog=emptyMap<String,List<LauncherActivityInfo>>()
@@ -191,15 +197,17 @@ class HomeActivity : Activity() {
         receivePin(intent)
         runCatching{AutoBackup.schedule(this)}
     }
-    override fun onResume(){ super.onResume(); if(!loadFailed && ::workspace.isInitialized){
+    override fun onResume(){ super.onResume();updateResumed=true; if(!loadFailed && ::workspace.isInitialized){
+        if(pendingInstall&&packageManager.canRequestPackageInstalls()){pendingInstall=false;installUpdate()}
+        if(updatePrefs.getBoolean("auto",false)&&System.currentTimeMillis()-updatePrefs.getLong("lastAttempt",0L)>=86400000L)checkUpdate(false)
         if(!NotificationBadges.allowed(this)||badgeMode()==BadgeMode.OFF)NotificationBadges.replace(emptyMap())
         if(::surface.isInitialized)invalidateIcons(surface)
         if(startedExternal){startedExternal=false; currentFolder=Workspace.ROOT; searching=false; settings=false; render()}
         if(ready) refresh()
     } }
     override fun onNewIntent(intent:Intent){super.onNewIntent(intent); if(!loadFailed){clearGesture(); currentFolder=Workspace.ROOT; searching=false; settings=false; render();receivePin(intent) }}
-    override fun onPause(){ clearGesture(); super.onPause() }
-    override fun onDestroy(){ NotificationBadges.unobserve(badgeObserver); if(Build.VERSION.SDK_INT>=33)platformBack?.let{onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it)}; handler.removeCallbacksAndMessages(null); if(::launcher.isInitialized && !loadFailed){launcher.unregisterCallback(callback);prefs.unregisterOnSharedPreferenceChangeListener(backupSettingsListener)}; worker.shutdownNow(); documentWorker.shutdownNow(); super.onDestroy() }
+    override fun onPause(){ updateResumed=false;clearGesture(); super.onPause() }
+    override fun onDestroy(){ NotificationBadges.unobserve(badgeObserver); if(Build.VERSION.SDK_INT>=33)platformBack?.let{onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it)}; handler.removeCallbacksAndMessages(null); if(::launcher.isInitialized && !loadFailed){launcher.unregisterCallback(callback);prefs.unregisterOnSharedPreferenceChangeListener(backupSettingsListener)}; worker.shutdownNow(); documentWorker.shutdownNow();updateWorker.shutdownNow(); super.onDestroy() }
     private fun category(info:LauncherActivityInfo):String?=when(info.applicationInfo.category){
         ApplicationInfo.CATEGORY_GAME -> getString(R.string.games)
         ApplicationInfo.CATEGORY_AUDIO,ApplicationInfo.CATEGORY_VIDEO,ApplicationInfo.CATEGORY_IMAGE -> getString(R.string.media)
@@ -604,6 +612,7 @@ class HomeActivity : Activity() {
         toggle(R.string.restore_reinstalled,workspace.restoreReinstalled){workspace.restoreReinstalled=it;persist()}
         button(R.string.add_web){webDialog()}
         button(R.string.backup_title){backupMenu()}
+        button(R.string.updates_title){updateMenu()}
         button(R.string.open_new){currentFolder=Workspace.NEW;render()}
         button(R.string.open_archive){currentFolder=Workspace.ARCHIVE;render()}
         button(R.string.default_home){
@@ -673,6 +682,69 @@ class HomeActivity : Activity() {
                 if(!workspace.locked){workspace.collision=Collision.values()[i];persist()};d.dismiss()
             }.setNegativeButton(android.R.string.cancel,null).show()
         }
+    }
+    private fun updateMenu(){
+        val options=arrayOf(getString(R.string.update_check),getString(R.string.update_auto)+": "+updatePrefs.getBoolean("auto",false),
+            getString(R.string.update_pre)+": "+updatePrefs.getBoolean("pre",false),getString(R.string.update_releases))
+        AlertDialog.Builder(this).setTitle(getString(R.string.updates_title)+" · "+updates.version()).setItems(options){_,i->
+            when(i){
+                0->checkUpdate(true)
+                1->{updatePrefs.edit().putBoolean("auto",!updatePrefs.getBoolean("auto",false)).apply();updateMenu()}
+                2->{updatePrefs.edit().putBoolean("pre",!updatePrefs.getBoolean("pre",false)).apply();updateMenu()}
+                3->runCatching{startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://github.com/dpsmpx/DP_Launcher/releases")))}
+            }
+        }.show()
+    }
+    private fun checkUpdate(manual:Boolean){
+        if(updateBusy){if(manual)documentMessage(R.string.update_busy);return}
+        updateBusy=true
+        updatePrefs.edit().putLong("lastAttempt",System.currentTimeMillis()).apply()
+        val pre=updatePrefs.getBoolean("pre",false)
+        if(manual)documentMessage(R.string.update_busy)
+        updateWorker.execute{
+            val result=runCatching{updates.check(pre)}
+            runOnUiThread{
+                updateBusy=false
+                if(isDestroyed||isFinishing||!updateResumed)return@runOnUiThread
+                result.onSuccess{candidate->
+                    if(candidate==null){if(manual)documentMessage(R.string.update_none)}
+                    else if(manual||updatePrefs.getBoolean("auto",false)){
+                        AlertDialog.Builder(this).setTitle(R.string.update_available)
+                            .setMessage(getString(R.string.update_summary,candidate.version,candidate.code,candidate.size/1048576.0))
+                            .setPositiveButton(R.string.update_download){_,_->downloadUpdate(candidate)}
+                            .setNegativeButton(android.R.string.cancel,null).show()
+                    }
+                }.onFailure{if(manual)documentMessage(R.string.update_error)}
+            }
+        }
+    }
+    private fun downloadUpdate(candidate:ReleaseUpdates.Candidate){
+        if(updateBusy)return
+        updateBusy=true;documentMessage(R.string.update_busy)
+        updateWorker.execute{
+            val result=runCatching{updates.download(candidate)}
+            runOnUiThread{
+                updateBusy=false
+                if(isDestroyed||isFinishing||!updateResumed)return@runOnUiThread
+                result.onSuccess{
+                    AlertDialog.Builder(this).setMessage(R.string.update_verified)
+                        .setPositiveButton(R.string.update_install){_,_->installUpdate()}
+                        .setNegativeButton(android.R.string.cancel,null).show()
+                }.onFailure{documentMessage(R.string.update_verify_error)}
+            }
+        }
+    }
+    private fun installUpdate(){
+        if(!packageManager.canRequestPackageInstalls()){
+            pendingInstall=true
+            runCatching{startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+packageName)))}
+                .onFailure{pendingInstall=false;documentMessage(R.string.update_error)}
+            return
+        }
+        val uri=UpdateProvider.uri(this)
+        val intent=Intent(Intent.ACTION_VIEW).setDataAndType(uri,"application/vnd.android.package-archive")
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        runCatching{startActivity(intent)}.onFailure{documentMessage(R.string.update_error)}
     }
     private fun selectDock(){
         if(workspace.locked)return

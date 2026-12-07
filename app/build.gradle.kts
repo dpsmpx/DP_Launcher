@@ -9,8 +9,23 @@ android {
         applicationId = "com.dpsmpx.dplauncher"
         minSdk = 30
         targetSdk = 36
-        versionCode = 10
-        versionName = "0.1.0-dev.10"
+        versionCode = 11
+        versionName = "0.1.0-dev.11"
+    }
+    val releaseStore = System.getenv("DP_RELEASE_KEYSTORE")
+    val releasePassword = System.getenv("KEYSTORE_PASSWORD")
+    val releaseAlias = System.getenv("KEY_ALIAS")
+    val releaseKeyPassword = System.getenv("KEY_PASSWORD")
+    val releaseValues = listOf(releaseStore, releasePassword, releaseAlias, releaseKeyPassword)
+    if (releaseValues.any { !it.isNullOrBlank() }) {
+        require(releaseValues.all { !it.isNullOrBlank() }) { "Incomplete release signing configuration" }
+        signingConfigs.create("production") {
+            storeFile = file(releaseStore!!)
+            storePassword = releasePassword
+            keyAlias = releaseAlias
+            keyPassword = releaseKeyPassword
+        }
+        buildTypes.getByName("release").signingConfig = signingConfigs.getByName("production")
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

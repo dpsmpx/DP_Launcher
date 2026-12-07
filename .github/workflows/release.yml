@@ -1,0 +1,113 @@
+name: Signed Android release
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: 'Publish a GitHub Release (otherwise artifact only)'
+        type: boolean
+        default: false
+      prerelease:
+        description: 'Mark published release as prerelease'
+        type: boolean
+        default: true
+permissions:
+  contents: read
+concurrency:
+  group: dp-launcher-release
+  cancel-in-progress: false
+jobs:
+  signed:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+      - name: Prepare Android SDK 36
+        shell: bash
+        run: |
+          sdk="${ANDROID_SDK_ROOT:-${ANDROID_HOME:?Android SDK missing}}"
+          manager="$sdk/cmdline-tools/latest/bin/sdkmanager"
+          if [[ ! -x "$manager" ]]; then
+            manager="$(find "$sdk/cmdline-tools" -type f -path "*/bin/sdkmanager" | sort -V | tail -n 1)"
+          fi
+          test -x "$manager"
+          set +o pipefail
+          yes | "$manager" --sdk_root="$sdk" --licenses
+          set -o pipefail
+          "$manager" --sdk_root="$sdk" "platforms;android-36" "build-tools;36.0.0"
+      - name: Validate source
+        run: gradle --no-daemon :app:testDebugUnitTest :app:lintDebug
+      - name: Build signed APK
+        shell: bash
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for name in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            if [[ -z "${!name}" ]]; then echo "::error::Missing required signing secret: $name"; exit 1; fi
+          done
+          umask 077
+          export DP_RELEASE_KEYSTORE="$RUNNER_TEMP/dp-launcher-release.keystore"
+          trap 'rm -f "$DP_RELEASE_KEYSTORE"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$DP_RELEASE_KEYSTORE"
+          test -s "$DP_RELEASE_KEYSTORE"
+          unset KEYSTORE_BASE64
+          gradle --no-daemon :app:assembleRelease
+          sdk="${ANDROID_SDK_ROOT:-${ANDROID_HOME:?SDK missing}}"
+          apk=app/build/outputs/apk/release/app-release.apk
+          test -s "$apk"
+          "$sdk/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$apk"
+          mkdir -p dist
+          cp "$apk" dist/dp-launcher.apk
+          (cd dist && sha256sum dp-launcher.apk > dp-launcher.apk.sha256)
+          "$sdk/build-tools/36.0.0/aapt" dump badging "$apk" > "$RUNNER_TEMP/dp-badging.txt"
+          python3 scripts/release_metadata.py "$RUNNER_TEMP/dp-badging.txt" dist
+      - name: Upload diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dp-launcher-release-diagnostics
+          path: |
+            app/build/reports/lint-results-debug.*
+            app/build/test-results/testDebugUnitTest/
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dp-launcher-signed
+          path: dist/
+          if-no-files-found: error
+  publish:
+    needs: signed
+    if: inputs.publish && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dp-launcher-signed
+          path: dist
+      - name: Publish verified artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRERELEASE: ${{ inputs.prerelease }}
+        run: |
+          set -euo pipefail
+          tag="$(python3 -c 'import json; print(json.load(open("dist/update.json"))["tag"])')"
+          args=()
+          if [[ "$PRERELEASE" == "true" ]]; then args+=(--prerelease); fi
+          if [[ "$tag" == *-dev.* && "$PRERELEASE" != "true" ]]; then
+            echo "::error::Development versions must be prereleases"; exit 1
+          fi
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "DP Launcher $tag" --generate-notes "${args[@]}" dist/dp-launcher.apk dist/dp-launcher.apk.sha256 dist/update.json

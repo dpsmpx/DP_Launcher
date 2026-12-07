@@ -126,4 +126,18 @@
 <string name="ui_theme">Тема интерфейса</string>
 <string name="theme_dark">Тёмная</string>
 <string name="theme_light">Светлая</string>
+<string name="updates_title">Обновления</string>
+<string name="update_check">Проверить обновления</string>
+<string name="update_auto">Автопроверка при открытии (раз в сутки)</string>
+<string name="update_pre">Включая предварительные релизы</string>
+<string name="update_releases">Открыть GitHub Releases</string>
+<string name="update_busy">Проверка или загрузка обновления…</string>
+<string name="update_none">Совместимых новых версий нет</string>
+<string name="update_available">Доступно обновление</string>
+<string name="update_summary">Версия %1$s (код %2$d), %3$.1f МиБ. APK будет проверен перед установкой.</string>
+<string name="update_download">Загрузить</string>
+<string name="update_error">Не удалось проверить обновление или открыть установщик</string>
+<string name="update_verify_error">Загрузка или проверка APK не пройдена. Возможно, подпись отличается от установленной версии.</string>
+<string name="update_verified">Контрольная сумма, пакет, версия и сертификат совпадают. Передать APK системному установщику?</string>
+<string name="update_install">Установить</string>
 </resources>

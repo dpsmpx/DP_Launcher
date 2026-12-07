@@ -1,6 +1,6 @@
 # MVP implementation ledger
 
-Status: 0.1.0-dev.10; optional dock, badges and UI theme, not an MVP release.
+Status: 0.1.0-dev.11; signed release pipeline and updater, not an MVP release.
 
 ## Increment 1 — implemented in source, pending CI/device verification
 - Android project (Kotlin, native Views, API 30–36), GPL-3.0-only, HOME role.
@@ -80,6 +80,13 @@ Status: 0.1.0-dev.10; optional dock, badges and UI theme, not an MVP release.
 - Three JVM tests. Real device testing of notification listener, dock layout, system bars and theme contrast pending.
 - Next: signed release pipeline/update checks, core/device QA, recovery journal and remaining UX polish.
 
+## Increment 11 — signed release pipeline and updater
+- CI 47833192325 fully green, 42 tests, lint, debug APK and diagnostics.
+- Manual main-only signed workflow with four existing secret names; explicit publish toggle default false, prerelease default true. Validate tests/lint, verify signed APK, generate SHA256/update.json from actual APK metadata; publish immutable new tag only after successful signing. No secrets read or configured by the app. No debug signing fallback.
+- GitHub REST stable/latest and opt-in prerelease checks, ETag cache, bounded HTTPS redirects/assets, versionCode comparison, explicit download, SHA-256, exact package/version/signer comparison; scoped content provider and Android installer. Auto check opt-in on activity resume at most daily; no background update service or silent install.
+- Four JVM policy tests. Signed release workflow and Android update integration not run yet; requires configured secrets and real device. Debug-signed APK cannot normally upgrade to release-signed APK; export/import before switching. Exact signer matching intentionally does not support signing-key rotation yet.
+- Next: CI verification, signed artifact validation, recovery transaction journal, device acceptance and optimization.
+
 ## Next increment — core interaction completion
 - Test and refine drag interaction, including multi-touch cancellation, hover target feedback, scrolling and lock; add fixed-workspace capacity constraints and gesture instrumentation.
 - Verify four access modes and improve per-folder customization, quick chooser scrolling, precise gesture arbitration and physical grid geometry.
@@ -89,7 +96,7 @@ Status: 0.1.0-dev.10; optional dock, badges and UI theme, not an MVP release.
 ## Following increments — completeness
 - Backup continuation: recovery atomicity and real-device validation, external directory browsing. External SAF destination, settings change triggers and failure notifications implemented in increments 8–9. Manual SAF/inventory in increment 6; encrypted/automatic/share in increment 7.
 - Browser pinned shortcuts, PWA, manual URL, recommendations, system wallpaper and themes, optional dock/badges.
-- Signed release pipeline using KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD; signed update checks and installer verification. No secret values stored.
+- Signed release pipeline and update checks implemented in increment 11; signed workflow execution, device upgrade and actual release verification pending.
 - Device/CI verification against AT01–AT22; performance budget measurement; no 1.0 release before acceptance.
 - Later: widgets, icon packs, bounded wallpaper DSL, GIF/video.
 

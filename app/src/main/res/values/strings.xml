@@ -126,4 +126,18 @@
 <string name="ui_theme">Interface theme</string>
 <string name="theme_dark">Dark</string>
 <string name="theme_light">Light</string>
+<string name="updates_title">Updates</string>
+<string name="update_check">Check for updates</string>
+<string name="update_auto">Check on opening (daily)</string>
+<string name="update_pre">Include prereleases</string>
+<string name="update_releases">Open GitHub Releases</string>
+<string name="update_busy">Checking or downloading update…</string>
+<string name="update_none">No compatible newer release found</string>
+<string name="update_available">Update available</string>
+<string name="update_summary">Version %1$s (code %2$d), %3$.1f MiB. APK will be verified before installation.</string>
+<string name="update_download">Download</string>
+<string name="update_error">Could not check update or open installer</string>
+<string name="update_verify_error">APK download or verification failed. The signing certificate may differ from the installed version.</string>
+<string name="update_verified">Checksum, package, version and signing certificate verified. Open Android installer?</string>
+<string name="update_install">Install</string>
 </resources>
