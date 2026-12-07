@@ -1,4 +1,4 @@
-# MVP acceptance matrix — dev.12
+# MVP acceptance matrix — dev.13
 
 Source-level coverage is not Android acceptance. No physical-device or signed-release results asserted here.
 
@@ -13,7 +13,7 @@ Source-level coverage is not Android acceptance. No physical-device or signed-re
 | AT07 | Current profile only | Work/private profiles and suspended apps not complete |
 | AT08 | Grid geometry/edge inset tests | HyperOS, gesture/3-button navigation, font scale, TalkBack |
 | AT09 | System wallpaper/tint | Live wallpaper lifecycle; later own media/DSL |
-| AT10 | Catalog stress | Measure startup, search, folder, PSS and frame times |
+| AT10 | Catalog stress, recycled grid/search, bounded local diagnostic samples | Measure startup, search, folder, PSS and frame times |
 | AT11–13 | Drop rules and tree tests | Continuous gestures, all targets and uninstall cancel |
 | AT14–15 | Archive, lock, search modes, Dock policy | Real UI and four folder views |
 | AT16 | Backup formats/rotation/crypto/journal tests | SAF revoke, Doze, reboot, share and Keystore failure |
@@ -24,3 +24,5 @@ Source-level coverage is not Android acceptance. No physical-device or signed-re
 Device matrix: Android 11, 13, 15, 16 where available; prioritize Redmi Note 13 and Poco X7 Pro. Record OS/build, navigation mode, display density, APK version and signer. Test on a secondary launcher setup or keep system launcher available. Export data before changing signing certificate. No acceptance claim until measured.
 
 Performance targets from requirements: cold startup p95 <=500ms, warm HOME <=150ms, search <=50ms, folder <=100ms, PSS <=60MiB at 500 apps, 2000-entry stress, APK <=5MiB provisional. Use actual measurements, not inferred timings from JVM tests.
+
+Device smoke (non-destructive): `bash scripts/device-smoke.sh`. Reports am start -W, PSS and gfxinfo for an already installed APK; not a controlled cold-start benchmark. In-app Settings → Performance diagnostics displays preparation latency (not frame presentation), current PSS and cell reuse counts. Record actual test results separately.

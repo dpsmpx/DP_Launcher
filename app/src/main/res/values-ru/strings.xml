@@ -142,4 +142,15 @@
 <string name="update_install">Установить</string>
 <string name="import_recovered">Прерванный импорт отменён, прежняя раскладка восстановлена</string>
 <string name="recovery_required">Требуется восстановление раскладки. Существующие данные не перезаписаны.</string>
+<string name="empty_cell">Свободная ячейка</string>
+<string name="performance_title">Диагностика производительности</string>
+<string name="performance_catalog">Приложений в каталоге: %1$d</string>
+<string name="performance_pss">Текущий PSS: %1$.1f МиБ</string>
+<string name="performance_cells">Ячейки: создано %1$d, переиспользовано %2$d</string>
+<string name="performance_sample">n=%1$d, медиана %2$d, p95 %3$d, max %4$d мс</string>
+<string name="performance_render">Подготовка сетки</string>
+<string name="performance_search">Подготовка результатов поиска</string>
+<string name="performance_scan">Сканирование каталога</string>
+<string name="performance_note">Локальные измерения за текущий процесс. Подготовка View не равна времени вывода кадра; PSS — снимок, не пик.</string>
+<string name="performance_reset">Сбросить замеры</string>
 </resources>

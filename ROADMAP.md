@@ -1,6 +1,6 @@
 # MVP implementation ledger
 
-Status: 0.1.0-dev.12; recoverable import and catalog scaling, not an MVP release.
+Status: 0.1.0-dev.13; recycled grid and performance diagnostics, not an MVP release.
 
 ## Increment 1 — implemented in source, pending CI/device verification
 - Android project (Kotlin, native Views, API 30–36), GPL-3.0-only, HOME role.
@@ -95,6 +95,14 @@ Status: 0.1.0-dev.12; recoverable import and catalog scaling, not an MVP release
 - APK parsing uses .apk temporary suffix. Four simulated transaction and three scale/validation tests. QA_ACCEPTANCE.md tracks source coverage versus device acceptance.
 - Signed workflow not dispatched: current GitHub connector exposes read/rerun but not new workflow dispatch. No signed release or device timing claims.
 - Next: runtime acceptance, grid virtualization, device instrumentation, signed workflow and profile handling.
+
+## Increment 13 — recycled grid and local performance diagnostics
+- CI 47835669801 green: 53 tests, lint, debug APK and reports.
+- Native GridView recycling for scrolling primary grids, actual adapter position equals workspace slot (including holes); fixed grid retains existing geometry. Hit testing resolves visible child by adapter position; drag edge scrolling and hover timer preserved.
+- Recycled ListView for search results, all results remain accessible; Enter launches first result. Reuse icon views with independent search icon padding. History retained even if query currently has no matches.
+- Skip rebuilding unchanged workspace on catalog resume unless package callback, layout change or dynamic dock usage change. Package callbacks invalidate display. Precompute transliterated query.
+- Bounded process-only render/search/scan preparation samples, PSS snapshot, creation/reuse counters and read-only ADB smoke helper. Four JVM tests. Flat folder and continuous chooser still eager; device testing needed for GridView touch, accessibility, hover and scroll behavior; no measured latency claim.
+- Next: Android instrumentation/device acceptance, further recycling, profile handling and signed workflow execution.
 
 ## Next increment — core interaction completion
 - Test and refine drag interaction, including multi-touch cancellation, hover target feedback, scrolling and lock; add fixed-workspace capacity constraints and gesture instrumentation.

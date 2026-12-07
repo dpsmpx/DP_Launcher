@@ -70,6 +70,13 @@ class HomeActivity : Activity() {
     private val cells=linkedMapOf<Int,View>()
     private var cellEntries=emptyMap<Int,Entry>()
     private var gridScroll: ScrollView?=null
+    private var recycledGrid:GridView?=null
+    private var catalogDirty=true
+    private val renderSamples=PerfSamples()
+    private val searchSamples=PerfSamples()
+    private val scanSamples=PerfSamples()
+    private var createdCells=0L
+    private var reusedCells=0L
     private var dockView:View?=null
     private val badgeObserver:()->Unit={
         handler.post{
@@ -172,11 +179,11 @@ class HomeActivity : Activity() {
     private fun geometry(cell:Int=cellDp()):Pair<Int,Int> = gridMetrics(cell).let{it.columns to it.capacity}
     private fun capacityFor(folder:String)=if(folder==Workspace.ROOT)rootCapacity else Int.MAX_VALUE
     private val callback=object: LauncherApps.Callback(){
-        override fun onPackageAdded(packageName:String,user:android.os.UserHandle){refresh()}
-        override fun onPackageRemoved(packageName:String,user:android.os.UserHandle){refresh()}
-        override fun onPackageChanged(packageName:String,user:android.os.UserHandle){iconCache.remove("app:"+packageName);refresh()}
-        override fun onPackagesAvailable(packageNames:Array<out String>,user:android.os.UserHandle,replacing:Boolean){refresh()}
-        override fun onPackagesUnavailable(packageNames:Array<out String>,user:android.os.UserHandle,replacing:Boolean){if(!replacing) refresh()}
+        override fun onPackageAdded(packageName:String,user:android.os.UserHandle){catalogDirty=true;refresh()}
+        override fun onPackageRemoved(packageName:String,user:android.os.UserHandle){catalogDirty=true;refresh()}
+        override fun onPackageChanged(packageName:String,user:android.os.UserHandle){iconCache.remove("app:"+packageName);catalogDirty=true;refresh()}
+        override fun onPackagesAvailable(packageNames:Array<out String>,user:android.os.UserHandle,replacing:Boolean){catalogDirty=true;refresh()}
+        override fun onPackagesUnavailable(packageNames:Array<out String>,user:android.os.UserHandle,replacing:Boolean){if(!replacing){catalogDirty=true;refresh()}}
     }
     override fun onCreate(state:Bundle?){
         val themeWasLight=getSharedPreferences("ui",MODE_PRIVATE).getString("uiTheme","DARK")=="LIGHT"
@@ -240,6 +247,8 @@ class HomeActivity : Activity() {
         if(loadFailed||isDestroyed||!callbackRegistered)return
         if(tracking||drag!=null||quickFolder!=null){refreshAfterGesture=true;return}
         if(refreshing){pending=true;return};refreshing=true
+        val forced=catalogDirty;catalogDirty=false
+        val scanStart=SystemClock.elapsedRealtime()
         worker.execute {
             val allowUsage=prefs.getBoolean("systemUsage",false)
             val loaded=runCatching { launcher.getActivityList(null,Process.myUserHandle())
@@ -250,8 +259,11 @@ class HomeActivity : Activity() {
             runOnUiThread {
                 refreshing=false
                 if(isDestroyed||loadFailed||!callbackRegistered)return@runOnUiThread
-                if(tracking||drag!=null||quickFolder!=null){refreshAfterGesture=true;return@runOnUiThread}
+                if(tracking||drag!=null||quickFolder!=null){catalogDirty=catalogDirty||forced;refreshAfterGesture=true;return@runOnUiThread}
+                scanSamples.add(SystemClock.elapsedRealtime()-scanStart)
                 loaded.onSuccess { next ->
+                    val wasReady=ready
+                    val oldUsage=usageSnapshot
                     if(catalog.keys!=next.keys)iconCache.evictAll()
                     catalog=next
                     usageSnapshot=if(prefs.getBoolean("systemUsage",false)&&systemUsage.allowed())usage else emptyMap()
@@ -264,8 +276,8 @@ class HomeActivity : Activity() {
                     }
                     ready=true
                     if(workspace.get(currentFolder)==null && currentFolder!=Workspace.ROOT) currentFolder=Workspace.ROOT
-                    if(!searching&&!settings) render()
-                }.onFailure { Toast.makeText(this,R.string.launch_error,Toast.LENGTH_SHORT).show() }
+                    if(!searching&&!settings&&(!wasReady||forced||before!=workspace.snapshot()||oldUsage!=usageSnapshot&&dockEnabled()&&dockMode()!=DockMode.MANUAL))render()
+                }.onFailure { catalogDirty=true;Toast.makeText(this,R.string.launch_error,Toast.LENGTH_SHORT).show() }
                 if(pending){pending=false;refresh()}
             }
         }
@@ -281,7 +293,7 @@ class HomeActivity : Activity() {
         root=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setBackgroundColor(if(desktop)backgroundTint() else if(lightUi())0xfff5f7fa.toInt() else 0xff202A34.toInt())
             setPadding(dp(6),dp(6),dp(6),dp(6)) }
         surface=FrameLayout(this).apply{addView(root,FrameLayout.LayoutParams(-1,-1))}
-        cells.clear();cellEntries=emptyMap();gridScroll=null;settingsBody=null;dockView=null
+        cells.clear();cellEntries=emptyMap();gridScroll=null;recycledGrid=null;settingsBody=null;dockView=null
         setContentView(surface)
         root.setOnApplyWindowInsetsListener { v,insets ->
             val bars=displayInsets(insets,desktop)
@@ -300,7 +312,7 @@ class HomeActivity : Activity() {
     }
     private fun lightUi()=prefs.getString("uiTheme","DARK")=="LIGHT"
     private fun uiTextColor()=if((searching||settings)&&lightUi())0xff18232d.toInt() else Color.WHITE
-    private inner class BadgeIcon(private val entry:Entry):ImageView(this@HomeActivity){
+    private inner class BadgeIcon(var entry:Entry):ImageView(this@HomeActivity){
         private val paint=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
         override fun onDraw(canvas:android.graphics.Canvas){
             super.onDraw(canvas)
@@ -319,7 +331,10 @@ class HomeActivity : Activity() {
             }
         }
     }
-    private fun icon(e:Entry)=BadgeIcon(e).apply {
+    private fun icon(e:Entry,reused:BadgeIcon?=null,cell:Int=cellDp())=(reused ?: BadgeIcon(e)).apply {
+        entry=e
+        background=null
+        alpha=1f
         contentDescription=label(e);scaleType=ImageView.ScaleType.FIT_CENTER
         if(e.kind==Kind.APP)setImageDrawable(appDrawable(e.id))
         else if(e.kind==Kind.WEB)setImageResource(android.R.drawable.ic_menu_compass)
@@ -332,7 +347,7 @@ class HomeActivity : Activity() {
             layers.setLayerGravity(1,Gravity.BOTTOM or Gravity.RIGHT)
             setImageDrawable(layers)
         }
-        val pad=dp(maxOf(2,(cellDp()-iconDp())/2))
+        val pad=dp(maxOf(2,(cell-iconDp())/2))
         setPadding(pad,pad,pad,pad)
     }
     private fun text(s:String)=TextView(this).apply{ text=s;setTextColor(uiTextColor());textSize=16f;gravity=Gravity.CENTER_VERTICAL;setPadding(dp(8),dp(6),dp(8),dp(6)) }
@@ -344,6 +359,7 @@ class HomeActivity : Activity() {
         }
     }
     private fun render(){
+        val renderStart=SystemClock.elapsedRealtime()
         searching=false;settings=false;resetRoot()
         val metrics=gridMetrics()
         val cols=metrics.columns
@@ -377,24 +393,56 @@ class HomeActivity : Activity() {
             val ranked=UsageRanking.rank(workspace.folderApps(currentFolder,orientation(),true),stats(),true,cols)
             if(ranked.isNotEmpty())root.addView(virtualGrid(ranked,cols))
         }
-        val scroll=ScrollView(this).apply{isFillViewport=true}; gridScroll=scroll;cellParent=currentFolder
-        val grid=GridLayout(this).apply{columnCount=cols}
+        cellParent=currentFolder
         val items=workspace.children(currentFolder,orientation())
         val bySlot=items.associateBy { it.slot(orientation()) }
         cellEntries=bySlot
         val last=(items.maxOfOrNull{it.slot(orientation())}?:-1)+1
         val desktop=currentFolder==Workspace.ROOT
-        val count=if(desktop)metrics.count(last,rootCapacity!=Int.MAX_VALUE) else maxOf(cols*2,((last+cols-1)/cols+1)*cols)
-        for(i in 0 until count){
-            val e=bySlot[i];val child=if(e==null) View(this) else icon(e)
-            val lp=GridLayout.LayoutParams(GridLayout.spec(i/cols),GridLayout.spec(i%cols,1f)).apply{width=0;height=if(desktop)metrics.heightAt(i) else dp(cellDp())}
-            grid.addView(child,lp);cells[i]=child
-            if(e!=null){child.setOnClickListener{open(e)}}else child.setOnLongClickListener{emptyMenu();true}
+        val fixed=desktop&&rootCapacity!=Int.MAX_VALUE
+        val count=if(fixed)rootCapacity else GridSlots.count(cols,if(desktop)metrics.rows else 2,last)
+        if(fixed){
+            val grid=GridLayout(this).apply{columnCount=cols}
+            for(i in 0 until count){
+                val e=bySlot[i];val child=if(e==null) View(this) else icon(e)
+                val lp=GridLayout.LayoutParams(GridLayout.spec(i/cols),GridLayout.spec(i%cols,1f)).apply{width=0;height=metrics.heightAt(i)}
+                grid.addView(child,lp);cells[i]=child
+                if(e!=null)child.setOnClickListener{open(e)}else child.setOnLongClickListener{emptyMenu();true}
+            }
+            grid.setOnLongClickListener{emptyMenu();true}
+            root.addView(grid,LinearLayout.LayoutParams(-1,0,1f))
+        }else{
+            val grid=GridView(this).apply{
+                numColumns=cols;stretchMode=GridView.STRETCH_COLUMN_WIDTH
+                horizontalSpacing=0;verticalSpacing=0
+                clipToPadding=true;isVerticalScrollBarEnabled=false
+                setSelector(android.R.color.transparent)
+                adapter=object:BaseAdapter(){
+                    override fun getCount()=count
+                    override fun getItem(position:Int)=bySlot[position]
+                    override fun getItemId(position:Int)=position.toLong()
+                    override fun getViewTypeCount()=2
+                    override fun getItemViewType(position:Int)=if(bySlot[position]==null)0 else 1
+                    override fun getView(position:Int,convertView:View?,parent:ViewGroup):View{
+                        val e=bySlot[position]
+                        val reusable=if(e==null)convertView?.takeUnless{it is BadgeIcon}else convertView as? BadgeIcon
+                        if(reusable==null)createdCells++ else reusedCells++
+                        val v=if(e==null)(reusable ?: View(this@HomeActivity)).apply{
+                            background=null;contentDescription=getString(R.string.empty_cell)
+                        }else icon(e,reusable as? BadgeIcon)
+                        v.layoutParams=AbsListView.LayoutParams(-1,if(desktop)metrics.heightAt(position) else dp(cellDp()))
+                        v.isClickable=false;v.isLongClickable=false;v.isFocusable=false
+                        return v
+                    }
+                }
+                onItemClickListener=AdapterView.OnItemClickListener{_,_,slot,_->bySlot[slot]?.let(::open)}
+                onItemLongClickListener=AdapterView.OnItemLongClickListener{_,_,slot,_->
+                    if(bySlot[slot]==null){emptyMenu();true}else false
+                }
+            }
+            recycledGrid=grid
+            root.addView(grid,LinearLayout.LayoutParams(-1,0,1f))
         }
-        grid.setOnLongClickListener{emptyMenu();true}
-        if(currentFolder==Workspace.ROOT&&rootCapacity!=Int.MAX_VALUE){
-            root.addView(grid,LinearLayout.LayoutParams(-1,0,1f));gridScroll=null
-        }else{scroll.addView(grid);root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))}
         if(desktop&&dockEnabled()){
             val dock=LinearLayout(this).apply{
                 orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER
@@ -407,6 +455,7 @@ class HomeActivity : Activity() {
             dockView=dock
             root.addView(dock,LinearLayout.LayoutParams(-1,dockHeight()))
         }
+        renderSamples.add(SystemClock.elapsedRealtime()-renderStart)
     }
     private fun pinnedDrawable(e:Entry):Drawable?=runCatching{
         val query=LauncherApps.ShortcutQuery().setPackage(e.publisher).setShortcutIds(listOf(e.payload ?: return null))
@@ -546,22 +595,51 @@ class HomeActivity : Activity() {
         searching=true;settings=false;resetRoot()
         val field=EditText(this).apply {hint=getString(R.string.search_hint);isSingleLine=true;setTextColor(uiTextColor())}
         root.addView(field,LinearLayout.LayoutParams(-1,-2))
-        val results=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
-        root.addView(ScrollView(this).apply{addView(results)},LinearLayout.LayoutParams(-1,0,1f))
-        fun update(q:String){
-            results.removeAllViews()
-            fun row(e:Entry){
-                val row=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
-                row.addView(icon(e),LinearLayout.LayoutParams(dp(42),dp(42)))
-                row.addView(text(label(e)),LinearLayout.LayoutParams(0,-2,1f))
-                row.setOnClickListener{remember(q.trim());open(e)};row.setOnLongClickListener{editAliases(e);true};results.addView(row)
+        val results=ListView(this)
+        root.addView(results,LinearLayout.LayoutParams(-1,0,1f))
+        var apps=emptyList<Entry>()
+        var queries=emptyList<String>()
+        val adapter=object:BaseAdapter(){
+            override fun getCount()=if(queries.isNotEmpty())queries.size else apps.size
+            override fun getItem(position:Int):Any=if(queries.isNotEmpty())queries[position] else apps[position]
+            override fun getItemId(position:Int)=position.toLong()
+            override fun getViewTypeCount()=2
+            override fun getItemViewType(position:Int)=if(queries.isNotEmpty())0 else 1
+            override fun getView(position:Int,convertView:View?,parent:ViewGroup):View{
+                if(queries.isNotEmpty())return (convertView as? TextView ?: text("")).apply{text=queries[position]}
+                val e=apps[position]
+                val row=convertView as? LinearLayout ?: LinearLayout(this@HomeActivity).apply{
+                    orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL
+                    addView(BadgeIcon(e),LinearLayout.LayoutParams(dp(42),dp(42)))
+                    addView(text(""),LinearLayout.LayoutParams(0,-2,1f))
+                }
+                icon(e,row.getChildAt(0) as BadgeIcon,42)
+                (row.getChildAt(1) as TextView).text=label(e)
+                return row
             }
+        }
+        results.adapter=adapter
+        results.onItemClickListener=AdapterView.OnItemClickListener{_,_,i,_->
+            if(queries.isNotEmpty()){val q=queries[i];field.setText(q);field.setSelection(q.length)}
+            else apps.getOrNull(i)?.let{remember(field.text.toString().trim());open(it)}
+        }
+        results.onItemLongClickListener=AdapterView.OnItemLongClickListener{_,_,i,_->
+            if(queries.isEmpty()){apps.getOrNull(i)?.let(::editAliases);true}else false
+        }
+        fun update(q:String){
+            val started=SystemClock.elapsedRealtime()
+            queries=emptyList();apps=emptyList()
             if(q.isBlank()){
                 val mode=runCatching{EmptySearch.valueOf(prefs.getString("emptySearch","HISTORY") ?: "HISTORY")}.getOrDefault(EmptySearch.HISTORY)
-                if(mode==EmptySearch.HISTORY)history().filter { matches(it).isNotEmpty() }.forEach { h ->
-                    results.addView(text(h).apply{setOnClickListener{field.setText(h);field.setSelection(h.length)}})
-                }else UsageRanking.rank(workspace.snapshot().filter{workspace.includeHidden||!workspace.isArchived(it.id)},stats(),mode==EmptySearch.FREQUENT,30).forEach(::row)
-            }else matches(q).forEach(::row)
+                if(mode==EmptySearch.HISTORY)queries=history()
+                else apps=UsageRanking.rank(workspace.snapshot().filter{workspace.includeHidden||!workspace.isArchived(it.id)},stats(),mode==EmptySearch.FREQUENT,30)
+            }else apps=matches(q)
+            adapter.notifyDataSetChanged()
+            results.setSelection(0)
+            searchSamples.add(SystemClock.elapsedRealtime()-started)
+        }
+        field.setOnEditorActionListener{_,_,_->
+            apps.firstOrNull()?.let{remember(field.text.toString().trim());open(it);true} ?: false
         }
         field.addTextChangedListener(object:TextWatcher{
             override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int){}
@@ -631,6 +709,7 @@ class HomeActivity : Activity() {
         button(R.string.add_web){webDialog()}
         button(R.string.backup_title){backupMenu()}
         button(R.string.updates_title){updateMenu()}
+        button(R.string.performance_title){performanceDialog()}
         button(R.string.open_new){currentFolder=Workspace.NEW;render()}
         button(R.string.open_archive){currentFolder=Workspace.ARCHIVE;render()}
         button(R.string.default_home){
@@ -700,6 +779,26 @@ class HomeActivity : Activity() {
                 if(!workspace.locked){workspace.collision=Collision.values()[i];persist()};d.dismiss()
             }.setNegativeButton(android.R.string.cancel,null).show()
         }
+    }
+    private fun performanceDialog(){
+        fun sample(label:Int,data:PerfSamples):String{
+            val s=data.summary() ?: return getString(label)+": —"
+            return getString(label)+": "+getString(R.string.performance_sample,s.count,s.median,s.p95,s.maximum)
+        }
+        val visible=workspace.snapshot().count{it.kind==Kind.APP}
+        val lines=listOf(
+            getString(R.string.performance_catalog,visible),
+            getString(R.string.performance_pss,android.os.Debug.getPss()/1024.0),
+            getString(R.string.performance_cells,createdCells,reusedCells),
+            sample(R.string.performance_render,renderSamples),
+            sample(R.string.performance_search,searchSamples),
+            sample(R.string.performance_scan,scanSamples),
+            getString(R.string.performance_note)
+        )
+        AlertDialog.Builder(this).setTitle(R.string.performance_title).setMessage(lines.joinToString("\n\n"))
+            .setPositiveButton(android.R.string.ok,null).setNeutralButton(R.string.performance_reset){_,_->
+                renderSamples.clear();searchSamples.clear();scanSamples.clear();createdCells=0;reusedCells=0
+            }.show()
     }
     private fun updateMenu(){
         val options=arrayOf(getString(R.string.update_check),getString(R.string.update_auto)+": "+updatePrefs.getBoolean("auto",false),
@@ -1045,7 +1144,21 @@ class HomeActivity : Activity() {
         val loc=IntArray(2);v.getLocationOnScreen(loc)
         return x>=loc[0]+local.left&&x<loc[0]+local.right&&y>=loc[1]+local.top&&y<loc[1]+local.bottom
     }
-    private fun cellAt(x:Float,y:Float):Int?=cells.entries.firstOrNull{visibleAt(it.value,x,y)}?.key
+    private fun cellAt(x:Float,y:Float):Int?{
+        val grid=recycledGrid
+        if(grid!=null){
+            if(!visibleAt(grid,x,y))return null
+            val loc=IntArray(2);grid.getLocationOnScreen(loc)
+            val position=grid.pointToPosition((x-loc[0]).toInt(),(y-loc[1]).toInt())
+            return position.takeIf{it!=AdapterView.INVALID_POSITION}
+        }
+        return cells.entries.firstOrNull{visibleAt(it.value,x,y)}?.key
+    }
+    private fun cellView(slot:Int):View?{
+        val grid=recycledGrid ?: return cells[slot]
+        val index=GridSlots.visibleChildIndex(slot,grid.firstVisiblePosition,grid.childCount) ?: return null
+        return grid.getChildAt(index)
+    }
     private fun entryAt(x:Float,y:Float):Entry?{
         val slot=cellAt(x,y)?:return null
         return cellEntries[slot]
@@ -1137,7 +1250,7 @@ class HomeActivity : Activity() {
         targets.entries.firstOrNull{visibleAt(it.key,x,y)}?.let{return it.key to it.value}
         val slot=cellAt(x,y)?:return null to null
         val e=cellEntries[slot]
-        return cells[slot] to Target("cell",e?.id.orEmpty(),slot)
+        return cellView(slot) to Target("cell",e?.id.orEmpty(),slot)
     }
     private fun actionFor(target:Target,now:Long):DropAction{
         val e=drag?:return DropAction.NONE
@@ -1166,13 +1279,24 @@ class HomeActivity : Activity() {
         if(y<loc[1]+edge)sc.scrollBy(0,-dp(24))
         else if(y>loc[1]+sc.height-edge)sc.scrollBy(0,dp(24))
     }
+    private fun scrollRecycledGrid(x:Float,y:Float){
+        val g=recycledGrid ?: return
+        if(!visibleAt(g,x,y))return
+        val loc=IntArray(2);g.getLocationOnScreen(loc)
+        val delta=when{
+            y<loc[1]+dp(30)->-dp(24)
+            y>loc[1]+g.height-dp(30)->dp(24)
+            else->0
+        }
+        if(delta!=0){clearHighlight();g.scrollListBy(delta)}
+    }
     private fun scheduleHover(){
         hoverTick?.let{handler.removeCallbacks(it)}
         hoverTick=Runnable{
             if(drag!=null){
                 // Keep hover time advancing even when the finger is stationary.
                 if(folderScroll?.let{visibleAt(it,lastX,lastY)}==true)scrollAtEdge(folderScroll,lastX,lastY)
-                else scrollAtEdge(gridScroll,lastX,lastY)
+                else if(recycledGrid!=null)scrollRecycledGrid(lastX,lastY) else scrollAtEdge(gridScroll,lastX,lastY)
                 updateDrag(lastX,lastY,false);scheduleHover()
             }
         }.also{handler.postDelayed(it,60)}
@@ -1183,7 +1307,8 @@ class HomeActivity : Activity() {
         floating?.apply{translationX=x-pos[0]-width.coerceAtLeast(dp(54))/2f;translationY=y-pos[1]-dp(60)}
         val (view,target)=targetAt(x,y)
         if(target!=hovered||view!==highlighted){
-            clearHighlight();hovered=target;hoverAt=SystemClock.uptimeMillis()
+            val changed=target!=hovered
+            clearHighlight();hovered=target;if(changed)hoverAt=SystemClock.uptimeMillis()
             if(view!=null){highlighted=view;originalBackground=view.background;view.background=rounded(0x8879BFC6.toInt(),0xFFD4F7FF.toInt())}
         }
         hint?.text=preview(target)

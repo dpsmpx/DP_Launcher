@@ -142,4 +142,15 @@
 <string name="update_install">Install</string>
 <string name="import_recovered">Interrupted import rolled back; previous layout restored</string>
 <string name="recovery_required">Workspace recovery required. Existing data was not overwritten.</string>
+<string name="empty_cell">Empty cell</string>
+<string name="performance_title">Performance diagnostics</string>
+<string name="performance_catalog">Catalog apps: %1$d</string>
+<string name="performance_pss">Current PSS: %1$.1f MiB</string>
+<string name="performance_cells">Cells: created %1$d, reused %2$d</string>
+<string name="performance_sample">n=%1$d, median %2$d, p95 %3$d, max %4$d ms</string>
+<string name="performance_render">Grid preparation</string>
+<string name="performance_search">Search result preparation</string>
+<string name="performance_scan">Catalog scan</string>
+<string name="performance_note">Local process-only samples. View preparation is not frame presentation time; PSS is a snapshot, not a peak.</string>
+<string name="performance_reset">Reset samples</string>
 </resources>
