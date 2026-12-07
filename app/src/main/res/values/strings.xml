@@ -113,4 +113,17 @@
 <string name="orientation_auto">Automatic</string>
 <string name="orientation_portrait">Portrait</string>
 <string name="orientation_landscape">Landscape</string>
+<string name="dock_enabled">Quick launch dock</string>
+<string name="dock_mode">Dock contents</string>
+<string name="dock_manual">Manual selection</string>
+<string name="dock_select">Select dock apps</string>
+<string name="dock_empty">Choose apps in dock settings</string>
+<string name="dock_limit">Up to 12 dock references</string>
+<string name="badge_mode">Active notification indicators</string>
+<string name="badge_off">Off</string>
+<string name="badge_dot">Dots</string>
+<string name="badge_count">Active notification counts</string>
+<string name="ui_theme">Interface theme</string>
+<string name="theme_dark">Dark</string>
+<string name="theme_light">Light</string>
 </resources>

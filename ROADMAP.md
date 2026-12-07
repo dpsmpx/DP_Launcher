@@ -1,6 +1,6 @@
 # MVP implementation ledger
 
-Status: 0.1.0-dev.9; external backup and appearance, not an MVP release.
+Status: 0.1.0-dev.10; optional dock, badges and UI theme, not an MVP release.
 
 ## Increment 1 — implemented in source, pending CI/device verification
 - Android project (Kotlin, native Views, API 30–36), GPL-3.0-only, HOME role.
@@ -71,6 +71,14 @@ Status: 0.1.0-dev.9; external backup and appearance, not an MVP release.
 - Workspace wallpaper dimming and four tint presets, optional hidden status bar, auto/portrait/landscape orientation, settings included in backup. Android large-screen orientation restrictions and exact inset geometry require device tests.
 - Two JVM retention tests. External restore uses existing SAF import; external backup list UI and cross-store import journal still pending.
 - Next: Dock, notification dots/counts, complete visual settings, signed release pipeline/update checks; core physical-device QA remains open.
+
+## Increment 10 — optional dock, badges and UI theme
+- CI 47830687022 failed Android Lint: two errors, first reported WrongConstant for SAF flags. Use explicit READ|WRITE flags after checking grant. Full lint/test reports now uploaded even on failure. Second error not visible in previous log; new CI must confirm.
+- Optional dock off by default, manual/recent/frequent modes. Virtual references preserve unique primary placement and hide archived entries; manual selection up to 12, visible row constrained by columns. Reserve dock height in grid geometry; reject enabling if fixed capacity would overflow.
+- Optional dot/count notification indicators, default OFF, explicit Android notification listener permission; only transient package counts of active current-profile non-summary notifications, no text/history saved, cap display at 99+. No unread-message claims.
+- Dark/light native dialog/settings theme, independent wallpaper tint; portable dock/theme preferences included in backups (notification permission and badge mode remain device-local).
+- Three JVM tests. Real device testing of notification listener, dock layout, system bars and theme contrast pending.
+- Next: signed release pipeline/update checks, core/device QA, recovery journal and remaining UX polish.
 
 ## Next increment — core interaction completion
 - Test and refine drag interaction, including multi-touch cancellation, hover target feedback, scrolling and lock; add fixed-workspace capacity constraints and gesture instrumentation.

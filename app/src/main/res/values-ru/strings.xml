@@ -113,4 +113,17 @@
 <string name="orientation_auto">Автоматическая</string>
 <string name="orientation_portrait">Вертикальная</string>
 <string name="orientation_landscape">Горизонтальная</string>
+<string name="dock_enabled">Панель быстрого запуска (Dock)</string>
+<string name="dock_mode">Содержимое Dock</string>
+<string name="dock_manual">Выбранные вручную</string>
+<string name="dock_select">Выбрать приложения для Dock</string>
+<string name="dock_empty">Выберите приложения в настройках Dock</string>
+<string name="dock_limit">До 12 ссылок в Dock</string>
+<string name="badge_mode">Индикаторы активных уведомлений</string>
+<string name="badge_off">Выключены</string>
+<string name="badge_dot">Точки</string>
+<string name="badge_count">Счётчики активных уведомлений</string>
+<string name="ui_theme">Тема интерфейса</string>
+<string name="theme_dark">Тёмная</string>
+<string name="theme_light">Светлая</string>
 </resources>

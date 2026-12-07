@@ -61,6 +61,12 @@ class HomeActivity : Activity() {
     private lateinit var surface: FrameLayout
     private val cells=linkedMapOf<Int,View>()
     private var gridScroll: ScrollView?=null
+    private var dockView:View?=null
+    private val badgeObserver:()->Unit={
+        handler.post{
+            if(!isDestroyed&&::surface.isInitialized)invalidateIcons(surface)
+        }
+    }
     private var settingsBody:LinearLayout?=null
     private var rootCapacity=Int.MAX_VALUE
     private val iconCache=LruCache<String,Drawable.ConstantState>(192)
@@ -95,7 +101,7 @@ class HomeActivity : Activity() {
     private var refreshAfterGesture=false
     private val prefs by lazy { getSharedPreferences("ui",MODE_PRIVATE) }
     private val backupSettingsListener=android.content.SharedPreferences.OnSharedPreferenceChangeListener{_,key->
-        if(key in setOf("quickEnabled","quickDescendants","flatFolder","quickRow","fixedDesktop","independentLayout","extendedSearch","recommendUnused","cellDp","iconDp","unusedDays","emptySearch","aliases","edgeAuto","edgeLeft","edgeRight","hideStatus","wallpaperDim","workspaceTint","orientationMode"))runCatching{AutoBackup.changed(this)}
+        if(key in setOf("quickEnabled","quickDescendants","flatFolder","quickRow","fixedDesktop","independentLayout","extendedSearch","recommendUnused","cellDp","iconDp","unusedDays","emptySearch","aliases","edgeAuto","edgeLeft","edgeRight","hideStatus","wallpaperDim","workspaceTint","orientationMode","dockEnabled","dockMode","dockIds","uiTheme"))runCatching{AutoBackup.changed(this)}
     }
     private fun dp(v:Int)=(v*resources.displayMetrics.density+.5f).toInt()
     private fun orientation()=if(prefs.getBoolean("independentLayout",true)&&resources.configuration.orientation==Configuration.ORIENTATION_LANDSCAPE) Orientation.LANDSCAPE else Orientation.PORTRAIT
@@ -134,12 +140,24 @@ class HomeActivity : Activity() {
         }
         return (alpha shl 24) or rgb
     }
+    private fun dockEnabled()=prefs.getBoolean("dockEnabled",false)
+    private fun dockMode()=runCatching{DockMode.valueOf(prefs.getString("dockMode","MANUAL") ?: "MANUAL")}.getOrDefault(DockMode.MANUAL)
+    private fun dockIds():List<String>{
+        val a=runCatching{JSONArray(prefs.getString("dockIds","[]"))}.getOrDefault(JSONArray())
+        return (0 until a.length()).map{a.optString(it)}.filter{it.isNotBlank()}.distinct().take(12)
+    }
+    private fun dockHeight(cell:Int=cellDp())=if(dockEnabled())dp(cell+8) else 0
+    private fun badgeMode()=runCatching{BadgeMode.valueOf(prefs.getString("badgeMode","OFF") ?: "OFF")}.getOrDefault(BadgeMode.OFF)
+    private fun invalidateIcons(view:View){
+        if(view is BadgeIcon)view.invalidate()
+        else if(view is ViewGroup)for(i in 0 until view.childCount)invalidateIcons(view.getChildAt(i))
+    }
     private fun gridMetrics(cell:Int=cellDp()):GridMetrics{
         val metrics=windowManager.currentWindowMetrics
         val inset=displayInsets(metrics.windowInsets,true)
         val (left,right)=edgePadding(metrics.windowInsets)
         val w=metrics.bounds.width()-left-right
-        val h=metrics.bounds.height()-inset.top-inset.bottom-dp(12)
+        val h=metrics.bounds.height()-inset.top-inset.bottom-dp(12)-dockHeight(cell)
         return WorkspaceGeometry.measure(w,h,dp(cell))
     }
     private fun geometry(cell:Int=cellDp()):Pair<Int,Int> = gridMetrics(cell).let{it.columns to it.capacity}
@@ -152,6 +170,7 @@ class HomeActivity : Activity() {
         override fun onPackagesUnavailable(packageNames:Array<out String>,user:android.os.UserHandle,replacing:Boolean){if(!replacing) refresh()}
     }
     override fun onCreate(state:Bundle?){
+        if(getSharedPreferences("ui",MODE_PRIVATE).getString("uiTheme","DARK")=="LIGHT")setTheme(R.style.AppThemeLight)
         super.onCreate(state)
         pendingFormat=runCatching{InventoryFormat.valueOf(state?.getString("inventoryFormat") ?: "JSON")}.getOrDefault(InventoryFormat.JSON)
         if(Build.VERSION.SDK_INT>=33){
@@ -167,17 +186,20 @@ class HomeActivity : Activity() {
         render()
         launcher.registerCallback(callback)
         prefs.registerOnSharedPreferenceChangeListener(backupSettingsListener)
+        NotificationBadges.observe(badgeObserver)
         refresh()
         receivePin(intent)
         runCatching{AutoBackup.schedule(this)}
     }
     override fun onResume(){ super.onResume(); if(!loadFailed && ::workspace.isInitialized){
+        if(!NotificationBadges.allowed(this)||badgeMode()==BadgeMode.OFF)NotificationBadges.replace(emptyMap())
+        if(::surface.isInitialized)invalidateIcons(surface)
         if(startedExternal){startedExternal=false; currentFolder=Workspace.ROOT; searching=false; settings=false; render()}
         if(ready) refresh()
     } }
     override fun onNewIntent(intent:Intent){super.onNewIntent(intent); if(!loadFailed){clearGesture(); currentFolder=Workspace.ROOT; searching=false; settings=false; render();receivePin(intent) }}
     override fun onPause(){ clearGesture(); super.onPause() }
-    override fun onDestroy(){ if(Build.VERSION.SDK_INT>=33)platformBack?.let{onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it)}; handler.removeCallbacksAndMessages(null); if(::launcher.isInitialized && !loadFailed){launcher.unregisterCallback(callback);prefs.unregisterOnSharedPreferenceChangeListener(backupSettingsListener)}; worker.shutdownNow(); documentWorker.shutdownNow(); super.onDestroy() }
+    override fun onDestroy(){ NotificationBadges.unobserve(badgeObserver); if(Build.VERSION.SDK_INT>=33)platformBack?.let{onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it)}; handler.removeCallbacksAndMessages(null); if(::launcher.isInitialized && !loadFailed){launcher.unregisterCallback(callback);prefs.unregisterOnSharedPreferenceChangeListener(backupSettingsListener)}; worker.shutdownNow(); documentWorker.shutdownNow(); super.onDestroy() }
     private fun category(info:LauncherActivityInfo):String?=when(info.applicationInfo.category){
         ApplicationInfo.CATEGORY_GAME -> getString(R.string.games)
         ApplicationInfo.CATEGORY_AUDIO,ApplicationInfo.CATEGORY_VIDEO,ApplicationInfo.CATEGORY_IMAGE -> getString(R.string.media)
@@ -231,10 +253,10 @@ class HomeActivity : Activity() {
         val desktop=!searching&&!settings
         val controller=window.insetsController
         if(desktop&&hideStatus())controller?.hide(WindowInsets.Type.statusBars()) else controller?.show(WindowInsets.Type.statusBars())
-        root=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setBackgroundColor(if(desktop)backgroundTint() else 0xff202A34.toInt())
+        root=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setBackgroundColor(if(desktop)backgroundTint() else if(lightUi())0xfff5f7fa.toInt() else 0xff202A34.toInt())
             setPadding(dp(6),dp(6),dp(6),dp(6)) }
         surface=FrameLayout(this).apply{addView(root,FrameLayout.LayoutParams(-1,-1))}
-        cells.clear();gridScroll=null;settingsBody=null
+        cells.clear();gridScroll=null;settingsBody=null;dockView=null
         setContentView(surface)
         root.setOnApplyWindowInsetsListener { v,insets ->
             val bars=displayInsets(insets,desktop)
@@ -251,7 +273,28 @@ class HomeActivity : Activity() {
         d.constantState?.let{iconCache.put(id,it)}
         return d.mutate()
     }
-    private fun icon(e:Entry)=ImageView(this).apply {
+    private fun lightUi()=prefs.getString("uiTheme","DARK")=="LIGHT"
+    private fun uiTextColor()=if((searching||settings)&&lightUi())0xff18232d.toInt() else Color.WHITE
+    private inner class BadgeIcon(private val entry:Entry):ImageView(this@HomeActivity){
+        private val paint=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        override fun onDraw(canvas:android.graphics.Canvas){
+            super.onDraw(canvas)
+            if(entry.kind!=Kind.APP)return
+            val badge=DockPolicy.badge(NotificationBadges.count(entry.id),badgeMode()) ?: return
+            val cx=(width-paddingRight-dp(2)).toFloat().coerceAtLeast(dp(9).toFloat())
+            val cy=(paddingTop+dp(3)).toFloat().coerceAtLeast(dp(8).toFloat())
+            paint.color=0xffd84343.toInt()
+            if(badge.isEmpty())canvas.drawCircle(cx,cy,dp(4).toFloat(),paint)
+            else{
+                paint.textSize=dp(10).toFloat();paint.typeface=android.graphics.Typeface.DEFAULT_BOLD
+                val half=maxOf(dp(8).toFloat(),paint.measureText(badge)/2+dp(3))
+                canvas.drawRoundRect(cx-half,cy-dp(8),cx+half,cy+dp(8),dp(8).toFloat(),dp(8).toFloat(),paint)
+                paint.color=Color.WHITE;paint.textAlign=android.graphics.Paint.Align.CENTER
+                canvas.drawText(badge,cx,cy-(paint.ascent()+paint.descent())/2,paint)
+            }
+        }
+    }
+    private fun icon(e:Entry)=BadgeIcon(e).apply {
         contentDescription=label(e);scaleType=ImageView.ScaleType.FIT_CENTER
         if(e.kind==Kind.APP)setImageDrawable(appDrawable(e.id))
         else if(e.kind==Kind.WEB)setImageResource(android.R.drawable.ic_menu_compass)
@@ -267,7 +310,7 @@ class HomeActivity : Activity() {
         val pad=dp(maxOf(2,(cellDp()-iconDp())/2))
         setPadding(pad,pad,pad,pad)
     }
-    private fun text(s:String)=TextView(this).apply{ text=s;setTextColor(Color.WHITE);textSize=16f;gravity=Gravity.CENTER_VERTICAL;setPadding(dp(8),dp(6),dp(8),dp(6)) }
+    private fun text(s:String)=TextView(this).apply{ text=s;setTextColor(uiTextColor());textSize=16f;gravity=Gravity.CENTER_VERTICAL;setPadding(dp(8),dp(6),dp(8),dp(6)) }
     private fun virtualGrid(items:List<Entry>, cols:Int):GridLayout=GridLayout(this).apply{
         columnCount=cols
         items.forEachIndexed{i,e->
@@ -326,6 +369,18 @@ class HomeActivity : Activity() {
         if(currentFolder==Workspace.ROOT&&rootCapacity!=Int.MAX_VALUE){
             root.addView(grid,LinearLayout.LayoutParams(-1,0,1f));gridScroll=null
         }else{scroll.addView(grid);root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))}
+        if(desktop&&dockEnabled()){
+            val dock=LinearLayout(this).apply{
+                orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER
+                setBackground(rounded(0x88313D48.toInt()));setPadding(dp(4),dp(4),dp(4),dp(4))
+            }
+            val entries=DockPolicy.entries(workspace,dockMode(),dockIds(),stats(),cols)
+            for(e in entries)dock.addView(icon(e).apply{setOnClickListener{open(e)}},
+                LinearLayout.LayoutParams(0,dp(cellDp()),1f))
+            if(entries.isEmpty())dock.addView(text(getString(R.string.dock_empty)).apply{gravity=Gravity.CENTER;textSize=12f},LinearLayout.LayoutParams(-1,-1))
+            dockView=dock
+            root.addView(dock,LinearLayout.LayoutParams(-1,dockHeight()))
+        }
     }
     private fun pinnedDrawable(e:Entry):Drawable?=runCatching{
         val query=LauncherApps.ShortcutQuery().setPackage(e.publisher).setShortcutIds(listOf(e.payload ?: return null))
@@ -463,7 +518,7 @@ class HomeActivity : Activity() {
     }
     private fun search(){
         searching=true;settings=false;resetRoot()
-        val field=EditText(this).apply {hint=getString(R.string.search_hint);isSingleLine=true;setTextColor(Color.WHITE)}
+        val field=EditText(this).apply {hint=getString(R.string.search_hint);isSingleLine=true;setTextColor(uiTextColor())}
         root.addView(field,LinearLayout.LayoutParams(-1,-2))
         val results=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
         root.addView(ScrollView(this).apply{addView(results)},LinearLayout.LayoutParams(-1,0,1f))
@@ -562,6 +617,41 @@ class HomeActivity : Activity() {
             showSettings()
         }
         button(R.string.wallpaper_dim){choosePercent()}
+        button(R.string.ui_theme){
+            val values=arrayOf("DARK","LIGHT")
+            val labels=arrayOf(getString(R.string.theme_dark),getString(R.string.theme_light))
+            AlertDialog.Builder(this).setSingleChoiceItems(labels,values.indexOf(prefs.getString("uiTheme","DARK"))){d,i->
+                prefs.edit().putString("uiTheme",values[i]).apply();d.dismiss();recreate()
+            }.show()
+        }
+        toggle(R.string.dock_enabled,dockEnabled()){v->
+            if(!workspace.locked){
+                prefs.edit().putBoolean("dockEnabled",v).apply()
+                if(v&&fixedRequested()&&!workspace.fitsRoot(orientation(),geometry().second)){
+                    prefs.edit().putBoolean("dockEnabled",false).apply()
+                    documentMessage(R.string.fixed_overflow)
+                }
+            };showSettings()
+        }
+        button(R.string.dock_mode){
+            val modes=DockMode.values()
+            val labels=arrayOf(getString(R.string.dock_manual),getString(R.string.search_recent),getString(R.string.search_frequent))
+            AlertDialog.Builder(this).setSingleChoiceItems(labels,dockMode().ordinal){d,i->
+                if(!workspace.locked)prefs.edit().putString("dockMode",modes[i].name).apply()
+                d.dismiss()
+            }.show()
+        }
+        button(R.string.dock_select){selectDock()}
+        button(R.string.badge_mode){
+            val modes=BadgeMode.values()
+            val labels=arrayOf(getString(R.string.badge_off),getString(R.string.badge_dot),getString(R.string.badge_count))
+            AlertDialog.Builder(this).setSingleChoiceItems(labels,badgeMode().ordinal){d,i->
+                prefs.edit().putString("badgeMode",modes[i].name).apply()
+                if(i==0)NotificationBadges.replace(emptyMap())
+                else if(!NotificationBadges.allowed(this))runCatching{startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))}
+                d.dismiss()
+            }.show()
+        }
         button(R.string.workspace_tint){
             val values=arrayOf("SLATE","BLACK","BLUE","GREEN")
             val labels=arrayOf(getString(R.string.tint_slate),getString(R.string.tint_black),getString(R.string.tint_blue),getString(R.string.tint_green))
@@ -583,6 +673,23 @@ class HomeActivity : Activity() {
                 if(!workspace.locked){workspace.collision=Collision.values()[i];persist()};d.dismiss()
             }.setNegativeButton(android.R.string.cancel,null).show()
         }
+    }
+    private fun selectDock(){
+        if(workspace.locked)return
+        val entries=workspace.snapshot().filter{it.kind!=Kind.FOLDER&&!workspace.isArchived(it.id)}.sortedBy{label(it).lowercase(java.util.Locale.ROOT)}
+        val selected=BooleanArray(entries.size){entries[it].id in dockIds()}
+        val dialog=AlertDialog.Builder(this).setTitle(R.string.dock_select)
+            .setMultiChoiceItems(entries.map(::label).toTypedArray(),selected){d,i,v->
+                if(v&&selected.count{it}>=12){(d as AlertDialog).listView.setItemChecked(i,false);documentMessage(R.string.dock_limit)}
+                else selected[i]=v
+            }.setPositiveButton(android.R.string.ok){_,_->
+                if(!workspace.locked){
+                    val wanted=entries.filterIndexed{i,_->selected[i]}.map{it.id}
+                    val ordered=(dockIds().filter{it in wanted}+wanted).distinct().take(12)
+                    prefs.edit().putString("dockIds",JSONArray(ordered).toString()).putString("dockMode","MANUAL").apply()
+                }
+            }.setNegativeButton(android.R.string.cancel,null).create()
+        dialog.show()
     }
     private fun choosePercent(){
         val values=intArrayOf(0,15,30,50,70,85,100)
@@ -650,10 +757,10 @@ class HomeActivity : Activity() {
                 val flags=(data.flags and (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION))
                 runCatching{
                     require(flags==(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION))
-                    contentResolver.takePersistableUriPermission(uri,flags)
+                    contentResolver.takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
                     val old=autoPrefs.getString("tree",null)
                     check(autoPrefs.edit().putString("tree",uri.toString()).commit())
-                    if(old!=null&&old!=uri.toString())runCatching{contentResolver.releasePersistableUriPermission(Uri.parse(old),flags)}
+                    if(old!=null&&old!=uri.toString())runCatching{contentResolver.releasePersistableUriPermission(Uri.parse(old),Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)}
                     AutoBackup.changed(this)
                 }.onFailure{documentMessage(R.string.backup_failed)}
                 autoBackupMenu()
@@ -1079,7 +1186,7 @@ class HomeActivity : Activity() {
             if(searching||settings||!ready)return super.dispatchTouchEvent(ev)
             tracking=true;pointer=ev.getPointerId(0);downX=ev.rawX;downY=ev.rawY
             lastX=downX;lastY=downY;downAt=ev.downTime;downEntry=entryAt(downX,downY)
-            downBlank=downEntry==null&&visibleAt(root,downX,downY)
+            downBlank=downEntry==null&&visibleAt(root,downX,downY)&&dockView?.let{visibleAt(it,downX,downY)}!=true
             swipeOriginX=downX
             val e=downEntry
             if(e!=null&&!workspace.locked){

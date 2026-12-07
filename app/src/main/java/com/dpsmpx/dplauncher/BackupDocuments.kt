@@ -14,9 +14,9 @@ class BackupDocuments(private val context:Context,private val store:WorkspaceSto
     companion object {
         const val MAX_BYTES=8*1024*1024
         // Permission-dependent settings and search/usage history are deliberately excluded.
-        private val boolKeys=setOf("quickEnabled","quickDescendants","flatFolder","quickRow","fixedDesktop","independentLayout","extendedSearch","recommendUnused","edgeAuto","hideStatus")
+        private val boolKeys=setOf("quickEnabled","quickDescendants","flatFolder","quickRow","fixedDesktop","independentLayout","extendedSearch","recommendUnused","edgeAuto","hideStatus","dockEnabled")
         private val intKeys=mapOf("cellDp" to 40..72,"iconDp" to 20..40,"unusedDays" to 1..365,"edgeLeft" to 0..48,"edgeRight" to 0..48,"wallpaperDim" to 0..100)
-        private val stringKeys=setOf("emptySearch","aliases","workspaceTint","orientationMode")
+        private val stringKeys=setOf("emptySearch","aliases","workspaceTint","orientationMode","dockMode","dockIds","uiTheme")
     }
     data class Decoded(val workspace:Workspace,val settings:Map<String,Any>)
     fun encode(w:Workspace,prefs:SharedPreferences):String{
@@ -42,6 +42,13 @@ class BackupDocuments(private val context:Context,private val store:WorkspaceSto
         }
         if(data.has("workspaceTint")){val v=data.getString("workspaceTint");require(v in listOf("SLATE","BLACK","BLUE","GREEN"));settings["workspaceTint"]=v}
         if(data.has("orientationMode")){val v=data.getString("orientationMode");require(v in listOf("AUTO","PORTRAIT","LANDSCAPE"));settings["orientationMode"]=v}
+        if(data.has("dockMode")){val v=data.getString("dockMode");require(v in listOf("MANUAL","RECENT","FREQUENT"));settings["dockMode"]=v}
+        if(data.has("uiTheme")){val v=data.getString("uiTheme");require(v in listOf("DARK","LIGHT"));settings["uiTheme"]=v}
+        if(data.has("dockIds")){
+            val v=data.getString("dockIds");val a=org.json.JSONArray(v);require(a.length()<=12)
+            val ids=(0 until a.length()).map{require(a.get(it) is String);a.getString(it)}
+            require(ids.all{it.length<=4096}&&ids.distinct().size==ids.size);settings["dockIds"]=v
+        }
         if(data.has("aliases")){
             val v=data.getString("aliases");require(v.length<=512000)
             val aliases=JSONObject(v);require(aliases.length()<=10000)
