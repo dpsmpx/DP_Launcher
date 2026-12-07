@@ -30,7 +30,15 @@ object SearchMatcher {
             val direct=listOfNotNull(rank(q,name),a.mapNotNull{rank(q,it)?.let{n->if(n==0)1 else n+1}}.minOrNull()).minOrNull()
             val extra=if(extended) (alternate.flatMap{v->(listOf(name)+a).mapNotNull{rank(v,it)?.plus(10)}}+
                 (listOf(name)+a).mapNotNull{if(latinQuery.isNotEmpty())rank(latinQuery,latin(it))?.plus(20) else null}).minOrNull() else null
-            val score=listOfNotNull(direct,extra).minOrNull()
+            val pkg=when{
+                e.kind!=Kind.APP->null
+                e.id.startsWith(ProfileIdentity.PERSONAL)->e.id.removePrefix(ProfileIdentity.PERSONAL)
+                ProfileIdentity.secondary(e.id)->e.id.substringAfterLast(':')
+                else->null
+            }
+            // Package matches rank below labels/aliases and do not use transliteration.
+            val packageScore=if(q.length>=2&&pkg!=null)rank(q,normalize(pkg))?.plus(30) else null
+            val score=listOfNotNull(direct,extra,packageScore).minOrNull()
             score?.let{Triple(e,it,name)}
         }.sortedWith(compareBy<Triple<Entry,Int,String>>({it.second},{it.third},{it.first.id})).map{it.first}
     }

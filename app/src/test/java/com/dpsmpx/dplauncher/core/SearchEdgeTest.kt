@@ -14,4 +14,9 @@ class SearchEdgeTest{
         assertEquals(listOf("app:a"),SearchMatcher.search("сфьукф",apps).map{it.id})
         assertTrue(SearchMatcher.search("сфьукф",apps,extended=false).isEmpty())
     }
+    @Test fun packageMatchesAfterLabels(){
+        val entries=listOf(Entry("app:com.example.camera",Kind.APP,"Photos",Workspace.NEW,0,0),Entry("app:com.other",Kind.APP,"Camera",Workspace.NEW,1,1))
+        assertEquals(listOf("app:com.other","app:com.example.camera"),SearchMatcher.search("camera",entries).map{it.id})
+        assertEquals(listOf("app:com.example.camera"),SearchMatcher.search("com.example.camera",entries).map{it.id})
+    }
 }

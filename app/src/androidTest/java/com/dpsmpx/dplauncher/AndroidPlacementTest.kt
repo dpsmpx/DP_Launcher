@@ -69,4 +69,20 @@ class AndroidPlacementTest{
             assertEquals(w.snapshot(),restored.snapshot())
         }
     }
+    @Test fun alphabeticalOperationsPersist(){
+        withStore{store->
+            val w=Workspace()
+            assertTrue(w.reconcile(listOf(CatalogItem("app:z","Zulu",null),CatalogItem("app:a","alpha",null),CatalogItem("app:b","Beta",null))))
+            assertTrue(w.createFolder("nested","Nested",Workspace.NEW))
+            assertTrue(w.moveInto("app:a","nested"))
+            assertTrue(w.extractAppsToDesktop(Workspace.NEW,Orientation.PORTRAIT,locale=java.util.Locale.ENGLISH))
+            assertTrue(w.place("app:z",Workspace.ROOT,1,Orientation.PORTRAIT))
+            assertTrue(w.sortDesktopApps(Orientation.PORTRAIT,locale=java.util.Locale.ENGLISH))
+            store.save(w)
+            val restored=store.load()
+            assertEquals(listOf("app:a","app:b","app:z"),restored.children(Workspace.ROOT,Orientation.PORTRAIT).filter{it.kind==Kind.APP}.map{it.id})
+            assertEquals(w.snapshot(),restored.snapshot())
+            assertEquals(Workspace.NEW,restored.get("nested")?.parent)
+        }
+    }
 }

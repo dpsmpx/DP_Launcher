@@ -177,4 +177,11 @@
     <string name="backup_unprotected">Без шифрования</string>
     <string name="backup_no_external">Сначала выберите внешний каталог в настройках авторезервирования</string>
     <string name="backup_now_confirm">Каталог: %1$s. Защита: %2$s. Сохранится до %3$d последних копий; более старые копии будут удалены согласно настройкам.</string>
+    <string name="sort_desktop_apps">Сортировать приложения по алфавиту</string>
+    <string name="extract_folder_apps">Вынести приложения на рабочий стол</string>
+    <string name="sort_desktop_confirm">Приложения рабочего стола будут расположены по алфавиту в текущей ориентации. Папки и ярлыки останутся на своих местах.</string>
+    <string name="extract_folder_confirm">Папка «%1$s»: %2$d приложений (включая вложенные папки) будут перенесены на рабочий стол по алфавиту. Папки и ярлыки сохранятся.</string>
+    <string name="no_desktop_apps">На рабочем столе нет приложений для сортировки</string>
+    <string name="no_folder_apps">Нет доступных приложений для переноса</string>
+    <string name="batch_move_failed">Операция отменена: недостаточно места, раскладка заблокирована или не удалось сохранить изменения.</string>
 </resources>

@@ -759,6 +759,7 @@ class HomeActivity : Activity() {
         when(page){
             SettingsPage.WORKSPACE->{
                 button(R.string.accessible_preset){applyAccessiblePreset()}
+                button(R.string.sort_desktop_apps){sortDesktopDialog()}
                 toggle(R.string.locked,workspace.locked){workspace.locked=it;persist();showSettings()}
                 toggle(R.string.show_new,workspace.showNew){mutate{workspace.setNewVisible(it) && (!it||!fixedRequested()||workspace.fitsRoot(orientation(),geometry().second))};showSettings()}
                 toggle(R.string.fixed_desktop,fixedRequested()){v->
@@ -1318,10 +1319,41 @@ class HomeActivity : Activity() {
     }
     private fun emptyMenu(){
         val options=mutableListOf(getString(R.string.settings),getString(R.string.wallpaper))
-        if(!workspace.locked) options.add(getString(R.string.create_folder))
+        if(!workspace.locked){
+            options.add(getString(R.string.create_folder))
+            if(currentFolder==Workspace.ROOT)options.add(getString(R.string.sort_desktop_apps))
+            else if(workspace.extractableApps(currentFolder).isNotEmpty())options.add(getString(R.string.extract_folder_apps))
+        }
         AlertDialog.Builder(this).setItems(options.toTypedArray()){_,i->when(i){
             0->showSettings();1->wallpaper();2->nameDialog{if(mutate{workspace.createFolder(Workspace.newFolderId(),it,currentFolder,orientation(),capacityFor(currentFolder))})render()}
+            3->if(currentFolder==Workspace.ROOT)sortDesktopDialog()else extractFolderDialog(currentFolder)
         }}.show()
+    }
+    private fun sortLocale():java.util.Locale=resources.configuration.locales[0]
+    private fun batchRootCapacity()=if(fixedRequested())geometry().second else Int.MAX_VALUE
+    private fun sortDesktopDialog(){
+        if(workspace.locked)return
+        if(workspace.children(Workspace.ROOT,orientation()).none{it.kind==Kind.APP}){documentMessage(R.string.no_desktop_apps);return}
+        AlertDialog.Builder(this).setTitle(R.string.sort_desktop_apps)
+            .setMessage(R.string.sort_desktop_confirm)
+            .setPositiveButton(android.R.string.ok){_,_->
+                if(mutate{workspace.sortDesktopApps(orientation(),batchRootCapacity(),sortLocale())}){
+                    currentFolder=Workspace.ROOT;render()
+                }else documentMessage(R.string.batch_move_failed)
+            }.setNegativeButton(android.R.string.cancel,null).show()
+    }
+    private fun extractFolderDialog(id:String){
+        if(workspace.locked)return
+        val folder=workspace.get(id) ?: return
+        val count=workspace.extractableApps(id).size
+        if(count==0){documentMessage(R.string.no_folder_apps);return}
+        AlertDialog.Builder(this).setTitle(R.string.extract_folder_apps)
+            .setMessage(getString(R.string.extract_folder_confirm,label(folder),count))
+            .setPositiveButton(android.R.string.ok){_,_->
+                if(mutate{workspace.extractAppsToDesktop(id,orientation(),batchRootCapacity(),sortLocale())}){
+                    currentFolder=Workspace.ROOT;render()
+                }else documentMessage(R.string.batch_move_failed)
+            }.setNegativeButton(android.R.string.cancel,null).show()
     }
     private fun rounded(color:Int, stroke:Int=0):GradientDrawable=GradientDrawable().apply {
         setColor(color);cornerRadius=dp(8).toFloat();if(stroke!=0)setStroke(dp(2),stroke)
@@ -1433,6 +1465,7 @@ class HomeActivity : Activity() {
         }else if(source.kind==Kind.FOLDER){
             if(source.id!=Workspace.NEW&&source.id!=Workspace.ARCHIVE)left.addView(targetRow(getString(R.string.rename),Target("rename",source.id)))
             left.addView(targetRow(getString(R.string.folder_appearance),Target("style",source.id)))
+            if(workspace.extractableApps(source.id).isNotEmpty())left.addView(targetRow(getString(R.string.extract_folder_apps),Target("extract",source.id)))
         }
         layer.addView(ScrollView(this).apply{addView(left)},FrameLayout.LayoutParams(width,dp(220),Gravity.START or Gravity.CENTER_VERTICAL).apply{leftMargin=root.paddingLeft})
         floating?.bringToFront()
@@ -1454,6 +1487,7 @@ class HomeActivity : Activity() {
         if(target.type=="remove")return getString(R.string.remove)
         if(target.type=="rename")return getString(R.string.rename)
         if(target.type=="style")return getString(R.string.folder_appearance)
+        if(target.type=="extract")return getString(R.string.extract_folder_apps)
         if(target.type=="info")return getString(R.string.app_info)
         if(target.type=="aliases")return getString(R.string.aliases)
         if(target.type=="activity")return getString(R.string.launch_activity)
@@ -1523,6 +1557,7 @@ class HomeActivity : Activity() {
                 else->mutate{workspace.place(e.id,cellParent,target.slot,orientation(),capacityFor(cellParent))}
             }
             "style"->{render();styleDialog(e);return}
+            "extract"->{render();extractFolderDialog(e.id);return}
             "rename"->{render();nameDialog(label(e)){if(mutate{workspace.rename(e.id,it)})render()};return}
             "aliases"->{render();editAliases(e);return}
             "info"->{render();catalog[e.id]?.firstOrNull()?.let{runCatching{launcher.startAppDetailsActivity(it.componentName,it.user,null,null)}};return}
@@ -1548,8 +1583,10 @@ class HomeActivity : Activity() {
     private fun styleDialog(e:Entry){
         if(workspace.locked)return
         val palette=intArrayOf(0xff80cbc4.toInt(),0xff90caf9.toInt(),0xffce93d8.toInt(),0xffffcc80.toInt(),0xffef9a9a.toInt())
-        val options=listOf(getString(R.string.folder_color),getString(R.string.folder_app_icon),getString(R.string.folder_modes))
+        val options=mutableListOf(getString(R.string.folder_color),getString(R.string.folder_app_icon),getString(R.string.folder_modes))
+        if(workspace.extractableApps(e.id).isNotEmpty())options.add(getString(R.string.extract_folder_apps))
         AlertDialog.Builder(this).setTitle(R.string.folder_appearance).setItems(options.toTypedArray()){_,which->
+            if(which==3){extractFolderDialog(e.id);return@setItems}
             if(which==2){folderModeDialog(e);return@setItems}
             if(which==0){
                 val names=palette.map{String.format(java.util.Locale.ROOT,"#%06X",it and 0xffffff)}.toTypedArray()

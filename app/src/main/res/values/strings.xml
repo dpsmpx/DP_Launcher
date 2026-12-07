@@ -177,4 +177,11 @@
     <string name="backup_unprotected">Unencrypted</string>
     <string name="backup_no_external">Select an external directory in automatic backup settings first</string>
     <string name="backup_now_confirm">Destination: %1$s. Protection: %2$s. Keep up to %3$d latest copies; older copies will be removed according to your retention settings.</string>
+    <string name="sort_desktop_apps">Sort apps alphabetically</string>
+    <string name="extract_folder_apps">Move apps to desktop</string>
+    <string name="sort_desktop_confirm">Desktop apps will be arranged alphabetically in the current orientation. Folders and shortcuts will stay in place.</string>
+    <string name="extract_folder_confirm">Folder %1$s: %2$d apps, including nested folders, will move to the desktop alphabetically. Folders and shortcuts will be preserved.</string>
+    <string name="no_desktop_apps">No desktop apps to sort</string>
+    <string name="no_folder_apps">No available apps to move</string>
+    <string name="batch_move_failed">Operation cancelled: insufficient space, locked layout or save failed.</string>
 </resources>

@@ -1,4 +1,4 @@
-# MVP acceptance matrix — dev.20
+# MVP acceptance matrix — dev.21
 
 Source-level coverage is not Android acceptance. No physical-device or signed-release results asserted here.
 
@@ -46,3 +46,5 @@ Run 47846693509: 11/13; both drag tests miss source slot before hold. Fixture no
 Run 47848100159: 11/13; both drag fixtures timed out with attached grid containing 48 children. Follow-up replaces screen coordinate hit testing with window-local layout bounds and adds Android geometry regression; no existing test disabled. Actual system input routing remains outside direct dispatch coverage.
 
 Confirmed baseline dev.19: Android CI 47849489059 green, 69 JVM tests; Device QA 47849489050 green, 14/14 instrumented tests (no skips), including drag commit/cancel. APK 3,004,076 bytes. Dev.20 adds external backup browsing, manual snapshot and missing-grant regression, plus disposable emulator benchmark. Results pending; physical-device targets and positive SAF provider access are not yet verified.
+
+Dev.20 CI 47850948987 / Device QA 47850948872 green, 70+15 tests. Debug APK 3,022,300 bytes. Emulator cold activity launch n=5 median 748 ms, max 938 ms; not first usable frame. Dev.21 adds owner-requested recursive app extraction and desktop alphabetical compaction, preservation/lock/capacity tests, persistence and package search. Runtime verification pending.

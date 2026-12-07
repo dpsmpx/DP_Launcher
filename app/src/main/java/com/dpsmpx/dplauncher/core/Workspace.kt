@@ -185,6 +185,58 @@ class Workspace {
             map[id]=e.copy(folderColor=color,folderIcon=iconId);true
         }
     }
+    private fun alphabetical(apps:List<Entry>,locale:java.util.Locale):List<Entry>{
+        val collator=java.text.Collator.getInstance(locale).apply{
+            strength=java.text.Collator.PRIMARY
+            decomposition=java.text.Collator.CANONICAL_DECOMPOSITION
+        }
+        return apps.sortedWith{a,b->
+            val cmp=collator.compare(a.label,b.label)
+            if(cmp!=0)cmp else a.id.compareTo(b.id)
+        }
+    }
+    // Linear allocation, with all non-moving slots reserved, including invisible profiles.
+    private fun allocateRootSlots(map:Map<String,Entry>,moving:Set<String>,o:Orientation,count:Int,capacity:Int):List<Int>?{
+        val limit=capacity.coerceIn(0,MAX_SLOT+1)
+        val used=map.values.filter{it.parent==ROOT&&it.id !in moving}.mapTo(hashSetOf()){it.slot(o)}
+        val slots=ArrayList<Int>(count)
+        for(i in 0 until limit){
+            if(slots.size==count)break
+            if(i !in used)slots.add(i)
+        }
+        return slots.takeIf{it.size==count}
+    }
+    /** Recursively extract visible apps only; preserve all folders and shortcuts. */
+    fun extractableApps(folder:String):List<Entry>{
+        if(get(folder)?.kind!=Kind.FOLDER||folder==ARCHIVE||isArchived(folder))return emptyList()
+        return folderApps(folder,Orientation.PORTRAIT,true).filter{it.kind==Kind.APP}
+    }
+    fun extractAppsToDesktop(folder:String,o:Orientation,capacity:Int=Int.MAX_VALUE,locale:java.util.Locale=java.util.Locale.getDefault()):Boolean{
+        if(locked)return false
+        val apps=alphabetical(extractableApps(folder),locale)
+        if(apps.isEmpty())return false
+        return transaction{map->
+            val portrait=allocateRootSlots(map,emptySet(),Orientation.PORTRAIT,apps.size,if(o==Orientation.PORTRAIT)capacity else Int.MAX_VALUE) ?: return@transaction false
+            val landscape=allocateRootSlots(map,emptySet(),Orientation.LANDSCAPE,apps.size,if(o==Orientation.LANDSCAPE)capacity else Int.MAX_VALUE) ?: return@transaction false
+            val moved=apps.mapTo(hashSetOf()){it.id}
+            for((index,app) in apps.withIndex())map[app.id]=app.copy(parent=ROOT,portrait=portrait[index],landscape=landscape[index])
+            // Folder artwork referencing an extracted descendant must not become stale.
+            map.values.filter{it.kind==Kind.FOLDER&&it.folderIcon in moved}.forEach{map[it.id]=it.copy(folderIcon=null)}
+            true
+        }
+    }
+    /** Compact visible desktop apps in alphabetical order, leaving all other slots reserved. */
+    fun sortDesktopApps(o:Orientation,capacity:Int=Int.MAX_VALUE,locale:java.util.Locale=java.util.Locale.getDefault()):Boolean{
+        if(locked)return false
+        val apps=alphabetical(children(ROOT,o).filter{it.kind==Kind.APP},locale)
+        if(apps.isEmpty())return false
+        return transaction{map->
+            val ids=apps.mapTo(hashSetOf()){it.id}
+            val slots=allocateRootSlots(map,ids,o,apps.size,capacity) ?: return@transaction false
+            for((index,app) in apps.withIndex())map[app.id]=app.at(o,slots[index])
+            true
+        }
+    }
     fun fitsRoot(o: Orientation, capacity: Int): Boolean =
         capacity>0 && children(ROOT,o).all { it.slot(o)<capacity }
     fun freeSlot(parent: String,o: Orientation): Int = firstFree(entries,parent,o)
