@@ -1,4 +1,4 @@
-# MVP acceptance matrix — dev.21
+# MVP acceptance matrix — dev.45
 
 Source-level coverage is not Android acceptance. No physical-device or signed-release results asserted here.
 
@@ -94,3 +94,16 @@ Dev.41 workflow startup_failure, zero jobs, retry 403. Dev.42 adds conversion se
 Dev.42 Device QA 47902937681 green; Android CI 47902937460 failed one SuspiciousIndentation error (36 warnings). Dev.43 corrects source and adds injected video preference rollback tests, without disabling lint. CI pending.
 
 Dev.43 CI 47907099380 / Device QA 47907099240 green. Dev.44 adds cached matrix frame and rotated bitmap tests; hardware performance, edge pixels on OEM fonts and physical conversion still open.
+
+Dev.44 CI 47908852466 / Device QA 47908852338 green. Dev.45 adds a real Media3 transform/decode smoke test (not yet run) and output policy JVM test. Full picker/trim UI, rotation across picker, HDR/VFR/HEVC, vendor encoder and long-video cancellation/size, power and signed install remain open.
+
+## Current readiness (dev.45 source; dev.44 verified)
+| Area | Source / automated baseline | Outstanding gate |
+|---|---|---|
+| Workspace / hierarchy / gestures / search | Implemented; model and emulator fixtures | AT01–03, AT08, AT11–15, AT17–20 on physical devices |
+| Backup / inventory / recovery / update | Implemented with validation, crypto and journal tests | Actual provider, restart, password/restore and signed upgrade AT04–06,16,21 |
+| Profiles / badges / appearance / widgets | Partial Android coverage | Work profile, permissions, widget host and OEM behavior AT07,08,17,22; hidden Private Space unsupported |
+| Backgrounds / DSL / media | Render and policy tests pass through dev.44 | New real transform smoke pending; device wallpaper lifecycle, notification privacy, codec matrix, frame and power measurements AT09,22 |
+| Performance / release | Emulator diagnostics and manual signed workflow | Physical p95/PSS/size targets AT10, verified signing and installation |
+
+No release or full acceptance claimed. Historical per-increment notes above describe their own revisions.

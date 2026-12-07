@@ -1,6 +1,6 @@
 # MVP implementation ledger
 
-Status: 0.1.0-dev.19; folder access overrides and gesture test delivery, not an MVP release.
+Status: 0.1.0-dev.45; latest verified dev.44, video export acceptance increment, not an MVP release.
 
 ## Increment 1 — implemented in source, pending CI/device verification
 - Android project (Kotlin, native Views, API 30–36), GPL-3.0-only, HOME role.
@@ -316,3 +316,9 @@ Engineering choices: AGP 8.13.2, Gradle 8.13, Kotlin 2.2.21, JDK 17, no UI depen
 - Dev.43 Android CI 47907099380 and Device QA 47907099240 green. Keep working CI settings, one integrated push.
 - Cache integer-grid centers, per-column seeds/lengths/cycles and reusable character/color arrays (<=4096 cells) for Matrix. Recalculate frame contents only on changed tick or intensity; draw calls unchanged, no full-screen intermediate bitmap. Fit monospaced glyphs using measured actual-size ink bounds and one-pixel margins where cells permit, bounded retry. Preserve existing deterministic stream algorithm and grid geometry. Skip motion evaluation for static DSL geometry. No measured FPS/battery improvement claimed; actual hardware rendering/very tiny viewport and OEM font hinting remain physical acceptance.
 - One JVM cache/geometry/determinism test and one Android bitmap repeated-frame/rotation test. Next: consolidated feature acceptance audit, real video conversion smoke test and signed candidate; physical device checks still separate. CI pending.
+
+
+## Increment 45 — video export acceptance and readiness ledger
+- Dev.44 Android CI 47908852466 and Device QA 47908852338 green. Extract one shared production Media3 exporter used by UI and real instrumentation. Validate the actual generated MP4 using native extractor (AVC, bounded samples/size), display dimensions including rotation, no audio, selected clip duration and target frame budget with 250ms/two-frame tolerance. Unusual sparse VFR or encoder output outside tolerance is rejected rather than silently applied. Honor selected pre-picker resolution after rotation. No new dependencies/permissions.
+- Actual emulator smoke test uses existing synthetic red AVC fixture, nonzero start/end clip, portrait upscale/crop, validates output geometry/codec/duration/sample count and decoded color, stages using real store, verifies original bytes unchanged, bounded timeout and cleanup. Not a UI or physical codec matrix test. JVM checks output bounds and duration/frame budgets. CI pending.
+- Consolidated readiness: core workspace/drag/search, backup/inventory, update policy, dock/badges/widgets/icon packs and wallpapers implemented in source with partial JVM/emulator coverage; AT01–22 physical acceptance remains open. See QA_ACCEPTANCE.md current status table. Signed release still explicit manual dispatch (not available through connector), do not publish or assert signing without a verified artifact. Next run CI, resolve actual codec failures, improve comprehensive QA and record performance/size measurements.

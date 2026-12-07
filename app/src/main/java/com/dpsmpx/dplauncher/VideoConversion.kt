@@ -4,17 +4,11 @@ package com.dpsmpx.dplauncher
 
 import android.app.Activity
 import android.app.AlertDialog
-import android.graphics.Color
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
-import android.view.ViewGroup
 import android.widget.*
-import androidx.media3.common.MediaItem
-import androidx.media3.common.MimeTypes
-import androidx.media3.effect.FrameDropEffect
-import androidx.media3.effect.Presentation
 import androidx.media3.transformer.*
 import com.dpsmpx.dplauncher.core.*
 import java.io.File
@@ -176,34 +170,14 @@ internal class VideoConversion(
             .setNegativeButton(android.R.string.cancel){_,_->close()}.create()
         progressDialog.setOnCancelListener{close()};dialog=progressDialog;progressDialog.show()
         try{
-            val item=MediaItem.Builder().setUri(Uri.fromFile(source))
-                .setClippingConfiguration(MediaItem.ClippingConfiguration.Builder().setStartPositionMs(clip.startMs)
-                    .setEndPositionMs(clip.endMs).build()).build()
-            val effects=Effects(emptyList(),listOf(
-                Presentation.createForWidthAndHeight(size.first,size.second,
-                    if(options.crop)Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP else Presentation.LAYOUT_SCALE_TO_FIT),
-                FrameDropEffect.createDefaultFrameDropEffect(options.fps.toFloat())
-            ))
-            val edited=EditedMediaItem.Builder(item).setRemoveAudio(true).setEffects(effects).build()
-            val encoder=DefaultEncoderFactory.Builder(activity.applicationContext).setEnableFallback(false)
-                .setRequestedVideoEncoderSettings(VideoEncoderSettings.Builder().setBitrate(options.bitrateKbps*1000).build()).build()
-            val instance=Transformer.Builder(activity.applicationContext).setVideoMimeType(MimeTypes.VIDEO_H264)
-                .setEncoderFactory(encoder).addListener(object:Transformer.Listener{
+            val edited=VideoTranscode.item(source,options,size,clip)
+            val instance=VideoTranscode.create(activity.applicationContext,options,object:Transformer.Listener{
                     override fun onCompleted(composition:Composition,exportResult:ExportResult){
                         if(closed)return
                         transformer=null;main.removeCallbacks(poll)
                         worker.execute{
                             val result=runCatching{
-                                require(output.length() in 12L..VideoPolicy.MAX_BYTES.toLong())
-                                // Verify the actual displayed resolution (portrait may use rotation metadata).
-                                val meta=MediaMetadataRetriever()
-                                try{
-                                    meta.setDataSource(output.absolutePath)
-                                    val w=meta.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)!!.toInt()
-                                    val h=meta.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)!!.toInt()
-                                    val rotation=meta.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
-                                    require((if(rotation%180!=0)h to w else w to h)==size)
-                                }finally{meta.release()}
+                                VideoTranscode.verify(output,size,clip,options)
                                 output.inputStream().use{VideoWallpaperStore.stage(activity.applicationContext,it).first}
                             }
                             main.post{
@@ -213,7 +187,7 @@ internal class VideoConversion(
                         }
                     }
                     override fun onError(composition:Composition,exportResult:ExportResult,exportException:ExportException){if(!closed)fail()}
-                }).build()
+                })
             transformer=instance;exportStarted=android.os.SystemClock.elapsedRealtime()
             instance.start(edited,output.absolutePath);main.post(poll)
         }catch(e:Exception){fail()}
@@ -276,7 +250,9 @@ internal class VideoConversion(
             val opt=VideoConversionOptions(listOf(100,75,50)[p.getInt("scaleIndex",0).coerceIn(0,2)],
                 listOf(10,15,20,24,25,30,50,60)[p.getInt("fpsIndex",5).coerceIn(0,7)],
                 listOf(500,1000,2000,4000,8000,12000)[p.getInt("rateIndex",3).coerceIn(0,5)],p.getInt("fitIndex",0)==0)
-            return opt to opt.dimensions(bounds.width(),bounds.height())
+            val stored=p.getInt("width",0) to p.getInt("height",0)
+            // Honor the dimensions explicitly shown before SAF, even if the device rotates there.
+            return opt to if(VideoConversionOptions.validDimensions(stored))stored else opt.dimensions(bounds.width(),bounds.height())
         }
     }
 }

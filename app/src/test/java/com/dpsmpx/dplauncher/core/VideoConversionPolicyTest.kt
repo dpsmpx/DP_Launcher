@@ -13,6 +13,18 @@ class VideoConversionPolicyTest{
         val (a,b)=options.dimensions(8000,6000)
         assertTrue(a<=VideoPolicy.MAX_SIDE&&b<=VideoPolicy.MAX_SIDE&&a.toLong()*b<=VideoPolicy.MAX_PIXELS)
     }
+    @Test fun outputMustMatchLoopAndFrameBudget(){
+        val clip=VideoClip(1000,5000)
+        assertTrue(clip.acceptsOutput(4_000_000,120,30))
+        assertTrue(clip.acceptsOutput(3_900_000,117,30))
+        assertFalse(clip.acceptsOutput(5_000_000,120,30))
+        assertFalse(clip.acceptsOutput(2_000_000,60,30))
+        assertFalse(clip.acceptsOutput(4_000_000,240,30))
+        assertFalse(clip.acceptsOutput(4_000_000,0,30))
+        assertTrue(VideoConversionOptions.validDimensions(1080 to 2400))
+        assertFalse(VideoConversionOptions.validDimensions(1081 to 2400))
+        assertFalse(VideoConversionOptions.validDimensions(4096 to 4096))
+    }
     @Test fun fullOrTrimmedSelection(){
         VideoClip(0,600_000).validate(600_000)
         VideoClip(1234,5678).validate(10000)

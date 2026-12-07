@@ -4,8 +4,8 @@ Lightweight, local-first Android launcher. Android 11+, target SDK 36. GPL-3.0-o
 
 [Requirements / требования](RESEARCH_AND_REQUIREMENTS.md) · [Roadmap](ROADMAP.md)
 
-**0.1.0-dev.44 — cached Matrix frame geometry and glyph fitting, not a finished MVP.**
-Native HOME, personal and opt-in accessible additional-profile catalog, workspace persistence, basic grid/folders and search. Basic drag and continuous folder gesture are now implemented in source; Dev.27 Android CI and Android 15 instrumentation passed. Dev.28 adds native algorithmic wallpaper presets for in-launcher and system preview/application. Physical-device verification and dev.28 CI remain pending; do not use as a sole launcher yet.
+**0.1.0-dev.45 — verified-output video conversion and smoke test, not a finished MVP.**
+Native HOME, personal and opt-in accessible additional-profile catalog, workspace persistence, basic grid/folders and search. Includes drag, continuous folder gestures, backup, optional dock/badges, widgets, icon packs, algorithmic and media wallpapers. Dev.44 Android CI and Android 15 emulator QA passed. Physical-device verification and a signed candidate remain pending; do not use as a sole launcher yet.
 
 Build: JDK 17, Android SDK 36, Gradle 8.13. Run `gradle :app:testDebugUnitTest :app:assembleDebug`.
 CI creates a debug APK and compiles the separate Android test APK. The manual Android device QA workflow runs tests on a disposable Android 35 emulator; do not run gesture fixtures against important user data. The manual **Signed Android release** workflow on main requires repository Actions secrets `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`. It validates source, assembles and verifies a release APK, generates SHA-256 and update.json, and uploads an artifact. Publication is explicit (publish=true); development versions must be prereleases. Keep the same signing key for future updates; do not uninstall a debug build until you have exported its data. Debug and release certificates generally differ. The app verifies APK package, version and exact signer set against its installed APK before invoking Android installer. No silent install. Stable channel by default; opt-in prerelease and daily on-open checking. No release claimed until workflow succeeds.
@@ -43,3 +43,5 @@ Dev.42: local Media3 video conversion, screen-sized crop/scale, configurable FPS
 Dev.43: fixed the dev.42 lint indentation error, transactional video preference rollback, CI timeouts and superseded-run concurrency, broader device QA source triggers. Dev.42 Device QA passed; Android lint failed (one error, 36 warnings). New CI pending.
 
 Dev.44: cached bounded Matrix frame data and real-size glyph metrics; avoid evaluating motion for static DSL geometry. Dev.43 Android CI and device QA green; new CI pending.
+
+Dev.45: shared Media3 export and actual-output validation, retained explicit resolution across SAF rotation, real synthetic-video export/trim/upscale/decode smoke test. Dev.44 CI and device QA green; new CI pending.

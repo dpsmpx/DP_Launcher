@@ -1,5 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
+@file:androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 package com.dpsmpx.dplauncher
+import androidx.media3.transformer.Composition
+import androidx.media3.transformer.ExportException
+import androidx.media3.transformer.ExportResult
+import androidx.media3.transformer.Transformer
+import com.dpsmpx.dplauncher.core.VideoClip
+import com.dpsmpx.dplauncher.core.VideoConversionOptions
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.*
@@ -45,6 +52,58 @@ class VideoWallpaperTest{
             assertTrue(prefs.getBoolean("unrelated",false))
             assertFalse(prefs.contains("dpWallpaperInside"))
         }finally{prefs.edit().clear().commit()}
+    }
+    @Test fun realTranscodeTrimsUpscalesAndProducesValidatedAvc(){
+        val instrumentation=InstrumentationRegistry.getInstrumentation()
+        val context=instrumentation.targetContext
+        val directory=java.io.File(context.cacheDir,"video-smoke-"+java.util.UUID.randomUUID())
+        assertTrue(directory.mkdirs())
+        val source=java.io.File(directory,"source.mp4")
+        val output=java.io.File(directory,"converted.mp4")
+        val bytes=fixture();source.writeBytes(bytes)
+        val options=VideoConversionOptions(fps=10,bitrateKbps=500)
+        val clip=VideoClip(100,400)
+        val size=128 to 192
+        val done=java.util.concurrent.CountDownLatch(1)
+        val failure=java.util.concurrent.atomic.AtomicReference<Throwable?>()
+        var transformer:Transformer?=null
+        var staged:String?=null
+        try{
+            instrumentation.runOnMainSync{
+                try{
+                    transformer=VideoTranscode.create(context,options,object:Transformer.Listener{
+                        override fun onCompleted(composition:Composition,exportResult:ExportResult){done.countDown()}
+                        override fun onError(composition:Composition,exportResult:ExportResult,exportException:ExportException){
+                            failure.set(exportException);done.countDown()
+                        }
+                    })
+                    transformer!!.start(VideoTranscode.item(source,options,size,clip),output.absolutePath)
+                }catch(e:Exception){failure.set(e);done.countDown()}
+            }
+            assertTrue("Media3 export timeout",done.await(60,java.util.concurrent.TimeUnit.SECONDS))
+            failure.get()?.let{throw AssertionError("Media3 export failed",it)}
+            val info=VideoTranscode.verify(output,size,clip,options)
+            assertTrue("Trim did not shorten video",info.durationUs<500_000L)
+            assertTrue(info.samples in 1..5)
+            val media=android.media.MediaMetadataRetriever()
+            try{
+                media.setDataSource(output.absolutePath)
+                val bitmap=media.getFrameAtTime(0,android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC) ?: error("No decoded output frame")
+                try{
+                    val pixel=bitmap.getPixel(bitmap.width/2,bitmap.height/2)
+                    assertTrue(android.graphics.Color.red(pixel)>150)
+                    assertTrue(android.graphics.Color.green(pixel)<100&&android.graphics.Color.blue(pixel)<100)
+                }finally{bitmap.recycle()}
+            }finally{media.release()}
+            val result=output.inputStream().use{VideoWallpaperStore.stage(context,it)}
+            staged=result.first
+            assertEquals(info,result.second)
+            assertArrayEquals(bytes,source.readBytes())
+        }finally{
+            instrumentation.runOnMainSync{transformer?.cancel()}
+            staged?.let{VideoWallpaperStore.delete(context,it)}
+            directory.deleteRecursively()
+        }
     }
     @Test fun nativeExtractorValidatesLocalAvc(){
         val bytes=fixture()
