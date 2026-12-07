@@ -16,7 +16,14 @@
 - Алгоритмические обои, Matrix Rain, собственные скрипты DPW 1, GIF и видео.
 - Резервное копирование, перенос настроек и обновления через GitHub Releases.
 
-<!-- screenshots:pending -->
+## Скриншоты
+
+<p>
+  <img src="docs/screenshots/home.png" alt="Рабочий стол DP Launcher" width="270">
+  <img src="docs/screenshots/settings.png" alt="Настройки DP Launcher" width="270">
+</p>
+
+Реальный интерфейс на чистом эмуляторе Android 15 (API 35), debug APK коммита `12090e2`.
 
 ## Установка
 
