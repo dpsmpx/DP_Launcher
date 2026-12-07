@@ -72,6 +72,21 @@ class WallpaperRendererTest{
         val values=mapOf("dpWallpaperDsl" to WallpaperDsl.PARTICLE_EXAMPLE)
         assertEquals(values,documents.decode(documents.encodeSettings(Workspace(),values)).settings)
     }
+    @Test fun gifDecoderRendersBothFramesAndStaticMode(){
+        val bytes=android.util.Base64.decode("R0lGODlhBAAEAIEAAP8AAAAAAAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQAFAAAACwAAAAABAAEAAAICQABCBxIsCCAgAAh+QQBFAABACwAAAAABAAEAIEAAP8AAAAAAAAAAAAICQABCBxIsCCAgAA7",android.util.Base64.DEFAULT)
+        val frame=GifFrame.decode(bytes)
+        assertTrue(frame.animated)
+        val bitmap=Bitmap.createBitmap(40,40,Bitmap.Config.ARGB_8888)
+        try{
+            val canvas=Canvas(bitmap);val c=WallpaperConfig()
+            frame.draw(canvas,c,0L)
+            assertEquals(android.graphics.Color.RED,bitmap.getPixel(20,20))
+            frame.draw(canvas,c,250L)
+            assertEquals(android.graphics.Color.BLUE,bitmap.getPixel(20,20))
+            frame.draw(canvas,c.copy(still=true),250L)
+            assertEquals(android.graphics.Color.RED,bitmap.getPixel(20,20))
+        }finally{bitmap.recycle()}
+    }
     @Test fun portableWallpaperSettingsAndBounds(){
         val context=InstrumentationRegistry.getInstrumentation().targetContext
         val documents=BackupDocuments(context,WorkspaceStore(context))

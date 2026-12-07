@@ -164,19 +164,23 @@ internal class DpWallpaperView(context:Context,private val previewScene:Wallpape
     private val renderer=DpWallpaperRenderer()
     private val power=context.getSystemService(PowerManager::class.java)
     private fun readConfig()=DpWallpaperSettings.read(context).let{if(previewScene!=null)it.copy(solidColor=null) else it}
+    private val gif=GifPlayback(context.applicationContext){invalidate()}
     private var config=readConfig()
     private var scene=previewScene ?: DpWallpaperSettings.scene(context)
-    private val signals=WallpaperSignals(context){config=readConfig();scene=previewScene ?: DpWallpaperSettings.scene(context);invalidate()}
+    private fun refreshGif(){gif.select(if(previewScene==null&&config.solidColor==null&&isAttachedToWindow&&isShown&&windowVisibility==VISIBLE)GifWallpaperStore.selected(context) else null)}
+    private val signals=WallpaperSignals(context){config=readConfig();scene=previewScene ?: DpWallpaperSettings.scene(context);refreshGif();invalidate()}
     init{importantForAccessibility=IMPORTANT_FOR_ACCESSIBILITY_NO;isClickable=false;isFocusable=false}
-    override fun onAttachedToWindow(){super.onAttachedToWindow();signals.start();config=readConfig();scene=previewScene ?: DpWallpaperSettings.scene(context);invalidate()}
-    override fun onDetachedFromWindow(){signals.stop();super.onDetachedFromWindow()}
-    override fun onWindowVisibilityChanged(visibility:Int){super.onWindowVisibilityChanged(visibility);if(visibility==VISIBLE)invalidate()}
-    override fun onVisibilityAggregated(isVisible:Boolean){super.onVisibilityAggregated(isVisible);if(isVisible)invalidate()}
+    override fun onAttachedToWindow(){super.onAttachedToWindow();signals.start();config=readConfig();scene=previewScene ?: DpWallpaperSettings.scene(context);refreshGif();invalidate()}
+    override fun onDetachedFromWindow(){gif.clear();signals.stop();super.onDetachedFromWindow()}
+    override fun onWindowVisibilityChanged(visibility:Int){super.onWindowVisibilityChanged(visibility);if(visibility==VISIBLE){refreshGif();invalidate()}else gif.clear()}
+    override fun onVisibilityAggregated(isVisible:Boolean){super.onVisibilityAggregated(isVisible);if(isVisible){refreshGif();invalidate()}else gif.clear()}
     override fun onDraw(canvas:Canvas){
         super.onDraw(canvas)
         val interactive=power.isInteractive
-        val animate=WallpaperPolicy.animate(config,isShown&&windowVisibility==VISIBLE,isAttachedToWindow,interactive,power.isPowerSaveMode)&&scene?.animated!=false
-        renderer.draw(canvas,config,if(animate)SystemClock.elapsedRealtime() else 0L,scene)
+        val movie=gif.frame
+        val animate=WallpaperPolicy.animate(config,isShown&&windowVisibility==VISIBLE,isAttachedToWindow,interactive,power.isPowerSaveMode)&&(movie?.animated ?: (scene?.animated!=false))
+        val elapsed=if(animate)SystemClock.elapsedRealtime() else 0L
+        if(movie!=null)movie.draw(canvas,config,elapsed) else renderer.draw(canvas,config,elapsed,scene)
         if(animate)postInvalidateDelayed(WallpaperPolicy.frameDelay(config))
     }
 }
@@ -193,25 +197,27 @@ class DpWallpaperService:WallpaperService(){
         private var ready=false
         private var dead=false
         private val frame=Runnable{drawFrame()}
+        private val gif=GifPlayback(this@DpWallpaperService){requestFrame()}
+        private fun refreshGif(){gif.select(if(visible&&ready&&config.solidColor==null)GifWallpaperStore.selected(this@DpWallpaperService) else null)}
         private val signals=WallpaperSignals(this@DpWallpaperService){
-            config=DpWallpaperSettings.read(this@DpWallpaperService);scene=DpWallpaperSettings.scene(this@DpWallpaperService);requestFrame()
+            config=DpWallpaperSettings.read(this@DpWallpaperService);scene=DpWallpaperSettings.scene(this@DpWallpaperService);refreshGif();requestFrame()
         }
         override fun onCreate(surfaceHolder:SurfaceHolder){
             super.onCreate(surfaceHolder);setTouchEventsEnabled(false);signals.start()
         }
         override fun onVisibilityChanged(visible:Boolean){
             this.visible=visible
-            if(visible)requestFrame() else handler.removeCallbacks(frame)
+            refreshGif();if(visible)requestFrame() else handler.removeCallbacks(frame)
         }
-        override fun onSurfaceCreated(holder:SurfaceHolder){super.onSurfaceCreated(holder);ready=true;requestFrame()}
+        override fun onSurfaceCreated(holder:SurfaceHolder){super.onSurfaceCreated(holder);ready=true;refreshGif();requestFrame()}
         override fun onSurfaceChanged(holder:SurfaceHolder,format:Int,width:Int,height:Int){
-            super.onSurfaceChanged(holder,format,width,height);ready=width>0&&height>0;requestFrame()
+            super.onSurfaceChanged(holder,format,width,height);ready=width>0&&height>0;refreshGif();requestFrame()
         }
         override fun onSurfaceDestroyed(holder:SurfaceHolder){
-            ready=false;handler.removeCallbacks(frame);super.onSurfaceDestroyed(holder)
+            ready=false;gif.clear();handler.removeCallbacks(frame);super.onSurfaceDestroyed(holder)
         }
         override fun onDestroy(){
-            dead=true;ready=false;visible=false;handler.removeCallbacks(frame);signals.stop();super.onDestroy()
+            dead=true;ready=false;visible=false;gif.clear();handler.removeCallbacks(frame);signals.stop();super.onDestroy()
         }
         private fun requestFrame(){
             handler.removeCallbacks(frame)
@@ -219,10 +225,12 @@ class DpWallpaperService:WallpaperService(){
         }
         private fun drawFrame(){
             if(dead||!ready||!visible||!power.isInteractive||!surfaceHolder.surface.isValid)return
-            val animate=WallpaperPolicy.animate(config,visible,ready,true,power.isPowerSaveMode)&&scene?.animated!=false
+            val movie=gif.frame
+            val animate=WallpaperPolicy.animate(config,visible,ready,true,power.isPowerSaveMode)&&(movie?.animated ?: (scene?.animated!=false))
             val success=runCatching{
                 val canvas=surfaceHolder.lockCanvas() ?: return@runCatching false
-                try{renderer.draw(canvas,config,if(animate)SystemClock.elapsedRealtime() else 0L,scene)}
+                try{val elapsed=if(animate)SystemClock.elapsedRealtime() else 0L
+                    if(movie!=null)movie.draw(canvas,config,elapsed) else renderer.draw(canvas,config,elapsed,scene)}
                 finally{surfaceHolder.unlockCanvasAndPost(canvas)}
                 true
             }.getOrDefault(false)

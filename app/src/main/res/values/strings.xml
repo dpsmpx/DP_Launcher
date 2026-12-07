@@ -247,4 +247,8 @@
     <string name="wallpaper_value">Brightness</string>
     <string name="wallpaper_hex">HEX color</string>
     <string name="wallpaper_hex_invalid">Enter #RRGGBB</string>
+    <string name="wallpaper_gif">GIF wallpaper (local file)</string>
+    <string name="wallpaper_gif_choose">Choose GIF (device only)</string>
+    <string name="wallpaper_gif_remove">Remove GIF and return to effect</string>
+    <string name="wallpaper_gif_invalid">Unsupported GIF or resource limit exceeded</string>
 </resources>

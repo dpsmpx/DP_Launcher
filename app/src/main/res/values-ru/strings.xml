@@ -247,4 +247,8 @@
     <string name="wallpaper_value">Яркость</string>
     <string name="wallpaper_hex">Цвет HEX</string>
     <string name="wallpaper_hex_invalid">Введите #RRGGBB</string>
+    <string name="wallpaper_gif">GIF-обои (локальный файл)</string>
+    <string name="wallpaper_gif_choose">Выбрать GIF (только на устройстве)</string>
+    <string name="wallpaper_gif_remove">Удалить GIF и вернуться к эффекту</string>
+    <string name="wallpaper_gif_invalid">GIF не поддерживается или превышен лимит ресурсов</string>
 </resources>
