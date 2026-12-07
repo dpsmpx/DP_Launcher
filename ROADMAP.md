@@ -164,3 +164,7 @@ Status: 0.1.0-dev.19; folder access overrides and gesture test delivery, not an 
 - Later: widgets, icon packs, bounded wallpaper DSL, GIF/video.
 
 Engineering choices: AGP 8.13.2, Gradle 8.13, Kotlin 2.2.21, JDK 17, no UI dependencies; app id com.dpsmpx.dplauncher. No root. Build/toolchain choices subject to CI. Debug builds only; no release tag.
+
+### Dev.19 follow-up 2
+- Android CI 47846693675 green; Device QA 47846693509 still 11/13. Diagnostic state: tracking=true, locked=false, source=null, slot=null, holdPending=false, down=(29.5,24.0). Hold never scheduled because no hit cell.
+- Gesture fixture now waits for attached and laid-out grid/children, intersects visible bounds with grid/decor, cross-checks screen origin independently, and sends DOWN in the same main-thread pass as geometry capture. Commit/cancel checks retained; exact runtime cause (stale fixture coordinates suspected) still needs verification. Additional geometry in failure diagnostics.

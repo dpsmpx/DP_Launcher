@@ -1589,11 +1589,20 @@ class HomeActivity : Activity() {
             view?.let{highlighted=it;originalBackground=it.background;it.background=rounded(0x9979BFC6.toInt(),0xFFD4F7FF.toInt())}
         }
     }
-    internal fun gestureStateForTest():String=
-        "ready=$ready tracking=$tracking claimed=$gestureClaimed locked=${workspace.locked} "+
+    internal fun gestureStateForTest():String{
+        fun bounds(v:View?):String{
+            if(v==null)return "null"
+            val loc=IntArray(2);v.getLocationOnScreen(loc)
+            val rect=Rect();val visible=v.getLocalVisibleRect(rect)
+            return "origin=(${loc[0]},${loc[1]}) size=${v.width}x${v.height} attached=${v.isAttachedToWindow} visible=$visible rect=$rect"
+        }
+        val grid=recycledGrid
+        return "ready=$ready tracking=$tracking claimed=$gestureClaimed locked=${workspace.locked} "+
             "holdPending=${hold!=null} source=${downEntry?.id} drag=${drag?.id} "+
             "folder=$currentFolder searching=$searching settings=$settings "+
-            "down=($downX,$downY) slot=${cellAt(downX,downY)} resumed=$updateResumed"
+            "down=($downX,$downY) slot=${cellAt(downX,downY)} resumed=$updateResumed "+
+            "decor=${bounds(window.decorView)} grid=${bounds(grid)} first=${bounds(grid?.getChildAt(0))}"
+    }
     private fun screenPoint(ev:MotionEvent):Pair<Float,Float>{
         // Activity receives window-local events. Convert them using the attached decor
         // origin, consistently with the screen-space view hit test.
