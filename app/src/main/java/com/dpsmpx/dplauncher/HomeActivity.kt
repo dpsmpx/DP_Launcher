@@ -306,6 +306,7 @@ class HomeActivity : Activity() {
         if(updatePrefs.getBoolean("auto",false)&&System.currentTimeMillis()-updatePrefs.getLong("lastAttempt",0L)>=86400000L)checkUpdate(false)
         if(!NotificationBadges.allowed(this)||badgeMode()==BadgeMode.OFF)NotificationBadges.replace(emptyMap())
         if(::surface.isInitialized)invalidateIcons(surface)
+        if(systemVideoWasActive!=systemVideoActive()&&!settings&&!searching)render()
         if(startedExternal){startedExternal=false; currentFolder=Workspace.ROOT; searching=false; settings=false; render()}
         if(ready){if(prefs.getBoolean("otherProfiles",false)){catalogDirty=true;hideSecondaryUntilScan()};refresh()}
     } }
@@ -396,13 +397,16 @@ class HomeActivity : Activity() {
         Toast.makeText(this,"Save failed; changes not durable",Toast.LENGTH_LONG).show();false
     }
     private fun label(e:Entry)=when(e.id){Workspace.NEW->getString(R.string.new_apps);Workspace.ARCHIVE->getString(R.string.archive);else->if(e.kind==Kind.APP&&ProfileIdentity.secondary(e.id))getString(R.string.profile_app_label,e.label)else e.label}
+    private var systemVideoWasActive=false
+    private fun systemVideoActive()=runCatching{WallpaperManager.getInstance(this).wallpaperInfo?.component?.className==DpVideoWallpaperService::class.java.name}.getOrDefault(false)
     private fun resetRoot(){
+        systemVideoWasActive=systemVideoActive()
         searchRefresh=null
         val desktop=!searching&&!settings
         root=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setBackgroundColor(if(desktop)if(activeSolid()!=null)Color.TRANSPARENT else backgroundTint() else if(lightUi())0xfff5f7fa.toInt() else 0xff202A34.toInt())
             setPadding(dp(6),dp(6),dp(6),dp(6)) }
         surface=FrameLayout(this).apply{
-            if(desktop&&prefs.getBoolean("dpWallpaperInside",false)){
+            if(desktop&&prefs.getBoolean("dpWallpaperInside",false)&&!(systemVideoWasActive&&VideoWallpaperStore.selected(this@HomeActivity)!=null&&DpWallpaperSettings.solid(this@HomeActivity)==null)){
                 addView(DpWallpaperView(this@HomeActivity),FrameLayout.LayoutParams(-1,-1))
                 if(DpWallpaperSettings.solid(this@HomeActivity)==null){
                     VideoWallpaperStore.selected(this@HomeActivity)?.let{id->
@@ -1717,15 +1721,30 @@ class HomeActivity : Activity() {
     }
     private fun videoWallpaperMenu(){
         AlertDialog.Builder(this).setTitle(R.string.wallpaper_video)
-            .setItems(arrayOf(getString(R.string.wallpaper_video_choose),getString(R.string.wallpaper_video_remove))){_,i->
+            .setItems(arrayOf(getString(R.string.wallpaper_video_choose),getString(R.string.wallpaper_video_system),getString(R.string.wallpaper_video_remove))){_,i->
                 if(workspace.locked){documentMessage(R.string.backup_locked);return@setItems}
                 if(i==0)pickDocument(false,817,"video/mp4","")
+                else if(i==1)systemVideoWallpaper()
                 else{
                     prefs.edit().remove(VideoWallpaperStore.KEY).apply()
                     VideoWallpaperStore.prune(this,null)
                     if(!settings&&!searching)render()
                 }
             }.setNegativeButton(android.R.string.cancel,null).show()
+    }
+    private fun systemVideoWallpaper(){
+        val id=VideoWallpaperStore.selected(this)
+        if(id==null||!VideoWallpaperStore.file(this,id).isFile){
+            documentMessage(R.string.wallpaper_video_choose);return
+        }
+        AlertDialog.Builder(this).setTitle(R.string.wallpaper_video_system)
+            .setMessage(R.string.wallpaper_video_system_notice)
+            .setNegativeButton(android.R.string.cancel,null).setPositiveButton(android.R.string.ok){_,_->
+                if(workspace.locked){documentMessage(R.string.backup_locked);return@setPositiveButton}
+                val intent=Intent(WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER)
+                    .putExtra(WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT,android.content.ComponentName(this,DpVideoWallpaperService::class.java))
+                runCatching{startActivity(intent)}.onFailure{documentMessage(R.string.wallpaper_unavailable)}
+            }.show()
     }
     private fun prepareVideo(uri:Uri){
         if(documentBusy)return

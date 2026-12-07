@@ -72,3 +72,5 @@ Dev.30 CI 47877514940 / Device QA 47877514166 green. Dev.31 adds particle/wavefo
 Dev.31 CI 47878784249 / Device QA 47878784025 green. Dev.32 adds GIF container bounds and two-frame native decode/render test. Real picker, lifecycle, hardware composition and battery not yet verified; GIF is local only and not included in backup.
 
 Dev.32 CI 47885749300 / Device QA 47885749343 green. Dev.33 adds bounded internal video selection, native metadata extraction fixture and lifecycle policy tests. TextureView playback, system video, hardware decoder selection, battery and physical memory are not verified; system video not implemented yet.
+
+Dev.33 CI 47888614956 / Device QA 47888614896 green. Dev.34 adds dedicated video service and Android MediaPlayer cancellation/Surface ownership test; native system picker and actual decoded frame output still require acceptance. Last-frame or black fallback is documented, no Canvas on video Surface.

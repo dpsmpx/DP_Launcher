@@ -28,6 +28,10 @@
             <intent-filter><action android:name="android.service.wallpaper.WallpaperService"/></intent-filter>
             <meta-data android:name="android.service.wallpaper" android:resource="@xml/dp_wallpaper"/>
         </service>
+        <service android:name=".DpVideoWallpaperService" android:label="@string/wallpaper_video_system" android:permission="android.permission.BIND_WALLPAPER" android:exported="true">
+            <intent-filter><action android:name="android.service.wallpaper.WallpaperService"/></intent-filter>
+            <meta-data android:name="android.service.wallpaper" android:resource="@xml/dp_video_wallpaper"/>
+        </service>
         <service android:name=".BackupJob" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="true"/>
         <provider android:name=".BackupShareProvider" android:authorities="${applicationId}.backupshare" android:exported="false" android:grantUriPermissions="true"/>
         <provider android:name=".UpdateProvider" android:authorities="${applicationId}.update" android:exported="false" android:grantUriPermissions="true"/>

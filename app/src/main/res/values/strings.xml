@@ -251,10 +251,12 @@
     <string name="wallpaper_gif_choose">Choose GIF (device only)</string>
     <string name="wallpaper_gif_remove">Remove GIF and return to effect</string>
     <string name="wallpaper_gif_invalid">Unsupported GIF or resource limit exceeded</string>
-    <string name="wallpaper_video">Video wallpaper (inside launcher)</string>
+    <string name="wallpaper_video">Video wallpaper</string>
     <string name="wallpaper_video_choose">Choose local MP4 / H.264</string>
     <string name="wallpaper_video_remove">Remove video and return to effect</string>
     <string name="wallpaper_video_invalid">Unsupported video or resource limit exceeded</string>
     <string name="wallpaper_video_preview">Video preview (disable battery saver to play)</string>
     <string name="wallpaper_video_apply">Apply video</string>
+    <string name="wallpaper_video_system">Set system video wallpaper</string>
+    <string name="wallpaper_video_system_notice">Android will ask you to confirm. Video is muted. When playback stops or the file is removed, Android may show the last frame or black. Select another system wallpaper to exit this mode.</string>
 </resources>

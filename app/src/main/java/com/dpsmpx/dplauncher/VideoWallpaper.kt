@@ -102,7 +102,8 @@ internal class VideoWallpaperView(
     override fun onSurfaceTextureUpdated(texture:SurfaceTexture){}
     private fun allowed():Boolean{
         val config=DpWallpaperSettings.read(context)
-        return VideoPolicy.playing(isAttachedToWindow&&isShown&&windowVisibility==VISIBLE,
+        return (preview||VideoWallpaperStore.selected(context)?.let{VideoWallpaperStore.file(context,it)==source}==true)&&
+            VideoPolicy.playing(isAttachedToWindow&&isShown&&windowVisibility==VISIBLE,
             isAvailable,power.isInteractive,power.isPowerSaveMode,!preview&&config.still,if(preview)100 else config.speed)
     }
     private fun refresh(){
@@ -114,14 +115,13 @@ internal class VideoWallpaperView(
         try{
             val target=Surface(texture);output=target
             mp.setSurface(target);mp.setDataSource(source.absolutePath)
-            mp.isLooping=true;mp.setVolume(0f,0f)
             mp.setOnVideoSizeChangedListener{current,w,h->
                 if(current===player){videoW=w;videoH=h;crop()}
             }
             mp.setOnPreparedListener{current->
                 if(current!==player)return@setOnPreparedListener
                 if(!allowed()){stop();return@setOnPreparedListener}
-                runCatching{current.start()}.onFailure{fail()}
+                runCatching{current.isLooping=true;current.setVolume(0f,0f);current.start()}.onFailure{fail()}
             }
             mp.setOnInfoListener{current,what,_->
                 if(current===player&&what==MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START){alpha=1f;state(true)}
