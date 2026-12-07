@@ -92,3 +92,5 @@ Dev.41 adds two simulated cold-start archive recovery tests, including preservat
 Dev.41 workflow startup_failure, zero jobs, retry 403. Dev.42 adds conversion settings, trimming, Media3 export and revised bounds. Verify actual portrait/landscape output, clipping, FPS reduction, small-video upscale, cancellation, archive roundtrip and real device decoding; no successful new CI yet.
 
 Dev.42 Device QA 47902937681 green; Android CI 47902937460 failed one SuspiciousIndentation error (36 warnings). Dev.43 corrects source and adds injected video preference rollback tests, without disabling lint. CI pending.
+
+Dev.43 CI 47907099380 / Device QA 47907099240 green. Dev.44 adds cached matrix frame and rotated bitmap tests; hardware performance, edge pixels on OEM fonts and physical conversion still open.

@@ -16,6 +16,27 @@ class MatrixDataTest{
             assertTrue(widths.max()-widths.min()<=1);assertTrue(heights.max()-heights.min()<=1)
         }
     }
+    @Test fun cachedFramesRetainDeterminismAndGeometry(){
+        for((w,h) in listOf(1080 to 2400,2400 to 1080,491 to 1091,1 to 1)){
+            val grid=MatrixGrid.fit(w,h)
+            val frame=MatrixFrame(grid)
+            val chars=frame.glyphs;val colors=frame.colors
+            assertTrue(frame.update(17,100))
+            val first=chars.copyOf();val firstColors=colors.copyOf()
+            assertFalse(frame.update(17,100))
+            assertTrue(frame.update(18,50));assertSame(chars,frame.glyphs);assertSame(colors,frame.colors)
+            assertTrue(frame.update(17,100))
+            assertArrayEquals(first,chars);assertArrayEquals(firstColors,colors)
+            assertTrue(chars.all{it in MatrixFrame.ALPHABET})
+            assertTrue(colors.all{it ushr 24==255})
+            for(c in frame.x.indices)assertTrue(frame.x[c]>grid.left(c)&&frame.x[c]<grid.left(c+1))
+            for(row in frame.y.indices)assertTrue(frame.y[row]>grid.top(row)&&frame.y[row]<grid.top(row+1))
+            frame.update(17,0);assertTrue(colors.all{it==0xff000000.toInt()})
+        }
+        assertEquals(0,MatrixFrame.tick(100000,100,true))
+        assertEquals(0,MatrixFrame.tick(100000,0,false))
+        assertEquals(MatrixFrame.tick(123456,100,false),MatrixFrame.tick(123456+86400000,100,false))
+    }
     @Test fun matrixAndDataFieldsParseAndBoundsAreEnforced(){
         val scene=WallpaperDsl.parse(WallpaperDsl.MATRIX_EXAMPLE)
         assertTrue(scene.matrix&&scene.animated)

@@ -145,6 +145,23 @@ class WallpaperRendererTest{
             assertArrayEquals(first,next)
         }finally{bitmap.recycle()}
     }
+    @Test fun matrixResizingAndRepeatedFrameKeepOpaqueDeterministicPixels(){
+        val renderer=DpWallpaperRenderer()
+        val config=WallpaperConfig(preset=WallpaperPreset.MATRIX,intensity=100)
+        fun pixels(w:Int,h:Int):IntArray{
+            val bitmap=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888)
+            try{
+                renderer.draw(Canvas(bitmap),config,12345L)
+                return IntArray(w*h).also{bitmap.getPixels(it,0,w,0,0,w,h)}
+            }finally{bitmap.recycle()}
+        }
+        val first=pixels(491,1091)
+        assertArrayEquals(first,pixels(491,1091))
+        val rotated=pixels(1091,491)
+        assertTrue(rotated.all{it ushr 24==255})
+        assertTrue(rotated.any{it!=android.graphics.Color.BLACK})
+        assertArrayEquals(first,pixels(491,1091))
+    }
     @Test fun valueFieldsRenderOnlyWithSuppliedDataAndConsentIsNotPortable(){
         val bitmap=Bitmap.createBitmap(200,100,Bitmap.Config.ARGB_8888)
         val pixels=IntArray(20000)
