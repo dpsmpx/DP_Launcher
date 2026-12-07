@@ -1,6 +1,6 @@
 # MVP implementation ledger
 
-Status: 0.1.0-dev.49; latest automated baseline dev.48, Android 8 compatibility and signed candidate, not an MVP release.
+Status: 0.1.0-dev.50; latest automated baseline dev.48, Android 8 signer compatibility fix, not an MVP release.
 
 ## Increment 1 — implemented in source, pending CI/device verification
 - Android project (Kotlin, native Views, API 30–36), GPL-3.0-only, HOME role.
@@ -338,3 +338,6 @@ Engineering choices: AGP 8.13.2, Gradle 8.13, Kotlin 2.2.21, JDK 17, no UI depen
 - Dev.48 Android CI 47915607394 and device QA 47915607230 green: 53 tests, no failures or skips; debug APK 11,347,199 bytes (over 5 MiB provisional budget). Artifact 16102402584 logcat confirms Media3 surface export still stalls and real CPU fallback succeeds. Long/high-resolution primary conversion remains unverified; AT01–22 physical acceptance remains open. Do not mark final release ready.
 - Lower minSdk 30 → 26 (Android 8.0), retain compile/target 36. API 26 is pragmatic floor without changing Java time/Base64, crypto and notification channels. Centralize window metrics, stable/gesture/cutout insets, status bar and keyboard legacy paths; retain API30+ behavior. Guard role manager, installer metadata, codec classification, AppOps and listener grant. Old platform APK signature set and version code checked exactly, SHA-256 and package/version checks unchanged. API 26/35 full device QA matrix; no test exclusions. Old multiwindow and OEM gesture/insets need physical testing. Further lower SDK not asserted possible without more changes.
 - Candidate signing triggered only for explicit [signed-candidate] trusted push on main, exact head and both green workflows, no automatic publication; no key generation or secret changes. Checkout tested SHA; existing manual release remains. Signing secrets must already exist, otherwise fail with explicit missing-secret diagnostic. Source and APK gate remains. New CI and signed artifact pending; physical acceptance, size budget and final release still open.
+
+## Increment 50 — signer adapter compilation fix
+- Dev.49 Android CI 47918498841 and both device QA jobs 47918498926 failed Kotlin compilation in PlatformPackage.kt:14 (Array<out Signature> returned by nullable Java arrays/orEmpty, invariant Array<Signature> declared). Declare a read-only projected array return type, without casts or changes to signer data. Add Android regression comparing nonempty installed and archived APK signer sets and version codes on API 26/35. Keep minSdk 26, target 36, both QA jobs and exact-commit signing gate. New CI pending; no claim of Android 8 runtime acceptance or signed artifact.

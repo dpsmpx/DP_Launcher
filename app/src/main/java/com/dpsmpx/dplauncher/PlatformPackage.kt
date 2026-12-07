@@ -10,7 +10,7 @@ import android.os.Build
 @Suppress("DEPRECATION")
 internal object PlatformPackage{
     fun signingFlags():Int=if(Build.VERSION.SDK_INT>=28)PackageManager.GET_SIGNING_CERTIFICATES else PackageManager.GET_SIGNATURES
-    fun signatures(info:PackageInfo):Array<Signature> =
+    fun signatures(info:PackageInfo):Array<out Signature> =
         if(Build.VERSION.SDK_INT>=28)info.signingInfo?.apkContentsSigners.orEmpty() else info.signatures.orEmpty()
     fun versionCode(info:PackageInfo):Long=
         if(Build.VERSION.SDK_INT>=28)info.longVersionCode else info.versionCode.toLong()

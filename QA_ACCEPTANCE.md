@@ -115,3 +115,5 @@ Dev.46 Android CI 47912834988 / Device QA 47912834922 failed Kotlin compilation 
 Dev.47 Android CI 47913803902 green; Device QA 47913803418 failed one real transform (25s muxer watchdog even with software decoder). Dev.48 preserves primary attempt, exercises independent native CPU fallback for bounded short clips and validates actual decoded output; adds separate fallback and pure policy tests. CI pending. Do not equate fallback success with primary Media3 success.
 
 Dev.48 CI 47915607394 and device QA 47915607230 green, 53/53 Android tests, debug APK 11,347,199 bytes. Full logcat confirms CPU fallback was used for stalled Media3. Dev.49 compatibility branches and API 26/35 matrix, signed artifact candidate conditional on both CI checks. No physical or final-release acceptance claim.
+
+Dev.49 all three CI jobs failed compileDebugKotlin, before tests, on PlatformPackage.signatures array variance. Dev.50 corrects the type and adds real installed/archive signer identity regression. API 26/35 QA and gated signing pending.
