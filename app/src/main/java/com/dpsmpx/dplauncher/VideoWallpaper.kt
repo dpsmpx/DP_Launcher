@@ -46,7 +46,7 @@ internal object VideoWallpaperStore{
             val width=format.getInteger(MediaFormat.KEY_WIDTH)
             val height=format.getInteger(MediaFormat.KEY_HEIGHT)
             val duration=format.getLong(MediaFormat.KEY_DURATION)
-            val fps=if(format.containsKey(MediaFormat.KEY_FRAME_RATE))format.getInteger(MediaFormat.KEY_FRAME_RATE) else null
+            val fps=if(format.containsKey(MediaFormat.KEY_FRAME_RATE))runCatching{format.getInteger(MediaFormat.KEY_FRAME_RATE)}.getOrElse{format.getFloat(MediaFormat.KEY_FRAME_RATE).toInt()} else null
             VideoPolicy.validate(width,height,duration,fps,1)
             extractor.selectTrack(index)
             var samples=0

@@ -21,7 +21,7 @@ internal class WallpaperMediaArchive(private val context:Context){
         val keys=setOf("dpWallpaperInside","dpWallpaperStill","dpWallpaperFps","dpWallpaperSpeed","dpWallpaperIntensity",
             "dpWallpaperPreset","dpWallpaperPalette","dpWallpaperDsl","dpWallpaperSolid")
         private val localKeys=setOf(GifWallpaperStore.KEY,VideoWallpaperStore.KEY,DslImageStore.GENERATION,DslImageStore.REVISION)
-        const val MAX_ARCHIVE_BYTES=42L*1024*1024
+        const val MAX_ARCHIVE_BYTES=266L*1024*1024
         const val MAX_MANIFEST=64*1024
         private val names=setOf("manifest.json","wallpaper.gif","wallpaper.mp4","image1","image2","image3","image4")
         private fun limit(name:String)=when(name){

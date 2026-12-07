@@ -277,4 +277,24 @@
     <string name="wallpaper_data_notice">Разрешите доступ к уведомлениям Android для вывода названий приложений и заголовков на разблокированном рабочем столе. Тексты сообщений и история не сохраняются. Системная строка настраивается отдельно.</string>
     <string name="wallpaper_data_charging">Зарядка</string>
     <string name="wallpaper_data_on_battery">От батареи</string>
+    <string name="video_conversion_settings">Настройки конвертации видео</string>
+    <string name="video_conversion_resolution">Размер вывода (ориентация экрана)</string>
+    <string name="video_conversion_fps">Целевая максимальная частота кадров</string>
+    <string name="video_conversion_bitrate">Запрошенный битрейт видео</string>
+    <string name="video_conversion_fit">Масштабирование</string>
+    <string name="video_conversion_crop">Заполнить экран, обрезать края</string>
+    <string name="video_conversion_letterbox">Вписать с чёрными полями</string>
+    <string name="video_conversion_reading">Чтение исходного видео…</string>
+    <string name="video_conversion_trim">Выбор диапазона цикла</string>
+    <string name="video_conversion_start">Начало (миллисекунды)</string>
+    <string name="video_conversion_end">Конец (миллисекунды)</string>
+    <string name="video_conversion_scrub">Позиция в исходном видео</string>
+    <string name="video_conversion_mark_start">Начало</string>
+    <string name="video_conversion_mark_end">Конец</string>
+    <string name="video_conversion_full">Всё видео</string>
+    <string name="video_conversion_play">Предпросмотр выбранного цикла</string>
+    <string name="video_conversion_export">Конвертировать видео</string>
+    <string name="video_conversion_range_error">Недопустимый диапазон. Исходник: %1$d мс; максимум выбранного фрагмента — 30 минут.</string>
+    <string name="video_conversion_summary">%1$d × %2$d · до %3$d FPS · %4$d мс · примерно %5$d МиБ</string>
+    <string name="video_conversion_failed">Не удалось конвертировать видео или превышен лимит кодека/размера. Уменьшите разрешение, битрейт или длительность.</string>
 </resources>

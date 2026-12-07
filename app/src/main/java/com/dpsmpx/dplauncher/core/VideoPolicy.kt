@@ -6,20 +6,23 @@ import java.io.OutputStream
 import kotlin.math.max
 
 object VideoPolicy{
-    const val MAX_BYTES=32*1024*1024
-    const val MAX_SIDE=1280
-    const val MAX_PIXELS=1280*720
-    const val MAX_DURATION_US=60_000_000L
-    const val MAX_FPS=30
-    const val MAX_SAMPLES=MAX_FPS*60
-    fun copy(input:InputStream,output:OutputStream):Long{
+    const val MAX_BYTES=256*1024*1024
+    const val MAX_SOURCE_BYTES=1024*1024*1024
+    const val MAX_SIDE=4096
+    const val MAX_PIXELS=3840*2160
+    const val MAX_DURATION_US=1_800_000_000L
+    const val MAX_SOURCE_DURATION_MS=7_200_000L
+    const val MAX_FPS=60
+    const val MAX_SAMPLES=MAX_FPS*1800
+    fun copy(input:InputStream,output:OutputStream,limit:Int=MAX_BYTES):Long{
+        require(limit in 1..MAX_SOURCE_BYTES)
         var total=0L
         val buffer=ByteArray(32768)
         while(true){
             check(!Thread.currentThread().isInterrupted)
             val n=input.read(buffer)
             if(n<0)break
-            require(n>0&&total+n<=MAX_BYTES)
+            require(n>0&&total+n<=limit)
             output.write(buffer,0,n);total+=n
         }
         require(total>0)
@@ -30,7 +33,7 @@ object VideoPolicy{
         require(durationUs in 1..MAX_DURATION_US)
         require(reportedFps==null||reportedFps in 1..MAX_FPS)
         require(samples in 1..MAX_SAMPLES)
-        require(samples<=(durationUs*MAX_FPS+999999)/1000000+1)
+        require(samples<=(durationUs*MAX_FPS+999999)/1000000+2)
     }
     fun playing(visible:Boolean,ready:Boolean,interactive:Boolean,powerSave:Boolean,still:Boolean,speed:Int)=
         visible&&ready&&interactive&&!powerSave&&!still&&speed>0

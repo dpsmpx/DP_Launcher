@@ -88,3 +88,5 @@ Dev.38 CI 47897417870 / Device QA 47897417583 green. Dev.39 adds integer grid, p
 Dev.39 CI 47899292840 / Device QA 47899292698 green. Dev.40 conditional state tests, scheduling tests and bitmap fail-closed test added; physical broadcast, lock/revocation and power behavior unverified.
 
 Dev.41 adds two simulated cold-start archive recovery tests, including preservation of unrelated and active image generations. Dev.40 CI was queued at inspection. Actual abrupt process death, filesystem failure and manual-media concurrency not validated.
+
+Dev.41 workflow startup_failure, zero jobs, retry 403. Dev.42 adds conversion settings, trimming, Media3 export and revised bounds. Verify actual portrait/landscape output, clipping, FPS reduction, small-video upscale, cancellation, archive roundtrip and real device decoding; no successful new CI yet.

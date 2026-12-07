@@ -45,6 +45,7 @@ class HomeActivity : Activity() {
     private val documents by lazy{BackupDocuments(this,store)}
     private val restoreJournal by lazy{RestoreJournal(this,store,documents)}
     private var documentBusy=false
+    private var videoConversion:VideoConversion?=null
     private var pendingFormat=InventoryFormat.JSON
     private val updates by lazy{ReleaseUpdates(this)}
     private val updatePrefs by lazy{getSharedPreferences("updates",MODE_PRIVATE)}
@@ -312,7 +313,7 @@ class HomeActivity : Activity() {
     } }
     override fun onNewIntent(intent:Intent){super.onNewIntent(intent); if(!loadFailed){clearGesture(); currentFolder=Workspace.ROOT; searching=false; settings=false; render();receivePin(intent) }}
     override fun onPause(){ updateResumed=false;clearGesture(); super.onPause() }
-    override fun onDestroy(){ if(profileReceiverRegistered)unregisterReceiver(profileReceiver); NotificationBadges.unobserve(badgeObserver); if(Build.VERSION.SDK_INT>=33)platformBack?.let{onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it)}; handler.removeCallbacksAndMessages(null); if(callbackRegistered){launcher.unregisterCallback(callback);prefs.unregisterOnSharedPreferenceChangeListener(backupSettingsListener)}; worker.shutdownNow(); documentWorker.shutdownNow();updateWorker.shutdownNow(); super.onDestroy() }
+    override fun onDestroy(){ videoConversion?.close();videoConversion=null; if(profileReceiverRegistered)unregisterReceiver(profileReceiver); NotificationBadges.unobserve(badgeObserver); if(Build.VERSION.SDK_INT>=33)platformBack?.let{onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it)}; handler.removeCallbacksAndMessages(null); if(callbackRegistered){launcher.unregisterCallback(callback);prefs.unregisterOnSharedPreferenceChangeListener(backupSettingsListener)}; worker.shutdownNow(); documentWorker.shutdownNow();updateWorker.shutdownNow(); super.onDestroy() }
     private fun category(info:LauncherActivityInfo):String?=when(info.applicationInfo.category){
         ApplicationInfo.CATEGORY_GAME -> getString(R.string.games)
         ApplicationInfo.CATEGORY_AUDIO,ApplicationInfo.CATEGORY_VIDEO,ApplicationInfo.CATEGORY_IMAGE -> getString(R.string.media)
@@ -1736,7 +1737,7 @@ class HomeActivity : Activity() {
         AlertDialog.Builder(this).setTitle(R.string.wallpaper_video)
             .setItems(arrayOf(getString(R.string.wallpaper_video_choose),getString(R.string.wallpaper_video_system),getString(R.string.wallpaper_video_remove))){_,i->
                 if(workspace.locked){documentMessage(R.string.backup_locked);return@setItems}
-                if(i==0)pickDocument(false,817,"video/mp4","")
+                if(i==0){if(!documentBusy)VideoConversion.choose(this){_,_->pickDocument(false,817,"video/*","")}}
                 else if(i==1)systemVideoWallpaper()
                 else{
                     prefs.edit().remove(VideoWallpaperStore.KEY).apply()
@@ -1760,51 +1761,55 @@ class HomeActivity : Activity() {
             }.show()
     }
     private fun prepareVideo(uri:Uri){
-        if(documentBusy)return
+        if(documentBusy||workspace.locked)return
         documentBusy=true
-        documentWorker.execute{
-            val result=runCatching{
-                (contentResolver.openInputStream(uri) ?: error("Cannot open video")).use{VideoWallpaperStore.stage(this,it)}
-            }
-            runOnUiThread{
-                documentBusy=false
-                if(isDestroyed||isFinishing){
-                    result.getOrNull()?.let{VideoWallpaperStore.delete(this,it.first)}
-                    return@runOnUiThread
-                }
-                result.onFailure{documentMessage(R.string.wallpaper_video_invalid)}.onSuccess{(id,_)->
-                    var accepted=false
-                    var playable=false
-                    val dialog=AlertDialog.Builder(this).setTitle(R.string.wallpaper_video_preview)
-                        .setNegativeButton(android.R.string.cancel,null).setPositiveButton(R.string.wallpaper_video_apply,null).create()
-                    val preview=VideoWallpaperView(this,VideoWallpaperStore.file(this,id),true){ok->
-                        playable=ok
-                        if(dialog.isShowing)dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.isEnabled=ok
-                    }
-                    val box=FrameLayout(this).apply{
-                        setBackgroundColor(Color.BLACK)
-                        addView(preview,FrameLayout.LayoutParams(-1,dp(300)))
-                    }
-                    dialog.setView(box)
-                    dialog.setOnDismissListener{if(!accepted)VideoWallpaperStore.delete(this,id)}
-                    dialog.setOnShowListener{
-                        val button=dialog.getButton(AlertDialog.BUTTON_POSITIVE)
-                        button.isEnabled=playable
-                        button.setOnClickListener{
-                            if(workspace.locked){documentMessage(R.string.backup_locked);return@setOnClickListener}
-                            if(!playable)return@setOnClickListener
-                            val saved=prefs.edit().putString(VideoWallpaperStore.KEY,id)
-                                .remove(GifWallpaperStore.KEY).remove("dpWallpaperSolid").putBoolean("dpWallpaperInside",true).commit()
-                            if(!saved){documentMessage(R.string.wallpaper_video_invalid);return@setOnClickListener}
-                            accepted=true;dialog.dismiss()
-                            VideoWallpaperStore.prune(this,id);GifWallpaperStore.prune(this,null)
-                            if(!settings&&!searching)render()
-                        }
-                    }
-                    dialog.show()
-                }
+        val (options,size)=VideoConversion.saved(this)
+        val session=VideoConversion(this,options,size){id->
+            videoConversion=null;documentBusy=false
+            if(id!=null){
+                if(isDestroyed||isFinishing||workspace.locked)VideoWallpaperStore.delete(this,id)
+                else previewConvertedVideo(id)
             }
         }
+        videoConversion=session
+        session.start(uri)
+    }
+    private fun previewConvertedVideo(id:String){
+        var accepted=false
+        var playable=false
+        val dialog=AlertDialog.Builder(this).setTitle(R.string.wallpaper_video_preview)
+            .setNegativeButton(android.R.string.cancel,null).setPositiveButton(R.string.wallpaper_video_apply,null).create()
+        val preview=VideoWallpaperView(this,VideoWallpaperStore.file(this,id),true){ok->
+            playable=ok
+            if(dialog.isShowing)dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.isEnabled=ok
+        }
+        val box=FrameLayout(this).apply{
+            setBackgroundColor(Color.BLACK)
+            addView(preview,FrameLayout.LayoutParams(-1,dp(300)))
+        }
+        dialog.setView(box)
+        dialog.setOnDismissListener{if(!accepted)VideoWallpaperStore.delete(this,id)}
+        dialog.setOnShowListener{
+            val button=dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+            button.isEnabled=playable
+            button.setOnClickListener{
+                if(workspace.locked){documentMessage(R.string.backup_locked);return@setOnClickListener}
+                if(!playable)return@setOnClickListener
+                val previous=prefs.getString(VideoWallpaperStore.KEY,null)
+            val saved=prefs.edit().putString(VideoWallpaperStore.KEY,id)
+                    .remove(GifWallpaperStore.KEY).remove("dpWallpaperSolid").putBoolean("dpWallpaperInside",true).commit()
+                if(!saved){
+                // On uncertain disk commit retain staged media; do not delete a potentially selected file.
+                accepted=true
+                prefs.edit().putString(VideoWallpaperStore.KEY,previous).commit()
+                documentMessage(R.string.wallpaper_video_invalid);dialog.dismiss();return@setOnClickListener
+            }
+                accepted=true;dialog.dismiss()
+                VideoWallpaperStore.prune(this,id);GifWallpaperStore.prune(this,null)
+                if(!settings&&!searching)render()
+            }
+        }
+        dialog.show()
     }
     private fun gifWallpaperMenu(){
         AlertDialog.Builder(this).setTitle(R.string.wallpaper_gif)

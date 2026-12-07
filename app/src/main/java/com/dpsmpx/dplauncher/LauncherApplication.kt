@@ -6,6 +6,7 @@ import android.app.Application
 class LauncherApplication:Application(){
     override fun onCreate(){
         super.onCreate()
+        runCatching{VideoConversion.clearAbandoned(this)}
         // All app components share this process. Recovery precedes opening any wallpaper.
         // On corrupt journal fail closed: keep files and block new archive imports, not HOME.
         runCatching{WallpaperImportJournal(this).recover()}.onFailure{

@@ -6,9 +6,9 @@ class VideoPolicyTest{
     @Test fun metadataBounds(){
         VideoPolicy.validate(1280,720,60_000_000,30,1800)
         VideoPolicy.validate(720,1280,1_000_000,null,24)
-        for(args in listOf(intArrayOf(1281,720,30,30),intArrayOf(1280,1280,30,30),intArrayOf(640,480,60,30),intArrayOf(640,480,30,100)))
+        for(args in listOf(intArrayOf(4097,720,30,30),intArrayOf(4096,4096,30,30),intArrayOf(640,480,61,30),intArrayOf(640,480,30,100)))
             assertTrue(runCatching{VideoPolicy.validate(args[0],args[1],1_000_000,args[2],args[3])}.isFailure)
-        assertTrue(runCatching{VideoPolicy.validate(64,64,60_000_001,30,1)}.isFailure)
+        assertTrue(runCatching{VideoPolicy.validate(64,64,VideoPolicy.MAX_DURATION_US+1,30,1)}.isFailure)
     }
     @Test fun copyAndLimit(){
         val out=java.io.ByteArrayOutputStream()

@@ -277,4 +277,24 @@
     <string name="wallpaper_data_notice">Allow Android notification access to show app names and titles on the unlocked launcher. No notification bodies or history are saved. The system status bar remains independent.</string>
     <string name="wallpaper_data_charging">Charging</string>
     <string name="wallpaper_data_on_battery">On battery</string>
+    <string name="video_conversion_settings">Video conversion settings</string>
+    <string name="video_conversion_resolution">Output size (screen orientation)</string>
+    <string name="video_conversion_fps">Target maximum frame rate</string>
+    <string name="video_conversion_bitrate">Requested video bitrate</string>
+    <string name="video_conversion_fit">Image fit</string>
+    <string name="video_conversion_crop">Fill screen, crop edges</string>
+    <string name="video_conversion_letterbox">Fit with black bars</string>
+    <string name="video_conversion_reading">Reading source video…</string>
+    <string name="video_conversion_trim">Select loop range</string>
+    <string name="video_conversion_start">Start (milliseconds)</string>
+    <string name="video_conversion_end">End (milliseconds)</string>
+    <string name="video_conversion_scrub">Scrub source position</string>
+    <string name="video_conversion_mark_start">Mark start</string>
+    <string name="video_conversion_mark_end">Mark end</string>
+    <string name="video_conversion_full">Full video</string>
+    <string name="video_conversion_play">Preview selected loop</string>
+    <string name="video_conversion_export">Convert video</string>
+    <string name="video_conversion_range_error">Invalid range. Source: %1$d ms; maximum selected length: 30 minutes.</string>
+    <string name="video_conversion_summary">%1$d × %2$d · up to %3$d FPS · %4$d ms · estimated %5$d MiB</string>
+    <string name="video_conversion_failed">Conversion failed or device codec/size limit exceeded. Try lower resolution, bitrate or a shorter clip.</string>
 </resources>
