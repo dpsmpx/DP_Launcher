@@ -68,4 +68,15 @@
 <string name="add_pinned">Pin app shortcut</string>
 <string name="web_added">Shortcut added to New</string>
 <string name="invalid_web">Invalid URL, duplicate or locked layout</string>
+<string name="backup_title">Backup and import</string>
+<string name="backup_export">Export layout and settings</string>
+<string name="backup_import">Import layout and settings</string>
+<string name="inventory_export">Export app inventory</string>
+<string name="inventory_import">Import and compare app inventory</string>
+<string name="backup_recover">Restore pre-import backup</string>
+<string name="backup_locked">Unlock layout and wait for catalog loading</string>
+<string name="backup_failed">Could not process document</string>
+<string name="backup_saved">Operation completed</string>
+<string name="inventory_summary">Total: %1$d · installed: %2$d · missing: %3$d. Current-profile visible apps only. Nothing is installed automatically.</string>
+<string name="backup_summary">Items: %1$d · folders: %2$d · missing apps: %3$d. Current layout will be replaced; a recovery copy is saved. Missing apps are remembered for restoration.</string>
 </resources>

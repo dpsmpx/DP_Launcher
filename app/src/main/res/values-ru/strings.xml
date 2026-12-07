@@ -68,4 +68,15 @@
 <string name="add_pinned">Закрепить ярлык приложения</string>
 <string name="web_added">Ярлык добавлен в «Новые»</string>
 <string name="invalid_web">Недопустимый URL, дубликат или раскладка заблокирована</string>
+<string name="backup_title">Резервирование и импорт</string>
+<string name="backup_export">Экспорт раскладки и настроек</string>
+<string name="backup_import">Импорт раскладки и настроек</string>
+<string name="inventory_export">Экспорт списка приложений</string>
+<string name="inventory_import">Импорт и сравнение списка приложений</string>
+<string name="backup_recover">Восстановить копию перед импортом</string>
+<string name="backup_locked">Разблокируйте раскладку и дождитесь загрузки каталога</string>
+<string name="backup_failed">Не удалось обработать файл</string>
+<string name="backup_saved">Операция завершена</string>
+<string name="inventory_summary">Всего: %1$d · установлено: %2$d · отсутствует: %3$d. Сравнение только доступных приложений текущего профиля. Установка не выполняется.</string>
+<string name="backup_summary">Элементов: %1$d · папок: %2$d · отсутствующих приложений: %3$d. Текущая раскладка будет заменена, страховочная копия сохранена. Отсутствующие приложения запоминаются для восстановления.</string>
 </resources>

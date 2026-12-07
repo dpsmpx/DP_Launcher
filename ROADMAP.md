@@ -1,6 +1,6 @@
 # MVP implementation ledger
 
-Status: 0.1.0-dev.5; reinstall and web shortcuts increment, not an MVP release.
+Status: 0.1.0-dev.6; manual backup and inventory increment, not an MVP release.
 
 ## Increment 1 — implemented in source, pending CI/device verification
 - Android project (Kotlin, native Views, API 30–36), GPL-3.0-only, HOME role.
@@ -42,6 +42,13 @@ Status: 0.1.0-dev.5; reinstall and web shortcuts increment, not an MVP release.
 - Browser/system pin request handler with user confirmation, current-profile validation and acceptance; startShortcut and publisher icon fallback. Installed WebAPK handled by existing LauncherApps catalog when exposed. Pin restore across devices and browser compatibility remain unverified; publisher unpin reconciliation pending.
 - Five new tests for former positions and URL/pin identity. Device tests needed, especially pin requests and browser behavior.
 
+## Increment 6 — manual backup and inventory
+- CI 47823710865 fully green: compilation, 24 JVM tests, lint, debug APK artifact.
+- Native SAF create/open document for versioned JSON layout/settings backup, validation and preview, internal pre-import recovery, explicit confirmation, lock enforcement. Missing app placement preserved by existing reinstall mechanism; no APK installs.
+- Export and read inventory JSON/CSV/TXT (quoted UTF-8 TSV or package-only text); visible launchable current-profile packages with label and available installer package/label. Missing packages preview only.
+- Bound import size, validate hierarchy/schema, positions, types and allowed settings; exclude usage/search history, system permission states. Six new JVM codec tests (delimited formats).
+- Manual backup currently unencrypted and saved only by explicit user choice. No sharing, schedules, encrypted backups or Keystore yet; import uses separate atomic workspace and preference stores, recovery snapshot available but cross-store crash atomicity not guaranteed. SAF/provider and actual device testing required.
+
 ## Next increment — core interaction completion
 - Test and refine drag interaction, including multi-touch cancellation, hover target feedback, scrolling and lock; add fixed-workspace capacity constraints and gesture instrumentation.
 - Verify four access modes and improve per-folder customization, quick chooser scrolling, precise gesture arbitration and physical grid geometry.
@@ -49,7 +56,7 @@ Status: 0.1.0-dev.5; reinstall and web shortcuts increment, not an MVP release.
 - Refine search and usage after CI, accessibility, RU/EN refinement, insets and gesture tests.
 
 ## Following increments — completeness
-- Manual/periodic/change-trigger backup, SAF/share, import preview, optional password encryption + Keystore, inventory roundtrip JSON/CSV/TXT.
+- Backup continuation: sharing, periodic/change-trigger jobs, optional password encryption + Keystore, atomic recovery improvements and device verification; manual SAF and inventory implemented in increment 6.
 - Browser pinned shortcuts, PWA, manual URL, recommendations, system wallpaper and themes, optional dock/badges.
 - Signed release pipeline using KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD; signed update checks and installer verification. No secret values stored.
 - Device/CI verification against AT01–AT22; performance budget measurement; no 1.0 release before acceptance.

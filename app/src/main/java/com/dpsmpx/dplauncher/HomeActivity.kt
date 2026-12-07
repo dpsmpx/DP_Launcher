@@ -42,6 +42,10 @@ class HomeActivity : Activity() {
     private lateinit var store: WorkspaceStore
     private lateinit var launcher: LauncherApps
     private val worker=Executors.newSingleThreadExecutor()
+    private val documents by lazy{BackupDocuments(this,store)}
+    private var documentBusy=false
+    private var pendingFormat=InventoryFormat.JSON
+    private val documentWorker=Executors.newSingleThreadExecutor()
     private var catalog=emptyMap<String,List<LauncherActivityInfo>>()
     private var currentFolder=Workspace.ROOT
     private var searching=false
@@ -108,6 +112,7 @@ class HomeActivity : Activity() {
     }
     override fun onCreate(state:Bundle?){
         super.onCreate(state)
+        pendingFormat=runCatching{InventoryFormat.valueOf(state?.getString("inventoryFormat") ?: "JSON")}.getOrDefault(InventoryFormat.JSON)
         if(Build.VERSION.SDK_INT>=33){
             val callback=OnBackInvokedCallback{handleBack()}
             platformBack=callback
@@ -128,7 +133,7 @@ class HomeActivity : Activity() {
     } }
     override fun onNewIntent(intent:Intent){super.onNewIntent(intent); if(!loadFailed){clearGesture(); currentFolder=Workspace.ROOT; searching=false; settings=false; render();receivePin(intent) }}
     override fun onPause(){ clearGesture(); super.onPause() }
-    override fun onDestroy(){ if(Build.VERSION.SDK_INT>=33)platformBack?.let{onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it)}; handler.removeCallbacksAndMessages(null); if(::launcher.isInitialized && !loadFailed) launcher.unregisterCallback(callback); worker.shutdownNow(); super.onDestroy() }
+    override fun onDestroy(){ if(Build.VERSION.SDK_INT>=33)platformBack?.let{onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it)}; handler.removeCallbacksAndMessages(null); if(::launcher.isInitialized && !loadFailed) launcher.unregisterCallback(callback); worker.shutdownNow(); documentWorker.shutdownNow(); super.onDestroy() }
     private fun category(info:LauncherActivityInfo):String?=when(info.applicationInfo.category){
         ApplicationInfo.CATEGORY_GAME -> getString(R.string.games)
         ApplicationInfo.CATEGORY_AUDIO,ApplicationInfo.CATEGORY_VIDEO,ApplicationInfo.CATEGORY_IMAGE -> getString(R.string.media)
@@ -487,6 +492,7 @@ class HomeActivity : Activity() {
         button(R.string.clear_usage){prefs.edit().remove("launchStats").apply()}
         toggle(R.string.restore_reinstalled,workspace.restoreReinstalled){workspace.restoreReinstalled=it;persist()}
         button(R.string.add_web){webDialog()}
+        button(R.string.backup_title){backupMenu()}
         button(R.string.open_new){currentFolder=Workspace.NEW;render()}
         button(R.string.open_archive){currentFolder=Workspace.ARCHIVE;render()}
         button(R.string.default_home){
@@ -500,6 +506,102 @@ class HomeActivity : Activity() {
                 if(!workspace.locked){workspace.collision=Collision.values()[i];persist()};d.dismiss()
             }.setNegativeButton(android.R.string.cancel,null).show()
         }
+    }
+    private fun backupMenu(){
+        val options=arrayOf(getString(R.string.backup_export),getString(R.string.backup_import),getString(R.string.inventory_export),getString(R.string.inventory_import),getString(R.string.backup_recover))
+        AlertDialog.Builder(this).setTitle(R.string.backup_title).setItems(options){_,i->
+            when(i){
+                0->pickDocument(true,810,"application/json","dp-launcher-backup.json")
+                1->if(!workspace.locked)pickDocument(false,811,"*/*","")else documentMessage(R.string.backup_locked)
+                2->AlertDialog.Builder(this).setItems(InventoryFormat.values().map{it.name}.toTypedArray()){_,n->
+                    pendingFormat=InventoryFormat.values()[n];pickDocument(true,812,pendingFormat.mime,"dp-launcher-apps."+pendingFormat.extension)
+                }.show()
+                3->pickDocument(false,813,"*/*","")
+                4->if(!workspace.locked)documentTask({documents.decode(documents.recoveryText())}){previewBackup(it)}else documentMessage(R.string.backup_locked)
+            }
+        }.show()
+    }
+    private fun pickDocument(create:Boolean,code:Int,mime:String,name:String){
+        if(documentBusy)return
+        val intent=Intent(if(create)Intent.ACTION_CREATE_DOCUMENT else Intent.ACTION_OPEN_DOCUMENT).apply{
+            addCategory(Intent.CATEGORY_OPENABLE);type=mime
+            if(create)putExtra(Intent.EXTRA_TITLE,name)
+        }
+        runCatching{startActivityForResult(intent,code)}.onFailure{documentMessage(R.string.backup_failed)}
+    }
+    override fun onSaveInstanceState(outState:Bundle){
+        outState.putString("inventoryFormat",pendingFormat.name)
+        super.onSaveInstanceState(outState)
+    }
+    @Deprecated("Native SAF activity result")
+    override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?){
+        super.onActivityResult(requestCode,resultCode,data)
+        if(requestCode !in 810..813||resultCode!=RESULT_OK||loadFailed)return
+        val uri=data?.data ?: return
+        when(requestCode){
+            810->{
+                val raw=documents.encode(workspace,prefs)
+                documentTask({documents.write(uri,raw)}){documentMessage(R.string.backup_saved)}
+            }
+            811->if(!workspace.locked)documentTask({documents.decode(documents.read(uri))}){previewBackup(it)}
+            812->{
+                val snapshot=catalog.values.mapNotNull{it.firstOrNull()}
+                val format=pendingFormat
+                documentTask({
+                    require(snapshot.isNotEmpty())
+                    val items=snapshot.map{a->
+                        val pkg=a.componentName.packageName
+                        val installer=runCatching{packageManager.getInstallSourceInfo(pkg).installingPackageName}.getOrNull().orEmpty()
+                        val installerLabel=if(installer.isEmpty())"" else runCatching{packageManager.getApplicationLabel(packageManager.getApplicationInfo(installer,0)).toString()}.getOrDefault("")
+                        InventoryItem(pkg,a.label.toString(),installer,installerLabel)
+                    }
+                    documents.write(uri,InventoryCodec.encode(items,format))
+                }){documentMessage(R.string.backup_saved)}
+            }
+            813->documentTask({InventoryCodec.decode(documents.read(uri))}){previewInventory(it)}
+        }
+    }
+    private fun documentMessage(res:Int){Toast.makeText(this,res,Toast.LENGTH_LONG).show()}
+    private fun <T> documentTask(task:()->T,done:(T)->Unit){
+        if(documentBusy)return
+        documentBusy=true
+        documentWorker.execute{
+            val result=runCatching(task)
+            runOnUiThread{
+                documentBusy=false
+                if(isDestroyed||isFinishing)return@runOnUiThread
+                result.onSuccess(done).onFailure{documentMessage(R.string.backup_failed)}
+            }
+        }
+    }
+    private fun previewInventory(items:List<InventoryItem>){
+        val installed=catalog.keys.map{it.removePrefix("app:")}.toSet()
+        val missing=items.filter{it.packageName !in installed}
+        val message=getString(R.string.inventory_summary,items.size,items.size-missing.size,missing.size)+"\n\n"+
+            missing.take(100).joinToString("\n"){it.label.ifBlank{it.packageName}+" · "+it.packageName}
+        AlertDialog.Builder(this).setTitle(R.string.inventory_import).setMessage(message).setPositiveButton(android.R.string.ok,null).show()
+    }
+    private fun previewBackup(decoded:BackupDocuments.Decoded){
+        if(workspace.locked||!ready){documentMessage(R.string.backup_locked);return}
+        val incoming=decoded.workspace
+        val entries=incoming.snapshot()
+        val absent=entries.count{it.kind==Kind.APP&&it.id !in catalog}
+        AlertDialog.Builder(this).setTitle(R.string.backup_import)
+            .setMessage(getString(R.string.backup_summary,entries.count{it.kind!=Kind.FOLDER},entries.count{it.kind==Kind.FOLDER},absent))
+            .setPositiveButton(android.R.string.ok){_,_->
+                if(workspace.locked)return@setPositiveButton
+                val old=workspace;val oldRaw=documents.encode(old,prefs)
+                val oldSettings=documents.decode(oldRaw).settings
+                try{
+                    documents.recovery(oldRaw)
+                    require(incoming.reconcile(catalog.map{(id,a)->CatalogItem(id,a.first().label.toString(),category(a.first()))}))
+                    store.save(incoming)
+                    if(!documents.applySettings(prefs,decoded.settings)){
+                        store.save(old);documents.applySettings(prefs,oldSettings);error("Settings write failed")
+                    }
+                    workspace=incoming;currentFolder=Workspace.ROOT;render();documentMessage(R.string.backup_saved)
+                }catch(e:Exception){documentMessage(R.string.backup_failed)}
+            }.setNegativeButton(android.R.string.cancel,null).show()
     }
     private fun chooseSize(key:String,values:IntArray,current:Int,affectsCapacity:Boolean){
         if(workspace.locked)return

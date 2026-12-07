@@ -1,0 +1,79 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package com.dpsmpx.dplauncher
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.net.Uri
+import android.util.AtomicFile
+import com.dpsmpx.dplauncher.core.Workspace
+import org.json.JSONObject
+import java.io.File
+import java.io.ByteArrayOutputStream
+
+class BackupDocuments(private val context:Context,private val store:WorkspaceStore) {
+    companion object {
+        const val MAX_BYTES=8*1024*1024
+        // Permission-dependent settings and search/usage history are deliberately excluded.
+        private val boolKeys=setOf("quickEnabled","quickDescendants","flatFolder","quickRow","fixedDesktop","independentLayout","extendedSearch","recommendUnused")
+        private val intKeys=mapOf("cellDp" to 40..72,"iconDp" to 20..40,"unusedDays" to 1..365)
+        private val stringKeys=setOf("emptySearch","aliases")
+    }
+    data class Decoded(val workspace:Workspace,val settings:Map<String,Any>)
+    fun encode(w:Workspace,prefs:SharedPreferences):String{
+        val settings=JSONObject()
+        for((k,v) in prefs.all){
+            if((k in boolKeys&&v is Boolean)||(k in intKeys&&v is Int)||(k in stringKeys&&v is String))settings.put(k,v)
+        }
+        return JSONObject().put("type","dp-launcher-backup").put("schema",1).put("createdAt",System.currentTimeMillis())
+            .put("workspace",JSONObject(store.encodeWorkspace(w))).put("settings",settings).toString(2)
+    }
+    fun decode(raw:String):Decoded{
+        require(raw.toByteArray(Charsets.UTF_8).size<=MAX_BYTES)
+        val root=JSONObject(raw)
+        require(root.getString("type")=="dp-launcher-backup"&&root.getInt("schema")==1)
+        val w=store.decodeWorkspace(root.getJSONObject("workspace").toString())
+        require(w.snapshot().all{it.id==Workspace.ARCHIVE||(it.portrait<=10000&&it.landscape<=10000)})
+        val data=root.optJSONObject("settings") ?: JSONObject()
+        val settings=linkedMapOf<String,Any>()
+        for(k in boolKeys){if(data.has(k)){val v=data.get(k);require(v is Boolean);settings[k]=v}}
+        for((k,range) in intKeys){if(data.has(k)){val v=data.get(k);require(v is Int&&v in range);settings[k]=v}}
+        if(data.has("emptySearch")){
+            val v=data.getString("emptySearch");require(v in listOf("HISTORY","RECENT","FREQUENT"));settings["emptySearch"]=v
+        }
+        if(data.has("aliases")){
+            val v=data.getString("aliases");require(v.length<=512000)
+            val aliases=JSONObject(v);require(aliases.length()<=10000)
+            for(k in aliases.keys()){
+                val a=aliases.getJSONArray(k);require(a.length()<=20)
+                for(i in 0 until a.length())require(a.get(i) is String&&a.getString(i).length<=4096)
+            };settings["aliases"]=v
+        }
+        return Decoded(w,settings)
+    }
+    fun applySettings(prefs:SharedPreferences,values:Map<String,Any>):Boolean{
+        val editor=prefs.edit()
+        (boolKeys+intKeys.keys+stringKeys).forEach{editor.remove(it)}
+        values.forEach{(k,v)->when(v){is Boolean->editor.putBoolean(k,v);is Int->editor.putInt(k,v);is String->editor.putString(k,v)}}
+        return editor.commit()
+    }
+    fun read(uri:Uri):String{
+        val input=context.contentResolver.openInputStream(uri) ?: error("Cannot open document")
+        return input.use{stream->
+            val out=ByteArrayOutputStream();val buffer=ByteArray(8192)
+            while(true){val n=stream.read(buffer);if(n<0)break;require(out.size()+n<=MAX_BYTES);out.write(buffer,0,n)}
+            out.toString("UTF-8")
+        }
+    }
+    fun write(uri:Uri,raw:String){
+        val bytes=raw.toByteArray(Charsets.UTF_8);require(bytes.size<=MAX_BYTES)
+        val stream=context.contentResolver.openOutputStream(uri,"wt") ?: error("Cannot open destination")
+        stream.use{it.write(bytes)}
+    }
+    fun recovery(raw:String){
+        val file=AtomicFile(File(context.filesDir,"before-import.json"))
+        val stream=file.startWrite()
+        try{stream.write(raw.toByteArray(Charsets.UTF_8));file.finishWrite(stream)}
+        catch(e:Exception){file.failWrite(stream);throw e}
+    }
+    fun recoveryText():String=String(AtomicFile(File(context.filesDir,"before-import.json")).readFully(),Charsets.UTF_8)
+}

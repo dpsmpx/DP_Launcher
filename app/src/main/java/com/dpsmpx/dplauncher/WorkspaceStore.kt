@@ -17,34 +17,35 @@ class WorkspaceStore(context: Context) {
     private fun encode(it:Entry)=JSONObject().put("id",it.id).put("kind",it.kind.name)
         .put("label",it.label).put("parent",it.parent).put("portrait",it.portrait).put("landscape",it.landscape)
         .put("folderColor",it.folderColor).put("folderIcon",it.folderIcon ?: "").put("payload",it.payload ?: "").put("publisher",it.publisher ?: "")
-    fun load(): Workspace {
+    fun decodeWorkspace(raw:String):Workspace {
         val w=Workspace()
-        try {
-            val root=JSONObject(String(file.readFully(),Charsets.UTF_8))
+        val root=JSONObject(raw)
             require(root.getInt("schema")==1)
-            val a=root.getJSONArray("entries")
+            val a=root.getJSONArray("entries");require(a.length()<=10000)
             val entries=(0 until a.length()).map { i -> decode(a.getJSONObject(i)) }
             require(w.restore(entries,root.optBoolean("initialized")))
             w.showNew=root.optBoolean("showNew",true); w.locked=root.optBoolean("locked")
             w.restoreReinstalled=root.optBoolean("restoreReinstalled",true)
-            root.optJSONArray("removed")?.let{arr->w.restoreRemoved((0 until arr.length()).map{i->decode(arr.getJSONObject(i))})}
+            root.optJSONArray("removed")?.let{arr->require(arr.length()<=4000);w.restoreRemoved((0 until arr.length()).map{i->decode(arr.getJSONObject(i))})}
             w.includeHidden=root.optBoolean("includeHidden"); w.collision=Collision.valueOf(root.optString("collision","SWAP"))
-        } catch (_: java.io.FileNotFoundException) {
-        } catch (e: Exception) {
-            // Fail closed: never silently replace a corrupted workspace.
-            throw IllegalStateException("Workspace recovery required",e)
-        }
         return w
     }
-    fun save(w: Workspace) {
+    fun load():Workspace=try{decodeWorkspace(String(file.readFully(),Charsets.UTF_8))}
+        catch(_:java.io.FileNotFoundException){Workspace()}
+        catch(e:Exception){throw IllegalStateException("Workspace recovery required",e)}
+    fun encodeWorkspace(w: Workspace):String {
         val root=JSONObject().put("schema",1).put("initialized",w.initialized).put("showNew",w.showNew)
             .put("locked",w.locked).put("includeHidden",w.includeHidden).put("collision",w.collision.name)
         val a=JSONArray()
         w.snapshot().forEach { a.put(encode(it)) }
         val removed=JSONArray();w.removedSnapshot().forEach{removed.put(encode(it))}
         root.put("entries",a).put("removed",removed).put("restoreReinstalled",w.restoreReinstalled)
+        return root.toString()
+    }
+    fun save(w:Workspace){
+        val raw=encodeWorkspace(w)
         val stream=file.startWrite()
-        try { stream.write(root.toString().toByteArray(Charsets.UTF_8)); file.finishWrite(stream) }
+        try { stream.write(raw.toByteArray(Charsets.UTF_8)); file.finishWrite(stream) }
         catch(e:Exception) { file.failWrite(stream); throw e }
     }
 }
