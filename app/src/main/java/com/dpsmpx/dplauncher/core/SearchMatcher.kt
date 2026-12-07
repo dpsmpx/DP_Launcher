@@ -28,7 +28,7 @@ object SearchMatcher {
             val a=aliases[e.id].orEmpty().map(::normalize)
             val direct=listOfNotNull(rank(q,name),a.mapNotNull{rank(q,it)?.let{n->if(n==0)1 else n+1}}.minOrNull()).minOrNull()
             val extra=if(extended) (alternate.flatMap{v->(listOf(name)+a).mapNotNull{rank(v,it)?.plus(10)}}+
-                (listOf(name)+a).mapNotNull{rank(latinQuery,latin(it))?.plus(20)}).minOrNull() else null
+                (listOf(name)+a).mapNotNull{if(latinQuery.isNotEmpty())rank(latinQuery,latin(it))?.plus(20) else null}).minOrNull() else null
             val score=listOfNotNull(direct,extra).minOrNull()
             score?.let{Triple(e,it,name)}
         }.sortedWith(compareBy<Triple<Entry,Int,String>>({it.second},{it.third},{it.first.id})).map{it.first}

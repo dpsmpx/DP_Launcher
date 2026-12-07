@@ -1,4 +1,4 @@
-# MVP acceptance matrix — dev.15
+# MVP acceptance matrix — dev.16
 
 Source-level coverage is not Android acceptance. No physical-device or signed-release results asserted here.
 
@@ -28,3 +28,5 @@ Performance targets from requirements: cold startup p95 <=500ms, warm HOME <=150
 Device smoke (non-destructive): `bash scripts/device-smoke.sh`. Reports am start -W, PSS and gfxinfo for an already installed APK; not a controlled cold-start benchmark. In-app Settings → Performance diagnostics displays preparation latency (not frame presentation), current PSS and cell reuse counts. Record actual test results separately.
 
 Android test APK: `gradle :app:assembleDebugAndroidTest`. Run on a fresh disposable emulator: `gradle :app:connectedDebugAndroidTest` or dispatch Android device QA. Initial four tests: private isolated AtomicFile roundtrip/corruption, JSON inventory, crypto, downward swipe from empty cell. Compilation is part of regular CI; runtime is not until separate workflow executes. Full AT matrix remains open.
+
+Additional instrumented settings navigation test: rightward swipe, workspace page, return to section list. Accessibility preset uses 56dp cells and 32dp icons. TalkBack and font-scale acceptance remain open.

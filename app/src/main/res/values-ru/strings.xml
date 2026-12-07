@@ -157,4 +157,16 @@
 <string name="other_profiles_notice">Приложения доступных рабочих профилей будут показаны отдельно от личных. При отключении профиля они скрываются. Полная резервная копия может содержать названия и позиции этих приложений; идентификаторы привязаны к текущей установке. Скрытое Private Space не запрашивается.</string>
 <string name="profile_app_label">%1$s · другой профиль</string>
 <string name="profile_unavailable">Приложение или его профиль недоступны</string>
+<string name="settings_workspace">Рабочий стол и жесты</string>
+<string name="settings_folders">Папки и ярлыки</string>
+<string name="settings_search">Поиск и рекомендации</string>
+<string name="settings_appearance">Внешний вид</string>
+<string name="settings_system">Система и профили</string>
+<string name="settings_data">Данные, обновления и диагностика</string>
+<string name="settings_back">К разделам настроек</string>
+<string name="accessible_preset">Увеличенные зоны касания (56 dp)</string>
+<string name="accessible_applied">Размер ячеек 56 dp, иконок 32 dp</string>
+<string name="unlock_layout">Сначала разблокируйте раскладку</string>
+<string name="folder_back">%1$s. Вернуться в родительскую папку</string>
+<string name="folder_accessibility">Папка: %1$s</string>
 </resources>

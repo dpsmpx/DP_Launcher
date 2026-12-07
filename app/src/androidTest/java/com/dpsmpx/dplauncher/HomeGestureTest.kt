@@ -22,7 +22,14 @@ class HomeGestureTest{
         if(root is ViewGroup)for(i in 0 until root.childCount)find(root.getChildAt(i),type)?.let{return it}
         return null
     }
-    @Test fun searchFromEmptyCell(){
+    private fun findText(root:View,value:String):android.widget.TextView?{
+        if(root is android.widget.TextView&&root.text.toString()==value)return root
+        if(root is ViewGroup)for(i in 0 until root.childCount)findText(root.getChildAt(i),value)?.let{return it}
+        return null
+    }
+    @Test fun searchFromEmptyCell(){exercise(false)}
+    @Test fun settingsCategoriesFromRightSwipe(){exercise(true)}
+    private fun exercise(settingsSwipe:Boolean){
         val inst=InstrumentationRegistry.getInstrumentation()
         val ctx=inst.targetContext
         val activity=inst.startActivitySync(Intent(ctx,HomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -38,7 +45,7 @@ class HomeGestureTest{
                         if(child.contentDescription==ctx.getString(R.string.empty_cell)&&child.isShown&&child.height>0){
                             val xy=IntArray(2);child.getLocationOnScreen(xy)
                             // Need room for a downward swipe, not a system edge.
-                            if(xy[1]+child.height+120<activity.window.decorView.height){
+                            if(xy[1]+child.height+120<activity.window.decorView.height&&xy[0]+child.width+120<activity.window.decorView.width){
                                 point=(xy[0]+child.width/2f) to (xy[1]+child.height/2f);break
                             }
                         }
@@ -50,7 +57,7 @@ class HomeGestureTest{
             val distance=64*ctx.resources.displayMetrics.density
             val down=SystemClock.uptimeMillis()
             fun event(action:Int,dy:Float){
-                val e=MotionEvent.obtain(down,SystemClock.uptimeMillis(),action,x,y+dy,0)
+                val e=MotionEvent.obtain(down,SystemClock.uptimeMillis(),action,x+if(settingsSwipe)dy else 0f,y+if(settingsSwipe)0f else dy,0)
                 e.source=android.view.InputDevice.SOURCE_TOUCHSCREEN
                 try{inst.sendPointerSync(e)}finally{e.recycle()}
             }
@@ -58,7 +65,17 @@ class HomeGestureTest{
             for(i in 1..5){SystemClock.sleep(25);event(MotionEvent.ACTION_MOVE,distance*i/5)}
             event(MotionEvent.ACTION_UP,distance)
             inst.waitForIdleSync()
-            inst.runOnMainSync{assertNotNull("Downward swipe must open search",find(activity.window.decorView,EditText::class.java))}
+            inst.runOnMainSync{
+                if(settingsSwipe){
+                    val category=findText(activity.window.decorView,ctx.getString(R.string.settings_workspace))
+                    assertNotNull("Rightward swipe opens settings categories",category)
+                    category!!.performClick()
+                    assertNotNull("Workspace page",findText(activity.window.decorView,ctx.getString(R.string.accessible_preset)))
+                    val back=findText(activity.window.decorView,ctx.getString(R.string.settings_back))
+                    assertNotNull(back);back!!.performClick()
+                    assertNotNull(findText(activity.window.decorView,ctx.getString(R.string.settings_workspace)))
+                }else assertNotNull("Downward swipe must open search",find(activity.window.decorView,EditText::class.java))
+            }
         }finally{inst.runOnMainSync{activity.finish()}}
     }
 }

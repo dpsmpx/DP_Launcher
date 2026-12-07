@@ -366,7 +366,9 @@ class HomeActivity : Activity() {
         entry=e
         background=null
         alpha=1f
-        contentDescription=label(e);scaleType=ImageView.ScaleType.FIT_CENTER
+        contentDescription=if(e.kind==Kind.FOLDER)getString(R.string.folder_accessibility,label(e))else label(e)
+        importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_YES
+        scaleType=ImageView.ScaleType.FIT_CENTER
         if(e.kind==Kind.APP)setImageDrawable(appDrawable(e.id))
         else if(e.kind==Kind.WEB)setImageResource(android.R.drawable.ic_menu_compass)
         else if(e.kind==Kind.PINNED)setImageDrawable(pinnedDrawable(e) ?: getDrawable(android.R.drawable.ic_menu_compass))
@@ -397,6 +399,7 @@ class HomeActivity : Activity() {
         val physicalCapacity=metrics.capacity
         rootCapacity=if(fixedRequested()&&workspace.fitsRoot(orientation(),physicalCapacity))physicalCapacity else Int.MAX_VALUE
         if(currentFolder!=Workspace.ROOT) root.addView(text(workspace.get(currentFolder)?.let(::label)?: "").apply{
+            isAccessibilityHeading=true;minHeight=dp(48);contentDescription=getString(R.string.folder_back,text.toString())
             setOnClickListener{currentFolder=workspace.get(currentFolder)?.parent?:Workspace.ROOT;render()}
         })
         if(!ready && catalog.isEmpty()){root.addView(text(getString(R.string.loading)));return}
@@ -695,8 +698,12 @@ class HomeActivity : Activity() {
             results.setSelection(0)
             searchSamples.add(SystemClock.elapsedRealtime()-started)
         }
-        field.setOnEditorActionListener{_,_,_->
-            apps.firstOrNull()?.let{remember(field.text.toString().trim());open(it);true} ?: false
+        field.imeOptions=android.view.inputmethod.EditorInfo.IME_ACTION_GO
+        field.setOnEditorActionListener{_,action,event->
+            val enter=event?.keyCode==KeyEvent.KEYCODE_ENTER&&event.action==KeyEvent.ACTION_UP
+            if(action==android.view.inputmethod.EditorInfo.IME_ACTION_GO||enter)
+                apps.firstOrNull()?.let{remember(field.text.toString().trim());open(it);true} ?: false
+            else false
         }
         field.addTextChangedListener(object:TextWatcher{
             override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int){}
@@ -705,147 +712,195 @@ class HomeActivity : Activity() {
         })
         update("");field.requestFocus();field.post{(getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(field,InputMethodManager.SHOW_IMPLICIT)}
     }
-    private fun button(label:Int,action:()->Unit){(settingsBody?:root).addView(Button(this).apply{text=getString(label);setOnClickListener{action()}})}
-    private fun toggle(label:Int,checked:Boolean,action:(Boolean)->Unit){(settingsBody?:root).addView(Switch(this).apply{text=getString(label);isChecked=checked;setOnCheckedChangeListener{_,v->action(v)}})}
+    private fun button(label:Int,action:()->Unit){(settingsBody?:root).addView(Button(this).apply{text=getString(label);minHeight=dp(48);isAllCaps=false;setOnClickListener{action()}})}
+    private fun toggle(label:Int,checked:Boolean,action:(Boolean)->Unit){(settingsBody?:root).addView(Switch(this).apply{text=getString(label);minHeight=dp(48);setPadding(dp(8),dp(6),dp(8),dp(6));isChecked=checked;setOnCheckedChangeListener{_,v->action(v)}})}
+    private enum class SettingsPage(val title:Int){
+        WORKSPACE(R.string.settings_workspace),FOLDERS(R.string.settings_folders),SEARCH(R.string.settings_search),
+        APPEARANCE(R.string.settings_appearance),SYSTEM(R.string.settings_system),DATA(R.string.settings_data)
+    }
+    private var settingsPage:SettingsPage?=null
     private fun showSettings(){
+        if(!settings)settingsPage=null
         settings=true;searching=false;resetRoot()
-        root.addView(text(getString(R.string.settings)))
+        val page=settingsPage
+        root.addView(text(getString(R.string.settings)).apply{
+            isAccessibilityHeading=true
+            textSize=20f
+        })
+        if(page!=null)root.addView(Button(this).apply{
+            text=getString(R.string.settings_back);setOnClickListener{settingsPage=null;showSettings()}
+        })
         val body=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
         settingsBody=body
         root.addView(ScrollView(this).apply{addView(body)},LinearLayout.LayoutParams(-1,0,1f))
-        toggle(R.string.locked,workspace.locked){workspace.locked=it;persist();showSettings()}
-        toggle(R.string.show_new,workspace.showNew){mutate{workspace.setNewVisible(it) && (!it||!fixedRequested()||workspace.fitsRoot(orientation(),geometry().second))};showSettings()}
-        toggle(R.string.search_hidden,workspace.includeHidden){workspace.includeHidden=it;persist()}
-        toggle(R.string.quick_enabled,prefs.getBoolean("quickEnabled",true)){prefs.edit().putBoolean("quickEnabled",it).apply()}
-        toggle(R.string.quick_descendants,prefs.getBoolean("quickDescendants",true)){prefs.edit().putBoolean("quickDescendants",it).apply()}
-        toggle(R.string.flat_folder,prefs.getBoolean("flatFolder",false)){prefs.edit().putBoolean("flatFolder",it).apply()}
-        toggle(R.string.quick_row,prefs.getBoolean("quickRow",false)){prefs.edit().putBoolean("quickRow",it).apply()}
-        toggle(R.string.fixed_desktop,fixedRequested()){v->
-            if(!workspace.locked&&(!v||workspace.fitsRoot(orientation(),geometry().second)))prefs.edit().putBoolean("fixedDesktop",v).apply()
-            else Toast.makeText(this,R.string.fixed_overflow,Toast.LENGTH_SHORT).show()
-            showSettings()
+        if(page==null){
+            for(item in SettingsPage.values())button(item.title){settingsPage=item;showSettings()}
+            return
         }
-        toggle(R.string.independent_layout,prefs.getBoolean("independentLayout",true)){v->
-            if(!workspace.locked)prefs.edit().putBoolean("independentLayout",v).apply();showSettings()
-        }
-        button(R.string.cell_size){chooseSize("cellDp",intArrayOf(40,48,56,64,72),cellDp(),true)}
-        button(R.string.icon_size){chooseSize("iconDp",intArrayOf(20,24,28,32,36,40),iconDp(),false)}
-        toggle(R.string.edge_auto,prefs.getBoolean("edgeAuto",true)){v->
-            if(!workspace.locked)prefs.edit().putBoolean("edgeAuto",v).apply()
-            showSettings()
-        }
-        button(R.string.edge_left){chooseSize("edgeLeft",intArrayOf(0,8,12,16,24,32,48),prefs.getInt("edgeLeft",12),false)}
-        button(R.string.edge_right){chooseSize("edgeRight",intArrayOf(0,8,12,16,24,32,48),prefs.getInt("edgeRight",12),false)}
-        button(R.string.empty_search){
-            val modes=EmptySearch.values()
-            val labels=arrayOf(getString(R.string.search_history),getString(R.string.search_recent),getString(R.string.search_frequent))
-            val current=modes.indexOfFirst{it.name==prefs.getString("emptySearch","HISTORY")}.coerceAtLeast(0)
-            AlertDialog.Builder(this).setSingleChoiceItems(labels,current){d,i->prefs.edit().putString("emptySearch",modes[i].name).apply();d.dismiss()}.show()
-        }
-        toggle(R.string.extended_search,prefs.getBoolean("extendedSearch",true)){prefs.edit().putBoolean("extendedSearch",it).apply()}
-        toggle(R.string.system_usage,prefs.getBoolean("systemUsage",false)){v->
-            prefs.edit().putBoolean("systemUsage",v).apply()
-            if(v&&!systemUsage.allowed())runCatching{startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))}
-            if(!v)usageSnapshot=emptyMap()
-            refresh()
-        }
-        toggle(R.string.recommend_unused,prefs.getBoolean("recommendUnused",false)){prefs.edit().putBoolean("recommendUnused",it).apply()}
-        button(R.string.unused_period){
-            val values=intArrayOf(7,14,30,60,90,180)
-            AlertDialog.Builder(this).setSingleChoiceItems(values.map{getString(R.string.days,it)}.toTypedArray(),values.indexOf(prefs.getInt("unusedDays",30))){d,i->
-                prefs.edit().putInt("unusedDays",values[i]).apply();d.dismiss()
-            }.show()
-        }
-        button(R.string.unused_recommendations){
-            if(prefs.getBoolean("recommendUnused",false))recommendations()
-            else Toast.makeText(this,R.string.enable_recommendations,Toast.LENGTH_SHORT).show()
-        }
-        button(R.string.clear_history){prefs.edit().remove("history").apply()}
-        button(R.string.clear_usage){prefs.edit().remove("launchStats").apply()}
-        toggle(R.string.restore_reinstalled,workspace.restoreReinstalled){workspace.restoreReinstalled=it;persist()}
-        button(R.string.add_web){webDialog()}
-        button(R.string.backup_title){backupMenu()}
-        button(R.string.updates_title){updateMenu()}
-        button(R.string.performance_title){performanceDialog()}
-        button(R.string.open_new){currentFolder=Workspace.NEW;render()}
-        button(R.string.open_archive){currentFolder=Workspace.ARCHIVE;render()}
-        toggle(R.string.other_profiles,prefs.getBoolean("otherProfiles",false)){v->
-            if(v){
-                AlertDialog.Builder(this).setMessage(R.string.other_profiles_notice)
-                    .setPositiveButton(android.R.string.ok){_,_->prefs.edit().putBoolean("otherProfiles",true).apply();catalogDirty=true;refresh();showSettings()}
-                    .setNegativeButton(android.R.string.cancel){_,_->showSettings()}.setOnCancelListener{showSettings()}.show()
-            }else{
-                prefs.edit().putBoolean("otherProfiles",false).apply()
-                catalogDirty=true;hideSecondaryUntilScan();refresh();showSettings()
-            }
-        }
-        button(R.string.default_home){
-            val roles=getSystemService(RoleManager::class.java)
-            if(roles.isRoleAvailable(RoleManager.ROLE_HOME)&&!roles.isRoleHeld(RoleManager.ROLE_HOME)) startActivity(roles.createRequestRoleIntent(RoleManager.ROLE_HOME))
-            else startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
-        }
-        button(R.string.wallpaper){wallpaper()}
-        toggle(R.string.hide_status,hideStatus()){v->
-            if(!workspace.locked)prefs.edit().putBoolean("hideStatus",v).apply()
-            showSettings()
-        }
-        button(R.string.wallpaper_dim){choosePercent()}
-        button(R.string.ui_theme){
-            val values=arrayOf("DARK","LIGHT")
-            val labels=arrayOf(getString(R.string.theme_dark),getString(R.string.theme_light))
-            AlertDialog.Builder(this).setSingleChoiceItems(labels,values.indexOf(prefs.getString("uiTheme","DARK"))){d,i->
-                prefs.edit().putString("uiTheme",values[i]).apply();d.dismiss();recreate()
-            }.show()
-        }
-        toggle(R.string.dock_enabled,dockEnabled()){v->
-            if(!workspace.locked){
-                prefs.edit().putBoolean("dockEnabled",v).apply()
-                if(v&&fixedRequested()&&!workspace.fitsRoot(orientation(),geometry().second)){
-                    prefs.edit().putBoolean("dockEnabled",false).apply()
-                    documentMessage(R.string.fixed_overflow)
+        body.addView(text(getString(page.title)).apply{isAccessibilityHeading=true;textSize=18f})
+        when(page){
+            SettingsPage.WORKSPACE->{
+                button(R.string.accessible_preset){applyAccessiblePreset()}
+                toggle(R.string.locked,workspace.locked){workspace.locked=it;persist();showSettings()}
+                toggle(R.string.show_new,workspace.showNew){mutate{workspace.setNewVisible(it) && (!it||!fixedRequested()||workspace.fitsRoot(orientation(),geometry().second))};showSettings()}
+                toggle(R.string.fixed_desktop,fixedRequested()){v->
+                    if(!workspace.locked&&(!v||workspace.fitsRoot(orientation(),geometry().second)))prefs.edit().putBoolean("fixedDesktop",v).apply()
+                    else Toast.makeText(this,R.string.fixed_overflow,Toast.LENGTH_SHORT).show()
+                    showSettings()
                 }
-            };showSettings()
-        }
-        button(R.string.dock_mode){
-            val modes=DockMode.values()
-            val labels=arrayOf(getString(R.string.dock_manual),getString(R.string.search_recent),getString(R.string.search_frequent))
-            AlertDialog.Builder(this).setSingleChoiceItems(labels,dockMode().ordinal){d,i->
-                if(!workspace.locked)prefs.edit().putString("dockMode",modes[i].name).apply()
-                d.dismiss()
-            }.show()
-        }
-        button(R.string.dock_select){selectDock()}
-        button(R.string.badge_mode){
-            val modes=BadgeMode.values()
-            val labels=arrayOf(getString(R.string.badge_off),getString(R.string.badge_dot),getString(R.string.badge_count))
-            AlertDialog.Builder(this).setSingleChoiceItems(labels,badgeMode().ordinal){d,i->
-                prefs.edit().putString("badgeMode",modes[i].name).apply()
-                if(i==0)NotificationBadges.replace(emptyMap())
-                else if(!NotificationBadges.allowed(this))runCatching{startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))}
-                d.dismiss()
-            }.show()
-        }
-        button(R.string.workspace_tint){
-            val values=arrayOf("SLATE","BLACK","BLUE","GREEN")
-            val labels=arrayOf(getString(R.string.tint_slate),getString(R.string.tint_black),getString(R.string.tint_blue),getString(R.string.tint_green))
-            AlertDialog.Builder(this).setSingleChoiceItems(labels,values.indexOf(prefs.getString("workspaceTint","SLATE"))){d,i->
-                prefs.edit().putString("workspaceTint",values[i]).apply();d.dismiss()
-            }.show()
-        }
-        button(R.string.orientation_mode){
-            if(!workspace.locked){
-                val values=arrayOf("AUTO","PORTRAIT","LANDSCAPE")
-                val labels=arrayOf(getString(R.string.orientation_auto),getString(R.string.orientation_portrait),getString(R.string.orientation_landscape))
-                AlertDialog.Builder(this).setSingleChoiceItems(labels,values.indexOf(prefs.getString("orientationMode","AUTO"))){d,i->
-                    prefs.edit().putString("orientationMode",values[i]).apply();d.dismiss();applyOrientation()
-                }.show()
+                toggle(R.string.independent_layout,prefs.getBoolean("independentLayout",true)){v->
+                    if(!workspace.locked)prefs.edit().putBoolean("independentLayout",v).apply();showSettings()
+                }
+                button(R.string.cell_size){chooseSize("cellDp",intArrayOf(40,48,56,64,72),cellDp(),true)}
+                button(R.string.icon_size){chooseSize("iconDp",intArrayOf(20,24,28,32,36,40),iconDp(),false)}
+                toggle(R.string.edge_auto,prefs.getBoolean("edgeAuto",true)){v->
+                    if(!workspace.locked){
+                        val before=prefs.getBoolean("edgeAuto",true)
+                        prefs.edit().putBoolean("edgeAuto",v).apply()
+                        if(fixedRequested()&&!workspace.fitsRoot(orientation(),geometry().second)){
+                            prefs.edit().putBoolean("edgeAuto",before).apply();documentMessage(R.string.fixed_overflow)
+                        }
+                    }
+                    showSettings()
+                }
+                button(R.string.edge_left){chooseSize("edgeLeft",intArrayOf(0,8,12,16,24,32,48),prefs.getInt("edgeLeft",12),false)}
+                button(R.string.edge_right){chooseSize("edgeRight",intArrayOf(0,8,12,16,24,32,48),prefs.getInt("edgeRight",12),false)}
+                toggle(R.string.restore_reinstalled,workspace.restoreReinstalled){workspace.restoreReinstalled=it;persist()}
+                button(R.string.orientation_mode){
+                    if(!workspace.locked){
+                        val values=arrayOf("AUTO","PORTRAIT","LANDSCAPE")
+                        val labels=arrayOf(getString(R.string.orientation_auto),getString(R.string.orientation_portrait),getString(R.string.orientation_landscape))
+                        AlertDialog.Builder(this).setSingleChoiceItems(labels,values.indexOf(prefs.getString("orientationMode","AUTO"))){d,i->
+                            prefs.edit().putString("orientationMode",values[i]).apply();d.dismiss();applyOrientation()
+                        }.show()
+                    }
+                }
+                button(R.string.collision){
+                    AlertDialog.Builder(this).setSingleChoiceItems(arrayOf(getString(R.string.swap),getString(R.string.append),getString(R.string.shift)),workspace.collision.ordinal){d,i->
+                        if(!workspace.locked){workspace.collision=Collision.values()[i];persist()};d.dismiss()
+                    }.setNegativeButton(android.R.string.cancel,null).show()
+                }
+            }
+            SettingsPage.FOLDERS->{
+                toggle(R.string.quick_enabled,prefs.getBoolean("quickEnabled",true)){prefs.edit().putBoolean("quickEnabled",it).apply()}
+                toggle(R.string.quick_descendants,prefs.getBoolean("quickDescendants",true)){prefs.edit().putBoolean("quickDescendants",it).apply()}
+                toggle(R.string.flat_folder,prefs.getBoolean("flatFolder",false)){prefs.edit().putBoolean("flatFolder",it).apply()}
+                toggle(R.string.quick_row,prefs.getBoolean("quickRow",false)){prefs.edit().putBoolean("quickRow",it).apply()}
+                button(R.string.open_new){currentFolder=Workspace.NEW;render()}
+                button(R.string.open_archive){currentFolder=Workspace.ARCHIVE;render()}
+                button(R.string.add_web){webDialog()}
+            }
+            SettingsPage.SEARCH->{
+                toggle(R.string.search_hidden,workspace.includeHidden){workspace.includeHidden=it;persist()}
+                button(R.string.empty_search){
+                    val modes=EmptySearch.values()
+                    val labels=arrayOf(getString(R.string.search_history),getString(R.string.search_recent),getString(R.string.search_frequent))
+                    val current=modes.indexOfFirst{it.name==prefs.getString("emptySearch","HISTORY")}.coerceAtLeast(0)
+                    AlertDialog.Builder(this).setSingleChoiceItems(labels,current){d,i->prefs.edit().putString("emptySearch",modes[i].name).apply();d.dismiss()}.show()
+                }
+                toggle(R.string.extended_search,prefs.getBoolean("extendedSearch",true)){prefs.edit().putBoolean("extendedSearch",it).apply()}
+                toggle(R.string.system_usage,prefs.getBoolean("systemUsage",false)){v->
+                    prefs.edit().putBoolean("systemUsage",v).apply()
+                    if(v&&!systemUsage.allowed())runCatching{startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))}
+                    if(!v)usageSnapshot=emptyMap()
+                    refresh()
+                }
+                toggle(R.string.recommend_unused,prefs.getBoolean("recommendUnused",false)){prefs.edit().putBoolean("recommendUnused",it).apply()}
+                button(R.string.unused_period){
+                    val values=intArrayOf(7,14,30,60,90,180)
+                    AlertDialog.Builder(this).setSingleChoiceItems(values.map{getString(R.string.days,it)}.toTypedArray(),values.indexOf(prefs.getInt("unusedDays",30))){d,i->
+                        prefs.edit().putInt("unusedDays",values[i]).apply();d.dismiss()
+                    }.show()
+                }
+                button(R.string.unused_recommendations){
+                    if(prefs.getBoolean("recommendUnused",false))recommendations()
+                    else Toast.makeText(this,R.string.enable_recommendations,Toast.LENGTH_SHORT).show()
+                }
+                button(R.string.clear_history){prefs.edit().remove("history").apply()}
+                button(R.string.clear_usage){prefs.edit().remove("launchStats").apply()}
+            }
+            SettingsPage.APPEARANCE->{
+                button(R.string.wallpaper){wallpaper()}
+                toggle(R.string.hide_status,hideStatus()){v->
+                    if(!workspace.locked)prefs.edit().putBoolean("hideStatus",v).apply()
+                    showSettings()
+                }
+                button(R.string.wallpaper_dim){choosePercent()}
+                button(R.string.ui_theme){
+                    val values=arrayOf("DARK","LIGHT")
+                    val labels=arrayOf(getString(R.string.theme_dark),getString(R.string.theme_light))
+                    AlertDialog.Builder(this).setSingleChoiceItems(labels,values.indexOf(prefs.getString("uiTheme","DARK"))){d,i->
+                        prefs.edit().putString("uiTheme",values[i]).apply();d.dismiss();recreate()
+                    }.show()
+                }
+                toggle(R.string.dock_enabled,dockEnabled()){v->
+                    if(!workspace.locked){
+                        prefs.edit().putBoolean("dockEnabled",v).apply()
+                        if(v&&fixedRequested()&&!workspace.fitsRoot(orientation(),geometry().second)){
+                            prefs.edit().putBoolean("dockEnabled",false).apply()
+                            documentMessage(R.string.fixed_overflow)
+                        }
+                    };showSettings()
+                }
+                button(R.string.dock_mode){
+                    val modes=DockMode.values()
+                    val labels=arrayOf(getString(R.string.dock_manual),getString(R.string.search_recent),getString(R.string.search_frequent))
+                    AlertDialog.Builder(this).setSingleChoiceItems(labels,dockMode().ordinal){d,i->
+                        if(!workspace.locked)prefs.edit().putString("dockMode",modes[i].name).apply()
+                        d.dismiss()
+                    }.show()
+                }
+                button(R.string.dock_select){selectDock()}
+                button(R.string.badge_mode){
+                    val modes=BadgeMode.values()
+                    val labels=arrayOf(getString(R.string.badge_off),getString(R.string.badge_dot),getString(R.string.badge_count))
+                    AlertDialog.Builder(this).setSingleChoiceItems(labels,badgeMode().ordinal){d,i->
+                        prefs.edit().putString("badgeMode",modes[i].name).apply()
+                        if(i==0)NotificationBadges.replace(emptyMap())
+                        else if(!NotificationBadges.allowed(this))runCatching{startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))}
+                        d.dismiss()
+                    }.show()
+                }
+                button(R.string.workspace_tint){
+                    val values=arrayOf("SLATE","BLACK","BLUE","GREEN")
+                    val labels=arrayOf(getString(R.string.tint_slate),getString(R.string.tint_black),getString(R.string.tint_blue),getString(R.string.tint_green))
+                    AlertDialog.Builder(this).setSingleChoiceItems(labels,values.indexOf(prefs.getString("workspaceTint","SLATE"))){d,i->
+                        prefs.edit().putString("workspaceTint",values[i]).apply();d.dismiss()
+                    }.show()
+                }
+            }
+            SettingsPage.SYSTEM->{
+                toggle(R.string.other_profiles,prefs.getBoolean("otherProfiles",false)){v->
+                    if(v){
+                        AlertDialog.Builder(this).setMessage(R.string.other_profiles_notice)
+                            .setPositiveButton(android.R.string.ok){_,_->prefs.edit().putBoolean("otherProfiles",true).apply();catalogDirty=true;refresh();showSettings()}
+                            .setNegativeButton(android.R.string.cancel){_,_->showSettings()}.setOnCancelListener{showSettings()}.show()
+                    }else{
+                        prefs.edit().putBoolean("otherProfiles",false).apply()
+                        catalogDirty=true;hideSecondaryUntilScan();refresh();showSettings()
+                    }
+                }
+                button(R.string.default_home){
+                    val roles=getSystemService(RoleManager::class.java)
+                    if(roles.isRoleAvailable(RoleManager.ROLE_HOME)&&!roles.isRoleHeld(RoleManager.ROLE_HOME)) startActivity(roles.createRequestRoleIntent(RoleManager.ROLE_HOME))
+                    else startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
+                }
+            }
+            SettingsPage.DATA->{
+                button(R.string.backup_title){backupMenu()}
+                button(R.string.updates_title){updateMenu()}
+                button(R.string.performance_title){performanceDialog()}
             }
         }
-        button(R.string.collision){
-            AlertDialog.Builder(this).setSingleChoiceItems(arrayOf(getString(R.string.swap),getString(R.string.append),getString(R.string.shift)),workspace.collision.ordinal){d,i->
-                if(!workspace.locked){workspace.collision=Collision.values()[i];persist()};d.dismiss()
-            }.setNegativeButton(android.R.string.cancel,null).show()
+    }
+    private fun applyAccessiblePreset(){
+        if(workspace.locked){documentMessage(R.string.unlock_layout);return}
+        if(fixedRequested()&&!workspace.fitsRoot(orientation(),geometry(56).second)){
+            documentMessage(R.string.fixed_overflow);return
         }
+        prefs.edit().putInt("cellDp",56).putInt("iconDp",32).apply()
+        documentMessage(R.string.accessible_applied)
+        showSettings()
     }
     private fun performanceDialog(){
         fun sample(label:Int,data:PerfSamples):String{
@@ -1186,7 +1241,12 @@ class HomeActivity : Activity() {
             val value=values[i]
             if(affectsCapacity&&fixedRequested()&&!workspace.fitsRoot(orientation(),geometry(value).second)){
                 Toast.makeText(this,R.string.fixed_overflow,Toast.LENGTH_SHORT).show()
-            }else prefs.edit().putInt(key,value).apply()
+            }else{
+                prefs.edit().putInt(key,value).apply()
+                if(key in setOf("edgeLeft","edgeRight")&&fixedRequested()&&!workspace.fitsRoot(orientation(),geometry().second)){
+                    prefs.edit().putInt(key,current).apply();documentMessage(R.string.fixed_overflow)
+                }
+            }
             d.dismiss()
         }.show()
     }
@@ -1561,6 +1621,7 @@ class HomeActivity : Activity() {
     private fun handleBack(){
         if(loadFailed){finish();return}
         if(drag!=null||quickFolder!=null){finishGesture();return}
+        if(settings&&settingsPage!=null){settingsPage=null;showSettings();return}
         if(searching||settings){render();return}
         if(currentFolder!=Workspace.ROOT){currentFolder=workspace.get(currentFolder)?.parent?:Workspace.ROOT;render()}
     }

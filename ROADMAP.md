@@ -1,6 +1,6 @@
 # MVP implementation ledger
 
-Status: 0.1.0-dev.15; opt-in accessible profile catalog, not an MVP release.
+Status: 0.1.0-dev.16; settings navigation and accessibility, not an MVP release.
 
 ## Increment 1 — implemented in source, pending CI/device verification
 - Android project (Kotlin, native Views, API 30–36), GPL-3.0-only, HOME role.
@@ -118,6 +118,13 @@ Status: 0.1.0-dev.15; opt-in accessible profile catalog, not an MVP release.
 - Reconcile only successful nonempty profile scans, preserve temporary unavailable IDs; unavailable extra apps hidden from grid/search/dock/folder quick modes/recommendations, positions remain reserved. Profile broadcasts invalidate extra entries and refresh. No hidden-profile permission or Private Space support.
 - Inventory remains current personal profile only; full layout backups can include additional profile metadata (explicitly disclosed in opt-in dialog). Extra IDs are installation-local: cross-install restore does not automatically rebind work apps. No device proof yet, work profile provisioning/quiet transitions/suspended apps and profile removal cleanup require further testing.
 - Five JVM tests for identity, scoped reconciliation, hidden visibility and collisions. Next: Android QA expansion, accessibility, signed artifact and private-space design separately.
+
+## Increment 16 — settings navigation and accessibility
+- CI 47840751849 green, debug and test APK compilation.
+- Six settings sections: workspace/gestures, folders/shortcuts, search/recommendations, appearance, system/profiles, data/updates/diagnostics. Retain all existing controls; Back returns to sections.
+- 56dp accessibility preset, 48dp minimum settings controls, headings, folder content descriptions, capacity checks for side insets. No automatic changes to compact default.
+- Restrict search editor launch to GO/Enter and fix empty transliteration match. One JVM regression test; one additional Android gesture/settings navigation test (runtime pending).
+- Next: emulator/runtime acceptance, remaining gesture and accessibility gaps, signed artifact, performance measurements.
 
 ## Next increment — core interaction completion
 - Test and refine drag interaction, including multi-touch cancellation, hover target feedback, scrolling and lock; add fixed-workspace capacity constraints and gesture instrumentation.
