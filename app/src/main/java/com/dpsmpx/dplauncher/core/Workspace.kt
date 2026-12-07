@@ -22,6 +22,8 @@ class Workspace {
     private var entries = linkedMapOf<String, Entry>()
     private var removed = linkedMapOf<String, Entry>()
     var restoreReinstalled = true
+    var visibleProfileApps:Set<String> = emptySet()
+    fun visible(e:Entry)=e.kind!=Kind.APP||!ProfileIdentity.secondary(e.id)||e.id in visibleProfileApps
     fun removedSnapshot()=removed.values.toList()
     fun restoreRemoved(data:List<Entry>){removed=LinkedHashMap(data.filter{it.kind==Kind.APP&&it.id !in entries&&it.portrait>=0&&it.landscape>=0}.takeLast(4000).associateBy{it.id})}
     var showNew = true
@@ -37,8 +39,8 @@ class Workspace {
     fun snapshot(): List<Entry> = entries.values.toList()
     fun get(id: String) = entries[id]
     fun children(parent: String, o: Orientation, visibleOnly: Boolean = true): List<Entry> =
-        entries.values.filter { it.parent == parent && (!visibleOnly || parent != ROOT ||
-            (it.id != ARCHIVE && (it.id != NEW || showNew))) }.sortedBy { it.slot(o) }
+        entries.values.filter { it.parent == parent && (!visibleOnly || (visible(it)&&(parent != ROOT ||
+            (it.id != ARCHIVE && (it.id != NEW || showNew))))) }.sortedBy { it.slot(o) }
     fun isArchived(id: String): Boolean {
         var p = entries[id]?.parent ?: return false
         val seen = hashSetOf<String>()
@@ -87,13 +89,13 @@ class Workspace {
         map[id] = Entry(id, kind, label, parent, firstFree(map,parent,Orientation.PORTRAIT), firstFree(map,parent,Orientation.LANDSCAPE))
     }
     // A snapshot must be authoritative for the scanned profile. No automatic reordering.
-    fun reconcile(catalog: List<CatalogItem>, authoritative: Boolean = true, rootCapacity: Int = Int.MAX_VALUE, orientation: Orientation = Orientation.PORTRAIT): Boolean {
+    fun reconcile(catalog: List<CatalogItem>, authoritative: Boolean = true, rootCapacity: Int = Int.MAX_VALUE, orientation: Orientation = Orientation.PORTRAIT, authoritativeScopes:Set<String>?=null, preserveIds:Set<String> = emptySet()): Boolean {
         if (!authoritative || catalog.map { it.id }.toSet().size != catalog.size) return false
         val first = !initialized
         val remembered=LinkedHashMap(removed)
         val ok = transaction { map ->
             val ids = catalog.mapTo(hashSetOf()) { it.id }
-            map.values.filter { it.kind == Kind.APP && it.id !in ids }.forEach { remembered[it.id]=it; map.remove(it.id) }
+            map.values.filter { it.kind == Kind.APP && it.id !in ids && it.id !in preserveIds && (authoritativeScopes==null||ProfileIdentity.removable(it.id,authoritativeScopes,preserveIds)) }.forEach { remembered[it.id]=it; map.remove(it.id) }
             // Allocate slots from per-parent sets; avoid rescanning the entire catalog for each app.
             val occupied=mutableMapOf<Pair<String,Orientation>,MutableSet<Int>>()
             val cursors=mutableMapOf<Pair<String,Orientation>,Int>()
@@ -218,7 +220,7 @@ class Workspace {
             val source=map[id] ?: return@transaction false
             if (source.parent==parent && source.slot(o)==slot) return@transaction true
             val occupied=map.values.firstOrNull { it.parent==parent && it.slot(o)==slot }
-            if (occupied?.id==ARCHIVE || (occupied?.id==NEW && source.parent!=ROOT)) return@transaction false
+            if (occupied?.let{!visible(it)}==true || occupied?.id==ARCHIVE || (occupied?.id==NEW && source.parent!=ROOT)) return@transaction false
             map.remove(id)
             val moving=if(source.parent==parent) source.at(o,slot) else source.copy(parent=parent)
                 .at(o,slot).at(other,firstFree(map,parent,other))
@@ -237,7 +239,7 @@ class Workspace {
                 Collision.SHIFT -> {
                     var n=slot
                     val bySlot=map.values.filter { it.parent==parent }.associateBy { it.slot(o) }
-                    while(n in bySlot && n<capacity) n++
+                    while(n in bySlot && n<capacity){if(bySlot[n]?.let{!visible(it)}==true)return@transaction false;n++}
                     if(n>=capacity) return@transaction false
                     for(k in n-1 downTo slot) { val e=bySlot.getValue(k); map[e.id]=e.at(o,k+1) }
                 }
@@ -261,7 +263,7 @@ class Workspace {
         val result=mutableListOf<Entry>()
         val grouped=entries.values.groupBy{it.parent}
         fun visit(folder: String) {
-            for(e in grouped[folder].orEmpty().filter{folder!=ROOT||(it.id!=ARCHIVE&&(it.id!=NEW||showNew))}.sortedBy{it.slot(o)}) {
+            for(e in grouped[folder].orEmpty().filter{visible(it)&&(folder!=ROOT||(it.id!=ARCHIVE&&(it.id!=NEW||showNew)))}.sortedBy{it.slot(o)}) {
                 if(e.kind!=Kind.FOLDER) result.add(e) else if(descendants) visit(e.id)
             }
         }
@@ -276,5 +278,5 @@ class Workspace {
         return true
     }
     fun search(query:String,aliases:Map<String,List<String>> = emptyMap(),extended:Boolean=true):List<Entry> =
-        SearchMatcher.search(query,entries.values.filter{it.kind!=Kind.FOLDER&&(includeHidden||!isArchived(it.id))},aliases,extended)
+        SearchMatcher.search(query,entries.values.filter{visible(it)&&it.kind!=Kind.FOLDER&&(includeHidden||!isArchived(it.id))},aliases,extended)
 }

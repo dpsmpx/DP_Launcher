@@ -13,7 +13,7 @@ object FolderRows {
         val byParent=workspace.snapshot().groupBy{it.parent}
         val result=mutableListOf<FolderRow>()
         fun visit(folder:Entry){
-            val children=byParent[folder.id].orEmpty().sortedBy{it.slot(orientation)}
+            val children=byParent[folder.id].orEmpty().filter(workspace::visible).sortedBy{it.slot(orientation)}
             val apps=children.filter{it.kind!=Kind.FOLDER}
             if(apps.isNotEmpty()){
                 result.add(FolderRow.Header(folder))

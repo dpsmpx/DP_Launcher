@@ -153,4 +153,8 @@
 <string name="performance_scan">Catalog scan</string>
 <string name="performance_note">Local process-only samples. View preparation is not frame presentation time; PSS is a snapshot, not a peak.</string>
 <string name="performance_reset">Reset samples</string>
+<string name="other_profiles">Show accessible additional Android profiles</string>
+<string name="other_profiles_notice">Accessible work-profile apps appear separately from personal apps. They are hidden when the profile is unavailable. Full backups can contain their labels and positions; identities are tied to this installation. Hidden Private Space is not requested.</string>
+<string name="profile_app_label">%1$s · other profile</string>
+<string name="profile_unavailable">App or profile unavailable</string>
 </resources>

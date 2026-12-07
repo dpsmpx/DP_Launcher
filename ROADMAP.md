@@ -1,6 +1,6 @@
 # MVP implementation ledger
 
-Status: 0.1.0-dev.14; folder recycling and Android QA, not an MVP release.
+Status: 0.1.0-dev.15; opt-in accessible profile catalog, not an MVP release.
 
 ## Increment 1 — implemented in source, pending CI/device verification
 - Android project (Kotlin, native Views, API 30–36), GPL-3.0-only, HOME role.
@@ -111,6 +111,13 @@ Status: 0.1.0-dev.14; folder recycling and Android QA, not an MVP release.
 - Claimed gesture cancellation consumes remaining multi-touch tail rather than forwarding unmatched events.
 - Add AndroidX test-only runner and four instrumented tests: isolated AtomicFile roundtrip/corruption, Android JSON inventory, Android crypto, empty-cell downward search gesture. Regular CI compiles test APK; separate manual disposable Android 35 emulator workflow runs connected tests and uploads reports. No runtime results yet.
 - Remaining: full gesture/SAF/Keystore/device matrix, profile identity, signed release validation. No extra production UI dependencies.
+
+## Increment 15 — accessible additional profiles
+- CI 47838673528 green: 60 JVM tests, lint, debug/test APK compilation. No device workflow dispatched.
+- Opt-in LauncherApps accessible profiles; personal IDs unchanged, extra IDs scoped by installation namespace and Android user serial. Badged icons, profile-aware launch/stats/app details, no cross-profile uninstall intent (use correct app details).
+- Reconcile only successful nonempty profile scans, preserve temporary unavailable IDs; unavailable extra apps hidden from grid/search/dock/folder quick modes/recommendations, positions remain reserved. Profile broadcasts invalidate extra entries and refresh. No hidden-profile permission or Private Space support.
+- Inventory remains current personal profile only; full layout backups can include additional profile metadata (explicitly disclosed in opt-in dialog). Extra IDs are installation-local: cross-install restore does not automatically rebind work apps. No device proof yet, work profile provisioning/quiet transitions/suspended apps and profile removal cleanup require further testing.
+- Five JVM tests for identity, scoped reconciliation, hidden visibility and collisions. Next: Android QA expansion, accessibility, signed artifact and private-space design separately.
 
 ## Next increment — core interaction completion
 - Test and refine drag interaction, including multi-touch cancellation, hover target feedback, scrolling and lock; add fixed-workspace capacity constraints and gesture instrumentation.

@@ -1,4 +1,4 @@
-# MVP acceptance matrix — dev.14
+# MVP acceptance matrix — dev.15
 
 Source-level coverage is not Android acceptance. No physical-device or signed-release results asserted here.
 
@@ -10,7 +10,7 @@ Source-level coverage is not Android acceptance. No physical-device or signed-re
 | AT04 | Atomic store + undo journal fault simulations | Kill process during import, restart/reboot, corrupt file |
 | AT05 | Restore validation and transaction | SAF cross-DPI, missing packages, cancel and provider failure |
 | AT06 | Update policy tests | HTTP errors, bad signature, real signed upgrade, cancel installer |
-| AT07 | Current profile only | Work/private profiles and suspended apps not complete |
+| AT07 | Opt-in accessible profiles, scoped reconciliation, quiet/unavailable filtering and five JVM tests | Work profile provisioning/quiet mode, OEM behavior and suspended apps; hidden Private Space remains unsupported |
 | AT08 | Grid geometry/edge inset tests | HyperOS, gesture/3-button navigation, font scale, TalkBack |
 | AT09 | System wallpaper/tint | Live wallpaper lifecycle; later own media/DSL |
 | AT10 | Catalog stress, recycled grid/search, bounded local diagnostic samples | Measure startup, search, folder, PSS and frame times |

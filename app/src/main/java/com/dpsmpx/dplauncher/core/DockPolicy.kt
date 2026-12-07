@@ -5,7 +5,7 @@ enum class DockMode { MANUAL, RECENT, FREQUENT }
 enum class BadgeMode { OFF, DOT, COUNT }
 object DockPolicy {
     fun entries(w:Workspace,mode:DockMode,ids:List<String>,stats:Map<String,LaunchStat>,capacity:Int):List<Entry>{
-        val available=w.snapshot().filter{it.kind!=Kind.FOLDER&&!w.isArchived(it.id)}
+        val available=w.snapshot().filter{w.visible(it)&&it.kind!=Kind.FOLDER&&!w.isArchived(it.id)}
         val n=capacity.coerceIn(0,12)
         return when(mode){
             DockMode.MANUAL->{val byId=available.associateBy{it.id};ids.distinct().mapNotNull{byId[it]}.take(n)}

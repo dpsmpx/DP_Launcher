@@ -153,4 +153,8 @@
 <string name="performance_scan">Сканирование каталога</string>
 <string name="performance_note">Локальные измерения за текущий процесс. Подготовка View не равна времени вывода кадра; PSS — снимок, не пик.</string>
 <string name="performance_reset">Сбросить замеры</string>
+<string name="other_profiles">Показывать доступные дополнительные профили Android</string>
+<string name="other_profiles_notice">Приложения доступных рабочих профилей будут показаны отдельно от личных. При отключении профиля они скрываются. Полная резервная копия может содержать названия и позиции этих приложений; идентификаторы привязаны к текущей установке. Скрытое Private Space не запрашивается.</string>
+<string name="profile_app_label">%1$s · другой профиль</string>
+<string name="profile_unavailable">Приложение или его профиль недоступны</string>
 </resources>
