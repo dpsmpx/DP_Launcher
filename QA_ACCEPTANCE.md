@@ -111,3 +111,5 @@ No release or full acceptance claimed. Historical per-increment notes above desc
 Dev.45 CI 47910815668 green; Device QA 47910815663 50/51 passed, Media3 watchdog after 25s without muxer sample. Dev.46 attempts software-prioritized decoder and retains real test, adds DSL styling/grid and privacy renderer tests. New CI pending.
 
 Dev.46 Android CI 47912834988 / Device QA 47912834922 failed Kotlin compilation (setDecoderFactory unavailable in Media3 1.8.1). Dev.47 uses verified upstream asset loader API; prior export runtime issue and new DSL tests still await execution. No test disabled.
+
+Dev.47 Android CI 47913803902 green; Device QA 47913803418 failed one real transform (25s muxer watchdog even with software decoder). Dev.48 preserves primary attempt, exercises independent native CPU fallback for bounded short clips and validates actual decoded output; adds separate fallback and pure policy tests. CI pending. Do not equate fallback success with primary Media3 success.

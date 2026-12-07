@@ -1,0 +1,51 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package com.dpsmpx.dplauncher.core
+
+/** A deliberately bounded CPU fallback, not an unrestricted second transcoder. */
+internal object ShortVideoPolicy{
+    const val MAX_MS=10_000L
+    const val MAX_PIXELS=1280*720
+    const val MAX_INPUT_PIXELS=3840*2160
+    const val MAX_FRAMES=300
+    const val MAX_SOURCE_SAMPLES=2400
+    fun eligible(size:Pair<Int,Int>,clip:VideoClip,fps:Int):Boolean=
+        VideoConversionOptions.validDimensions(size)&&size.first.toLong()*size.second<=MAX_PIXELS&&
+            clip.startMs>=0&&clip.durationMs in 1..MAX_MS&&fps in 1..30
+    /** Sort presentation timestamps (including B frames), never fabricate/interpolate a frame.
+     * Grid bins select at most one existing source sample; output starts at the first chosen frame.
+     */
+    fun select(samples:List<Long>,clip:VideoClip,fps:Int):List<Long>{
+        require(clip.startMs in 0..VideoPolicy.MAX_SOURCE_DURATION_MS&&clip.endMs<=VideoPolicy.MAX_SOURCE_DURATION_MS)
+        require(clip.durationMs in 1..MAX_MS&&fps in 1..30&&samples.size<=MAX_SOURCE_SAMPLES)
+        val start=clip.startMs*1000;val end=clip.endMs*1000
+        val selected=ArrayList<Long>()
+        var previous=-1L
+        for(pts in samples.distinct().sorted()){
+            if(pts<start||pts>=end)continue
+            val bin=(pts-start)*fps/1_000_000L
+            if(bin!=previous){selected.add(pts);previous=bin}
+        }
+        require(selected.isNotEmpty()&&selected.size<=MAX_FRAMES)
+        return selected
+    }
+    fun rgbToI420(pixels:IntArray,w:Int,h:Int,target:ByteArray){
+        require(w>=2&&h>=2&&w%2==0&&h%2==0&&w.toLong()*h<=MAX_PIXELS)
+        val area=w*h
+        require(pixels.size==area&&target.size==area*3/2)
+        for(i in pixels.indices){
+            val p=pixels[i];val r=p ushr 16 and 255;val g=p ushr 8 and 255;val b=p and 255
+            target[i]=(((66*r+129*g+25*b+128) shr 8)+16).coerceIn(16,235).toByte()
+        }
+        for(y in 0 until h step 2)for(x in 0 until w step 2){
+            var r=0;var g=0;var b=0
+            for(dy in 0..1)for(dx in 0..1){
+                val p=pixels[(y+dy)*w+x+dx]
+                r+=p ushr 16 and 255;g+=p ushr 8 and 255;b+=p and 255
+            }
+            r=(r+2)/4;g=(g+2)/4;b=(b+2)/4
+            val i=y/2*(w/2)+x/2
+            target[area+i]=(((-38*r-74*g+112*b+128) shr 8)+128).coerceIn(16,240).toByte()
+            target[area+area/4+i]=(((112*r-94*g-18*b+128) shr 8)+128).coerceIn(16,240).toByte()
+        }
+    }
+}

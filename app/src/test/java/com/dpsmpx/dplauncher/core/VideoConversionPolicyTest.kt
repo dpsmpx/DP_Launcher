@@ -13,6 +13,21 @@ class VideoConversionPolicyTest{
         val (a,b)=options.dimensions(8000,6000)
         assertTrue(a<=VideoPolicy.MAX_SIDE&&b<=VideoPolicy.MAX_SIDE&&a.toLong()*b<=VideoPolicy.MAX_PIXELS)
     }
+    @Test fun shortFallbackBoundsTimestampOrderAndColors(){
+        val clip=VideoClip(100,400)
+        assertTrue(ShortVideoPolicy.eligible(128 to 192,clip,10))
+        assertFalse(ShortVideoPolicy.eligible(1080 to 2400,clip,10))
+        assertFalse(ShortVideoPolicy.eligible(128 to 192,VideoClip(0,10001),10))
+        assertFalse(ShortVideoPolicy.eligible(128 to 192,clip,60))
+        assertEquals(listOf(100_000L,200_000L,300_000L),ShortVideoPolicy.select(listOf(0L,400_000L,200_000L,100_000L,300_000L,100_000L),clip,10))
+        val data=ByteArray(6)
+        ShortVideoPolicy.rgbToI420(IntArray(4){0xffff0000.toInt()},2,2,data)
+        assertTrue(data.take(4).all{(it.toInt() and 255)==82})
+        assertEquals(90,data[4].toInt() and 255);assertEquals(240,data[5].toInt() and 255)
+        ShortVideoPolicy.rgbToI420(IntArray(4){0xff000000.toInt()},2,2,data)
+        assertTrue(data.take(4).all{(it.toInt() and 255)==16})
+        assertEquals(128,data[4].toInt() and 255);assertEquals(128,data[5].toInt() and 255)
+    }
     @Test fun outputMustMatchLoopAndFrameBudget(){
         val clip=VideoClip(1000,5000)
         assertTrue(clip.acceptsOutput(4_000_000,120,30))

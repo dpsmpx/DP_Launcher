@@ -1,6 +1,6 @@
 # MVP implementation ledger
 
-Status: 0.1.0-dev.47; latest fully verified dev.44, Media3 integration fix, not an MVP release.
+Status: 0.1.0-dev.48; latest fully verified dev.44, bounded native video fallback, not an MVP release.
 
 ## Increment 1 — implemented in source, pending CI/device verification
 - Android project (Kotlin, native Views, API 30–36), GPL-3.0-only, HOME role.
@@ -330,3 +330,6 @@ Engineering choices: AGP 8.13.2, Gradle 8.13, Kotlin 2.2.21, JDK 17, no UI depen
 
 ## Increment 47 — Media3 API compatibility
 - Dev.46 Android CI 47912834988 and Device QA 47912834922 both failed at compileDebugKotlin, unresolved setDecoderFactory (VideoTranscode.kt:29). Verified upstream androidx/media tag 1.8.1: DefaultAssetLoaderFactory(Context, Codec.DecoderFactory, Clock, nullable LogSessionId), Transformer.Builder.setAssetLoaderFactory. Wire the same decoder factory and fallback policy through the supported API. Keep Media3 version, all DSL additions, watchdog, actual export test and output verification. Include exception cause in instrumentation failure message for future runtime diagnosis. No tests removed. New CI pending; the earlier runtime muxer stall is not yet resolved by evidence.
+
+## Increment 48 — independent short-loop fallback
+- Dev.47 Android CI 47913803902 green; Device QA 47913803418 failed only real Media3 transform. Artifact 16102885296 confirms c2.android.avc.decoder configured but no encoder startup, watchdog after 25s. Software priority alone insufficient; exact surface/decoder cause not established. Media3 normal and software retry remain. Enable Media3 tracing in the real instrumented test. Add independent production CPU path after export errors: timestamp selection via MediaExtractor (sort reordered samples, one per FPS bin), retrieve actual frames via MediaMetadataRetriever, crop or fit with Canvas into reusable bitmap, limited-range I420 BT.601 and buffer-input native MediaCodec AVC/MediaMuxer. No audio, no GL surface, no dependency upgrade. Explicit small-SDR-loop limits: <=10 s, <=921600 output pixels, <=30 FPS, <=8.3M input pixels, <=300 selected frames, <=2400 scanned samples, 90s processing deadline checked between native calls; no silent resolution change. Frame retriever approximate seeking and OEM encoder input format support remain limitations. Native calls cannot be guaranteed to interrupt instantly. Existing output validation and staged activation retained. Test same original failure input and validate final actual output even if fallback used; new dedicated real fallback letterbox test + JVM time/color/budget test. No skip. A fallback pass does not prove Media3 primary path fixed; record it separately. New CI pending. Signed release still blocked on acceptance.

@@ -199,12 +199,36 @@ internal class VideoConversion(
                             progressView?.isIndeterminate=true
                             progressLabel?.setText(R.string.video_conversion_retry)
                             main.post{startExport(clip,true)}
-                        }else fail()
+                        }else startShortFallback(clip)
                     }
                 },software)
             transformer=instance;exportStarted=android.os.SystemClock.elapsedRealtime()
             instance.start(edited,output.absolutePath);main.post(poll)
-        }catch(e:Exception){fail()}
+        }catch(e:Exception){
+            android.util.Log.w("DPLauncher","Video exporter setup failed",e)
+            transformer=null;main.removeCallbacks(poll)
+            if(!software)main.post{startExport(clip,true)} else startShortFallback(clip)
+        }
+    }
+    private fun startShortFallback(clip:VideoClip){
+        if(closed)return
+        if(!ShortVideoPolicy.eligible(size,clip,options.fps)){fail();return}
+        progressLabel?.setText(R.string.video_conversion_cpu)
+        progressView?.isIndeterminate=false
+        progressView?.progress=0
+        worker.execute{
+            val result=runCatching{
+                ShortVideoTranscode.export(source,output,options,size,clip){value->
+                    if(!closed)main.post{if(!closed)progressView?.progress=value}
+                }
+                VideoTranscode.verify(output,size,clip,options)
+                output.inputStream().use{VideoWallpaperStore.stage(activity.applicationContext,it).first}
+            }
+            main.post{
+                if(closed){result.getOrNull()?.let{VideoWallpaperStore.delete(activity,it)};directory.deleteRecursively();return@post}
+                result.onFailure{android.util.Log.w("DPLauncher","Bounded CPU video fallback failed",it);fail()}.onSuccess{complete(it)}
+            }
+        }
     }
     private fun fail(){
         if(!closed&&!activity.isFinishing&&!activity.isDestroyed)Toast.makeText(activity,R.string.video_conversion_failed,Toast.LENGTH_LONG).show()

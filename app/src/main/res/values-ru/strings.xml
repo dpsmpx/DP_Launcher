@@ -301,4 +301,5 @@
     <string name="wallpaper_dsl_copy">Копировать инструкцию для ИИ</string>
     <string name="wallpaper_dsl_copied">Инструкция скопирована</string>
     <string name="video_conversion_retry">Повтор с программным декодером…</string>
+    <string name="video_conversion_cpu">Резервная обработка кадров (CPU)…</string>
 </resources>

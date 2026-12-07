@@ -301,4 +301,5 @@
     <string name="wallpaper_dsl_copy">Copy instructions for AI</string>
     <string name="wallpaper_dsl_copied">Instructions copied</string>
     <string name="video_conversion_retry">Retrying with software decoder…</string>
+    <string name="video_conversion_cpu">Fallback frame conversion (CPU)…</string>
 </resources>

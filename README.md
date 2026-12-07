@@ -4,7 +4,7 @@ Lightweight, local-first Android launcher. Android 11+, target SDK 36. GPL-3.0-o
 
 [Requirements / требования](RESEARCH_AND_REQUIREMENTS.md) · [Roadmap](ROADMAP.md)
 
-**0.1.0-dev.47 — Media3 decoder integration fix, not a finished MVP.**
+**0.1.0-dev.48 — bounded native video fallback, not a finished MVP.**
 Native HOME, personal and opt-in accessible additional-profile catalog, workspace persistence, basic grid/folders and search. Includes drag, continuous folder gestures, backup, optional dock/badges, widgets, icon packs, algorithmic and media wallpapers. Dev.44 Android CI and Android 15 emulator QA passed. Physical-device verification and a signed candidate remain pending; do not use as a sole launcher yet.
 
 Build: JDK 17, Android SDK 36, Gradle 8.13. Run `gradle :app:testDebugUnitTest :app:assembleDebug`.
@@ -49,3 +49,5 @@ Dev.45: shared Media3 export and actual-output validation, retained explicit res
 Dev.46: in-app offline script syntax guide and copy-for-AI, per-value styling, formats, static text, optional snap and custom Matrix grid; Media3 software decoder retry. Dev.45 Android CI green; device smoke failed on muxer watchdog. New CI pending.
 
 Dev.47: fix dev.46 compilation by connecting the custom decoder through DefaultAssetLoaderFactory and Transformer.Builder.setAssetLoaderFactory, verified against Media3 1.8.1 source. Software-priority retry and full transcode test retained. New CI pending.
+
+Dev.48: real bounded CPU frame-to-AVC fallback after Media3 errors, short SDR loops only (10s, 921600 output pixels, <=30 FPS); no automatic quality reduction. Dev.47 compiled and JVM/lint passed; emulator still stalled before encoder startup. New CI pending.
