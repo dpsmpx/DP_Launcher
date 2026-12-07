@@ -80,6 +80,10 @@ class HomeActivity : Activity() {
     private var floating:ImageView?=null
     private var hint:TextView?=null
     private var folderScroll:ScrollView?=null
+    private var quickScroll:ScrollView?=null
+    private var quickTick:Runnable?=null
+    private var downBlank=false
+    private var swipeOriginX=0f
     private var lastX=0f; private var lastY=0f
     private data class Target(val type:String,val id:String="",val slot:Int=-1,val activity:Int=-1)
     private val targets=linkedMapOf<View,Target>()
@@ -90,19 +94,31 @@ class HomeActivity : Activity() {
     private var originalBackground:android.graphics.drawable.Drawable?=null
     private var refreshAfterGesture=false
     private val prefs by lazy { getSharedPreferences("ui",MODE_PRIVATE) }
+    private val backupSettingsListener=android.content.SharedPreferences.OnSharedPreferenceChangeListener{_,key->
+        if(key in setOf("quickEnabled","quickDescendants","flatFolder","quickRow","fixedDesktop","independentLayout","extendedSearch","recommendUnused","cellDp","iconDp","unusedDays","emptySearch","aliases","edgeAuto","edgeLeft","edgeRight"))runCatching{AutoBackup.changed(this)}
+    }
     private fun dp(v:Int)=(v*resources.displayMetrics.density+.5f).toInt()
     private fun orientation()=if(prefs.getBoolean("independentLayout",true)&&resources.configuration.orientation==Configuration.ORIENTATION_LANDSCAPE) Orientation.LANDSCAPE else Orientation.PORTRAIT
     private fun cellDp()=prefs.getInt("cellDp",48).coerceIn(40,72)
     private fun iconDp()=prefs.getInt("iconDp",32).coerceIn(20,40)
     private fun fixedRequested()=prefs.getBoolean("fixedDesktop",false)
-    private fun geometry(cell:Int=cellDp()):Pair<Int,Int>{
+    private fun edgePadding(insets:WindowInsets):Pair<Int,Int>{
+        val bars=insets.getInsetsIgnoringVisibility(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+        val gestures=insets.getInsets(WindowInsets.Type.systemGestures())
+        val auto=prefs.getBoolean("edgeAuto",true)
+        val left=WorkspaceGeometry.edge(dp(6),gestures.left,dp(prefs.getInt("edgeLeft",12).coerceIn(0,48)),auto)
+        val right=WorkspaceGeometry.edge(dp(6),gestures.right,dp(prefs.getInt("edgeRight",12).coerceIn(0,48)),auto)
+        return maxOf(left,bars.left+dp(6)) to maxOf(right,bars.right+dp(6))
+    }
+    private fun gridMetrics(cell:Int=cellDp()):GridMetrics{
         val metrics=windowManager.currentWindowMetrics
         val inset=metrics.windowInsets.getInsetsIgnoringVisibility(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
-        val w=metrics.bounds.width()-inset.left-inset.right-dp(12)
+        val (left,right)=edgePadding(metrics.windowInsets)
+        val w=metrics.bounds.width()-left-right
         val h=metrics.bounds.height()-inset.top-inset.bottom-dp(12)
-        val cols=maxOf(1,w/dp(cell))
-        return cols to (cols*maxOf(1,h/dp(cell)))
+        return WorkspaceGeometry.measure(w,h,dp(cell))
     }
+    private fun geometry(cell:Int=cellDp()):Pair<Int,Int> = gridMetrics(cell).let{it.columns to it.capacity}
     private fun capacityFor(folder:String)=if(folder==Workspace.ROOT)rootCapacity else Int.MAX_VALUE
     private val callback=object: LauncherApps.Callback(){
         override fun onPackageAdded(packageName:String,user:android.os.UserHandle){refresh()}
@@ -125,6 +141,7 @@ class HomeActivity : Activity() {
         try { workspace=store.load() } catch(e:Exception){ loadFailed=true; setContentView(TextView(this).apply{text="Workspace recovery required. Existing data was not overwritten."}); return }
         render()
         launcher.registerCallback(callback)
+        prefs.registerOnSharedPreferenceChangeListener(backupSettingsListener)
         refresh()
         receivePin(intent)
         runCatching{AutoBackup.schedule(this)}
@@ -135,7 +152,7 @@ class HomeActivity : Activity() {
     } }
     override fun onNewIntent(intent:Intent){super.onNewIntent(intent); if(!loadFailed){clearGesture(); currentFolder=Workspace.ROOT; searching=false; settings=false; render();receivePin(intent) }}
     override fun onPause(){ clearGesture(); super.onPause() }
-    override fun onDestroy(){ if(Build.VERSION.SDK_INT>=33)platformBack?.let{onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it)}; handler.removeCallbacksAndMessages(null); if(::launcher.isInitialized && !loadFailed) launcher.unregisterCallback(callback); worker.shutdownNow(); documentWorker.shutdownNow(); super.onDestroy() }
+    override fun onDestroy(){ if(Build.VERSION.SDK_INT>=33)platformBack?.let{onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it)}; handler.removeCallbacksAndMessages(null); if(::launcher.isInitialized && !loadFailed){launcher.unregisterCallback(callback);prefs.unregisterOnSharedPreferenceChangeListener(backupSettingsListener)}; worker.shutdownNow(); documentWorker.shutdownNow(); super.onDestroy() }
     private fun category(info:LauncherActivityInfo):String?=when(info.applicationInfo.category){
         ApplicationInfo.CATEGORY_GAME -> getString(R.string.games)
         ApplicationInfo.CATEGORY_AUDIO,ApplicationInfo.CATEGORY_VIDEO,ApplicationInfo.CATEGORY_IMAGE -> getString(R.string.media)
@@ -194,7 +211,8 @@ class HomeActivity : Activity() {
         root.setOnApplyWindowInsetsListener { v,insets ->
             val bars=insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
             val ime=insets.getInsets(WindowInsets.Type.ime())
-            v.setPadding(bars.left+dp(6),bars.top+dp(6),bars.right+dp(6),maxOf(bars.bottom,ime.bottom)+dp(6))
+            val (left,right)=if(!searching&&!settings)edgePadding(insets) else (bars.left+dp(6) to bars.right+dp(6))
+            v.setPadding(left,bars.top+dp(6),right,maxOf(bars.bottom,ime.bottom)+dp(6))
             insets
         }
         root.requestApplyInsets()
@@ -231,8 +249,9 @@ class HomeActivity : Activity() {
     }
     private fun render(){
         searching=false;settings=false;resetRoot()
-        val cols=geometry().first
-        val physicalCapacity=geometry().second
+        val metrics=gridMetrics()
+        val cols=metrics.columns
+        val physicalCapacity=metrics.capacity
         rootCapacity=if(fixedRequested()&&workspace.fitsRoot(orientation(),physicalCapacity))physicalCapacity else Int.MAX_VALUE
         if(currentFolder!=Workspace.ROOT) root.addView(text(workspace.get(currentFolder)?.let(::label)?: "").apply{
             setOnClickListener{currentFolder=workspace.get(currentFolder)?.parent?:Workspace.ROOT;render()}
@@ -267,10 +286,11 @@ class HomeActivity : Activity() {
         val items=workspace.children(currentFolder,orientation())
         val bySlot=items.associateBy { it.slot(orientation()) }
         val last=(items.maxOfOrNull{it.slot(orientation())}?:-1)+1
-        val count=if(currentFolder==Workspace.ROOT&&rootCapacity!=Int.MAX_VALUE)rootCapacity else maxOf(cols*2,((last+cols-1)/cols+1)*cols)
+        val desktop=currentFolder==Workspace.ROOT
+        val count=if(desktop)metrics.count(last,rootCapacity!=Int.MAX_VALUE) else maxOf(cols*2,((last+cols-1)/cols+1)*cols)
         for(i in 0 until count){
             val e=bySlot[i];val child=if(e==null) View(this) else icon(e)
-            val lp=GridLayout.LayoutParams(GridLayout.spec(i/cols),GridLayout.spec(i%cols,1f)).apply{width=0;height=dp(cellDp())}
+            val lp=GridLayout.LayoutParams(GridLayout.spec(i/cols),GridLayout.spec(i%cols,1f)).apply{width=0;height=if(desktop)metrics.heightAt(i) else dp(cellDp())}
             grid.addView(child,lp);cells[i]=child
             if(e!=null){child.setOnClickListener{open(e)}}else child.setOnLongClickListener{emptyMenu();true}
         }
@@ -466,6 +486,12 @@ class HomeActivity : Activity() {
         }
         button(R.string.cell_size){chooseSize("cellDp",intArrayOf(40,48,56,64,72),cellDp(),true)}
         button(R.string.icon_size){chooseSize("iconDp",intArrayOf(20,24,28,32,36,40),iconDp(),false)}
+        toggle(R.string.edge_auto,prefs.getBoolean("edgeAuto",true)){v->
+            if(!workspace.locked)prefs.edit().putBoolean("edgeAuto",v).apply()
+            showSettings()
+        }
+        button(R.string.edge_left){chooseSize("edgeLeft",intArrayOf(0,8,12,16,24,32,48),prefs.getInt("edgeLeft",12),false)}
+        button(R.string.edge_right){chooseSize("edgeRight",intArrayOf(0,8,12,16,24,32,48),prefs.getInt("edgeRight",12),false)}
         button(R.string.empty_search){
             val modes=EmptySearch.values()
             val labels=arrayOf(getString(R.string.search_history),getString(R.string.search_recent),getString(R.string.search_frequent))
@@ -748,7 +774,7 @@ class HomeActivity : Activity() {
         cancelHold();hoverTick?.let{handler.removeCallbacks(it)};hoverTick=null
         clearHighlight()
         overlay?.let{if(::surface.isInitialized)surface.removeView(it)}
-        overlay=null;floating=null;hint=null;folderScroll=null;targets.clear()
+        overlay=null;floating=null;hint=null;folderScroll=null;quickScroll=null;quickTick?.let{handler.removeCallbacks(it)};quickTick=null;targets.clear()
         drag=null;quickFolder=null;hovered=null;downEntry=null;expanded=false
         tracking=false;gestureClaimed=false;pointer=-1
     }
@@ -843,18 +869,20 @@ class HomeActivity : Activity() {
             DropAction.SWAP->R.string.swap;DropAction.APPEND_DISPLACED->R.string.append;DropAction.SHIFT->R.string.shift
         })
     }
+    private fun scrollAtEdge(sc:ScrollView?,x:Float,y:Float){
+        if(sc==null||!visibleAt(sc,x,y))return
+        val loc=IntArray(2);sc.getLocationOnScreen(loc)
+        val edge=dp(30)
+        if(y<loc[1]+edge)sc.scrollBy(0,-dp(24))
+        else if(y>loc[1]+sc.height-edge)sc.scrollBy(0,dp(24))
+    }
     private fun scheduleHover(){
         hoverTick?.let{handler.removeCallbacks(it)}
         hoverTick=Runnable{
             if(drag!=null){
                 // Keep hover time advancing even when the finger is stationary.
-                val sc=folderScroll
-                if(sc!=null&&visibleAt(sc,lastX,lastY)){
-                    val loc=IntArray(2);sc.getLocationOnScreen(loc)
-                    val edge=dp(30)
-                    if(lastY<loc[1]+edge)sc.scrollBy(0,-dp(24))
-                    else if(lastY>loc[1]+sc.height-edge)sc.scrollBy(0,dp(24))
-                }
+                if(folderScroll?.let{visibleAt(it,lastX,lastY)}==true)scrollAtEdge(folderScroll,lastX,lastY)
+                else scrollAtEdge(gridScroll,lastX,lastY)
                 updateDrag(lastX,lastY,false);scheduleHover()
             }
         }.also{handler.postDelayed(it,60)}
@@ -933,10 +961,18 @@ class HomeActivity : Activity() {
             val v=icon(e);targets[v]=Target("quick",e.id)
             grid.addView(v,GridLayout.LayoutParams(GridLayout.spec(i/5),GridLayout.spec(i%5,1f)).apply{width=0;height=dp(54)})
         }
-        panel.addView(ScrollView(this).apply{addView(grid)},LinearLayout.LayoutParams(-1,0,1f))
+        val sc=ScrollView(this).apply{addView(grid)};quickScroll=sc
+        panel.addView(sc,LinearLayout.LayoutParams(-1,0,1f))
         layer.addView(panel,FrameLayout.LayoutParams(-1,(surface.height*.65f).toInt(),Gravity.TOP).apply{
             topMargin=root.paddingTop+dp(6);leftMargin=root.paddingLeft+dp(6);rightMargin=root.paddingRight+dp(6)
         })
+        quickTick=object:Runnable{
+            override fun run(){
+                if(quickFolder==null)return
+                scrollAtEdge(quickScroll,lastX,lastY);updateQuick(lastX,lastY)
+                handler.postDelayed(this,60)
+            }
+        }.also{handler.postDelayed(it,60)}
     }
     private fun updateQuick(x:Float,y:Float){
         val pair=targets.entries.firstOrNull{visibleAt(it.key,x,y)}
@@ -952,11 +988,14 @@ class HomeActivity : Activity() {
             if(searching||settings||!ready)return super.dispatchTouchEvent(ev)
             tracking=true;pointer=ev.getPointerId(0);downX=ev.rawX;downY=ev.rawY
             lastX=downX;lastY=downY;downAt=ev.downTime;downEntry=entryAt(downX,downY)
+            downBlank=downEntry==null&&visibleAt(root,downX,downY)
+            swipeOriginX=downX
             val e=downEntry
             if(e!=null&&!workspace.locked){
                 hold=Runnable{if(tracking&&!gestureClaimed)beginDrag(e,false)}.also{handler.postDelayed(it,DropPlan.HOLD_MS)}
             }
-            return super.dispatchTouchEvent(ev)
+            val handled=super.dispatchTouchEvent(ev)
+            return handled||tracking
         }
         if(!tracking)return super.dispatchTouchEvent(ev)
         if(ev.actionMasked==MotionEvent.ACTION_POINTER_DOWN||ev.actionMasked==MotionEvent.ACTION_CANCEL){
@@ -969,7 +1008,7 @@ class HomeActivity : Activity() {
         if(ev.actionMasked==MotionEvent.ACTION_MOVE){
             lastX=x;lastY=y
             if(drag!=null){
-                if(!expanded&&x-downX< -dp(35)&&kotlin.math.abs(x-downX)>kotlin.math.abs(y-downY)*1.25f)showDragActions()
+                if(!expanded&&x-swipeOriginX< -dp(18)&&kotlin.math.abs(x-swipeOriginX)>kotlin.math.abs(y-downY)*1.25f)showDragActions()
                 updateDrag(x,y);return true
             }
             if(quickFolder!=null){updateQuick(x,y);return true}
@@ -981,10 +1020,10 @@ class HomeActivity : Activity() {
             val top=downY>=pos[1]+root.paddingTop&&downY<=pos[1]+root.paddingTop+dp(60)
             val e=downEntry
             when{
-                e!=null&&!workspace.locked&&dx< -dp(26)&&-dx>kotlin.math.abs(dy)*1.35f->{beginDrag(e,true);return true}
+                e!=null&&!workspace.locked&&dx< -dp(18)&&-dx>kotlin.math.abs(dy)*1.35f->{beginDrag(e,true);return true}
                 e?.kind==Kind.FOLDER&&prefs.getBoolean("quickEnabled",true)&&dy< -dp(26)&&-dy>kotlin.math.abs(dx)*1.35f->{beginQuick(e);updateQuick(x,y);return true}
-                currentFolder==Workspace.ROOT&&top&&dy>dp(40)&&dy>kotlin.math.abs(dx)*1.5f->{cancelChild();gestureClaimed=true;search();return true}
-                currentFolder==Workspace.ROOT&&dx>dp(55)&&dx>kotlin.math.abs(dy)*1.5f->{cancelChild();gestureClaimed=true;showSettings();return true}
+                WorkspaceGeometry.searchSwipe(currentFolder==Workspace.ROOT,top,downBlank,dx,dy,dp(32).toFloat())->{cancelChild();gestureClaimed=true;search();return true}
+                currentFolder==Workspace.ROOT&&dx>dp(42)&&dx>kotlin.math.abs(dy)*1.5f->{cancelChild();gestureClaimed=true;showSettings();return true}
             }
         }
         if(ev.actionMasked==MotionEvent.ACTION_UP){

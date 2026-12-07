@@ -94,4 +94,7 @@
 <string name="backup_auto_encrypted">Encrypt automatic copies (Keystore)</string>
 <string name="backup_last">Last successful backup</string>
 <string name="backup_disable_encryption">Future automatic copies will be unencrypted. Existing copies will not change.</string>
+<string name="edge_auto">Respect system edge gestures</string>
+<string name="edge_left">Left grid inset (dp)</string>
+<string name="edge_right">Right grid inset (dp)</string>
 </resources>

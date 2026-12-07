@@ -1,6 +1,6 @@
 # MVP implementation ledger
 
-Status: 0.1.0-dev.7; encrypted and automatic backup increment, not an MVP release.
+Status: 0.1.0-dev.8; workspace gesture refinement, not an MVP release.
 
 ## Increment 1 — implemented in source, pending CI/device verification
 - Android project (Kotlin, native Views, API 30–36), GPL-3.0-only, HOME role.
@@ -56,6 +56,13 @@ Status: 0.1.0-dev.7; encrypted and automatic backup increment, not an MVP releas
 - Opt-in persisted JobScheduler periodic and coalesced change-trigger jobs, internal rotation (default 7 copies), status and local copy restore/share. Layout persistence schedules change job. Android schedules best-effort, not exact alarms. No foreground service.
 - Read-only scoped content URI provider for explicit Android Sharesheet, cache expiry on subsequent share. Three JVM crypto tests. Existing plaintext copies are not retroactively encrypted.
 - Pending: external SAF directory for automatic backups, settings-only change triggers, notification on failed job, cross-store crash atomicity, password rotation/recovery UI and Android runtime verification. Internal pre-import recovery remains plaintext inside app sandbox.
+
+## Increment 8 — owner device feedback and workspace refinement
+- CI 47826095712 green: tests, lint, APK and artifact.
+- Owner feedback U40–U42: search downward swipe from any empty desktop position or upper area; full available grid height even with few icons; independent left/right adjustable padding, default automatic system-gesture insets plus 12dp; shorter left-swipe threshold 18dp; no forced back gesture exclusion.
+- Grid fills viewport including bottom remainder; drag auto-scroll on workspace and folder list; continuous folder chooser edge auto-scroll. Four pure geometry/gesture tests.
+- Included edge preferences in backup and coalesced settings-change backups for portable settings; external SAF directory still pending.
+- Physical device verification of OEM gesture arbitration, screen inset geometry and rotation remains required.
 
 ## Next increment — core interaction completion
 - Test and refine drag interaction, including multi-touch cancellation, hover target feedback, scrolling and lock; add fixed-workspace capacity constraints and gesture instrumentation.

@@ -14,8 +14,8 @@ class BackupDocuments(private val context:Context,private val store:WorkspaceSto
     companion object {
         const val MAX_BYTES=8*1024*1024
         // Permission-dependent settings and search/usage history are deliberately excluded.
-        private val boolKeys=setOf("quickEnabled","quickDescendants","flatFolder","quickRow","fixedDesktop","independentLayout","extendedSearch","recommendUnused")
-        private val intKeys=mapOf("cellDp" to 40..72,"iconDp" to 20..40,"unusedDays" to 1..365)
+        private val boolKeys=setOf("quickEnabled","quickDescendants","flatFolder","quickRow","fixedDesktop","independentLayout","extendedSearch","recommendUnused","edgeAuto")
+        private val intKeys=mapOf("cellDp" to 40..72,"iconDp" to 20..40,"unusedDays" to 1..365,"edgeLeft" to 0..48,"edgeRight" to 0..48)
         private val stringKeys=setOf("emptySearch","aliases")
     }
     data class Decoded(val workspace:Workspace,val settings:Map<String,Any>)

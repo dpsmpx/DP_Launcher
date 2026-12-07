@@ -94,4 +94,7 @@
 <string name="backup_auto_encrypted">Шифрование автоматических копий (Keystore)</string>
 <string name="backup_last">Последняя успешная копия</string>
 <string name="backup_disable_encryption">Будущие автоматические копии будут незашифрованными. Уже созданные копии не изменятся.</string>
+<string name="edge_auto">Учитывать системные жесты по краям</string>
+<string name="edge_left">Левый отступ сетки (dp)</string>
+<string name="edge_right">Правый отступ сетки (dp)</string>
 </resources>
