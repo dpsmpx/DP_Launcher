@@ -22,7 +22,8 @@ object SearchMatcher {
     fun search(query:String,entries:List<Entry>,aliases:Map<String,List<String>> = emptyMap(),extended:Boolean=true):List<Entry>{
         val q=normalize(query);if(q.isEmpty())return emptyList()
         val latinQuery=if(extended)latin(q)else ""
-        val alternate=if(extended) listOf(keyboard(q,ru,en),keyboard(q,en,ru)).filter{it!=q}.distinct() else emptyList()
+        // Single-character queries remain literal rather than matching accidental keyboard substitutions.
+        val alternate=if(extended&&q.length>=2) listOf(keyboard(q,ru,en),keyboard(q,en,ru)).filter{it!=q&&it.any(Char::isLetterOrDigit)}.distinct() else emptyList()
         return entries.mapNotNull{e->
             val name=normalize(e.label)
             val a=aliases[e.id].orEmpty().map(::normalize)

@@ -1,4 +1,4 @@
-# MVP acceptance matrix — dev.16
+# MVP acceptance matrix — dev.17
 
 Source-level coverage is not Android acceptance. No physical-device or signed-release results asserted here.
 
@@ -30,3 +30,5 @@ Device smoke (non-destructive): `bash scripts/device-smoke.sh`. Reports am start
 Android test APK: `gradle :app:assembleDebugAndroidTest`. Run on a fresh disposable emulator: `gradle :app:connectedDebugAndroidTest` or dispatch Android device QA. Initial four tests: private isolated AtomicFile roundtrip/corruption, JSON inventory, crypto, downward swipe from empty cell. Compilation is part of regular CI; runtime is not until separate workflow executes. Full AT matrix remains open.
 
 Additional instrumented settings navigation test: rightward swipe, workspace page, return to section list. Accessibility preset uses 56dp cells and 32dp icons. TalkBack and font-scale acceptance remain open.
+
+Dev.17 adds a cancelled long-press drag and a durable journal recovery test using isolated storage. The latter simulates interruption; actual process kill/restart is still pending. Device QA now also triggers on main pushes changing app/src/androidTest or its workflow. Regular CI reports actual debug APK size; a warning is not a failed build. Runtime results are not yet recorded.

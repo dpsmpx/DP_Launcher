@@ -1314,7 +1314,7 @@ class HomeActivity : Activity() {
         if(refreshAfterGesture){refreshAfterGesture=false;refresh()}
     }
     private fun overlayFrame():FrameLayout{
-        val layer=FrameLayout(this)
+        val layer=FrameLayout(this).apply{id=R.id.gesture_overlay}
         surface.addView(layer,FrameLayout.LayoutParams(-1,-1))
         overlay=layer
         return layer

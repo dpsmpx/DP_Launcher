@@ -1,6 +1,6 @@
 # MVP implementation ledger
 
-Status: 0.1.0-dev.16; settings navigation and accessibility, not an MVP release.
+Status: 0.1.0-dev.17; runtime QA and search regression, not an MVP release.
 
 ## Increment 1 — implemented in source, pending CI/device verification
 - Android project (Kotlin, native Views, API 30–36), GPL-3.0-only, HOME role.
@@ -125,6 +125,12 @@ Status: 0.1.0-dev.16; settings navigation and accessibility, not an MVP release.
 - 56dp accessibility preset, 48dp minimum settings controls, headings, folder content descriptions, capacity checks for side insets. No automatic changes to compact default.
 - Restrict search editor launch to GO/Enter and fix empty transliteration match. One JVM regression test; one additional Android gesture/settings navigation test (runtime pending).
 - Next: emulator/runtime acceptance, remaining gesture and accessibility gaps, signed artifact, performance measurements.
+
+## Increment 17 — runtime QA and search regression
+- CI 47841467001 failed: 65/66 JVM tests passed, SearchEdgeTest failed because the single Cyrillic character ь maps to Latin m and matches Camera. Restrict keyboard layout correction to queries with at least two characters and a letter/digit in the alternative; direct/transliterated matching retained. Add explicit regression for literal and multi-character wrong-layout search.
+- Instrumented cancelled long-press drag test (stable gesture overlay ID) checks overlay activation/removal and unchanged persisted workspace. Additional isolated Android storage test simulates interrupted import with a durable journal and verifies fresh-store rollback of both stores. This is a simulated interrupted process, not a real kill/restart test.
+- Device QA automatically runs on main pushes changing instrumented test sources or its workflow, in addition to manual trigger; ordinary changes retain fast CI. Android CI records actual debug APK bytes in summary and artifact, warning above provisional 5 MiB budget.
+- Runtime emulator results, signed artifact and physical-device verification remain pending. Next: review runtime reports, fix any device-test failures, expand tests for actual committed drops, profile transitions, SAF and Keystore, then release readiness.
 
 ## Next increment — core interaction completion
 - Test and refine drag interaction, including multi-touch cancellation, hover target feedback, scrolling and lock; add fixed-workspace capacity constraints and gesture instrumentation.

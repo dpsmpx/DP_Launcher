@@ -32,12 +32,23 @@ jobs:
           set -o pipefail
           "$manager" --sdk_root="$sdk" "platforms;android-36" "build-tools;36.0.0"
       - run: gradle --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: APK size report
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          bytes="$(stat -c '%s' "$apk")"
+          mkdir -p app/build/reports
+          printf 'APK bytes: %s\nProvisional budget: 5242880 bytes\n' "$bytes" | tee app/build/reports/apk-size.txt
+          if (( bytes > 5242880 )); then echo "::warning::Debug APK exceeds provisional 5 MiB budget"; fi
+          cat app/build/reports/apk-size.txt >> "$GITHUB_STEP_SUMMARY"
       - name: Upload diagnostics (including failed builds)
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: dp-launcher-diagnostics
           path: |
+            app/build/reports/apk-size.txt
             app/build/reports/lint-results-debug.*
             app/build/intermediates/lint_intermediate_text_report/debug/lintReportDebug/lint-results-debug.txt
             app/build/test-results/testDebugUnitTest/

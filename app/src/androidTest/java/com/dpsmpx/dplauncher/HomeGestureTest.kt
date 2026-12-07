@@ -78,4 +78,47 @@ class HomeGestureTest{
             }
         }finally{inst.runOnMainSync{activity.finish()}}
     }
+    @Test fun cancelledLongPressDragKeepsLayout(){
+        val inst=InstrumentationRegistry.getInstrumentation()
+        val ctx=inst.targetContext
+        val activity=inst.startActivitySync(Intent(ctx,HomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        try{
+            var point:Pair<Float,Float>?=null
+            val deadline=SystemClock.uptimeMillis()+15000L
+            val folder=ctx.getString(R.string.folder_accessibility,ctx.getString(R.string.new_apps))
+            while(point==null&&SystemClock.uptimeMillis()<deadline){
+                inst.waitForIdleSync()
+                inst.runOnMainSync{
+                    val g=find(activity.window.decorView,GridView::class.java)
+                    if(g!=null)for(i in 0 until g.childCount){
+                        val child=g.getChildAt(i)
+                        if(child.isShown&&child.height>0&&child.contentDescription==folder){
+                            val xy=IntArray(2);child.getLocationOnScreen(xy)
+                            point=(xy[0]+child.width/2f) to (xy[1]+child.height/2f);break
+                        }
+                    }
+                }
+                if(point==null)SystemClock.sleep(100)
+            }
+            val (x,y)=requireNotNull(point){"New folder missing; use fresh emulator"}
+            val store=WorkspaceStore(ctx)
+            val before=store.encodeWorkspace(store.load())
+            val down=SystemClock.uptimeMillis()
+            fun event(action:Int,dx:Float,dy:Float){
+                val e=MotionEvent.obtain(down,SystemClock.uptimeMillis(),action,x+dx,y+dy,0)
+                e.source=android.view.InputDevice.SOURCE_TOUCHSCREEN
+                try{inst.sendPointerSync(e)}finally{e.recycle()}
+            }
+            event(MotionEvent.ACTION_DOWN,0f,0f)
+            try{
+                SystemClock.sleep(400)
+                inst.waitForIdleSync()
+                inst.runOnMainSync{assertNotNull("Long press activates drag",activity.findViewById<View>(R.id.gesture_overlay))}
+                event(MotionEvent.ACTION_MOVE,64*ctx.resources.displayMetrics.density,48*ctx.resources.displayMetrics.density)
+            }finally{event(MotionEvent.ACTION_CANCEL,0f,0f)}
+            inst.waitForIdleSync()
+            inst.runOnMainSync{assertNull("Cancel removes overlay",activity.findViewById<View>(R.id.gesture_overlay))}
+            assertEquals("Cancelled drag must not persist layout changes",before,store.encodeWorkspace(store.load()))
+        }finally{inst.runOnMainSync{activity.finish()}}
+    }
 }

@@ -8,4 +8,10 @@ class SearchEdgeTest{
         assertTrue(SearchMatcher.search("ь",apps).isEmpty())
         assertTrue(SearchMatcher.search("ъ",apps).isEmpty())
     }
+    @Test fun literalSingleCharacterAndMultiCharacterLayout(){
+        val apps=listOf(Entry("app:a",Kind.APP,"Camera",Workspace.NEW,0,0),Entry("app:b",Kind.APP,"Соль",Workspace.NEW,1,1))
+        assertEquals(listOf("app:b"),SearchMatcher.search("ь",apps).map{it.id})
+        assertEquals(listOf("app:a"),SearchMatcher.search("сфьукф",apps).map{it.id})
+        assertTrue(SearchMatcher.search("сфьукф",apps,extended=false).isEmpty())
+    }
 }

@@ -4,7 +4,7 @@ Lightweight, local-first Android launcher. Android 11+, target SDK 36. GPL-3.0-o
 
 [Requirements / требования](RESEARCH_AND_REQUIREMENTS.md) · [Roadmap](ROADMAP.md)
 
-**0.1.0-dev.16 — settings navigation and accessibility, not a finished MVP.**
+**0.1.0-dev.17 — runtime QA and search regression, not a finished MVP.**
 Native HOME, personal and opt-in accessible additional-profile catalog, workspace persistence, basic grid/folders and search. Basic drag and continuous folder gesture are now implemented in source; CI and physical-device verification remain pending; do not use as a sole launcher yet.
 
 Build: JDK 17, Android SDK 36, Gradle 8.13. Run `gradle :app:testDebugUnitTest :app:assembleDebug`.
