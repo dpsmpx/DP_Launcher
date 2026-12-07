@@ -1,6 +1,6 @@
 # MVP implementation ledger
 
-Status: 0.1.0-dev.50; latest automated baseline dev.48, Android 8 signer compatibility fix, not an MVP release.
+Status: 0.1.0-dev.51; latest fully green baseline dev.48, Android 8 UI and decoder fixes, not an MVP release.
 
 ## Increment 1 — implemented in source, pending CI/device verification
 - Android project (Kotlin, native Views, API 30–36), GPL-3.0-only, HOME role.
@@ -341,3 +341,7 @@ Engineering choices: AGP 8.13.2, Gradle 8.13, Kotlin 2.2.21, JDK 17, no UI depen
 
 ## Increment 50 — signer adapter compilation fix
 - Dev.49 Android CI 47918498841 and both device QA jobs 47918498926 failed Kotlin compilation in PlatformPackage.kt:14 (Array<out Signature> returned by nullable Java arrays/orEmpty, invariant Array<Signature> declared). Declare a read-only projected array return type, without casts or changes to signer data. Add Android regression comparing nonempty installed and archived APK signer sets and version codes on API 26/35. Keep minSdk 26, target 36, both QA jobs and exact-commit signing gate. New CI pending; no claim of Android 8 runtime acceptance or signed artifact.
+
+## Increment 51 — Android 8 compatibility runtime fixes
+- Dev.50 Android CI 47919486668 lint failed 12 errors (duplicated instances of four View#setAccessibilityHeading API28 sites and one ProgressBar#setMinHeight API29 site), API35 54/54 passed, API26 51/54 passed. Read complete Lint artifact 16105590125 and API26 logcat 16104452101. Settings crashed on accessibility heading; two real video tests failed because StagefrightMetadataRetriever returned null on a non-sync frame. Fix the five Lint sites with API guards and View.minimumHeight. Keep minSdk 26 and both emulator jobs.
+- Short converter uses bounded sequential MediaExtractor/MediaCodec YUV_420_888 decoding on API26/27, or when retriever cannot supply a frame on newer APIs. Feed compressed samples in decode order from previous sync, match actual decoded PTS, reject missing frames, respect crop/rotation/row and pixel stride and SDR color range/standard; no sync frame substitution. Same original fixture, no changed test expectations, shared deadline and sample/pixel caps. Direct sequential decode and RGB policy regressions added; legacy decoder capability and actual frame order still need CI confirmation. No test excluded. Do not publish any release; signing marker retained for artifact only after green CI.

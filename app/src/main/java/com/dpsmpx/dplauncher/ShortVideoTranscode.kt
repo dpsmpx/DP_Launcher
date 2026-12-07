@@ -103,6 +103,7 @@ internal object ShortVideoTranscode{
         val times=timestamps(source,clip,options.fps)
         val selected=encoder(w,h,options.fps)
         val retriever=MediaMetadataRetriever()
+        var sequential:SequentialVideoFrames?=null
         var bitmap:Bitmap?=null
         var codec:MediaCodec?=null
         var muxer:MediaMuxer?=null
@@ -111,6 +112,8 @@ internal object ShortVideoTranscode{
         var success=false
         try{
             retriever.setDataSource(source.absolutePath)
+            val deadline=SystemClock.elapsedRealtime()+90_000L
+            if(android.os.Build.VERSION.SDK_INT<28)sequential=SequentialVideoFrames(source,times.first(),deadline)
             val target=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);bitmap=target
             val canvas=Canvas(target);val paint=Paint(Paint.FILTER_BITMAP_FLAG)
             val pixels=IntArray(w*h);val yuv=ByteArray(w*h*3/2)
@@ -129,7 +132,6 @@ internal object ShortVideoTranscode{
             val writer=MediaMuxer(output.absolutePath,MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);muxer=writer
             var next=0;var track=-1;var sentEos=false;var receivedEos=false;var written=0
             val info=MediaCodec.BufferInfo()
-            val deadline=SystemClock.elapsedRealtime()+90_000L
             var lastPts=-1L
             while(!receivedEos){
                 check(!Thread.currentThread().isInterrupted)
@@ -160,7 +162,14 @@ internal object ShortVideoTranscode{
                             enc.queueInputBuffer(input,0,0,clip.durationMs*1000,MediaCodec.BUFFER_FLAG_END_OF_STREAM)
                             sentEos=true
                         }else{
-                            val frame=retriever.getFrameAtTime(times[next],MediaMetadataRetriever.OPTION_CLOSEST) ?: error("Cannot decode source frame")
+                            val pts=times[next]
+                            val frame=sequential?.frame(pts) ?: run{
+                                val retrieved=runCatching{retriever.getFrameAtTime(pts,MediaMetadataRetriever.OPTION_CLOSEST)}.getOrNull()
+                                retrieved ?: SequentialVideoFrames(source,pts,deadline).let{reader->
+                                    sequential=reader
+                                    reader.frame(pts)
+                                }
+                            }
                             try{
                                 require(frame.width.toLong()*frame.height<=ShortVideoPolicy.MAX_INPUT_PIXELS)
                                 val scale=if(options.crop)max(w.toFloat()/frame.width,h.toFloat()/frame.height)else min(w.toFloat()/frame.width,h.toFloat()/frame.height)
@@ -187,6 +196,7 @@ internal object ShortVideoTranscode{
             runCatching{codec?.release()}
             if(muxing)runCatching{muxer?.stop()}
             runCatching{muxer?.release()}
+            runCatching{sequential?.close()}
             runCatching{retriever.release()}
             bitmap?.recycle()
             if(!success)output.delete()

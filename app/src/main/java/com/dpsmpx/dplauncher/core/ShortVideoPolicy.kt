@@ -28,6 +28,20 @@ internal object ShortVideoPolicy{
         require(selected.isNotEmpty()&&selected.size<=MAX_FRAMES)
         return selected
     }
+    /** Convert an actual decoded 8-bit SDR sample; supports common 601/709/2020 matrices. */
+    fun yuvToRgb(y:Int,u:Int,v:Int,standard:Int,full:Boolean):Int{
+        val yy=if(full)y.toDouble() else (y-16)*255.0/219.0
+        val cb=(u-128)*(if(full)1.0 else 255.0/224.0)
+        val cr=(v-128)*(if(full)1.0 else 255.0/224.0)
+        val kr=when(standard){1->.2126;6->.2627;else->.299}
+        val kb=when(standard){1->.0722;6->.0593;else->.114}
+        val kg=1-kr-kb
+        fun channel(value:Double)=kotlin.math.round(value).toInt().coerceIn(0,255)
+        val r=channel(yy+2*(1-kr)*cr)
+        val g=channel(yy-2*kb*(1-kb)/kg*cb-2*kr*(1-kr)/kg*cr)
+        val b=channel(yy+2*(1-kb)*cb)
+        return 0xff000000.toInt() or (r shl 16) or (g shl 8) or b
+    }
     fun rgbToI420(pixels:IntArray,w:Int,h:Int,target:ByteArray){
         require(w>=2&&h>=2&&w%2==0&&h%2==0&&w.toLong()*h<=MAX_PIXELS)
         val area=w*h

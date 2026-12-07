@@ -13,6 +13,14 @@ class VideoConversionPolicyTest{
         val (a,b)=options.dimensions(8000,6000)
         assertTrue(a<=VideoPolicy.MAX_SIDE&&b<=VideoPolicy.MAX_SIDE&&a.toLong()*b<=VideoPolicy.MAX_PIXELS)
     }
+    @Test fun decodedYuvColorRangeAndMatrix(){
+        assertEquals(0xff000000.toInt(),ShortVideoPolicy.yuvToRgb(16,128,128,2,false))
+        assertEquals(0xffffffff.toInt(),ShortVideoPolicy.yuvToRgb(235,128,128,2,false))
+        assertEquals(0xff000000.toInt(),ShortVideoPolicy.yuvToRgb(0,128,128,1,true))
+        val red=ShortVideoPolicy.yuvToRgb(82,90,240,2,false)
+        assertTrue(red ushr 16 and 255>=250)
+        assertTrue(red ushr 8 and 255<=5&&red and 255<=5)
+    }
     @Test fun shortFallbackBoundsTimestampOrderAndColors(){
         val clip=VideoClip(100,400)
         assertTrue(ShortVideoPolicy.eligible(128 to 192,clip,10))

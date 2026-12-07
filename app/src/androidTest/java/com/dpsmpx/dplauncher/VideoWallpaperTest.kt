@@ -141,6 +141,25 @@ class VideoWallpaperTest{
             assertArrayEquals(bytes,source.readBytes())
         }finally{dir.deleteRecursively()}
     }
+    @Test fun sequentialDecoderReadsNonSyncFramesFromOriginalFixture(){
+        val context=InstrumentationRegistry.getInstrumentation().targetContext
+        val source=java.io.File.createTempFile("video-sequential-",".mp4",context.cacheDir)
+        try{
+            source.writeBytes(fixture())
+            SequentialVideoFrames(source,100_000L,android.os.SystemClock.elapsedRealtime()+30_000L).use{reader->
+                for(pts in listOf(100_000L,200_000L,300_000L)){
+                    val bitmap=reader.frame(pts)
+                    try{
+                        assertEquals(64,bitmap.width);assertEquals(64,bitmap.height)
+                        val pixel=bitmap.getPixel(32,32)
+                        assertTrue(android.graphics.Color.red(pixel)>150)
+                        assertTrue(android.graphics.Color.green(pixel)<100&&android.graphics.Color.blue(pixel)<100)
+                    }finally{bitmap.recycle()}
+                }
+            }
+            assertArrayEquals(fixture(),source.readBytes())
+        }finally{source.delete()}
+    }
     @Test fun nativeExtractorValidatesLocalAvc(){
         val bytes=fixture()
         val context=InstrumentationRegistry.getInstrumentation().targetContext

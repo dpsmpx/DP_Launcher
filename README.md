@@ -4,7 +4,7 @@ Lightweight, local-first Android launcher. Android 8.0+ candidate (API 26), targ
 
 [Requirements / требования](RESEARCH_AND_REQUIREMENTS.md) · [Roadmap](ROADMAP.md)
 
-**0.1.0-dev.50 — Android 8 signer compatibility fix, not a finished MVP.**
+**0.1.0-dev.51 — Android 8 UI and frame decoder fixes, not a finished MVP.**
 Native HOME, personal and opt-in accessible additional-profile catalog, workspace persistence, basic grid/folders and search. Includes drag, continuous folder gestures, backup, optional dock/badges, widgets, icon packs, algorithmic and media wallpapers. Dev.44 Android CI and Android 15 emulator QA passed. Physical-device verification and a signed candidate remain pending; do not use as a sole launcher yet.
 
 Build: JDK 17, Android SDK 36, Gradle 8.13. Run `gradle :app:testDebugUnitTest :app:assembleDebug`.
@@ -55,3 +55,5 @@ Dev.48: real bounded CPU frame-to-AVC fallback after Media3 errors, short SDR lo
 Dev.49: lower minimum API to 26 (Android 8.0), preserve modern API paths and exact update-signature checks via legacy platform APIs. Full emulator QA matrix API 26/35. Dev.48 CI green (53/53 Android tests); Media3 primary still stalled in emulator and fallback succeeded. Explicit [signed-candidate] main commits can produce signed artifacts only after both exact-commit CI workflows succeed, existing signing secrets required; no automatic public release. New CI pending.
 
 Dev.50: fix Kotlin array variance in the platform signer adapter without changing exact signer matching. Add installed/archived APK signer regression on both emulator APIs. Dev.49 failed compilation; compatibility and signed candidate still pending CI.
+
+Dev.51: guard API 28 accessibility headings, use View.minimumHeight on SeekBar, add bounded sequential native YUV decoding for short video loops on Android 8/8.1 and missing retriever frames. Original B-frame fixture and all tests retained. Dev.50 API 35 54/54 passed; API 26 51/54 and Lint 12 errors. New CI pending; no release publication.

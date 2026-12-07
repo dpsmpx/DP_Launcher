@@ -517,7 +517,7 @@ class HomeActivity : Activity() {
         val physicalCapacity=metrics.capacity
         rootCapacity=if(fixedRequested()&&workspace.fitsRoot(orientation(),physicalCapacity))physicalCapacity else Int.MAX_VALUE
         if(currentFolder!=Workspace.ROOT) root.addView(text(workspace.get(currentFolder)?.let(::label)?: "").apply{
-            isAccessibilityHeading=true;minHeight=dp(48);contentDescription=getString(R.string.folder_back,text.toString())
+            if(Build.VERSION.SDK_INT>=28)isAccessibilityHeading=true;minHeight=dp(48);contentDescription=getString(R.string.folder_back,text.toString())
             setOnClickListener{currentFolder=workspace.get(currentFolder)?.parent?:Workspace.ROOT;render()}
         })
         if(!ready && catalog.isEmpty()){root.addView(text(getString(R.string.loading)));return}
@@ -558,7 +558,7 @@ class HomeActivity : Activity() {
                             is FolderRow.Header->(convertView as? TextView ?: text("")).apply{
                                 text=label(row.folder);setTextColor(uiTextColor())
                                 importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_YES
-                                isAccessibilityHeading=true
+                                if(Build.VERSION.SDK_INT>=28)isAccessibilityHeading=true
                             }
                             is FolderRow.Icons->{
                                 val container=convertView as? LinearLayout ?: LinearLayout(this@HomeActivity).apply{
@@ -889,7 +889,7 @@ class HomeActivity : Activity() {
         settings=true;searching=false;resetRoot()
         val page=settingsPage
         root.addView(text(getString(R.string.settings)).apply{
-            isAccessibilityHeading=true
+            if(Build.VERSION.SDK_INT>=28)isAccessibilityHeading=true
             textSize=20f
         })
         if(page!=null)root.addView(Button(this).apply{
@@ -902,7 +902,7 @@ class HomeActivity : Activity() {
             for(item in SettingsPage.values())button(item.title){settingsPage=item;showSettings()}
             return
         }
-        body.addView(text(getString(page.title)).apply{isAccessibilityHeading=true;textSize=18f})
+        body.addView(text(getString(page.title)).apply{if(Build.VERSION.SDK_INT>=28)isAccessibilityHeading=true;textSize=18f})
         when(page){
             SettingsPage.WORKSPACE->{
                 button(R.string.accessible_preset){applyAccessiblePreset()}

@@ -52,7 +52,7 @@ internal object SolidWallpaperPicker{
         }else{
             val hsv=FloatArray(3);Color.colorToHSV(selected,hsv)
             val labels=IntArray(3){when(it){0->R.string.wallpaper_hue;1->R.string.wallpaper_saturation;else->R.string.wallpaper_value}}
-            val bars=Array(3){SeekBar(activity).apply{max=if(it==0)3599 else 1000;minHeight=dp(48)}}
+            val bars=Array(3){SeekBar(activity).apply{max=if(it==0)3599 else 1000;minimumHeight=dp(48)}}
             val strips=Array(3){View(activity).apply{importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO}}
             val captions=Array(3){TextView(activity)}
             val hex=EditText(activity).apply{

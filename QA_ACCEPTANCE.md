@@ -117,3 +117,5 @@ Dev.47 Android CI 47913803902 green; Device QA 47913803418 failed one real trans
 Dev.48 CI 47915607394 and device QA 47915607230 green, 53/53 Android tests, debug APK 11,347,199 bytes. Full logcat confirms CPU fallback was used for stalled Media3. Dev.49 compatibility branches and API 26/35 matrix, signed artifact candidate conditional on both CI checks. No physical or final-release acceptance claim.
 
 Dev.49 all three CI jobs failed compileDebugKotlin, before tests, on PlatformPackage.signatures array variance. Dev.50 corrects the type and adds real installed/archive signer identity regression. API 26/35 QA and gated signing pending.
+
+Dev.50 API35 54/54 green; API26 51/54 and Android Lint 12 errors. Dev.51 fixes API guards and adds real sequential YUV decode and color policy regressions while preserving both video conversion tests and original fixture. API26/35 CI pending. No public release.
