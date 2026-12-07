@@ -29,4 +29,11 @@
 <string name="swap">Обмен</string>
 <string name="append">В конец</string>
 <string name="shift">Сдвиг</string>
+<string name="desktop">Рабочий стол</string>
+<string name="move_to">Переместить в %1$s</string>
+<string name="move_here">Переместить сюда</string>
+<string name="cancel_move">Перемещение отменено</string>
+<string name="launch_activity">Запустить активность</string>
+<string name="quick_enabled">Быстрый доступ свайпом вверх</string>
+<string name="quick_descendants">Быстрый доступ: все вложенные приложения</string>
 </resources>

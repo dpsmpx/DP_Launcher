@@ -26,7 +26,7 @@ class Workspace {
         private set
     init {
         entries[NEW] = Entry(NEW, Kind.FOLDER, "New", ROOT, 0, 0)
-        entries[ARCHIVE] = Entry(ARCHIVE, Kind.FOLDER, "Unused", ROOT, 1, 1)
+        entries[ARCHIVE] = Entry(ARCHIVE, Kind.FOLDER, "Unused", ROOT, Int.MAX_VALUE - 1, Int.MAX_VALUE - 1)
     }
     fun snapshot(): List<Entry> = entries.values.toList()
     fun get(id: String) = entries[id]
@@ -44,6 +44,7 @@ class Workspace {
     }
     fun restore(data: List<Entry>, ready: Boolean): Boolean {
         val next = LinkedHashMap(data.associateBy { it.id })
+        next[ARCHIVE]?.let { next[ARCHIVE] = it.copy(portrait=Int.MAX_VALUE-1,landscape=Int.MAX_VALUE-1) }
         if (next.size != data.size || !valid(next)) return false
         entries = next; initialized = ready; return true
     }
@@ -73,7 +74,7 @@ class Workspace {
         var n = 0; while (n in used) n++; return n
     }
     private fun tail(map: Map<String, Entry>, parent: String, o: Orientation): Int =
-        (map.values.filter { it.parent == parent }.maxOfOrNull { it.slot(o) } ?: -1) + 1
+        (map.values.filter { it.parent == parent && it.id != ARCHIVE }.maxOfOrNull { it.slot(o) } ?: -1) + 1
     private fun add(map: LinkedHashMap<String, Entry>, id: String, kind: Kind, label: String, parent: String) {
         map[id] = Entry(id, kind, label, parent, firstFree(map,parent,Orientation.PORTRAIT), firstFree(map,parent,Orientation.LANDSCAPE))
     }
@@ -125,7 +126,7 @@ class Workspace {
         }
     }
     fun moveInto(id: String, parent: String): Boolean {
-        if (locked || id==NEW || id==ARCHIVE || id==parent) return false
+        if (!canMoveInto(id,parent)) return false
         return transaction { map ->
             val e=map.remove(id) ?: return@transaction false
             map[id]=e.copy(parent=parent, portrait=firstFree(map,parent,Orientation.PORTRAIT),
@@ -176,6 +177,34 @@ class Workspace {
             }
             map[id]=moving; true
         }
+    }
+    fun folderTargets(o: Orientation): List<Pair<Entry, Int>> {
+        val result=mutableListOf<Pair<Entry,Int>>()
+        fun visit(parent: String, depth: Int) {
+            for(e in children(parent,o,false).filter { it.kind==Kind.FOLDER }) {
+                result.add(e to depth)
+                if(e.id!=ARCHIVE) visit(e.id,depth+1)
+            }
+        }
+        visit(ROOT,0)
+        return result
+    }
+    fun folderApps(id: String, o: Orientation, descendants: Boolean): List<Entry> {
+        val result=mutableListOf<Entry>()
+        fun visit(folder: String) {
+            for(e in children(folder,o)) {
+                if(e.kind==Kind.APP) result.add(e) else if(descendants) visit(e.id)
+            }
+        }
+        visit(id)
+        return result
+    }
+    fun canMoveInto(id: String, dest: String): Boolean {
+        if(locked || id==NEW || id==ARCHIVE || id==dest || (dest!=ROOT && get(dest)?.kind!=Kind.FOLDER)) return false
+        if(get(id)==null) return false
+        var p=dest
+        while(p!=ROOT) { if(p==id) return false; p=get(p)?.parent ?: return false }
+        return true
     }
     fun search(query: String): List<Entry> {
         val q=query.trim().lowercase(java.util.Locale.ROOT).replace('ё','е')

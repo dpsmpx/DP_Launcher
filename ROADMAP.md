@@ -1,6 +1,6 @@
 # MVP implementation ledger
 
-Status: 0.1.0-dev.1; first increment, not an MVP release.
+Status: 0.1.0-dev.2; interaction increment, not an MVP release.
 
 ## Increment 1 — implemented in source, pending CI/device verification
 - Android project (Kotlin, native Views, API 30–36), GPL-3.0-only, HOME role.
@@ -10,9 +10,17 @@ Status: 0.1.0-dev.1; first increment, not an MVP release.
 - Basic settings for lock, archive/New, collision, role, wallpaper chooser. Temporary item menu for early manual inspection, NOT the agreed final drag UI.
 - JVM unit tests and one CI job for tests/lint/debug APK. No claim of passing until run.
 
-## Next increment — core interaction
-- Replace temporary long-press item menu with 300 ms drag and immediate left-swipe translucent action overlay. Hover >500 ms selects collision policy, preview before committing. Empty cells and all folder targets, system uninstall, rename, compact secondary activity selection.
-- Continuous upward folder gesture, four access modes, configurable scope, precise gesture arbitration and scroll/physical single-screen modes.
+## Increment 2 — source implemented, CI/device verification pending
+- CI run 47819532303 failed before compilation: setup-android@v3 requested retired SDK package tools. Use runner SDK and explicit platform/build-tools 36; retain test/lint/assemble gates.
+- 300 ms hold starts normal drag, horizontal left swipe starts expanded drag; floating icon, translucent side panels, nested target list, root target, info/rename/remove and secondary activity drop targets. Uninstall delegated to Android; cancellation does not commit.
+- Drop planner uses immediate folder creation preview and selected placement strategy after >500 ms; changes commit on release. Folder target hover also switches to slot placement after threshold (engineering default).
+- Upward swipe from a folder opens continuous quick-launch grid; scope direct/descendants configurable. Normal folder tap remains default; additional flat-tree/quick-row modes still pending.
+- Archive no longer consumes ordinary root slot (storage migration); folder target traversal and scope tests added. Save rollback on drag failures.
+- Known limits: no physical screen capacity mode yet; scroll grid renders all entries; translucent panel hit priorities and gesture arbitration need device tests; quick grid long-list scrolling and visual polish pending; current personal profile only; no signed APK.
+
+## Next increment — core interaction completion
+- Test and refine drag interaction, including multi-touch cancellation, hover target feedback, scrolling and lock; add fixed-workspace capacity constraints and gesture instrumentation.
+- Complete four access modes (ordinary tap and continuous upward gesture implemented; flat tree and quick row pending), precise gesture arbitration and scroll/physical single-screen modes.
 - Improve grid capacity: reserved archive is not a visible slot, fit/bounds, no off-screen entries; icon and folder appearance; orientation policy; lock semantics for all changes; reinstall positions and profile identity; catalog async/diff and robust failure handling (currently only personal profile, no icon cache).
 - Search modes/history/recents/frequency, aliases/transliteration, Usage Access optional, accessibility, RU/EN refinement, insets and gesture tests.
 
