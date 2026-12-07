@@ -127,6 +127,43 @@ class WallpaperRendererTest{
         val values=mapOf("dpWallpaperDsl" to raw)
         assertEquals(values,docs.decode(docs.encodeSettings(Workspace(),values)).settings)
     }
+    @Test fun matrixFramesChangeAndStaticFrameIsStable(){
+        val bitmap=Bitmap.createBitmap(271,503,Bitmap.Config.ARGB_8888)
+        val first=IntArray(bitmap.width*bitmap.height)
+        val next=first.copyOf()
+        try{
+            val renderer=DpWallpaperRenderer();val config=WallpaperConfig(preset=WallpaperPreset.MATRIX,intensity=100)
+            renderer.draw(Canvas(bitmap),config,0L)
+            bitmap.getPixels(first,0,bitmap.width,0,0,bitmap.width,bitmap.height)
+            assertTrue(first.any{it!=android.graphics.Color.BLACK})
+            assertTrue(first.all{android.graphics.Color.alpha(it)==255})
+            renderer.draw(Canvas(bitmap),config,1200L)
+            bitmap.getPixels(next,0,bitmap.width,0,0,bitmap.width,bitmap.height)
+            assertFalse(first.contentEquals(next))
+            renderer.draw(Canvas(bitmap),config.copy(still=true),1200L)
+            bitmap.getPixels(next,0,bitmap.width,0,0,bitmap.width,bitmap.height)
+            assertArrayEquals(first,next)
+        }finally{bitmap.recycle()}
+    }
+    @Test fun valueFieldsRenderOnlyWithSuppliedDataAndConsentIsNotPortable(){
+        val bitmap=Bitmap.createBitmap(200,100,Bitmap.Config.ARGB_8888)
+        val pixels=IntArray(20000)
+        val raw="DPW 1\nbackground #000000 #000000\nvalue time .1 .1 .8 .4 #ffffff"
+        val scene=WallpaperDsl.parse(raw)
+        try{
+            val renderer=DpWallpaperRenderer()
+            renderer.draw(Canvas(bitmap),WallpaperConfig(),0L,scene)
+            bitmap.getPixels(pixels,0,200,0,0,200,100)
+            assertTrue(pixels.all{it==android.graphics.Color.BLACK})
+            renderer.draw(Canvas(bitmap),WallpaperConfig(),0L,scene,data=mapOf(SceneValueSource.TIME to listOf("12:34")))
+            bitmap.getPixels(pixels,0,200,0,0,200,100)
+            assertTrue(pixels.any{it!=android.graphics.Color.BLACK})
+        }finally{bitmap.recycle()}
+        val context=InstrumentationRegistry.getInstrumentation().targetContext
+        val docs=BackupDocuments(context,WorkspaceStore(context))
+        val settings=mapOf("dpWallpaperDsl" to raw,"dpWallpaperPreset" to "MATRIX")
+        assertEquals(settings,docs.decode(docs.encodeSettings(Workspace(),settings+mapOf(WallpaperLiveData.CLOCK to true,WallpaperNotificationData.KEY to true))).settings)
+    }
     @Test fun portableWallpaperSettingsAndBounds(){
         val context=InstrumentationRegistry.getInstrumentation().targetContext
         val documents=BackupDocuments(context,WorkspaceStore(context))

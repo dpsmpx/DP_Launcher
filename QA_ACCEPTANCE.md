@@ -82,3 +82,5 @@ Dev.35 Android CI 47891780142 green; Device QA 47891780185 failed due to RGBX/RG
 Dev.36 Android CI 47893955302 / Device QA 47893955215 green. Dev.37 adds explicit wallpaper ZIP archive and staging/rejection tests. Full SAF export/import, durable activation/recovery under process death, archive encryption and playback after transfer not verified.
 
 Dev.37 CI 47895625960 / Device QA 47895626012 green. Dev.38 adds bounded arithmetic/motion parser tests and pixel/static/backup instrumentation; new results pending. Physical frame-time and power not measured.
+
+Dev.38 CI 47897417870 / Device QA 47897417583 green. Dev.39 adds integer grid, privacy gates, Matrix frame and live field tests; real notification permission/lock screen and physical viewport/performance pending.

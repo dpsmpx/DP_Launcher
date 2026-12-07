@@ -1,0 +1,38 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package com.dpsmpx.dplauncher.core
+import org.junit.Assert.*
+import org.junit.Test
+class MatrixDataTest{
+    @Test fun integerGridCoversOddAndRotatedScreens(){
+        for((w,h) in listOf(1080 to 2400,2400 to 1080,1091 to 491,491 to 1091,1 to 1,13 to 7,1440 to 3121)){
+            val g=MatrixGrid.fit(w,h)
+            assertEquals(0,g.left(0));assertEquals(w,g.left(g.columns))
+            assertEquals(0,g.top(0));assertEquals(h,g.top(g.rows))
+            assertTrue(g.columns*g.rows<=MatrixGrid.MAX_CELLS)
+            for(c in 0 until g.columns)assertTrue(g.left(c+1)>g.left(c))
+            for(row in 0 until g.rows)assertTrue(g.top(row+1)>g.top(row))
+            val widths=(0 until g.columns).map{g.left(it+1)-g.left(it)}
+            val heights=(0 until g.rows).map{g.top(it+1)-g.top(it)}
+            assertTrue(widths.max()-widths.min()<=1);assertTrue(heights.max()-heights.min()<=1)
+        }
+    }
+    @Test fun matrixAndDataFieldsParseAndBoundsAreEnforced(){
+        val scene=WallpaperDsl.parse(WallpaperDsl.MATRIX_EXAMPLE)
+        assertTrue(scene.matrix&&scene.animated)
+        assertEquals(4,scene.values.size)
+        assertTrue(SceneValueSource.NOTIFICATIONS in scene.dataSources)
+        val prefix="DPW 1\nbackground #000000 #000000\n"
+        assertFalse(WallpaperDsl.parse(prefix+"value time 0 0 1 .1 #ffffff").animated)
+        for(bad in listOf("matrix\nmatrix","value url 0 0 1 .1 #ffffff","value time .8 0 .4 .1 #ffffff","value notifications 0 0 1 .5 #ffffff 9","value battery 0 0 1 .1 #ffffff 2","value time 0 0 1 .1 #ffffff\nmatrix"))
+            assertTrue(bad,runCatching{WallpaperDsl.parse(prefix+bad)}.isFailure)
+        assertTrue(runCatching{WallpaperDsl.parse(prefix+"value time 0 0 1 .1 #ffffff\n".repeat(9))}.isFailure)
+    }
+    @Test fun privateDataRequiresEveryGate(){
+        assertTrue(WallpaperDataPolicy.privateAllowed(true,true,true,false))
+        assertFalse(WallpaperDataPolicy.privateAllowed(false,true,true,false))
+        assertFalse(WallpaperDataPolicy.privateAllowed(true,false,true,false))
+        assertFalse(WallpaperDataPolicy.privateAllowed(true,true,false,false))
+        assertFalse(WallpaperDataPolicy.privateAllowed(true,true,true,true))
+        assertEquals("abcd",WallpaperDataPolicy.safeText("ab\n\u202ecd"))
+    }
+}

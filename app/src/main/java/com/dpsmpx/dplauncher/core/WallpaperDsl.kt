@@ -28,8 +28,9 @@ data class ScenePrimitive(val shape:SceneShape,val x:Float,val y:Float,val w:Flo
     fun offset(seconds:Double):Float=evaluate(seconds/period+phase)
     fun offsetY(seconds:Double):Float=if(yPhase==0.0)offset(seconds) else evaluate(seconds/period+phase+yPhase)
 }
-data class WallpaperScene(val startColor:Int,val endColor:Int,val shapes:List<ScenePrimitive>){
-    val animated=shapes.any{it.dx!=0f||it.dy!=0f}
+data class WallpaperScene(val startColor:Int,val endColor:Int,val shapes:List<ScenePrimitive>,val matrix:Boolean=false,val values:List<SceneValue> = emptyList()){
+    val dataSources=values.map{it.source}.toSet()
+    val animated=matrix||shapes.any{it.dx!=0f||it.dy!=0f}
     val imageSlots=shapes.mapNotNull{it.imageSlot}.toSet()
 }
 object WallpaperDsl{
@@ -37,6 +38,8 @@ object WallpaperDsl{
     const val MAX_SHAPES=24
     const val MAX_PARTICLES_PER_COMMAND=32
     const val MAX_DRAWABLES=64
+    const val MAX_VALUES=8
+    const val MATRIX_EXAMPLE="DPW 1\nbackground #000000 #000000\nmatrix\nvalue time .03 .02 .55 .07 #e0ffe8\nvalue battery .72 .02 .25 .07 #e0ffe8\nvalue date .03 .10 .65 .04 #90ffb0\nvalue notifications .03 .17 .94 .26 #e0ffe8 5"
     const val EXAMPLE="DPW 1\nbackground #07182e #19475b\ncircle 0.3 0.4 0.12 #664edce2 0.12 0.05 8\nrect 0.7 0.65 0.24 0.18 #99748cf5 -0.10 0.08 12"
     const val PARTICLE_EXAMPLE="DPW 1\nbackground #06182e #19475b\nparticles 16 .5 .5 .014 #AA4EDCE2 .35 .28 12\nellipse .5 .5 .18 .12 #88648CF5 .05 0 8 triangle"
     private val spaces=Regex("[ \\t]+")
@@ -53,14 +56,28 @@ object WallpaperDsl{
         val start=color(bg[1]);val end=color(bg[2])
         require((start ushr 24)==255&&(end ushr 24)==255){"Opaque background required"}
         val shapes=ArrayList<ScenePrimitive>()
+        val values=ArrayList<SceneValue>()
+        var matrix=false
         for((lineNumber,line) in lines.drop(2)){
             try{
                 val a=line.split(spaces)
-                if(a[0]=="particles"){
+                if(a[0]=="matrix"){
+                    require(a.size==1&&!matrix&&shapes.isEmpty()&&values.isEmpty())
+                    matrix=true
+                }else if(a[0]=="value"){
+                    require(a.size in 7..8&&values.size<MAX_VALUES&&shapes.size+values.size<MAX_DRAWABLES)
+                    val source=SceneValueSource.values().firstOrNull{it.name.lowercase(java.util.Locale.ROOT)==a[1]} ?: throw IllegalArgumentException("Unknown source")
+                    val x=num(a[2],0f,1f);val y=num(a[3],0f,1f)
+                    val w=num(a[4],.001f,1f);val h=num(a[5],.001f,1f)
+                    require(x+w<=1.000001f&&y+h<=1.000001f)
+                    val rows=if(a.size==8){require(a[7] in listOf("1","2","3","4","5","6","7","8"));a[7].toInt()}else if(source==SceneValueSource.NOTIFICATIONS)4 else 1
+                    require(source==SceneValueSource.NOTIFICATIONS||rows==1)
+                    values.add(SceneValue(source,x,y,w,h,color(a[6]),rows))
+                }else if(a[0]=="particles"){
                     require(a.size==9||a.size==10)
                     require(countPattern.matches(a[1]))
                     val count=a[1].toInt()
-                    require(count in 1..MAX_PARTICLES_PER_COMMAND&&shapes.size+count<=MAX_DRAWABLES)
+                    require(count in 1..MAX_PARTICLES_PER_COMMAND&&shapes.size+values.size+count<=MAX_DRAWABLES)
                     val x=num(a[2],0f,1f);val y=num(a[3],0f,1f)
                     val radius=num(a[4],0.001f,1f);val c=color(a[5])
                     val dx=num(a[6],-1f,1f);val dy=num(a[7],-1f,1f);val period=num(a[8],1f,120f)
@@ -69,7 +86,7 @@ object WallpaperDsl{
                     repeat(count){i->shapes.add(ScenePrimitive(SceneShape.CIRCLE,x,y,radius,radius,c,dx,dy,period,motion,i.toDouble()/count,0.25,motionExpression=formula))}
                 }else if(a[0]=="image"){
                     // image slot x y width height opacity [dx dy period [wave]]
-                    require(a.size in listOf(7,10,11)&&shapes.size<MAX_DRAWABLES)
+                    require(a.size in listOf(7,10,11)&&shapes.size+values.size<MAX_DRAWABLES)
                     require(a[1] in listOf("1","2","3","4"))
                     val slot=a[1].toInt()
                     val x=num(a[2],0f,1f);val y=num(a[3],0f,1f)
@@ -85,7 +102,7 @@ object WallpaperDsl{
                     require(circle||a[0]=="rect"||a[0]=="ellipse")
                     val base=if(circle)5 else 6
                     require(a.size==base||a.size==base+3||a.size==base+4)
-                    require(shapes.size<MAX_DRAWABLES)
+                    require(shapes.size+values.size<MAX_DRAWABLES)
                     val x=num(a[1],0f,1f);val y=num(a[2],0f,1f)
                     val w=num(a[3],0.001f,1f);val h=if(circle)w else num(a[4],0.001f,1f)
                     val c=color(a[base-1])
@@ -97,7 +114,7 @@ object WallpaperDsl{
                 }
             }catch(e:IllegalArgumentException){throw IllegalArgumentException("Invalid command at line "+lineNumber,e)}
         }
-        return WallpaperScene(start,end,shapes.toList())
+        return WallpaperScene(start,end,shapes.toList(),matrix,values.toList())
     }
     private fun motion(s:String?):Pair<SceneWave,SceneExpression?>{
         if(s==null)return SceneWave.SIN to null

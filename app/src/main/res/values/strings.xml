@@ -268,4 +268,13 @@
     <string name="wallpaper_archive_import">Import wallpaper media archive</string>
     <string name="wallpaper_archive_export_notice">This separate ZIP is not encrypted. It contains wallpaper settings and local media, not apps or desktop layout.</string>
     <string name="wallpaper_archive_summary">Replace wallpaper settings and media? Image slots: %1$d; animated media: %2$s. Desktop layout is not changed.</string>
+    <string name="wallpaper_matrix">Matrix Rain</string>
+    <string name="wallpaper_matrix_example">Matrix + data</string>
+    <string name="wallpaper_data_sources">Wallpaper data sources (opt-in)</string>
+    <string name="wallpaper_data_clock">Time and date</string>
+    <string name="wallpaper_data_battery">Battery and charging</string>
+    <string name="wallpaper_data_notifications">Notification titles (unlocked HOME only)</string>
+    <string name="wallpaper_data_notice">Allow Android notification access to show app names and titles on the unlocked launcher. No notification bodies or history are saved. The system status bar remains independent.</string>
+    <string name="wallpaper_data_charging">Charging</string>
+    <string name="wallpaper_data_on_battery">On battery</string>
 </resources>

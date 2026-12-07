@@ -268,4 +268,13 @@
     <string name="wallpaper_archive_import">Импорт архива ресурсов фонов</string>
     <string name="wallpaper_archive_export_notice">Этот отдельный ZIP не зашифрован. Он содержит настройки фонов и локальные медиа, но не приложения или рабочий стол.</string>
     <string name="wallpaper_archive_summary">Заменить настройки и ресурсы фонов? Слотов изображений: %1$d; анимированный ресурс: %2$s. Рабочий стол не изменится.</string>
+    <string name="wallpaper_matrix">Матричный дождь</string>
+    <string name="wallpaper_matrix_example">Матрица + данные</string>
+    <string name="wallpaper_data_sources">Источники данных обоев (по согласию)</string>
+    <string name="wallpaper_data_clock">Время и дата</string>
+    <string name="wallpaper_data_battery">Заряд и состояние батареи</string>
+    <string name="wallpaper_data_notifications">Заголовки уведомлений (только разблокированный рабочий стол)</string>
+    <string name="wallpaper_data_notice">Разрешите доступ к уведомлениям Android для вывода названий приложений и заголовков на разблокированном рабочем столе. Тексты сообщений и история не сохраняются. Системная строка настраивается отдельно.</string>
+    <string name="wallpaper_data_charging">Зарядка</string>
+    <string name="wallpaper_data_on_battery">От батареи</string>
 </resources>

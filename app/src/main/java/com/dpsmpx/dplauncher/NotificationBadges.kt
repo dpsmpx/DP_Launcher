@@ -31,26 +31,36 @@ class LauncherNotificationListener:NotificationListenerService(){
     private val prefs by lazy{getSharedPreferences("ui",MODE_PRIVATE)}
     private var connected=false
     private val preferenceListener=SharedPreferences.OnSharedPreferenceChangeListener{_,key->
-        if(key=="badgeMode")refreshCounts()
+        if(key=="badgeMode"||key==WallpaperNotificationData.KEY)refreshCounts()
     }
     override fun onCreate(){super.onCreate();prefs.registerOnSharedPreferenceChangeListener(preferenceListener)}
     override fun onListenerConnected(){super.onListenerConnected();connected=true;refreshCounts()}
-    override fun onListenerDisconnected(){connected=false;NotificationBadges.replace(emptyMap());super.onListenerDisconnected()}
+    override fun onListenerDisconnected(){connected=false;NotificationBadges.replace(emptyMap());WallpaperNotificationData.replace(null);super.onListenerDisconnected()}
     override fun onNotificationPosted(sbn:StatusBarNotification?){refreshCounts()}
     override fun onNotificationRemoved(sbn:StatusBarNotification?){refreshCounts()}
     private fun refreshCounts(){
-        if(!connected||prefs.getString("badgeMode","OFF")=="OFF"||!NotificationBadges.allowed(this)){
-            NotificationBadges.replace(emptyMap());return
+        val badges=prefs.getString("badgeMode","OFF")!="OFF"
+        val wallpaper=prefs.getBoolean(WallpaperNotificationData.KEY,false)
+        if(!connected||(!badges&&!wallpaper)||!NotificationBadges.allowed(this)){
+            NotificationBadges.replace(emptyMap());WallpaperNotificationData.replace(null);return
         }
-        val next=runCatching{
-            activeNotifications.orEmpty().asSequence().filter{
-                it.user==Process.myUserHandle()&&it.packageName!=packageName&&it.notification.flags and Notification.FLAG_GROUP_SUMMARY==0
-            }.groupingBy{"app:"+it.packageName}.eachCount()
-        }.getOrDefault(emptyMap())
-        NotificationBadges.replace(next)
+        val active=runCatching{activeNotifications.orEmpty().filter{
+            it.user==Process.myUserHandle()&&it.packageName!=packageName&&it.notification.flags and Notification.FLAG_GROUP_SUMMARY==0
+        }}.getOrDefault(emptyList())
+        NotificationBadges.replace(if(badges)active.groupingBy{"app:"+it.packageName}.eachCount() else emptyMap())
+        if(wallpaper){
+            val visible=active.filter{it.notification.visibility!=Notification.VISIBILITY_SECRET}
+            val lines=visible.sortedByDescending{it.postTime}.take(8).map{
+                val app=runCatching{packageManager.getApplicationLabel(packageManager.getApplicationInfo(it.packageName,0)).toString()}.getOrDefault(it.packageName)
+                val title=it.notification.extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
+                com.dpsmpx.dplauncher.core.WallpaperDataPolicy.safeText(
+                    com.dpsmpx.dplauncher.core.WallpaperDataPolicy.safeText(app,32)+(if(title.isBlank())"" else ": "+com.dpsmpx.dplauncher.core.WallpaperDataPolicy.safeText(title,64)))
+            }
+            WallpaperNotificationData.replace(WallpaperNotificationData.Snapshot(visible.size,lines))
+        }else WallpaperNotificationData.replace(null)
     }
     override fun onDestroy(){
         connected=false;prefs.unregisterOnSharedPreferenceChangeListener(preferenceListener)
-        NotificationBadges.replace(emptyMap());super.onDestroy()
+        NotificationBadges.replace(emptyMap());WallpaperNotificationData.replace(null);super.onDestroy()
     }
 }

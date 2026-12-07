@@ -58,3 +58,17 @@ image 1 .5 .3 .2 .2 calc(1/2) .1 .05 6 expr(abs(sin(p)))
 - `calc(expression)` replaces a decimal numeric argument (not count, slot, or color). Evaluated at parse time; original argument limits still apply. `expr(expression)` replaces the optional named waveform after dx dy period, for all animated primitives and particle groups. Variable `p` is fractional cycle phase [0,1), including existing particle phase offsets; it is forbidden in calc.
 - Operators + - * /, unary +/-, parentheses, sin(x), cos(x) (argument in cycles), abs(x), min(x,y), max(x,y), clamp(x) to [-1,1]. No whitespace inside expression token, exponent notation, general variables or user functions. Constants 0–999 (signed via unary minus). Intermediate results saturate to +/-1000; near-zero division returns zero; waveform output clamped to [-1,1]. No exceptions or unbounded loops during rendering.
 - Per expression: max 128 characters, 32 nodes, depth 8. Combined scene drawing limits unchanged. Existing sin/cos/triangle/saw names retain their behavior. Older app versions reject new commands. Physical performance and events remain open.
+
+## Matrix Rain and live data (dev.39)
+
+```
+DPW 1
+background #000000 #000000
+matrix
+value time .03 .02 .55 .07 #e0ffe8
+value battery .72 .02 .25 .07 #e0ffe8
+value date .03 .10 .65 .04 #90ffb0
+value notifications .03 .17 .94 .26 #e0ffe8 5
+```
+
+`matrix` must be first drawing command after background; draws black Matrix Rain with complete integer cells, ASCII monospaced glyphs, bright falling heads and trails. Also first built-in preset. `value source x y width height color [rows]` uses normalized top-left rectangle, must fit viewport; overlays after all shapes. Sources: time (HH:mm), time_seconds, date (yyyy-MM-dd), battery (percent), charging, notification_count, notifications (app and title, no bodies). Max 8 fields, 1–8 rows for list only; ellipsis fits line to width. No source automatically enabled. Choose DP wallpapers > Wallpaper data sources; status bar remains independently configurable. Time/battery are public to system wallpaper if opted in; notification list/count only on unlocked focused internal HOME with explicit opt-in and Android notification access. Notification data is ephemeral, not backed up; consent is not portable. No arbitrary Android or network access. Existing scenes remain valid.
