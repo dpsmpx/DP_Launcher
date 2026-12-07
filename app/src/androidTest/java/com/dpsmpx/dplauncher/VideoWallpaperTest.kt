@@ -146,8 +146,34 @@ class VideoWallpaperTest{
         val source=java.io.File.createTempFile("video-sequential-",".mp4",context.cacheDir)
         try{
             source.writeBytes(fixture())
-            SequentialVideoFrames(source,100_000L,android.os.SystemClock.elapsedRealtime()+30_000L).use{reader->
-                for(pts in listOf(100_000L,200_000L,300_000L)){
+            // The MP4 has a non-zero edit-list media time and B frames. Older
+            // Android extractors can expose media timestamps rather than the
+            // edited timeline. The decoder contract uses extractor PTS, just
+            // like ShortVideoTranscode; do not assume a zero-based timeline.
+            val extractor=android.media.MediaExtractor()
+            val sync=ArrayList<Long>()
+            val nonSync=ArrayList<Long>()
+            try{
+                extractor.setDataSource(source.absolutePath)
+                val track=(0 until extractor.trackCount).first{
+                    extractor.getTrackFormat(it).getString(android.media.MediaFormat.KEY_MIME)?.startsWith("video/")==true
+                }
+                extractor.selectTrack(track)
+                while(extractor.sampleTrackIndex>=0){
+                    val pts=extractor.sampleTime
+                    assertTrue(pts>=0)
+                    if(extractor.sampleFlags and android.media.MediaExtractor.SAMPLE_FLAG_SYNC!=0)sync.add(pts)
+                    else nonSync.add(pts)
+                    if(!extractor.advance())break
+                }
+            }finally{extractor.release()}
+            assertEquals("Fixture must have exactly one sync frame",1,sync.size)
+            val requested=nonSync.sorted()
+            assertEquals("All four distinct non-sync frames must be present",
+                listOf(100_000L,200_000L,300_000L,400_000L),requested.map{it-sync.single()})
+            android.util.Log.i("DPLauncher","Sequential fixture sync=$sync nonSync=$requested")
+            SequentialVideoFrames(source,requested.first(),android.os.SystemClock.elapsedRealtime()+30_000L).use{reader->
+                for(pts in requested){
                     val bitmap=reader.frame(pts)
                     try{
                         assertEquals(64,bitmap.width);assertEquals(64,bitmap.height)
