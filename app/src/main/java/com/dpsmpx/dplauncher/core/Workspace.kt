@@ -1,0 +1,189 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package com.dpsmpx.dplauncher.core
+
+enum class Orientation { PORTRAIT, LANDSCAPE }
+enum class Collision { SWAP, APPEND_DISPLACED, SHIFT }
+enum class Kind { APP, FOLDER }
+data class Entry(val id: String, val kind: Kind, val label: String, val parent: String,
+                 val portrait: Int, val landscape: Int) {
+    fun slot(o: Orientation) = if (o == Orientation.PORTRAIT) portrait else landscape
+    fun at(o: Orientation, slot: Int) = if (o == Orientation.PORTRAIT) copy(portrait = slot) else copy(landscape = slot)
+}
+data class CatalogItem(val id: String, val label: String, val category: String?)
+class Workspace {
+    companion object {
+        const val ROOT = "root"
+        const val NEW = "system:new"
+        const val ARCHIVE = "system:archive"
+        fun newFolderId() = "folder:" + java.util.UUID.randomUUID()
+    }
+    private var entries = linkedMapOf<String, Entry>()
+    var showNew = true
+    var locked = false
+    var includeHidden = false
+    var collision = Collision.SWAP
+    var initialized = false
+        private set
+    init {
+        entries[NEW] = Entry(NEW, Kind.FOLDER, "New", ROOT, 0, 0)
+        entries[ARCHIVE] = Entry(ARCHIVE, Kind.FOLDER, "Unused", ROOT, 1, 1)
+    }
+    fun snapshot(): List<Entry> = entries.values.toList()
+    fun get(id: String) = entries[id]
+    fun children(parent: String, o: Orientation, visibleOnly: Boolean = true): List<Entry> =
+        entries.values.filter { it.parent == parent && (!visibleOnly || parent != ROOT ||
+            (it.id != ARCHIVE && (it.id != NEW || showNew))) }.sortedBy { it.slot(o) }
+    fun isArchived(id: String): Boolean {
+        var p = entries[id]?.parent ?: return false
+        val seen = hashSetOf<String>()
+        while (p != ROOT && seen.add(p)) {
+            if (p == ARCHIVE) return true
+            p = entries[p]?.parent ?: return false
+        }
+        return false
+    }
+    fun restore(data: List<Entry>, ready: Boolean): Boolean {
+        val next = LinkedHashMap(data.associateBy { it.id })
+        if (next.size != data.size || !valid(next)) return false
+        entries = next; initialized = ready; return true
+    }
+    private fun valid(map: Map<String, Entry>): Boolean {
+        if (map[NEW]?.let { it.kind == Kind.FOLDER && it.parent == ROOT } != true ||
+            map[ARCHIVE]?.let { it.kind == Kind.FOLDER && it.parent == ROOT } != true || ROOT in map) return false
+        val pslots = hashSetOf<Pair<String, Int>>(); val lslots = hashSetOf<Pair<String, Int>>()
+        for (e in map.values) {
+            if (e.portrait < 0 || e.landscape < 0 || !pslots.add(e.parent to e.portrait) ||
+                !lslots.add(e.parent to e.landscape)) return false
+            if (e.parent != ROOT && map[e.parent]?.kind != Kind.FOLDER) return false
+            var p = e.parent; val seen = hashSetOf(e.id)
+            while (p != ROOT) {
+                if (!seen.add(p)) return false
+                p = map[p]?.parent ?: return false
+            }
+        }
+        return true
+    }
+    private fun transaction(block: (LinkedHashMap<String, Entry>) -> Boolean): Boolean {
+        val next = LinkedHashMap(entries)
+        if (!block(next) || !valid(next)) return false
+        entries = next; return true
+    }
+    private fun firstFree(map: Map<String, Entry>, parent: String, o: Orientation): Int {
+        val used = map.values.filter { it.parent == parent }.mapTo(hashSetOf()) { it.slot(o) }
+        var n = 0; while (n in used) n++; return n
+    }
+    private fun tail(map: Map<String, Entry>, parent: String, o: Orientation): Int =
+        (map.values.filter { it.parent == parent }.maxOfOrNull { it.slot(o) } ?: -1) + 1
+    private fun add(map: LinkedHashMap<String, Entry>, id: String, kind: Kind, label: String, parent: String) {
+        map[id] = Entry(id, kind, label, parent, firstFree(map,parent,Orientation.PORTRAIT), firstFree(map,parent,Orientation.LANDSCAPE))
+    }
+    // A snapshot must be authoritative for the scanned profile. No automatic reordering.
+    fun reconcile(catalog: List<CatalogItem>, authoritative: Boolean = true): Boolean {
+        if (!authoritative || catalog.map { it.id }.toSet().size != catalog.size) return false
+        val first = !initialized
+        val ok = transaction { map ->
+            val ids = catalog.mapTo(hashSetOf()) { it.id }
+            map.values.filter { it.kind == Kind.APP && it.id !in ids }.map { it.id }.forEach { map.remove(it) }
+            for (app in catalog.sortedWith(compareBy({ it.label.lowercase(java.util.Locale.ROOT) }, { it.id }))) {
+                val old = map[app.id]
+                if (old != null) { if (old.kind != Kind.APP) return@transaction false; map[app.id] = old.copy(label=app.label); continue }
+                val category = app.category
+                val dest = if (first && !category.isNullOrBlank()) {
+                    val id = "category:" + category
+                    if (id !in map) add(map,id,Kind.FOLDER,category,ROOT)
+                    id
+                } else NEW
+                add(map,app.id,Kind.APP,app.label,dest)
+            }; true
+        }
+        if (ok) initialized = true
+        return ok
+    }
+    fun createFolder(id: String, name: String, parent: String): Boolean {
+        if (locked || id in entries || name.isBlank()) return false
+        return transaction { add(it,id,Kind.FOLDER,name.trim(),parent); true }
+    }
+    fun rename(id: String, name: String): Boolean {
+        if (locked || id == NEW || id == ARCHIVE || name.isBlank()) return false
+        return transaction { map -> val e=map[id] ?: return@transaction false
+            if (e.kind != Kind.FOLDER) return@transaction false
+            map[id]=e.copy(label=name.trim()); true }
+    }
+    fun setNewVisible(visible: Boolean): Boolean {
+        if (locked) return false
+        showNew=visible; return true
+    }
+    fun deleteFolder(id: String): Boolean {
+        if (locked || id == ARCHIVE) return false
+        if (id == NEW) return setNewVisible(false)
+        return transaction { map ->
+            if (map[id]?.kind != Kind.FOLDER) return@transaction false
+            val kids=map.values.filter { it.parent==id }.sortedBy { it.portrait }
+            map.remove(id)
+            for (e in kids) { map.remove(e.id); map[e.id]=e.copy(parent=NEW,
+                portrait=firstFree(map,NEW,Orientation.PORTRAIT),landscape=firstFree(map,NEW,Orientation.LANDSCAPE)) }; true
+        }
+    }
+    fun moveInto(id: String, parent: String): Boolean {
+        if (locked || id==NEW || id==ARCHIVE || id==parent) return false
+        return transaction { map ->
+            val e=map.remove(id) ?: return@transaction false
+            map[id]=e.copy(parent=parent, portrait=firstFree(map,parent,Orientation.PORTRAIT),
+                landscape=firstFree(map,parent,Orientation.LANDSCAPE)); true
+        }
+    }
+    fun mergeApps(source: String, target: String, folderId: String, name: String): Boolean {
+        if (locked || source==target || folderId in entries || name.isBlank()) return false
+        return transaction { map ->
+            val a=map[source] ?: return@transaction false; val b=map[target] ?: return@transaction false
+            if (a.kind!=Kind.APP || b.kind!=Kind.APP) return@transaction false
+            map.remove(source); map.remove(target)
+            map[folderId]=Entry(folderId,Kind.FOLDER,name,b.parent,b.portrait,b.landscape)
+            map[target]=b.copy(parent=folderId,portrait=0,landscape=0)
+            map[source]=a.copy(parent=folderId,portrait=1,landscape=1); true
+        }
+    }
+    fun place(id: String, parent: String, slot: Int, o: Orientation, capacity: Int = Int.MAX_VALUE): Boolean {
+        if (locked || slot !in 0 until capacity || id==ARCHIVE || (id==NEW && parent!=ROOT)) return false
+        val other=if(o==Orientation.PORTRAIT) Orientation.LANDSCAPE else Orientation.PORTRAIT
+        return transaction { map ->
+            val source=map[id] ?: return@transaction false
+            if (source.parent==parent && source.slot(o)==slot) return@transaction true
+            val occupied=map.values.firstOrNull { it.parent==parent && it.slot(o)==slot }
+            if (occupied?.id==ARCHIVE || (occupied?.id==NEW && source.parent!=ROOT)) return@transaction false
+            map.remove(id)
+            val moving=if(source.parent==parent) source.at(o,slot) else source.copy(parent=parent)
+                .at(o,slot).at(other,firstFree(map,parent,other))
+            if (occupied!=null) when(collision) {
+                Collision.SWAP -> {
+                    map.remove(occupied.id)
+                    val displaced=if(source.parent==parent) occupied.at(o,source.slot(o)) else
+                        occupied.copy(parent=source.parent).at(o,source.slot(o)).at(other,firstFree(map,source.parent,other))
+                    map[occupied.id]=displaced
+                }
+                Collision.APPEND_DISPLACED -> {
+                    val n=tail(map,parent,o)
+                    if(n>=capacity) return@transaction false
+                    map[occupied.id]=occupied.at(o,n)
+                }
+                Collision.SHIFT -> {
+                    var n=slot
+                    val bySlot=map.values.filter { it.parent==parent }.associateBy { it.slot(o) }
+                    while(n in bySlot && n<capacity) n++
+                    if(n>=capacity) return@transaction false
+                    for(k in n-1 downTo slot) { val e=bySlot.getValue(k); map[e.id]=e.at(o,k+1) }
+                }
+            }
+            map[id]=moving; true
+        }
+    }
+    fun search(query: String): List<Entry> {
+        val q=query.trim().lowercase(java.util.Locale.ROOT).replace('ё','е')
+        if(q.isEmpty()) return emptyList()
+        return entries.values.filter { it.kind==Kind.APP && (includeHidden || !isArchived(it.id)) }
+            .map { it to it.label.lowercase(java.util.Locale.ROOT).replace('ё','е') }
+            .filter { (_,s) -> q in s }
+            .sortedWith(compareBy<Pair<Entry,String>>({ if(it.second==q) 0 else if(it.second.startsWith(q)) 1 else 2 }, {it.second}, {it.first.id}))
+            .map { it.first }
+    }
+}

@@ -1,0 +1,32 @@
+<resources>
+<string name="app_name">DP Launcher</string>
+<string name="new_apps">Новые</string>
+<string name="archive">Неиспользуемые</string>
+<string name="settings">Настройки лаунчера</string>
+<string name="search_hint">Поиск приложений</string>
+<string name="loading">Загрузка приложений…</string>
+<string name="locked">Блокировка раскладки</string>
+<string name="show_new">Показывать «Новые» на столе</string>
+<string name="search_hidden">Включать неиспользуемые в поиск</string>
+<string name="open_new">Открыть «Новые»</string>
+<string name="open_archive">Открыть неиспользуемые</string>
+<string name="default_home">Назначить лаунчер по умолчанию</string>
+<string name="wallpaper">Фон</string>
+<string name="create_folder">Создать папку</string>
+<string name="folder_name">Название папки</string>
+<string name="launch_error">Не удалось открыть приложение</string>
+<string name="games">Игры</string>
+<string name="media">Медиа</string>
+<string name="social">Общение</string>
+<string name="productivity">Продуктивность</string>
+<string name="maps">Карты</string>
+<string name="news">Новости</string>
+<string name="other_apps">Другие</string>
+<string name="rename">Переименовать</string>
+<string name="remove">Удалить</string>
+<string name="app_info">Информация</string>
+<string name="collision">Стратегия размещения</string>
+<string name="swap">Обмен</string>
+<string name="append">В конец</string>
+<string name="shift">Сдвиг</string>
+</resources>

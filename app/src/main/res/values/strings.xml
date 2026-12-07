@@ -1,0 +1,32 @@
+<resources>
+<string name="app_name">DP Launcher</string>
+<string name="new_apps">New</string>
+<string name="archive">Unused</string>
+<string name="settings">Launcher settings</string>
+<string name="search_hint">Search apps</string>
+<string name="loading">Loading apps…</string>
+<string name="locked">Lock layout</string>
+<string name="show_new">Show New on desktop</string>
+<string name="search_hidden">Include unused apps in search</string>
+<string name="open_new">Open New</string>
+<string name="open_archive">Open unused apps</string>
+<string name="default_home">Set default launcher</string>
+<string name="wallpaper">Wallpaper</string>
+<string name="create_folder">Create folder</string>
+<string name="folder_name">Folder name</string>
+<string name="launch_error">Cannot open app</string>
+<string name="games">Games</string>
+<string name="media">Media</string>
+<string name="social">Communication</string>
+<string name="productivity">Productivity</string>
+<string name="maps">Maps</string>
+<string name="news">News</string>
+<string name="other_apps">Other apps</string>
+<string name="rename">Rename</string>
+<string name="remove">Remove</string>
+<string name="app_info">App info</string>
+<string name="collision">Placement strategy</string>
+<string name="swap">Swap</string>
+<string name="append">Append displaced</string>
+<string name="shift">Shift</string>
+</resources>
