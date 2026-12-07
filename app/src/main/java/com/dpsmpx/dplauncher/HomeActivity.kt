@@ -1404,7 +1404,7 @@ class HomeActivity : Activity() {
         }.show()
     }
     private fun backupMenu(){
-        val options=arrayOf(getString(R.string.backup_export),getString(R.string.backup_import),getString(R.string.inventory_export),getString(R.string.inventory_import),getString(R.string.backup_recover),getString(R.string.backup_encrypt_export),getString(R.string.backup_share),getString(R.string.backup_auto),getString(R.string.backup_local),getString(R.string.backup_external_copies))
+        val options=arrayOf(getString(R.string.backup_export),getString(R.string.backup_import),getString(R.string.inventory_export),getString(R.string.inventory_import),getString(R.string.backup_recover),getString(R.string.backup_encrypt_export),getString(R.string.backup_share),getString(R.string.backup_auto),getString(R.string.backup_local),getString(R.string.backup_external_copies),getString(R.string.wallpaper_archive_export),getString(R.string.wallpaper_archive_import))
         AlertDialog.Builder(this).setTitle(R.string.backup_title).setItems(options){_,i->
             when(i){
                 0->pickDocument(true,810,"application/json","dp-launcher-backup.json")
@@ -1419,6 +1419,8 @@ class HomeActivity : Activity() {
                 7->autoBackupMenu()
                 8->localBackups()
                 9->externalBackups()
+                10->AlertDialog.Builder(this).setMessage(R.string.wallpaper_archive_export_notice).setNegativeButton(android.R.string.cancel,null).setPositiveButton(android.R.string.ok){_,_->pickDocument(true,822,"application/zip","dp-wallpaper-media.zip")}.show()
+                11->if(!workspace.locked)pickDocument(false,823,"application/zip","")else documentMessage(R.string.backup_locked)
             }
         }.show()
     }
@@ -1440,6 +1442,13 @@ class HomeActivity : Activity() {
         super.onActivityResult(requestCode,resultCode,data)
         if(requestCode==WidgetShelf.BIND_REQUEST||requestCode==WidgetShelf.CONFIG_REQUEST){
             widgetResult(requestCode,resultCode,data);return
+        }
+        if(requestCode==822||requestCode==823){
+            if(resultCode==RESULT_OK&&!loadFailed)data?.data?.let{uri->
+                if(requestCode==822)documentTask({WallpaperMediaArchive(this).export(uri)}){documentMessage(R.string.backup_saved)}
+                else if(!workspace.locked)importWallpaperArchive(uri)
+            }
+            return
         }
         if(requestCode in 818..821){
             if(resultCode==RESULT_OK&&!loadFailed&&!workspace.locked)data?.data?.let{importDslImage(requestCode-817,it)}
@@ -1939,6 +1948,40 @@ class HomeActivity : Activity() {
                 14->dslImagesMenu()
             }
         }.setNegativeButton(android.R.string.cancel,null).show()
+    }
+    private fun importWallpaperArchive(uri:Uri){
+        if(documentBusy||workspace.locked)return
+        documentBusy=true
+        val archive=WallpaperMediaArchive(applicationContext)
+        documentWorker.execute{
+            val result=runCatching{archive.stage(uri)}
+            runOnUiThread{
+                if(isDestroyed||isFinishing||workspace.locked){
+                    result.getOrNull()?.let{archive.discard(it)};documentBusy=false;return@runOnUiThread
+                }
+                result.onFailure{documentBusy=false;documentMessage(R.string.backup_failed)}.onSuccess{staged->
+                    var accepted=false
+                    var attempted=false
+                    val media=if(staged.gif!=null)"GIF" else if(staged.video!=null)"MP4" else "—"
+                    val dialog=AlertDialog.Builder(this).setTitle(R.string.wallpaper_archive_import)
+                        .setMessage(getString(R.string.wallpaper_archive_summary,staged.slots,media))
+                        .setNegativeButton(android.R.string.cancel,null).setPositiveButton(android.R.string.ok){_,_->
+                            if(!workspace.locked){
+                                attempted=true
+                                accepted=runCatching{archive.apply(staged)}.getOrDefault(false)
+                                documentMessage(if(accepted)R.string.backup_saved else R.string.backup_failed)
+                                if(accepted){runCatching{AutoBackup.changed(this)};if(!settings&&!searching)render()}
+                            }
+                        }.create()
+                    dialog.setOnDismissListener{
+                        // On uncertain persistent commit failure retain staged files for recovery.
+                        if(!accepted&&!attempted)archive.discard(staged)
+                        documentBusy=false
+                    }
+                    dialog.show()
+                }
+            }
+        }
     }
     private fun dslImagesMenu(){
         if(workspace.locked){documentMessage(R.string.backup_locked);return}

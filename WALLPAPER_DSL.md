@@ -43,3 +43,5 @@ image 2 .5 .3 .2 .2 1 .1 .05 6 sin
 ```
 
 `image slot x y width height opacity [dx dy period [wave]]`: normalized center and rectangle, stretch to rectangle, opacity 0–1 multiplied by intensity. Counts as one drawable. Missing/unavailable slot is skipped. Images are stored locally; backup carries the DSL source but not slot files. Reimport corresponding slots after reinstall or transfer. No arbitrary paths, URI loading, EXIF orientation adjustment, or image animation. Static slots decoded only on demand; loaded images released on visibility loss. System and internal Canvas wallpaper share this implementation.
+
+Dev.37: use Backup > Export/Import wallpaper media archive to transfer the DSL and its slot files together. This separate ZIP is unencrypted and replaces only wallpaper settings and resources after confirmation. The ordinary workspace backup still carries DSL source without image bytes.

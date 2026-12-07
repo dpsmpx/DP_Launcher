@@ -15,11 +15,25 @@ import java.util.concurrent.Executors
 /** Fixed local slots, never an arbitrary path or URI supplied by DSL. */
 internal object DslImageStore{
     const val REVISION="dpWallpaperImageRevision"
+    const val GENERATION="dpWallpaperImageGeneration"
+    private val idPattern=Regex("[0-9a-f]{32}")
+    fun generation(context:Context):String?=DpWallpaperSettings.prefs(context).getString(GENERATION,null)?.takeIf{idPattern.matches(it)}
+    fun newGeneration()=java.util.UUID.randomUUID().toString().replace("-","")
     const val MAX_BYTES=1024*1024
     const val MAX_SIDE=512
-    fun file(context:Context,slot:Int):AtomicFile{
+    fun file(context:Context,slot:Int,generation:String?=generation(context)):AtomicFile{
         require(slot in 1..4)
-        return AtomicFile(File(context.filesDir,"wallpaper-image-$slot.bin"))
+        require(generation==null||idPattern.matches(generation))
+        val name=if(generation==null)"wallpaper-image-$slot.bin" else "wallpaper-image-$generation-$slot.bin"
+        return AtomicFile(File(context.filesDir,name))
+    }
+    fun deleteGeneration(context:Context,generation:String?){
+        for(slot in 1..4)file(context,slot,generation).delete()
+    }
+    @Synchronized fun bytes(context:Context,slot:Int,generation:String?):ByteArray?{
+        val source=file(context,slot,generation)
+        if(!source.baseFile.exists()&&!File(source.baseFile.path+".bak").exists())return null
+        return source.openRead().use(::read)
     }
     fun read(input:InputStream):ByteArray{
         val out=ByteArrayOutputStream()
@@ -43,9 +57,9 @@ internal object DslImageStore{
         if(bitmap.width!=bounds.outWidth||bitmap.height!=bounds.outHeight){bitmap.recycle();error("Image dimensions changed")}
         return bitmap
     }
-    @Synchronized fun save(context:Context,slot:Int,bytes:ByteArray){
+    @Synchronized fun save(context:Context,slot:Int,bytes:ByteArray,generation:String?=generation(context)){
         decode(bytes).recycle()
-        val target=file(context,slot);val out=target.startWrite()
+        val target=file(context,slot,generation);val out=target.startWrite()
         try{out.write(bytes);target.finishWrite(out)}
         catch(e:Exception){target.failWrite(out);throw e}
     }
@@ -54,7 +68,7 @@ internal object DslImageStore{
         decode(bytes)
     }.getOrNull()
     @Synchronized fun remove(context:Context,slot:Int){file(context,slot).delete()}
-    fun revision(context:Context)=DpWallpaperSettings.prefs(context).getString(REVISION,"").orEmpty()
+    fun revision(context:Context)=generation(context).orEmpty()+":"+DpWallpaperSettings.prefs(context).getString(REVISION,"").orEmpty()
     fun notifyChanged(context:Context){
         DpWallpaperSettings.prefs(context).edit().putString(REVISION,java.util.UUID.randomUUID().toString()).apply()
     }

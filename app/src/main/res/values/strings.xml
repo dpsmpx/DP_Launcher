@@ -264,4 +264,8 @@
     <string name="wallpaper_image_import">Import PNG or JPEG (up to 512 px, 1 MiB)</string>
     <string name="wallpaper_image_remove">Remove image</string>
     <string name="wallpaper_image_invalid">Invalid image or resource limit exceeded</string>
+    <string name="wallpaper_archive_export">Export wallpaper media archive</string>
+    <string name="wallpaper_archive_import">Import wallpaper media archive</string>
+    <string name="wallpaper_archive_export_notice">This separate ZIP is not encrypted. It contains wallpaper settings and local media, not apps or desktop layout.</string>
+    <string name="wallpaper_archive_summary">Replace wallpaper settings and media? Image slots: %1$d; animated media: %2$s. Desktop layout is not changed.</string>
 </resources>

@@ -264,4 +264,8 @@
     <string name="wallpaper_image_import">Импорт PNG или JPEG (до 512 пикселей, 1 МиБ)</string>
     <string name="wallpaper_image_remove">Удалить изображение</string>
     <string name="wallpaper_image_invalid">Некорректное изображение или превышен лимит ресурсов</string>
+    <string name="wallpaper_archive_export">Экспорт архива ресурсов фонов</string>
+    <string name="wallpaper_archive_import">Импорт архива ресурсов фонов</string>
+    <string name="wallpaper_archive_export_notice">Этот отдельный ZIP не зашифрован. Он содержит настройки фонов и локальные медиа, но не приложения или рабочий стол.</string>
+    <string name="wallpaper_archive_summary">Заменить настройки и ресурсы фонов? Слотов изображений: %1$d; анимированный ресурс: %2$s. Рабочий стол не изменится.</string>
 </resources>

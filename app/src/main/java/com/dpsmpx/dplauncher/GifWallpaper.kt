@@ -40,6 +40,7 @@ internal object GifWallpaperStore{
             return id
         }catch(e:Exception){target.delete();throw e}
     }
+    @Synchronized fun delete(context:Context,id:String){require(idPattern.matches(id));File(directory(context),"$id.gif").delete()}
     @Synchronized fun prune(context:Context,keep:String?){
         directory(context).listFiles()?.filter{it.name.endsWith(".gif")&&idPattern.matches(it.name.removeSuffix(".gif"))&&it.name!="$keep.gif"}?.forEach{it.delete()}
     }

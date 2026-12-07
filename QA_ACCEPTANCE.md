@@ -78,3 +78,5 @@ Dev.33 CI 47888614956 / Device QA 47888614896 green. Dev.34 adds dedicated video
 Dev.34 CI 47890295111 / Device QA 47890294950 green. Dev.35 adds actual video buffer arrival and static EGL color/reconnection tests. New results pending. Actual WallpaperService display, video-to-EGL handoff on OEM devices, resource measurements and signed release remain open.
 
 Dev.35 Android CI 47891780142 green; Device QA 47891780185 failed due to RGBX/RGBA buffer format mismatch. Dev.36 explicitly requests alpha 8 and retains RGB pixel test with opaque-alpha assertion. Also adds local DSL image syntax and bitmap tests. New results pending.
+
+Dev.36 Android CI 47893955302 / Device QA 47893955215 green. Dev.37 adds explicit wallpaper ZIP archive and staging/rejection tests. Full SAF export/import, durable activation/recovery under process death, archive encryption and playback after transfer not verified.
