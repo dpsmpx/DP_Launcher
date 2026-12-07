@@ -17,11 +17,16 @@ import java.io.File
 
 /** Single production and instrumented export path; caller owns main-thread lifecycle and cancellation. */
 internal object VideoTranscode{
-    fun create(context:Context,options:VideoConversionOptions,listener:Transformer.Listener):Transformer{
+    fun create(context:Context,options:VideoConversionOptions,listener:Transformer.Listener,software:Boolean=false):Transformer{
         val encoder=DefaultEncoderFactory.Builder(context.applicationContext).setEnableFallback(false)
             .setRequestedVideoEncoderSettings(VideoEncoderSettings.Builder().setBitrate(options.bitrateKbps*1000).build()).build()
+        val decoder=DefaultDecoderFactory.Builder(context.applicationContext).setEnableDecoderFallback(true)
+        if(software)decoder.setMediaCodecSelector(androidx.media3.exoplayer.mediacodec.MediaCodecSelector { mime,secure,tunneling->
+            androidx.media3.exoplayer.mediacodec.MediaCodecSelector.DEFAULT.getDecoderInfos(mime,secure,tunneling)
+                .sortedBy{!it.softwareOnly}
+        })
         return Transformer.Builder(context.applicationContext).setVideoMimeType(MimeTypes.VIDEO_H264)
-            .setEncoderFactory(encoder).addListener(listener).build()
+            .setDecoderFactory(decoder.build()).setEncoderFactory(encoder).addListener(listener).build()
     }
     fun item(source:File,options:VideoConversionOptions,size:Pair<Int,Int>,clip:VideoClip):EditedMediaItem{
         require(source.isFile&&VideoConversionOptions.validDimensions(size))

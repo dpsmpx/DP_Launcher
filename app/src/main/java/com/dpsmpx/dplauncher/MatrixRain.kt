@@ -17,6 +17,7 @@ internal class MatrixRain{
     private val paint=Paint(Paint.ANTI_ALIAS_FLAG).apply{typeface=Typeface.MONOSPACE;textAlign=Paint.Align.CENTER}
     private val glyph=CharArray(1)
     private var frame:MatrixFrame?=null
+    private var layout:com.dpsmpx.dplauncher.core.SceneGrid?=null
     private var baseline=0f
     private val bounds=Rect()
     private fun measure():Triple<Float,Int,Int>{
@@ -29,9 +30,10 @@ internal class MatrixRain{
         }
         return Triple(maxWidth,maxTop,maxBottom)
     }
-    private fun prepare(w:Int,h:Int):MatrixFrame{
-        frame?.let{if(it.grid.width==w&&it.grid.height==h)return it}
-        val g=MatrixGrid.fit(w,h)
+    private fun prepare(w:Int,h:Int,custom:com.dpsmpx.dplauncher.core.SceneGrid?):MatrixFrame{
+        frame?.let{if(it.grid.width==w&&it.grid.height==h&&layout==custom)return it}
+        layout=custom
+        val g=custom?.fit(w,h) ?: MatrixGrid.fit(w,h)
         val cellW=(w/g.columns).toFloat();val cellH=(h/g.rows).toFloat()
         paint.textSize=100f
         val (width,top,bottom)=measure()
@@ -53,10 +55,10 @@ internal class MatrixRain{
         baseline=-(finalTop+finalBottom)/2f
         return MatrixFrame(g).also{frame=it}
     }
-    fun draw(canvas:Canvas,config:WallpaperConfig,elapsed:Long){
+    fun draw(canvas:Canvas,config:WallpaperConfig,elapsed:Long,custom:com.dpsmpx.dplauncher.core.SceneGrid?=null){
         canvas.drawColor(Color.BLACK)
         if(config.intensity<=0||canvas.width<=0||canvas.height<=0)return
-        val data=prepare(canvas.width,canvas.height)
+        val data=prepare(canvas.width,canvas.height,custom)
         val g=data.grid
         data.update(MatrixFrame.tick(elapsed,config.speed,config.still),config.intensity)
         for(col in 0 until g.columns){

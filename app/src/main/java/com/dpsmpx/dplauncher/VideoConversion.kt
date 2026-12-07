@@ -169,7 +169,12 @@ internal class VideoConversion(
         val progressDialog=AlertDialog.Builder(activity).setTitle(R.string.video_conversion_export).setView(content)
             .setNegativeButton(android.R.string.cancel){_,_->close()}.create()
         progressDialog.setOnCancelListener{close()};dialog=progressDialog;progressDialog.show()
+        startExport(clip,false)
+    }
+    private fun startExport(clip:VideoClip,software:Boolean){
+        if(closed)return
         try{
+            if(output.exists())check(output.delete())
             val edited=VideoTranscode.item(source,options,size,clip)
             val instance=VideoTranscode.create(activity.applicationContext,options,object:Transformer.Listener{
                     override fun onCompleted(composition:Composition,exportResult:ExportResult){
@@ -186,8 +191,17 @@ internal class VideoConversion(
                             }
                         }
                     }
-                    override fun onError(composition:Composition,exportResult:ExportResult,exportException:ExportException){if(!closed)fail()}
-                })
+                    override fun onError(composition:Composition,exportResult:ExportResult,exportException:ExportException){
+                        if(closed)return
+                        transformer=null;main.removeCallbacks(poll)
+                        android.util.Log.w("DPLauncher","Video export failed (software=$software, code="+exportException.errorCode+")",exportException)
+                        if(!software){
+                            progressView?.isIndeterminate=true
+                            progressLabel?.setText(R.string.video_conversion_retry)
+                            main.post{startExport(clip,true)}
+                        }else fail()
+                    }
+                },software)
             transformer=instance;exportStarted=android.os.SystemClock.elapsedRealtime()
             instance.start(edited,output.absolutePath);main.post(poll)
         }catch(e:Exception){fail()}

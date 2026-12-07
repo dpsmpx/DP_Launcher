@@ -297,4 +297,8 @@
     <string name="video_conversion_range_error">Invalid range. Source: %1$d ms; maximum selected length: 30 minutes.</string>
     <string name="video_conversion_summary">%1$d × %2$d · up to %3$d FPS · %4$d ms · estimated %5$d MiB</string>
     <string name="video_conversion_failed">Conversion failed or device codec/size limit exceeded. Try lower resolution, bitrate or a shorter clip.</string>
+    <string name="wallpaper_dsl_help">Script syntax guide</string>
+    <string name="wallpaper_dsl_copy">Copy instructions for AI</string>
+    <string name="wallpaper_dsl_copied">Instructions copied</string>
+    <string name="video_conversion_retry">Retrying with software decoder…</string>
 </resources>

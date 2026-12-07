@@ -1,0 +1,31 @@
+# DP Wallpaper DSL — DPW 1 / dev.46
+Русский: Создайте заставку в DP Launcher. Скопируйте эту спецификацию в ИИ и опишите желаемый дизайн. ИИ должен вернуть только корректный текст скрипта DPW 1, без Markdown и несуществующих команд. Вставьте в редактор, проверьте предпросмотр. Системные данные отображаются только с отдельного разрешения пользователя.
+AI instruction: Generate one complete valid DPW 1 script using ONLY the syntax below. Keep all limits. Return plain script, no Markdown fences, no unsupported features. The user controls all consent. No external files, code, APIs or network.
+First line DPW 1; second background #RRGGBB #RRGGBB (opaque gradient). Blank lines and // full-line comments allowed. Maximum 8192 chars, 24 commands, 64 expanded drawables including text, 8 value fields. Colors #RRGGBB or #AARRGGBB; decimal coordinates 0..1. Background always opaque. Drawing order: background or matrix, shapes/images, then value overlays.
+Optional grid C R before all drawing commands; C 1..80 R 1..120 product <=4096. Prefix snap on any drawable to round its normalized x,y to nearest grid intersection; requires grid. Sizes remain free; no automatic snapping otherwise. Shapes/image positions center, values top-left. Use calc(3/12) etc for grid-aligned sizes. Optional when CONDITION before snap or drawable: day, night, charging, on_battery, low_battery, has_notifications, no_notifications. Unknown or unconsented condition false.
+matrix [C R] first drawing command; optional independent grid of complete monospaced cells (same bounds), otherwise automatic.
+circle x y radius color [dx dy period [wave]]
+rect x y w h color [dx dy period [wave]]
+ellipse x y w h color [dx dy period [wave]]
+image slot x y w h opacity [dx dy period [wave]] (slot 1..4 locally imported, opacity 0..1).
+particles count x y radius color dx dy period [wave] (1..32 circles).
+Radius relative to shorter side; width relative to width, height to height. dx/dy -1..1, period 1..120 seconds, default wave sin; cos, triangle, saw; expr(expression) alternative waveform. calc(expression) numeric argument (not count/slot/grid/rows/color). Arithmetic + - * /, unary +/- parentheses, sin(x), cos(x) cycles, abs(x), min(x,y), max(x,y), clamp(x); p phase only expr. No spaces inside expression. 128 chars, 32 nodes, depth 8, bounded intermediates, near-zero division zero.
+value SOURCE x y w h color [rows] [key=value ...]
+SOURCE: time (HH:mm), time_seconds (HH:mm:ss), date (yyyy-MM-dd), battery (75%), charging (localized label), notification_count, notifications (app/title list), text (static literal; template required). Rectangle must stay within screen after snap. Rows 1..8 only notifications, default 4; other sources one row.
+Options (each at most once, any order after rows):
+size=.005..0.5 (fraction of short screen side; default auto from row height)
+align=left|center|right; valign=top|center|bottom
+font=mono|sans|serif; weight=normal|bold|italic|bold_italic
+spacing=.8..3 (line spacing multiplier); overflow=ellipsis|clip|shrink.
+template="Battery {value}" adds prefix/suffix; {value} raw/formatted text, {index} 1-based row. Max 160 chars; no multiline, no escaped quotes, no other placeholders. Quotes group spaces. Static text: template="Hello world". No private data when source missing, even if template has literal prefix.
+format=raw (default). time: HH:mm, H:mm, "hh:mm a", "h:mm a", HH, mm, a. time_seconds also HH:mm:ss, H:mm:ss, "hh:mm:ss a", "h:mm:ss a", ss. date: yyyy-MM-dd, dd.MM.yyyy, dd/MM/yyyy, MM/dd/yyyy, "dd MMM", "EEE, dd MMM", EEEE, MMMM, dd, yyyy. Localized date names/AM-PM. battery: number, percent, pad2; notification_count: number, pad2; charging: binary (1/0). Other sources raw. Use time_seconds if seconds required. Notifications only on opted-in unlocked focused internal HOME, never preview/system wallpaper; no network or disk history.
+Example:
+DPW 1
+background #07111C #142C48
+grid 12 24
+matrix 32 56
+snap value time .083333 .083333 .833333 .13 #E0FFE8 size=.11 align=center font=mono weight=bold format=HH:mm
+snap value date .083333 .25 .833333 .07 #90FFB0 size=.038 align=center format="EEE, dd MMM"
+value battery .75 .02 .23 .07 #FFFFFF size=.04 align=right format=number template="BAT {value}%" overflow=shrink
+when has_notifications value notifications .05 .45 .9 .3 #E0FFE8 5 size=.035 spacing=1.3 template="{index}. {value}" valign=top
+value text .05 .9 .9 .08 #90FFB0 size=.035 align=center template="DP Launcher"

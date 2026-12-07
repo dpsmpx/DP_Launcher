@@ -1924,7 +1924,8 @@ class HomeActivity : Activity() {
             getString(R.string.wallpaper_gif),
             getString(R.string.wallpaper_video),
             getString(R.string.wallpaper_dsl_images),
-            getString(R.string.wallpaper_data_sources)
+            getString(R.string.wallpaper_data_sources),
+            getString(R.string.wallpaper_dsl_help)
         )
         AlertDialog.Builder(this).setTitle(R.string.wallpaper_dp).setItems(options){_,i->
             when(i){
@@ -1965,6 +1966,7 @@ class HomeActivity : Activity() {
                 13->videoWallpaperMenu()
                 14->dslImagesMenu()
                 15->wallpaperDataMenu()
+                16->wallpaperDslHelp()
             }
         }.setNegativeButton(android.R.string.cancel,null).show()
     }
@@ -2058,6 +2060,21 @@ class HomeActivity : Activity() {
                 if(!settings&&!searching)render()
             }.show()
     }
+    private fun wallpaperDslGuide():String=assets.open("wallpaper_dsl_help.txt").bufferedReader(Charsets.UTF_8).use{it.readText()}
+    private fun copyWallpaperDslHelp(){
+        val guide=runCatching{wallpaperDslGuide()}.getOrElse{documentMessage(R.string.wallpaper_dsl_invalid);return}
+        val clipboard=getSystemService(android.content.ClipboardManager::class.java)
+        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("DPW 1 specification",guide))
+        Toast.makeText(this,R.string.wallpaper_dsl_copied,Toast.LENGTH_SHORT).show()
+    }
+    private fun wallpaperDslHelp(){
+        val guide=runCatching{wallpaperDslGuide()}.getOrElse{documentMessage(R.string.wallpaper_dsl_invalid);return}
+        val text=TextView(this).apply{this.text=guide;setTextIsSelectable(true);setPadding(dp(16),dp(12),dp(16),dp(12))}
+        val scroll=ScrollView(this).apply{addView(text)}
+        AlertDialog.Builder(this).setTitle(R.string.wallpaper_dsl_help).setView(scroll)
+            .setPositiveButton(R.string.wallpaper_dsl_copy){_,_->copyWallpaperDslHelp()}
+            .setNegativeButton(android.R.string.cancel,null).show()
+    }
     private fun editWallpaperDsl(){
         val edit=EditText(this).apply{
             inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
@@ -2066,7 +2083,13 @@ class HomeActivity : Activity() {
             filters=arrayOf(android.text.InputFilter.LengthFilter(WallpaperDsl.MAX_CHARS))
             setText(prefs.getString("dpWallpaperDsl",null) ?: WallpaperDsl.EXAMPLE)
         }
-        val dialog=AlertDialog.Builder(this).setTitle(R.string.wallpaper_dsl).setView(edit)
+        val editorPanel=LinearLayout(this).apply{
+            orientation=LinearLayout.VERTICAL
+            addView(Button(this@HomeActivity).apply{setText(R.string.wallpaper_dsl_help);setOnClickListener{wallpaperDslHelp()}})
+            addView(Button(this@HomeActivity).apply{setText(R.string.wallpaper_dsl_copy);setOnClickListener{copyWallpaperDslHelp()}})
+            addView(edit)
+        }
+        val dialog=AlertDialog.Builder(this).setTitle(R.string.wallpaper_dsl).setView(editorPanel)
             .setNegativeButton(android.R.string.cancel,null).setNeutralButton(R.string.wallpaper_matrix_example,null).setPositiveButton(R.string.wallpaper_preview,null).create()
         dialog.setOnShowListener{
             dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener{edit.setText(WallpaperDsl.MATRIX_EXAMPLE)}

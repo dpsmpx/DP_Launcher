@@ -48,6 +48,19 @@ class MatrixDataTest{
             assertTrue(bad,runCatching{WallpaperDsl.parse(prefix+bad)}.isFailure)
         assertTrue(runCatching{WallpaperDsl.parse(prefix+"value time 0 0 1 .1 #ffffff\n".repeat(9))}.isFailure)
     }
+    @Test fun styledFieldsAndOptionalGridAreBounded(){
+        val prefix="DPW 1\nbackground #000000 #000000\n"
+        val scene=WallpaperDsl.parse(prefix+"grid 10 20\nmatrix 20 40\nsnap value time .19 .11 .6 .2 #ffffff size=.08 align=center font=sans weight=bold format=\"hh:mm a\" template=\"Time: {value}\"\nvalue text 0 .4 .8 .1 #ffffff template=\"Hello world\"")
+        assertEquals(SceneGrid(20,40),scene.matrixGrid)
+        assertEquals(.2f,scene.values[0].x,.001f);assertEquals(.1f,scene.values[0].y,.001f)
+        assertEquals(setOf(SceneValueSource.TIME),scene.dataSources)
+        assertEquals("Time: 03:04 PM",scene.values[0].style.render(SceneValueSource.TIME,"15:04",0,emptySet(),java.util.Locale.US))
+        assertEquals("Hello world",scene.values[1].style.render(SceneValueSource.TEXT,"",0,emptySet(),java.util.Locale.US))
+        val format=SceneTextStyle(format="number",template="Battery {value}%")
+        assertEquals("Battery 75%",format.render(SceneValueSource.BATTERY,"75%",0,emptySet(),java.util.Locale.US))
+        for(bad in listOf("grid 80 120","matrix 0 5","snap value time 0 0 .5 .1 #ffffff","value time 0 0 1 .1 #ffffff size=.9","value date 0 0 1 .1 #ffffff format=HH:mm","value time 0 0 1 .1 #ffffff format=ss","value text 0 0 1 .1 #ffffff","value time 0 0 1 .1 #ffffff align=center align=left","value time 0 0 1 .1 #ffffff template=\"unterminated"))
+            assertTrue(bad,runCatching{WallpaperDsl.parse(prefix+bad)}.isFailure)
+    }
     @Test fun privateDataRequiresEveryGate(){
         assertTrue(WallpaperDataPolicy.privateAllowed(true,true,true,false))
         assertFalse(WallpaperDataPolicy.privateAllowed(false,true,true,false))

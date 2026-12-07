@@ -76,7 +76,7 @@ class VideoWallpaperTest{
                         override fun onError(composition:Composition,exportResult:ExportResult,exportException:ExportException){
                             failure.set(exportException);done.countDown()
                         }
-                    })
+                    },software=true)
                     transformer!!.start(VideoTranscode.item(source,options,size,clip),output.absolutePath)
                 }catch(e:Exception){failure.set(e);done.countDown()}
             }

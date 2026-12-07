@@ -85,3 +85,8 @@ when has_notifications value notifications .03 .17 .94 .26 #e0ffe8 5
 ```
 
 Prefix a circle, rect, ellipse, image, particles or value with `when condition`. Supported conditions: day (06:00–17:59 local), night, charging, on_battery, low_battery (0–20%), has_notifications, no_notifications. No nested conditions, matrix condition or arbitrary action. Conditions use the same explicit opt-in as corresponding data fields and fail closed when unknown; notification conditions cannot expose private state on system/preview wallpaper. Condition sources are requested even without a value field. Conditional commands use existing budgets. Static redraws follow data changes and minute boundaries (seconds/private notifications once per second; power-saver periodic refresh once per minute). No automatic hiding of status bar.
+
+
+## Dev.46 — styled values and optional grid
+
+The bundled in-app specification is the current complete reference: [wallpaper_dsl_help.txt](app/src/main/assets/wallpaper_dsl_help.txt). It includes a ready-to-copy AI prompt, every supported command and an example. New options are additive; existing DPW 1 scripts remain valid.

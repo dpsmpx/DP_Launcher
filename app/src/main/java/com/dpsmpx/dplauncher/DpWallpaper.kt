@@ -75,7 +75,7 @@ internal class DpWallpaperRenderer{
             sceneWidth=w;sceneHeight=h;sceneStart=scene.startColor;sceneEnd=scene.endColor
             sceneGradient=LinearGradient(0f,0f,w.toFloat(),h.toFloat(),sceneStart,sceneEnd,Shader.TileMode.CLAMP)
         }
-        if(scene.matrix)rain.draw(canvas,config,elapsedMs) else{
+        if(scene.matrix)rain.draw(canvas,config,elapsedMs,scene.matrixGrid) else{
             paint.style=Paint.Style.FILL;paint.alpha=255;paint.shader=sceneGradient
             canvas.drawRect(0f,0f,w.toFloat(),h.toFloat(),paint)
             paint.shader=null
@@ -104,21 +104,44 @@ internal class DpWallpaperRenderer{
         paint.alpha=255
         drawValues(canvas,scene,data,conditions)
     }
+    private val fonts=HashMap<String,android.graphics.Typeface>()
     private fun drawValues(canvas:Canvas,scene:WallpaperScene,data:Map<SceneValueSource,List<String>>,conditions:Set<SceneCondition>){
         for(value in scene.values){
             if(value.condition!=null&&value.condition !in conditions)continue
-            val lines=data[value.source] ?: continue
+            val lines=if(value.source==SceneValueSource.TEXT)listOf("") else data[value.source] ?: continue
             val x=value.x*canvas.width;val y=value.y*canvas.height
             val w=value.w*canvas.width;val h=value.h*canvas.height
-            val rowH=h/value.rows
+            val rowH=h/value.rows;val style=value.style
+            val formatted=lines.take(value.rows).mapIndexed{i,line->style.render(value.source,line,i,conditions,java.util.Locale.getDefault())}
+            if(formatted.isEmpty())continue
             dataPaint.color=value.color
-            dataPaint.textSize=max(1f,rowH*.72f)
+            dataPaint.typeface=fonts.getOrPut(style.font+":"+style.weight){
+                android.graphics.Typeface.create(when(style.font){"sans"->"sans-serif";"serif"->"serif";else->"monospace"},when(style.weight){
+                    "bold"->android.graphics.Typeface.BOLD;"italic"->android.graphics.Typeface.ITALIC;"bold_italic"->android.graphics.Typeface.BOLD_ITALIC;else->android.graphics.Typeface.NORMAL
+                })
+            }
+            dataPaint.textAlign=Paint.Align.LEFT
+            dataPaint.textSize=max(1f,style.size?.times(min(canvas.width,canvas.height)) ?: rowH*.72f)
+            if(style.overflow=="shrink"){
+                val widest=formatted.maxOf{dataPaint.measureText(it)}.coerceAtLeast(1f)
+                val fm=dataPaint.fontMetrics
+                val height=(fm.descent-fm.ascent)*(1+(formatted.size-1)*style.spacing)
+                dataPaint.textSize=max(1f,dataPaint.textSize*min(1f,min(w/widest,h/height.coerceAtLeast(1f))))
+            }
             val metrics=dataPaint.fontMetrics
-            val offset=(rowH-metrics.descent-metrics.ascent)/2
+            val ink=metrics.descent-metrics.ascent
+            val stride=if(style.size==null)rowH*style.spacing else ink*style.spacing
+            val block=ink+(formatted.size-1)*stride
+            // Legacy fields preserve row placement; explicit sizes use block alignment.
+            val offset=if(style.size==null&&style.valign=="center") (rowH-ink)/2 else when(style.valign){
+                "top"->0f;"bottom"->h-block;else->(h-block)/2
+            }
             canvas.save();canvas.clipRect(x,y,x+w,y+h)
-            for(i in 0 until minOf(value.rows,lines.size)){
-                val line=android.text.TextUtils.ellipsize(lines[i],dataPaint,w,android.text.TextUtils.TruncateAt.END).toString()
-                canvas.drawText(line,x,y+i*rowH+offset,dataPaint)
+            for(i in formatted.indices){
+                val line=if(style.overflow=="ellipsis")android.text.TextUtils.ellipsize(formatted[i],dataPaint,w,android.text.TextUtils.TruncateAt.END).toString() else formatted[i]
+                val width=dataPaint.measureText(line)
+                val left=when(style.align){"center"->x+(w-width)/2;"right"->x+w-width;else->x}
+                canvas.drawText(line,left,y+offset-metrics.ascent+i*stride,dataPaint)
             }
             canvas.restore()
         }

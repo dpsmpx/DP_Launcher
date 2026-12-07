@@ -162,6 +162,21 @@ class WallpaperRendererTest{
         assertTrue(rotated.any{it!=android.graphics.Color.BLACK})
         assertArrayEquals(first,pixels(491,1091))
     }
+    @Test fun styledTextAndGridRenderWithoutPrivateData(){
+        val scene=WallpaperDsl.parse("DPW 1\nbackground #000000 #000000\ngrid 10 20\nsnap value text .19 .09 .6 .2 #ffffff size=.08 align=center font=sans weight=bold template=\"HELLO WORLD\"\nvalue battery .1 .5 .8 .2 #ffffff size=.06 format=number template=\"BAT {value}%\"")
+        val bitmap=Bitmap.createBitmap(240,480,Bitmap.Config.ARGB_8888)
+        try{
+            val renderer=DpWallpaperRenderer();val config=WallpaperConfig(intensity=100)
+            renderer.draw(Canvas(bitmap),config,0,scene)
+            var top=false;var bottom=false
+            for(y in 0 until 480)for(x in 0 until 240)if(bitmap.getPixel(x,y)!=android.graphics.Color.BLACK){
+                if(y<240)top=true else bottom=true
+            }
+            assertTrue(top);assertFalse(bottom)
+            renderer.draw(Canvas(bitmap),config,0,scene,data=mapOf(SceneValueSource.BATTERY to listOf("75%")))
+            assertTrue((240 until 336).any{y->(0 until 240).any{x->bitmap.getPixel(x,y)!=android.graphics.Color.BLACK}})
+        }finally{bitmap.recycle()}
+    }
     @Test fun valueFieldsRenderOnlyWithSuppliedDataAndConsentIsNotPortable(){
         val bitmap=Bitmap.createBitmap(200,100,Bitmap.Config.ARGB_8888)
         val pixels=IntArray(20000)

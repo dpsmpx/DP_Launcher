@@ -28,8 +28,8 @@ data class ScenePrimitive(val shape:SceneShape,val x:Float,val y:Float,val w:Flo
     fun offset(seconds:Double):Float=evaluate(seconds/period+phase)
     fun offsetY(seconds:Double):Float=if(yPhase==0.0)offset(seconds) else evaluate(seconds/period+phase+yPhase)
 }
-data class WallpaperScene(val startColor:Int,val endColor:Int,val shapes:List<ScenePrimitive>,val matrix:Boolean=false,val values:List<SceneValue> = emptyList()){
-    val dataSources=(values.map{it.source}+values.mapNotNull{it.condition?.source}+shapes.mapNotNull{it.condition?.source}).toSet()
+data class WallpaperScene(val startColor:Int,val endColor:Int,val shapes:List<ScenePrimitive>,val matrix:Boolean=false,val values:List<SceneValue> = emptyList(),val matrixGrid:SceneGrid?=null){
+    val dataSources=(values.map{it.source}.filter{it!=SceneValueSource.TEXT}+values.mapNotNull{it.condition?.source}+shapes.mapNotNull{it.condition?.source}).toSet()
     val animated=matrix||shapes.any{it.dx!=0f||it.dy!=0f}
     val imageSlots=shapes.mapNotNull{it.imageSlot}.toSet()
 }
@@ -58,33 +58,57 @@ object WallpaperDsl{
         val shapes=ArrayList<ScenePrimitive>()
         val values=ArrayList<SceneValue>()
         var matrix=false
+        var grid:SceneGrid?=null
+        var matrixGrid:SceneGrid?=null
         for((lineNumber,line) in lines.drop(2)){
             try{
-                val tokens=line.split(spaces)
+                val tokens=tokenize(line)
                 val condition=if(tokens[0]=="when"){
                     require(tokens.size>=3)
                     SceneCondition.values().firstOrNull{it.name.lowercase(java.util.Locale.ROOT)==tokens[1]} ?: throw IllegalArgumentException("Unknown condition")
                 }else null
-                val a=if(condition!=null)tokens.drop(2) else tokens
-                if(a[0]=="matrix"){
-                    require(condition==null)
-                    require(a.size==1&&!matrix&&shapes.isEmpty()&&values.isEmpty())
+                val body=if(condition!=null)tokens.drop(2) else tokens
+                val snap=body[0]=="snap"
+                val a=if(snap)body.drop(1) else body
+                require(a.isNotEmpty())
+                if(snap)require(grid!=null&&a[0] in listOf("value","circle","rect","ellipse","image","particles"))
+                fun px(token:String):Float=num(token,0f,1f).let{if(snap)grid!!.x(it) else it}
+                fun py(token:String):Float=num(token,0f,1f).let{if(snap)grid!!.y(it) else it}
+                if(a[0]=="grid"){
+                    require(condition==null&&!snap&&grid==null&&a.size==3&&shapes.isEmpty()&&values.isEmpty()&&!matrix)
+                    grid=SceneGrid(a[1].toInt(),a[2].toInt())
+                }else if(a[0]=="matrix"){
+                    require(condition==null&&!snap)
+                    require(a.size in listOf(1,3)&&!matrix&&shapes.isEmpty()&&values.isEmpty())
+                    matrixGrid=if(a.size==3)SceneGrid(a[1].toInt(),a[2].toInt())else null
                     matrix=true
                 }else if(a[0]=="value"){
-                    require(a.size in 7..8&&values.size<MAX_VALUES&&shapes.size+values.size<MAX_DRAWABLES)
+                    require(a.size in 7..19&&values.size<MAX_VALUES&&shapes.size+values.size<MAX_DRAWABLES)
                     val source=SceneValueSource.values().firstOrNull{it.name.lowercase(java.util.Locale.ROOT)==a[1]} ?: throw IllegalArgumentException("Unknown source")
-                    val x=num(a[2],0f,1f);val y=num(a[3],0f,1f)
+                    val x=px(a[2]);val y=py(a[3])
                     val w=num(a[4],.001f,1f);val h=num(a[5],.001f,1f)
                     require(x+w<=1.000001f&&y+h<=1.000001f)
-                    val rows=if(a.size==8){require(a[7] in listOf("1","2","3","4","5","6","7","8"));a[7].toInt()}else if(source==SceneValueSource.NOTIFICATIONS)4 else 1
+                    val args=a.drop(7)
+                    val positional=args.firstOrNull()?.takeIf{!it.contains('=')}
+                    val rows=if(positional!=null){require(positional in listOf("1","2","3","4","5","6","7","8"));positional.toInt()}else if(source==SceneValueSource.NOTIFICATIONS)4 else 1
                     require(source==SceneValueSource.NOTIFICATIONS||rows==1)
-                    values.add(SceneValue(source,x,y,w,h,color(a[6]),rows,condition))
+                    val opts=linkedMapOf<String,String>()
+                    for(token in args.drop(if(positional!=null)1 else 0)){
+                        val split=token.indexOf('=');require(split>0&&split<token.lastIndex)
+                        val key=token.substring(0,split);require(key in setOf("size","align","valign","font","weight","spacing","overflow","format","template")&&!opts.containsKey(key))
+                        opts[key]=token.substring(split+1)
+                    }
+                    val style=SceneTextStyle(opts["size"]?.let{num(it,.005f,.5f)},opts["align"]?:"left",opts["valign"]?:"center",
+                        opts["font"]?:"mono",opts["weight"]?:"normal",opts["spacing"]?.let{num(it,.8f,3f)}?:1f,
+                        opts["overflow"]?:"ellipsis",opts["format"]?:"raw",opts["template"]?:"{value}")
+                    style.validate(source)
+                    values.add(SceneValue(source,x,y,w,h,color(a[6]),rows,condition,style))
                 }else if(a[0]=="particles"){
                     require(a.size==9||a.size==10)
                     require(countPattern.matches(a[1]))
                     val count=a[1].toInt()
                     require(count in 1..MAX_PARTICLES_PER_COMMAND&&shapes.size+values.size+count<=MAX_DRAWABLES)
-                    val x=num(a[2],0f,1f);val y=num(a[3],0f,1f)
+                    val x=px(a[2]);val y=py(a[3])
                     val radius=num(a[4],0.001f,1f);val c=color(a[5])
                     val dx=num(a[6],-1f,1f);val dy=num(a[7],-1f,1f);val period=num(a[8],1f,120f)
                     val (motion,formula)=motion(a.getOrNull(9))
@@ -95,7 +119,7 @@ object WallpaperDsl{
                     require(a.size in listOf(7,10,11)&&shapes.size+values.size<MAX_DRAWABLES)
                     require(a[1] in listOf("1","2","3","4"))
                     val slot=a[1].toInt()
-                    val x=num(a[2],0f,1f);val y=num(a[3],0f,1f)
+                    val x=px(a[2]);val y=py(a[3])
                     val w=num(a[4],0.001f,1f);val h=num(a[5],0.001f,1f)
                     val alpha=(num(a[6],0f,1f)*255+0.5f).toInt()
                     val dx=if(a.size>7)num(a[7],-1f,1f) else 0f
@@ -109,7 +133,7 @@ object WallpaperDsl{
                     val base=if(circle)5 else 6
                     require(a.size==base||a.size==base+3||a.size==base+4)
                     require(shapes.size+values.size<MAX_DRAWABLES)
-                    val x=num(a[1],0f,1f);val y=num(a[2],0f,1f)
+                    val x=px(a[1]);val y=py(a[2])
                     val w=num(a[3],0.001f,1f);val h=if(circle)w else num(a[4],0.001f,1f)
                     val c=color(a[base-1])
                     val dx=if(a.size>base)num(a[base],-1f,1f) else 0f
@@ -120,7 +144,20 @@ object WallpaperDsl{
                 }
             }catch(e:IllegalArgumentException){throw IllegalArgumentException("Invalid command at line "+lineNumber,e)}
         }
-        return WallpaperScene(start,end,shapes.toList(),matrix,values.toList())
+        return WallpaperScene(start,end,shapes.toList(),matrix,values.toList(),matrixGrid)
+    }
+    // Double quotes group option values; no escape sequences, multiline or executable interpolation.
+    private fun tokenize(line:String):List<String>{
+        val result=ArrayList<String>();val token=StringBuilder();var quoted=false
+        for(c in line){
+            if(c=='"'){quoted=!quoted;continue}
+            if(!quoted&&(c==' '||c=='\t')){
+                if(token.isNotEmpty()){result.add(token.toString());token.clear()}
+            }else token.append(c)
+        }
+        require(!quoted)
+        if(token.isNotEmpty())result.add(token.toString())
+        require(result.isNotEmpty());return result
     }
     private fun motion(s:String?):Pair<SceneWave,SceneExpression?>{
         if(s==null)return SceneWave.SIN to null

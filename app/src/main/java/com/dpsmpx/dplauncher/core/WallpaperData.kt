@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dplauncher.core
 
-enum class SceneValueSource{TIME,TIME_SECONDS,DATE,BATTERY,CHARGING,NOTIFICATION_COUNT,NOTIFICATIONS}
-data class SceneValue(val source:SceneValueSource,val x:Float,val y:Float,val w:Float,val h:Float,val color:Int,val rows:Int,val condition:SceneCondition?=null)
+enum class SceneValueSource{TIME,TIME_SECONDS,DATE,BATTERY,CHARGING,NOTIFICATION_COUNT,NOTIFICATIONS,TEXT}
+data class SceneValue(val source:SceneValueSource,val x:Float,val y:Float,val w:Float,val h:Float,val color:Int,val rows:Int,val condition:SceneCondition?=null,val style:SceneTextStyle=SceneTextStyle())
 /** Declarative level-triggered conditions; unknown/unconsented input never matches. */
 enum class SceneCondition(val source:SceneValueSource){
     DAY(SceneValueSource.TIME),NIGHT(SceneValueSource.TIME),

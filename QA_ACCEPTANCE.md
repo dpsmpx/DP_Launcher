@@ -107,3 +107,5 @@ Dev.44 CI 47908852466 / Device QA 47908852338 green. Dev.45 adds a real Media3 t
 | Performance / release | Emulator diagnostics and manual signed workflow | Physical p95/PSS/size targets AT10, verified signing and installation |
 
 No release or full acceptance claimed. Historical per-increment notes above describe their own revisions.
+
+Dev.45 CI 47910815668 green; Device QA 47910815663 50/51 passed, Media3 watchdog after 25s without muxer sample. Dev.46 attempts software-prioritized decoder and retains real test, adds DSL styling/grid and privacy renderer tests. New CI pending.

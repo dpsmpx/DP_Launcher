@@ -49,6 +49,7 @@ internal class WallpaperLiveData(private val context:Context){
             SceneValueSource.TIME,SceneValueSource.TIME_SECONDS,SceneValueSource.DATE->prefs.getBoolean(CLOCK,false)
             SceneValueSource.BATTERY,SceneValueSource.CHARGING->prefs.getBoolean(BATTERY,false)
             SceneValueSource.NOTIFICATION_COUNT,SceneValueSource.NOTIFICATIONS->privateHome&&prefs.getBoolean(WallpaperNotificationData.KEY,false)
+            SceneValueSource.TEXT->false
         }
     }
     fun read(s:Set<SceneValueSource>,privateHome:Boolean):SceneDataSnapshot{

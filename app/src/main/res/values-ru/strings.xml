@@ -297,4 +297,8 @@
     <string name="video_conversion_range_error">Недопустимый диапазон. Исходник: %1$d мс; максимум выбранного фрагмента — 30 минут.</string>
     <string name="video_conversion_summary">%1$d × %2$d · до %3$d FPS · %4$d мс · примерно %5$d МиБ</string>
     <string name="video_conversion_failed">Не удалось конвертировать видео или превышен лимит кодека/размера. Уменьшите разрешение, битрейт или длительность.</string>
+    <string name="wallpaper_dsl_help">Справочник синтаксиса</string>
+    <string name="wallpaper_dsl_copy">Копировать инструкцию для ИИ</string>
+    <string name="wallpaper_dsl_copied">Инструкция скопирована</string>
+    <string name="video_conversion_retry">Повтор с программным декодером…</string>
 </resources>
