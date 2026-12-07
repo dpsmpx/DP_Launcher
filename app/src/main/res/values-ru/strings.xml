@@ -63,4 +63,9 @@
 <string name="unused_recommendations">Рекомендации по локальным наблюдениям</string>
 <string name="no_recommendations">Нет кандидатов по доступной статистике. Это не доказательство отсутствия использования.</string>
 <string name="enable_recommendations">Сначала включите рекомендации</string>
+<string name="restore_reinstalled">Восстанавливать прежние позиции после переустановки</string>
+<string name="add_web">Добавить веб-ярлык</string>
+<string name="add_pinned">Закрепить ярлык приложения</string>
+<string name="web_added">Ярлык добавлен в «Новые»</string>
+<string name="invalid_web">Недопустимый URL, дубликат или раскладка заблокирована</string>
 </resources>

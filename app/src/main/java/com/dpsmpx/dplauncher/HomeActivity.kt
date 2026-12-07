@@ -120,12 +120,13 @@ class HomeActivity : Activity() {
         render()
         launcher.registerCallback(callback)
         refresh()
+        receivePin(intent)
     }
     override fun onResume(){ super.onResume(); if(!loadFailed && ::workspace.isInitialized){
         if(startedExternal){startedExternal=false; currentFolder=Workspace.ROOT; searching=false; settings=false; render()}
         if(ready) refresh()
     } }
-    override fun onNewIntent(intent:Intent){super.onNewIntent(intent); if(!loadFailed){ currentFolder=Workspace.ROOT; searching=false; settings=false; render() }}
+    override fun onNewIntent(intent:Intent){super.onNewIntent(intent); if(!loadFailed){clearGesture(); currentFolder=Workspace.ROOT; searching=false; settings=false; render();receivePin(intent) }}
     override fun onPause(){ clearGesture(); super.onPause() }
     override fun onDestroy(){ if(Build.VERSION.SDK_INT>=33)platformBack?.let{onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it)}; handler.removeCallbacksAndMessages(null); if(::launcher.isInitialized && !loadFailed) launcher.unregisterCallback(callback); worker.shutdownNow(); super.onDestroy() }
     private fun category(info:LauncherActivityInfo):String?=when(info.applicationInfo.category){
@@ -160,8 +161,11 @@ class HomeActivity : Activity() {
                     usageSnapshot=if(prefs.getBoolean("systemUsage",false)&&systemUsage.allowed())usage else emptyMap()
                     recordObserved(next.keys)
                     val before=workspace.snapshot(); val wasInitialized=workspace.initialized
-                    val changed=workspace.reconcile(next.map{(id,a)->CatalogItem(id,a.first().label.toString(),category(a.first()))})
-                    if(changed && (before!=workspace.snapshot()||!wasInitialized)) persist()
+                    val beforeRemoved=workspace.removedSnapshot()
+                    val changed=workspace.reconcile(next.map{(id,a)->CatalogItem(id,a.first().label.toString(),category(a.first()))},rootCapacity=if(fixedRequested())geometry().second else Int.MAX_VALUE,orientation=orientation())
+                    if(changed && (before!=workspace.snapshot()||!wasInitialized||beforeRemoved!=workspace.removedSnapshot()) && !persist()){
+                        workspace.restore(before,wasInitialized);workspace.restoreRemoved(beforeRemoved)
+                    }
                     ready=true
                     if(workspace.get(currentFolder)==null && currentFolder!=Workspace.ROOT) currentFolder=Workspace.ROOT
                     if(!searching&&!settings) render()
@@ -197,6 +201,8 @@ class HomeActivity : Activity() {
     private fun icon(e:Entry)=ImageView(this).apply {
         contentDescription=label(e);scaleType=ImageView.ScaleType.FIT_CENTER
         if(e.kind==Kind.APP)setImageDrawable(appDrawable(e.id))
+        else if(e.kind==Kind.WEB)setImageResource(android.R.drawable.ic_menu_compass)
+        else if(e.kind==Kind.PINNED)setImageDrawable(pinnedDrawable(e) ?: getDrawable(android.R.drawable.ic_menu_compass))
         else{
             val base=e.folderIcon?.let(::appDrawable) ?: getDrawable(android.R.drawable.ic_menu_agenda)!!.mutate().apply{setTint(e.folderColor)}
             val mark=rounded(0xffeff8fc.toInt(),0xff263238.toInt())
@@ -266,8 +272,59 @@ class HomeActivity : Activity() {
             root.addView(grid,LinearLayout.LayoutParams(-1,0,1f));gridScroll=null
         }else{scroll.addView(grid);root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))}
     }
+    private fun pinnedDrawable(e:Entry):Drawable?=runCatching{
+        val query=LauncherApps.ShortcutQuery().setPackage(e.publisher).setShortcutIds(listOf(e.payload ?: return null))
+            .setQueryFlags(LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED)
+        val info=launcher.getShortcuts(query,Process.myUserHandle())?.firstOrNull() ?: return null
+        launcher.getShortcutIconDrawable(info,0)
+    }.getOrNull()
+    private fun receivePin(intent:Intent){
+        if(intent.action!=LauncherApps.ACTION_CONFIRM_PIN_SHORTCUT)return
+        val request=runCatching{launcher.getPinItemRequest(intent)}.getOrNull() ?: return
+        if(request.requestType!=LauncherApps.PinItemRequest.REQUEST_TYPE_SHORTCUT||!request.isValid||workspace.locked)return
+        val info=request.shortcutInfo ?: return
+        if(info.userHandle!=Process.myUserHandle())return
+        val id=WebLink.pinnedId(info.`package`,info.id)
+        AlertDialog.Builder(this).setTitle(R.string.add_pinned).setMessage(info.shortLabel?.toString() ?: info.id)
+            .setPositiveButton(android.R.string.ok){_,_->
+                if(workspace.locked||!request.isValid)return@setPositiveButton
+                val existed=workspace.get(id)!=null
+                if(mutate{workspace.addPinned(info.`package`,info.id,info.shortLabel?.toString() ?: info.id)}){
+                    val accepted=runCatching{request.accept()}.getOrDefault(false)
+                    if(!accepted&&!existed)mutate{workspace.deleteShortcut(id)}
+                    if(!accepted)Toast.makeText(this,R.string.launch_error,Toast.LENGTH_SHORT).show()
+                    render()
+                }
+            }.setNegativeButton(android.R.string.cancel,null).show()
+    }
+    private fun webDialog(){
+        if(workspace.locked)return
+        val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(16),dp(8),dp(16),0)}
+        val name=EditText(this).apply{hint=getString(R.string.folder_name);isSingleLine=true}
+        val url=EditText(this).apply{hint="https://";inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI;isSingleLine=true}
+        box.addView(name);box.addView(url)
+        val d=AlertDialog.Builder(this).setTitle(R.string.add_web).setView(box).setPositiveButton(android.R.string.ok,null).setNegativeButton(android.R.string.cancel,null).create()
+        d.setOnShowListener{d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
+            if(mutate{workspace.createWeb(name.text.toString(),url.text.toString(),Workspace.NEW)}){
+                d.dismiss();Toast.makeText(this,R.string.web_added,Toast.LENGTH_SHORT).show()
+            }else url.error=getString(R.string.invalid_web)
+        }}
+        d.show()
+    }
     private fun open(e:Entry){
         if(e.kind==Kind.FOLDER){currentFolder=e.id;render();return}
+        if(e.kind==Kind.WEB||e.kind==Kind.PINNED){
+            try{
+                (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(root.windowToken,0)
+                startedExternal=true
+                if(e.kind==Kind.WEB){
+                    val url=WebLink.normalize(e.payload ?: "") ?: error("Invalid URL")
+                    startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE))
+                }else launcher.startShortcut(e.publisher ?: error("Missing publisher"),e.payload ?: error("Missing shortcut"),null,null,Process.myUserHandle())
+                recordLaunch(e.id)
+            }catch(ex:Exception){startedExternal=false;Toast.makeText(this,R.string.launch_error,Toast.LENGTH_SHORT).show()}
+            return
+        }
         val info=catalog[e.id]?.firstOrNull() ?: return
         start(info)
     }
@@ -428,6 +485,8 @@ class HomeActivity : Activity() {
         }
         button(R.string.clear_history){prefs.edit().remove("history").apply()}
         button(R.string.clear_usage){prefs.edit().remove("launchStats").apply()}
+        toggle(R.string.restore_reinstalled,workspace.restoreReinstalled){workspace.restoreReinstalled=it;persist()}
+        button(R.string.add_web){webDialog()}
         button(R.string.open_new){currentFolder=Workspace.NEW;render()}
         button(R.string.open_archive){currentFolder=Workspace.ARCHIVE;render()}
         button(R.string.default_home){
@@ -553,6 +612,8 @@ class HomeActivity : Activity() {
             catalog[source.id].orEmpty().drop(1).forEachIndexed{i,a->
                 left.addView(targetRow(a.label.toString()+" · "+a.componentName.shortClassName,Target("activity",source.id,activity=i+1)))
             }
+        }else if(source.kind==Kind.WEB||source.kind==Kind.PINNED){
+            left.addView(targetRow(getString(R.string.aliases),Target("aliases",source.id)))
         }else if(source.kind==Kind.FOLDER){
             if(source.id!=Workspace.NEW&&source.id!=Workspace.ARCHIVE)left.addView(targetRow(getString(R.string.rename),Target("rename",source.id)))
             left.addView(targetRow(getString(R.string.folder_appearance),Target("style",source.id)))
@@ -638,6 +699,7 @@ class HomeActivity : Activity() {
             "activity"->{render();catalog[e.id]?.getOrNull(target.activity)?.let(::start);return}
             "remove"->{
                 if(e.kind==Kind.FOLDER)ok=mutate{workspace.deleteFolder(e.id)}
+                else if(e.kind==Kind.WEB||e.kind==Kind.PINNED)ok=mutate{workspace.deleteShortcut(e.id)}
                 else{
                     render()
                     val info=catalog[e.id]?.firstOrNull()

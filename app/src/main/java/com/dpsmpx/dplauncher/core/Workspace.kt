@@ -3,9 +3,9 @@ package com.dpsmpx.dplauncher.core
 
 enum class Orientation { PORTRAIT, LANDSCAPE }
 enum class Collision { SWAP, APPEND_DISPLACED, SHIFT }
-enum class Kind { APP, FOLDER }
+enum class Kind { APP, FOLDER, WEB, PINNED }
 data class Entry(val id: String, val kind: Kind, val label: String, val parent: String,
-                 val portrait: Int, val landscape: Int, val folderColor: Int = 0xff80cbc4.toInt(), val folderIcon: String? = null) {
+                 val portrait: Int, val landscape: Int, val folderColor: Int = 0xff80cbc4.toInt(), val folderIcon: String? = null, val payload: String? = null, val publisher: String? = null) {
     fun slot(o: Orientation) = if (o == Orientation.PORTRAIT) portrait else landscape
     fun at(o: Orientation, slot: Int) = if (o == Orientation.PORTRAIT) copy(portrait = slot) else copy(landscape = slot)
 }
@@ -18,6 +18,10 @@ class Workspace {
         fun newFolderId() = "folder:" + java.util.UUID.randomUUID()
     }
     private var entries = linkedMapOf<String, Entry>()
+    private var removed = linkedMapOf<String, Entry>()
+    var restoreReinstalled = true
+    fun removedSnapshot()=removed.values.toList()
+    fun restoreRemoved(data:List<Entry>){removed=LinkedHashMap(data.filter{it.kind==Kind.APP&&it.id !in entries&&it.portrait>=0&&it.landscape>=0}.takeLast(4000).associateBy{it.id})}
     var showNew = true
     var locked = false
     var includeHidden = false
@@ -53,6 +57,8 @@ class Workspace {
             map[ARCHIVE]?.let { it.kind == Kind.FOLDER && it.parent == ROOT } != true || ROOT in map) return false
         val pslots = hashSetOf<Pair<String, Int>>(); val lslots = hashSetOf<Pair<String, Int>>()
         for (e in map.values) {
+            if ((e.kind==Kind.WEB && (e.payload==null||WebLink.normalize(e.payload)!=e.payload||WebLink.id(e.payload)!=e.id)) ||
+                (e.kind==Kind.PINNED && (e.payload.isNullOrBlank()||e.publisher.isNullOrBlank()||WebLink.pinnedId(e.publisher,e.payload)!=e.id))) return false
             if (e.portrait < 0 || e.landscape < 0 || !pslots.add(e.parent to e.portrait) ||
                 !lslots.add(e.parent to e.landscape)) return false
             if (e.parent != ROOT && map[e.parent]?.kind != Kind.FOLDER) return false
@@ -79,26 +85,52 @@ class Workspace {
         map[id] = Entry(id, kind, label, parent, firstFree(map,parent,Orientation.PORTRAIT), firstFree(map,parent,Orientation.LANDSCAPE))
     }
     // A snapshot must be authoritative for the scanned profile. No automatic reordering.
-    fun reconcile(catalog: List<CatalogItem>, authoritative: Boolean = true): Boolean {
+    fun reconcile(catalog: List<CatalogItem>, authoritative: Boolean = true, rootCapacity: Int = Int.MAX_VALUE, orientation: Orientation = Orientation.PORTRAIT): Boolean {
         if (!authoritative || catalog.map { it.id }.toSet().size != catalog.size) return false
         val first = !initialized
+        val remembered=LinkedHashMap(removed)
         val ok = transaction { map ->
             val ids = catalog.mapTo(hashSetOf()) { it.id }
-            map.values.filter { it.kind == Kind.APP && it.id !in ids }.map { it.id }.forEach { map.remove(it) }
+            map.values.filter { it.kind == Kind.APP && it.id !in ids }.forEach { remembered[it.id]=it; map.remove(it.id) }
             for (app in catalog.sortedWith(compareBy({ it.label.lowercase(java.util.Locale.ROOT) }, { it.id }))) {
                 val old = map[app.id]
                 if (old != null) { if (old.kind != Kind.APP) return@transaction false; map[app.id] = old.copy(label=app.label); continue }
+                val prior=remembered.remove(app.id)
+                if(restoreReinstalled && prior!=null && (prior.parent==ROOT||map[prior.parent]?.kind==Kind.FOLDER) &&
+                    (prior.parent!=ROOT||prior.slot(orientation)<rootCapacity) &&
+                    map.values.none{it.parent==prior.parent&&(it.portrait==prior.portrait||it.landscape==prior.landscape)}){
+                    map[app.id]=prior.copy(label=app.label);continue
+                }
                 val category = app.category
                 val dest = if (first && !category.isNullOrBlank()) {
                     val id = "category:" + category
-                    if (id !in map) add(map,id,Kind.FOLDER,category,ROOT)
-                    id
+                    if (id !in map && firstFree(map,ROOT,orientation)<rootCapacity) add(map,id,Kind.FOLDER,category,ROOT)
+                    if(id in map)id else NEW
                 } else NEW
                 add(map,app.id,Kind.APP,app.label,dest)
             }; true
         }
-        if (ok) initialized = true
+        if (ok) { initialized = true; removed=LinkedHashMap(remembered.entries.toList().takeLast(4000).associate{it.key to it.value}) }
         return ok
+    }
+    fun createWeb(name:String,input:String,parent:String=NEW,orientation:Orientation=Orientation.PORTRAIT,capacity:Int=Int.MAX_VALUE):Boolean{
+        val url=WebLink.normalize(input) ?: return false
+        val id=WebLink.id(url)
+        if(locked||id in entries||freeSlot(parent,orientation)>=capacity)return false
+        return transaction{map->add(map,id,Kind.WEB,name.trim().ifEmpty{url},parent);map[id]=map.getValue(id).copy(payload=url);true}
+    }
+    fun addPinned(publisher:String,shortcut:String,name:String):Boolean{
+        if(locked||publisher.isBlank()||shortcut.isBlank())return false
+        val id=WebLink.pinnedId(publisher,shortcut)
+        if(id in entries)return true
+        return transaction{map->add(map,id,Kind.PINNED,name.ifBlank{publisher},NEW);map[id]=map.getValue(id).copy(payload=shortcut,publisher=publisher);true}
+    }
+    fun deleteShortcut(id:String):Boolean{
+        if(locked)return false
+        return transaction{map->
+            if(map[id]?.kind !in listOf(Kind.WEB,Kind.PINNED))return@transaction false
+            map.remove(id);true
+        }
     }
     fun createFolder(id: String, name: String, parent: String, orientation: Orientation = Orientation.PORTRAIT, capacity: Int = Int.MAX_VALUE): Boolean {
         if (locked || id in entries || name.isBlank() || freeSlot(parent,orientation)>=capacity) return false
@@ -148,7 +180,7 @@ class Workspace {
         if (locked || source==target || folderId in entries || name.isBlank()) return false
         return transaction { map ->
             val a=map[source] ?: return@transaction false; val b=map[target] ?: return@transaction false
-            if (a.kind!=Kind.APP || b.kind!=Kind.APP) return@transaction false
+            if (a.kind==Kind.FOLDER || b.kind==Kind.FOLDER) return@transaction false
             map.remove(source); map.remove(target)
             map[folderId]=Entry(folderId,Kind.FOLDER,name,b.parent,b.portrait,b.landscape)
             map[target]=b.copy(parent=folderId,portrait=0,landscape=0)
@@ -204,7 +236,7 @@ class Workspace {
         val result=mutableListOf<Entry>()
         fun visit(folder: String) {
             for(e in children(folder,o)) {
-                if(e.kind==Kind.APP) result.add(e) else if(descendants) visit(e.id)
+                if(e.kind!=Kind.FOLDER) result.add(e) else if(descendants) visit(e.id)
             }
         }
         visit(id)
@@ -218,5 +250,5 @@ class Workspace {
         return true
     }
     fun search(query:String,aliases:Map<String,List<String>> = emptyMap(),extended:Boolean=true):List<Entry> =
-        SearchMatcher.search(query,entries.values.filter{it.kind==Kind.APP&&(includeHidden||!isArchived(it.id))},aliases,extended)
+        SearchMatcher.search(query,entries.values.filter{it.kind!=Kind.FOLDER&&(includeHidden||!isArchived(it.id))},aliases,extended)
 }

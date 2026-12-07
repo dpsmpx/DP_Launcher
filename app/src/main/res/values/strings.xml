@@ -63,4 +63,9 @@
 <string name="unused_recommendations">Recommendations from observed usage</string>
 <string name="no_recommendations">No candidates from available statistics. This does not prove lack of usage.</string>
 <string name="enable_recommendations">Enable recommendations first</string>
+<string name="restore_reinstalled">Restore previous positions after reinstall</string>
+<string name="add_web">Add web shortcut</string>
+<string name="add_pinned">Pin app shortcut</string>
+<string name="web_added">Shortcut added to New</string>
+<string name="invalid_web">Invalid URL, duplicate or locked layout</string>
 </resources>

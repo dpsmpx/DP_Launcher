@@ -1,6 +1,6 @@
 # MVP implementation ledger
 
-Status: 0.1.0-dev.4; search and usage increment, not an MVP release.
+Status: 0.1.0-dev.5; reinstall and web shortcuts increment, not an MVP release.
 
 ## Increment 1 — implemented in source, pending CI/device verification
 - Android project (Kotlin, native Views, API 30–36), GPL-3.0-only, HOME role.
@@ -33,7 +33,14 @@ Status: 0.1.0-dev.4; search and usage increment, not an MVP release.
 - Optional system Usage Access using Android app-op and worker event scan; local stats remain default, overlapping counts are not added. No continuous polling. Usage estimates limited to available event history.
 - Opt-in unused-app recommendations with configurable observation interval; explicit multi-select archive confirmation; lock respected. No automatic archival.
 - Four new JVM tests for search, archive privacy and observation rules.
-- Pending: reinstall tombstones, browser PWA/pinned shortcuts, profile catalog, backup, signed release, real device validation.
+- Historical pending items addressed in increment 5; profile catalog, backup, signed release and device validation remain.
+
+## Increment 5 — reinstall and web shortcuts
+- CI 47822572084 fully green (19 unit tests, lint, debug APK artifact).
+- Persist non-occupying former positions for removed apps (bounded 4000), configurable restore, conflict or deleted parent falls back to New. Check both orientation slots and active fixed capacity. System reconcile allowed under lock.
+- Manual HTTP(S) URL shortcut in New, canonical identity, duplicate rejection, default browser launch. Separate WEB/PINNED types participate in folder tree/search/drag; removal never uninstalls browser.
+- Browser/system pin request handler with user confirmation, current-profile validation and acceptance; startShortcut and publisher icon fallback. Installed WebAPK handled by existing LauncherApps catalog when exposed. Pin restore across devices and browser compatibility remain unverified; publisher unpin reconciliation pending.
+- Five new tests for former positions and URL/pin identity. Device tests needed, especially pin requests and browser behavior.
 
 ## Next increment — core interaction completion
 - Test and refine drag interaction, including multi-touch cancellation, hover target feedback, scrolling and lock; add fixed-workspace capacity constraints and gesture instrumentation.
