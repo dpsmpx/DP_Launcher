@@ -212,4 +212,26 @@
     <string name="icon_drawable_search">Search icon resource name (up to 80 results)</string>
     <string name="icon_no_matches">No matching icon available.</string>
     <string name="icon_override_failed">Could not save icon choice (limit: 1000 apps and 16 packs).</string>
+    <string name="wallpaper_system">System wallpaper</string>
+    <string name="wallpaper_dp">DP live wallpapers</string>
+    <string name="wallpaper_description">Lightweight algorithmic wallpapers</string>
+    <string name="wallpaper_internal">DP background inside launcher</string>
+    <string name="wallpaper_system_live">Set DP as system live wallpaper</string>
+    <string name="wallpaper_preview">Preview</string>
+    <string name="wallpaper_preset">Effect</string>
+    <string name="wallpaper_palette">Palette</string>
+    <string name="wallpaper_fps">FPS limit</string>
+    <string name="wallpaper_speed">Speed</string>
+    <string name="wallpaper_intensity">Intensity</string>
+    <string name="wallpaper_static">Static mode</string>
+    <string name="wallpaper_on">On</string>
+    <string name="wallpaper_off">Off</string>
+    <string name="wallpaper_aurora">Aurora</string>
+    <string name="wallpaper_orbits">Orbits</string>
+    <string name="wallpaper_waves">Waves</string>
+    <string name="wallpaper_ocean">Ocean</string>
+    <string name="wallpaper_forest">Forest</string>
+    <string name="wallpaper_dusk">Dusk</string>
+    <string name="wallpaper_mono">Monochrome</string>
+    <string name="wallpaper_unavailable">System wallpaper activity unavailable.</string>
 </resources>

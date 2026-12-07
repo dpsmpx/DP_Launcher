@@ -212,4 +212,26 @@
     <string name="icon_drawable_search">Поиск по имени ресурса (до 80 результатов)</string>
     <string name="icon_no_matches">Подходящих иконок нет.</string>
     <string name="icon_override_failed">Не удалось сохранить выбор (до 1000 приложений и 16 наборов).</string>
+    <string name="wallpaper_system">Системные обои</string>
+    <string name="wallpaper_dp">Живые обои DP</string>
+    <string name="wallpaper_description">Лёгкие алгоритмические живые обои</string>
+    <string name="wallpaper_internal">Фон DP внутри лаунчера</string>
+    <string name="wallpaper_system_live">Установить DP системными живыми обоями</string>
+    <string name="wallpaper_preview">Предпросмотр</string>
+    <string name="wallpaper_preset">Эффект</string>
+    <string name="wallpaper_palette">Палитра</string>
+    <string name="wallpaper_fps">Ограничение FPS</string>
+    <string name="wallpaper_speed">Скорость</string>
+    <string name="wallpaper_intensity">Интенсивность</string>
+    <string name="wallpaper_static">Статический режим</string>
+    <string name="wallpaper_on">Вкл.</string>
+    <string name="wallpaper_off">Выкл.</string>
+    <string name="wallpaper_aurora">Сияние</string>
+    <string name="wallpaper_orbits">Орбиты</string>
+    <string name="wallpaper_waves">Волны</string>
+    <string name="wallpaper_ocean">Океан</string>
+    <string name="wallpaper_forest">Лес</string>
+    <string name="wallpaper_dusk">Сумерки</string>
+    <string name="wallpaper_mono">Монохром</string>
+    <string name="wallpaper_unavailable">Системное окно обоев недоступно.</string>
 </resources>

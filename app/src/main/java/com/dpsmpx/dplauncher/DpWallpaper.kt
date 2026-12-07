@@ -1,0 +1,194 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package com.dpsmpx.dplauncher
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.SharedPreferences
+import android.graphics.Canvas
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Shader
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
+import android.os.SystemClock
+import android.service.wallpaper.WallpaperService
+import android.view.SurfaceHolder
+import android.view.View
+import com.dpsmpx.dplauncher.core.*
+import kotlin.math.*
+
+internal object DpWallpaperSettings{
+    fun prefs(context:Context)=context.getSharedPreferences("ui",Context.MODE_PRIVATE)
+    fun read(context:Context):WallpaperConfig{
+        val p=prefs(context)
+        return runCatching{
+            WallpaperConfig(
+                runCatching{WallpaperPreset.valueOf(p.getString("dpWallpaperPreset","AURORA").orEmpty())}.getOrDefault(WallpaperPreset.AURORA),
+                runCatching{WallpaperPalette.valueOf(p.getString("dpWallpaperPalette","OCEAN").orEmpty())}.getOrDefault(WallpaperPalette.OCEAN),
+                p.getInt("dpWallpaperFps",15),p.getInt("dpWallpaperSpeed",100),p.getInt("dpWallpaperIntensity",50),p.getBoolean("dpWallpaperStill",false)
+            ).bounded()
+        }.getOrDefault(WallpaperConfig())
+    }
+    fun relevant(key:String?)=key==null||key.startsWith("dpWallpaper")
+}
+
+/** Bounded Canvas primitives, no bitmaps, textures, scripts or per-frame object collections. */
+internal class DpWallpaperRenderer{
+    private val paint=Paint(Paint.ANTI_ALIAS_FLAG)
+    private var gradient:LinearGradient?=null
+    private var oldWidth=0
+    private var oldHeight=0
+    private var oldPalette:WallpaperPalette?=null
+    private var accent=0
+    private var secondary=0
+    private fun prepare(w:Int,h:Int,palette:WallpaperPalette){
+        if(w==oldWidth&&h==oldHeight&&palette==oldPalette)return
+        oldWidth=w;oldHeight=h;oldPalette=palette
+        val colors=when(palette){
+            WallpaperPalette.OCEAN->intArrayOf(0xff06182e.toInt(),0xff10405b.toInt(),0xff4edce2.toInt(),0xff648cf5.toInt())
+            WallpaperPalette.FOREST->intArrayOf(0xff071b18.toInt(),0xff194739.toInt(),0xff86d9a1.toInt(),0xffd0db73.toInt())
+            WallpaperPalette.DUSK->intArrayOf(0xff24162d.toInt(),0xff542941.toInt(),0xfff49e85.toInt(),0xffc190f4.toInt())
+            WallpaperPalette.MONO->intArrayOf(0xff11151b.toInt(),0xff333c46.toInt(),0xffbccbd9.toInt(),0xffedf2fa.toInt())
+        }
+        accent=colors[2];secondary=colors[3]
+        gradient=LinearGradient(0f,0f,w.toFloat(),h.toFloat(),colors[0],colors[1],Shader.TileMode.CLAMP)
+    }
+    fun draw(canvas:Canvas,config:WallpaperConfig,elapsedMs:Long){
+        val w=canvas.width;val h=canvas.height
+        if(w<=0||h<=0)return
+        prepare(w,h,config.palette)
+        paint.style=Paint.Style.FILL;paint.alpha=255;paint.shader=gradient
+        canvas.drawRect(0f,0f,w.toFloat(),h.toFloat(),paint)
+        paint.shader=null
+        val n=WallpaperPolicy.primitives(config)
+        if(n==0)return
+        val t=WallpaperPolicy.phase(elapsedMs,config)
+        val unit=min(w,h).toFloat()
+        for(i in 0 until n){
+            val p=i.toDouble()/n
+            val wave=sin(p*PI*2+t)
+            paint.color=if(i%2==0)accent else secondary
+            paint.alpha=(18+config.intensity*0.55).toInt().coerceIn(0,90)
+            when(config.preset){
+                WallpaperPreset.AURORA->{
+                    val x=(w*(p*1.35-0.18+0.07*sin(t+p*7))).toFloat()
+                    val y=(h*(0.43+0.2*wave)).toFloat()
+                    canvas.drawOval(x-unit*0.12f,y-h*0.46f,x+unit*0.12f,y+h*0.46f,paint)
+                }
+                WallpaperPreset.ORBITS->{
+                    val angle=p*PI*2+t*(0.15+(i%3)*0.07)
+                    val radius=unit*(0.16+0.23*(i%4)/3.0)
+                    val x=(w/2.0+cos(angle)*radius).toFloat()
+                    val y=(h/2.0+sin(angle)*radius).toFloat()
+                    canvas.drawCircle(x,y,unit*(0.018f+(i%5)*0.007f),paint)
+                }
+                WallpaperPreset.WAVES->{
+                    val y=(h*(p+0.05*wave)).toFloat()
+                    paint.strokeWidth=max(1f,unit*0.007f);paint.style=Paint.Style.STROKE
+                    var px=0f;var py=y
+                    for(j in 1..16){
+                        val x=w*j/16f
+                        val yy=y+(unit*0.045*sin(j*0.45+p*9+t)).toFloat()
+                        canvas.drawLine(px,py,x,yy,paint);px=x;py=yy
+                    }
+                    paint.style=Paint.Style.FILL
+                }
+            }
+        }
+        paint.alpha=255
+    }
+}
+
+private class WallpaperSignals(private val context:Context,private val changed:()->Unit){
+    private val prefs=DpWallpaperSettings.prefs(context)
+    private val listener=SharedPreferences.OnSharedPreferenceChangeListener{_,key->if(DpWallpaperSettings.relevant(key))changed()}
+    private val receiver=object:BroadcastReceiver(){override fun onReceive(context:Context,intent:Intent){changed()}}
+    private var registered=false
+    fun start(){
+        if(registered)return
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        val filter=IntentFilter().apply{addAction(Intent.ACTION_SCREEN_ON);addAction(Intent.ACTION_SCREEN_OFF);addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)}
+        try{
+            if(Build.VERSION.SDK_INT>=33)context.registerReceiver(receiver,filter,Context.RECEIVER_NOT_EXPORTED)
+            else context.registerReceiver(receiver,filter)
+            registered=true
+        }catch(e:Exception){prefs.unregisterOnSharedPreferenceChangeListener(listener)}
+    }
+    fun stop(){
+        if(!registered)return
+        registered=false;prefs.unregisterOnSharedPreferenceChangeListener(listener)
+        runCatching{context.unregisterReceiver(receiver)}
+    }
+}
+
+internal class DpWallpaperView(context:Context):View(context){
+    private val renderer=DpWallpaperRenderer()
+    private val power=context.getSystemService(PowerManager::class.java)
+    private var config=DpWallpaperSettings.read(context)
+    private val signals=WallpaperSignals(context){config=DpWallpaperSettings.read(context);invalidate()}
+    init{importantForAccessibility=IMPORTANT_FOR_ACCESSIBILITY_NO;isClickable=false;isFocusable=false}
+    override fun onAttachedToWindow(){super.onAttachedToWindow();signals.start();config=DpWallpaperSettings.read(context);invalidate()}
+    override fun onDetachedFromWindow(){signals.stop();super.onDetachedFromWindow()}
+    override fun onWindowVisibilityChanged(visibility:Int){super.onWindowVisibilityChanged(visibility);if(visibility==VISIBLE)invalidate()}
+    override fun onVisibilityAggregated(isVisible:Boolean){super.onVisibilityAggregated(isVisible);if(isVisible)invalidate()}
+    override fun onDraw(canvas:Canvas){
+        super.onDraw(canvas)
+        val interactive=power.isInteractive
+        val animate=WallpaperPolicy.animate(config,isShown&&windowVisibility==VISIBLE,isAttachedToWindow,interactive,power.isPowerSaveMode)
+        renderer.draw(canvas,config,if(animate)SystemClock.elapsedRealtime() else 0L)
+        if(animate)postInvalidateDelayed(WallpaperPolicy.frameDelay(config))
+    }
+}
+
+class DpWallpaperService:WallpaperService(){
+    override fun onCreateEngine():Engine=DpEngine()
+    private inner class DpEngine:Engine(){
+        private val handler=Handler(Looper.getMainLooper())
+        private val renderer=DpWallpaperRenderer()
+        private val power=getSystemService(PowerManager::class.java)
+        private var config=DpWallpaperSettings.read(this@DpWallpaperService)
+        private var visible=false
+        private var ready=false
+        private var dead=false
+        private val frame=Runnable{drawFrame()}
+        private val signals=WallpaperSignals(this@DpWallpaperService){
+            config=DpWallpaperSettings.read(this@DpWallpaperService);requestFrame()
+        }
+        override fun onCreate(surfaceHolder:SurfaceHolder){
+            super.onCreate(surfaceHolder);setTouchEventsEnabled(false);signals.start()
+        }
+        override fun onVisibilityChanged(visible:Boolean){
+            this.visible=visible
+            if(visible)requestFrame() else handler.removeCallbacks(frame)
+        }
+        override fun onSurfaceCreated(holder:SurfaceHolder){super.onSurfaceCreated(holder);ready=true;requestFrame()}
+        override fun onSurfaceChanged(holder:SurfaceHolder,format:Int,width:Int,height:Int){
+            super.onSurfaceChanged(holder,format,width,height);ready=width>0&&height>0;requestFrame()
+        }
+        override fun onSurfaceDestroyed(holder:SurfaceHolder){
+            ready=false;handler.removeCallbacks(frame);super.onSurfaceDestroyed(holder)
+        }
+        override fun onDestroy(){
+            dead=true;ready=false;visible=false;handler.removeCallbacks(frame);signals.stop();super.onDestroy()
+        }
+        private fun requestFrame(){
+            handler.removeCallbacks(frame)
+            if(!dead&&ready&&visible&&power.isInteractive)handler.post(frame)
+        }
+        private fun drawFrame(){
+            if(dead||!ready||!visible||!power.isInteractive||!surfaceHolder.surface.isValid)return
+            val animate=WallpaperPolicy.animate(config,visible,ready,true,power.isPowerSaveMode)
+            val success=runCatching{
+                val canvas=surfaceHolder.lockCanvas() ?: return@runCatching false
+                try{renderer.draw(canvas,config,if(animate)SystemClock.elapsedRealtime() else 0L)}
+                finally{surfaceHolder.unlockCanvasAndPost(canvas)}
+                true
+            }.getOrDefault(false)
+            if(success&&animate&&!dead&&ready&&visible)handler.postDelayed(frame,WallpaperPolicy.frameDelay(config))
+        }
+    }
+}

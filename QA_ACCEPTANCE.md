@@ -60,3 +60,5 @@ Dev.24 CI 47859673088 / Device QA 47859673195 green. Dev.25 prepares catalog met
 Dev.25 CI 47861321662 / Device QA 47861321611 green; APK 3,120,848 bytes; emulator n=5 Activity TotalTime median 477 ms/max 494 ms, ready pre-draw from Activity creation median 399 ms/max 412 ms. Dev.26 adds deterministic backup protocol success/failure/retention tests and Android portable icon pack preference roundtrip. Actual DocumentsProvider grant/write/rename behavior remains manual acceptance; no real provider pass claimed.
 
 Dev.26 CI 47868347864 / Device QA 47868348083 green. Dev.27 adds individual personal app icon overrides and portable backup validation. Actual icon pack installation, resource previews and physical-device rendering remain unverified. No user image import or dynamic calendar support.
+
+Dev.27 CI 47870587780 / Device QA 47870587861 green. Dev.28 adds optional internal and system algorithmic wallpapers, bounded policy and bitmap rendering tests. Actual system wallpaper picker/application, background scheduling, thermal/battery and physical rendering acceptance remain pending. No DSL, GIF or video yet.

@@ -14,9 +14,9 @@ class BackupDocuments(private val context:Context,private val store:WorkspaceSto
     companion object {
         const val MAX_BYTES=8*1024*1024
         // Permission-dependent settings and search/usage history are deliberately excluded.
-        private val boolKeys=setOf("quickEnabled","quickDescendants","flatFolder","quickRow","fixedDesktop","independentLayout","extendedSearch","recommendUnused","edgeAuto","hideStatus","dockEnabled")
-        private val intKeys=mapOf("cellDp" to 40..72,"iconDp" to 20..40,"unusedDays" to 1..365,"edgeLeft" to 0..48,"edgeRight" to 0..48,"wallpaperDim" to 0..100)
-        private val stringKeys=setOf("emptySearch","aliases","workspaceTint","orientationMode","dockMode","dockIds","uiTheme","iconPack","iconOverrides")
+        private val boolKeys=setOf("quickEnabled","quickDescendants","flatFolder","quickRow","fixedDesktop","independentLayout","extendedSearch","recommendUnused","edgeAuto","hideStatus","dockEnabled","dpWallpaperInside","dpWallpaperStill")
+        private val intKeys=mapOf("cellDp" to 40..72,"iconDp" to 20..40,"unusedDays" to 1..365,"edgeLeft" to 0..48,"edgeRight" to 0..48,"wallpaperDim" to 0..100,"dpWallpaperFps" to 5..30,"dpWallpaperSpeed" to 0..200,"dpWallpaperIntensity" to 0..100)
+        private val stringKeys=setOf("emptySearch","aliases","workspaceTint","orientationMode","dockMode","dockIds","uiTheme","iconPack","iconOverrides","dpWallpaperPreset","dpWallpaperPalette")
     }
     data class Decoded(val workspace:Workspace,val settings:Map<String,Any>)
     fun encode(w:Workspace,prefs:SharedPreferences):String{
@@ -47,6 +47,14 @@ class BackupDocuments(private val context:Context,private val store:WorkspaceSto
         if(data.has("orientationMode")){val v=data.getString("orientationMode");require(v in listOf("AUTO","PORTRAIT","LANDSCAPE"));settings["orientationMode"]=v}
         if(data.has("dockMode")){val v=data.getString("dockMode");require(v in listOf("MANUAL","RECENT","FREQUENT"));settings["dockMode"]=v}
         if(data.has("uiTheme")){val v=data.getString("uiTheme");require(v in listOf("DARK","LIGHT"));settings["uiTheme"]=v}
+        if(data.has("dpWallpaperPreset")){
+            val v=data.get("dpWallpaperPreset");require(v is String&&com.dpsmpx.dplauncher.core.WallpaperPreset.values().any{it.name==v})
+            settings["dpWallpaperPreset"]=v
+        }
+        if(data.has("dpWallpaperPalette")){
+            val v=data.get("dpWallpaperPalette");require(v is String&&com.dpsmpx.dplauncher.core.WallpaperPalette.values().any{it.name==v})
+            settings["dpWallpaperPalette"]=v
+        }
         if(data.has("iconPack")){
             val v=data.get("iconPack")
             require(v is String&&(v.isEmpty()||v.length<=255&&v.matches(Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+"))))

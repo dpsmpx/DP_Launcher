@@ -187,7 +187,7 @@ class HomeActivity : Activity() {
     private var refreshAfterGesture=false
     private val prefs by lazy { getSharedPreferences("ui",MODE_PRIVATE) }
     private val backupSettingsListener=android.content.SharedPreferences.OnSharedPreferenceChangeListener{_,key->
-        if(key in setOf("quickEnabled","quickDescendants","flatFolder","quickRow","fixedDesktop","independentLayout","extendedSearch","recommendUnused","cellDp","iconDp","unusedDays","emptySearch","aliases","edgeAuto","edgeLeft","edgeRight","hideStatus","wallpaperDim","workspaceTint","orientationMode","dockEnabled","dockMode","dockIds","uiTheme","iconPack","iconOverrides"))runCatching{AutoBackup.changed(this)}
+        if(key in setOf("quickEnabled","quickDescendants","flatFolder","quickRow","fixedDesktop","independentLayout","extendedSearch","recommendUnused","cellDp","iconDp","unusedDays","emptySearch","aliases","edgeAuto","edgeLeft","edgeRight","hideStatus","wallpaperDim","workspaceTint","orientationMode","dockEnabled","dockMode","dockIds","uiTheme","iconPack","iconOverrides","dpWallpaperInside","dpWallpaperPreset","dpWallpaperPalette","dpWallpaperFps","dpWallpaperSpeed","dpWallpaperIntensity","dpWallpaperStill"))runCatching{AutoBackup.changed(this)}
     }
     private fun dp(v:Int)=(v*resources.displayMetrics.density+.5f).toInt()
     private fun orientation()=if(prefs.getBoolean("independentLayout",true)&&resources.configuration.orientation==Configuration.ORIENTATION_LANDSCAPE) Orientation.LANDSCAPE else Orientation.PORTRAIT
@@ -400,7 +400,11 @@ class HomeActivity : Activity() {
         val desktop=!searching&&!settings
         root=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setBackgroundColor(if(desktop)backgroundTint() else if(lightUi())0xfff5f7fa.toInt() else 0xff202A34.toInt())
             setPadding(dp(6),dp(6),dp(6),dp(6)) }
-        surface=FrameLayout(this).apply{addView(root,FrameLayout.LayoutParams(-1,-1))}
+        surface=FrameLayout(this).apply{
+            if(desktop&&prefs.getBoolean("dpWallpaperInside",false))
+                addView(DpWallpaperView(this@HomeActivity),FrameLayout.LayoutParams(-1,-1))
+            addView(root,FrameLayout.LayoutParams(-1,-1))
+        }
         cells.clear();cellEntries=emptyMap();gridScroll=null;recycledGrid=null;settingsBody=null;dockView=null;widgetView=null
         setContentView(surface)
         val currentRoot=root
@@ -1689,7 +1693,77 @@ class HomeActivity : Activity() {
             d.dismiss()
         }.show()
     }
-    private fun wallpaper(){runCatching{startActivity(Intent(Intent.ACTION_SET_WALLPAPER))}}
+    private fun wallpaper(){
+        val options=arrayOf(getString(R.string.wallpaper_system),getString(R.string.wallpaper_dp))
+        AlertDialog.Builder(this).setTitle(R.string.wallpaper).setItems(options){_,i->
+            if(i==0)runCatching{startActivity(Intent(Intent.ACTION_SET_WALLPAPER))}.onFailure{documentMessage(R.string.wallpaper_unavailable)}
+            else dpWallpaperMenu()
+        }.setNegativeButton(android.R.string.cancel,null).show()
+    }
+    private fun dpWallpaperMenu(){
+        val config=DpWallpaperSettings.read(this)
+        val options=arrayOf(
+            getString(R.string.wallpaper_internal)+": "+getString(if(prefs.getBoolean("dpWallpaperInside",false))R.string.wallpaper_on else R.string.wallpaper_off),
+            getString(R.string.wallpaper_system_live),
+            getString(R.string.wallpaper_preview),
+            getString(R.string.wallpaper_preset)+": "+getString(wallpaperPresetLabel(config.preset)),
+            getString(R.string.wallpaper_palette)+": "+getString(wallpaperPaletteLabel(config.palette)),
+            getString(R.string.wallpaper_fps)+": "+config.fps,
+            getString(R.string.wallpaper_speed)+": "+config.speed+"%",
+            getString(R.string.wallpaper_intensity)+": "+config.intensity+"%",
+            getString(R.string.wallpaper_static)+": "+getString(if(config.still)R.string.wallpaper_on else R.string.wallpaper_off)
+        )
+        AlertDialog.Builder(this).setTitle(R.string.wallpaper_dp).setItems(options){_,i->
+            when(i){
+                0->{if(workspace.locked){documentMessage(R.string.backup_locked);return@setItems}
+                    prefs.edit().putBoolean("dpWallpaperInside",!prefs.getBoolean("dpWallpaperInside",false)).apply()
+                    if(!settings&&!searching)render()
+                    dpWallpaperMenu()}
+                1->{
+                    val intent=Intent(android.app.WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER)
+                        .putExtra(android.app.WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT,android.content.ComponentName(this,DpWallpaperService::class.java))
+                    runCatching{startActivity(intent)}.onFailure{documentMessage(R.string.wallpaper_unavailable)}
+                }
+                2->{
+                    val preview=DpWallpaperView(this)
+                    val frame=FrameLayout(this).apply{addView(preview,FrameLayout.LayoutParams(-1,dp(300)))}
+                    AlertDialog.Builder(this).setTitle(R.string.wallpaper_preview).setView(frame).setPositiveButton(android.R.string.ok,null).show()
+                }
+                3->{
+                    val values=WallpaperPreset.values()
+                    AlertDialog.Builder(this).setSingleChoiceItems(values.map{getString(wallpaperPresetLabel(it))}.toTypedArray(),config.preset.ordinal){d,n->
+                        prefs.edit().putString("dpWallpaperPreset",values[n].name).apply();d.dismiss();dpWallpaperMenu()
+                    }.show()
+                }
+                4->{
+                    val values=WallpaperPalette.values()
+                    AlertDialog.Builder(this).setSingleChoiceItems(values.map{getString(wallpaperPaletteLabel(it))}.toTypedArray(),config.palette.ordinal){d,n->
+                        prefs.edit().putString("dpWallpaperPalette",values[n].name).apply();d.dismiss();dpWallpaperMenu()
+                    }.show()
+                }
+                5->wallpaperNumber("dpWallpaperFps",intArrayOf(5,10,15,20,30),config.fps)
+                6->wallpaperNumber("dpWallpaperSpeed",intArrayOf(0,25,50,100,150,200),config.speed)
+                7->wallpaperNumber("dpWallpaperIntensity",intArrayOf(0,25,50,75,100),config.intensity)
+                8->{prefs.edit().putBoolean("dpWallpaperStill",!config.still).apply();dpWallpaperMenu()}
+            }
+        }.setNegativeButton(android.R.string.cancel,null).show()
+    }
+    private fun wallpaperNumber(key:String,values:IntArray,current:Int){
+        AlertDialog.Builder(this).setSingleChoiceItems(values.map{it.toString()}.toTypedArray(),values.indexOf(current)){d,n->
+            prefs.edit().putInt(key,values[n]).apply();d.dismiss();dpWallpaperMenu()
+        }.show()
+    }
+    private fun wallpaperPresetLabel(preset:WallpaperPreset)=when(preset){
+        WallpaperPreset.AURORA->R.string.wallpaper_aurora
+        WallpaperPreset.ORBITS->R.string.wallpaper_orbits
+        WallpaperPreset.WAVES->R.string.wallpaper_waves
+    }
+    private fun wallpaperPaletteLabel(palette:WallpaperPalette)=when(palette){
+        WallpaperPalette.OCEAN->R.string.wallpaper_ocean
+        WallpaperPalette.FOREST->R.string.wallpaper_forest
+        WallpaperPalette.DUSK->R.string.wallpaper_dusk
+        WallpaperPalette.MONO->R.string.wallpaper_mono
+    }
     private fun nameDialog(initial:String="",action:(String)->Unit){
         val edit=EditText(this).apply{setText(initial)}
         AlertDialog.Builder(this).setTitle(R.string.folder_name).setView(edit).setPositiveButton(android.R.string.ok){_,_->action(edit.text.toString())}.setNegativeButton(android.R.string.cancel,null).show()
