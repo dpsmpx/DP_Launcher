@@ -22,6 +22,59 @@ class VideoWallpaperTest{
         }finally{VideoWallpaperStore.delete(context,id)}
         assertTrue(runCatching{VideoWallpaperStore.stage(context,ByteArray(32).inputStream())}.isFailure)
     }
+    @Test fun systemPlayerProducesFrameOnSurfaceTexture(){
+        val instrumentation=InstrumentationRegistry.getInstrumentation()
+        val context=instrumentation.targetContext
+        val (id,_)=VideoWallpaperStore.stage(context,fixture().inputStream())
+        val received=java.util.concurrent.CountDownLatch(1)
+        val rendered=java.util.concurrent.CountDownLatch(1)
+        val failed=java.util.concurrent.atomic.AtomicBoolean(false)
+        lateinit var texture:android.graphics.SurfaceTexture
+        lateinit var surface:android.view.Surface
+        lateinit var player:SystemVideoPlayer
+        try{
+            instrumentation.runOnMainSync{
+                texture=android.graphics.SurfaceTexture(false)
+                texture.setDefaultBufferSize(64,64)
+                texture.setOnFrameAvailableListener({received.countDown()},android.os.Handler(android.os.Looper.getMainLooper()))
+                surface=android.view.Surface(texture)
+                player=SystemVideoPlayer({true},rendered={rendered.countDown()},failure={failed.set(true);rendered.countDown()})
+                player.start(VideoWallpaperStore.file(context,id),surface)
+            }
+            assertTrue("No video rendering callback",rendered.await(12,java.util.concurrent.TimeUnit.SECONDS))
+            assertFalse("Decoder failed",failed.get())
+            assertTrue("No video buffer",received.await(3,java.util.concurrent.TimeUnit.SECONDS))
+        }finally{
+            instrumentation.runOnMainSync{
+                player.stop();surface.release();texture.release()
+            }
+            VideoWallpaperStore.delete(context,id)
+        }
+    }
+    @Test fun fallbackPostsOpaqueColorAndReleasesProducer(){
+        val instrumentation=InstrumentationRegistry.getInstrumentation()
+        val reader=android.media.ImageReader.newInstance(16,16,android.graphics.PixelFormat.RGBA_8888,2)
+        val latch=java.util.concurrent.CountDownLatch(1)
+        val thread=android.os.HandlerThread("fallback-test").apply{start()}
+        try{
+            reader.setOnImageAvailableListener({latch.countDown()},android.os.Handler(thread.looper))
+            instrumentation.runOnMainSync{
+                assertTrue(VideoFallback.draw(reader.surface,0xff204080.toInt()))
+                assertTrue(reader.surface.isValid)
+            }
+            assertTrue("No static frame",latch.await(5,java.util.concurrent.TimeUnit.SECONDS))
+            val image=reader.acquireLatestImage() ?: error("No image")
+            image.use{
+                val buffer=it.planes[0].buffer
+                assertTrue(kotlin.math.abs(32-(buffer.get(0).toInt() and 255))<=2)
+                assertTrue(kotlin.math.abs(64-(buffer.get(1).toInt() and 255))<=2)
+                assertTrue(kotlin.math.abs(128-(buffer.get(2).toInt() and 255))<=2)
+            }
+            instrumentation.runOnMainSync{
+                assertTrue(VideoFallback.draw(reader.surface,0xff000000.toInt()))
+            }
+        }finally{reader.close();thread.quitSafely()}
+    }
     @Test fun systemPlayerReleasesBorrowedSurfaceAndRejectsIneligibleStart(){
         val instrumentation=InstrumentationRegistry.getInstrumentation()
         val context=instrumentation.targetContext

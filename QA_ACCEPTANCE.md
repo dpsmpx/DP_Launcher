@@ -74,3 +74,5 @@ Dev.31 CI 47878784249 / Device QA 47878784025 green. Dev.32 adds GIF container b
 Dev.32 CI 47885749300 / Device QA 47885749343 green. Dev.33 adds bounded internal video selection, native metadata extraction fixture and lifecycle policy tests. TextureView playback, system video, hardware decoder selection, battery and physical memory are not verified; system video not implemented yet.
 
 Dev.33 CI 47888614956 / Device QA 47888614896 green. Dev.34 adds dedicated video service and Android MediaPlayer cancellation/Surface ownership test; native system picker and actual decoded frame output still require acceptance. Last-frame or black fallback is documented, no Canvas on video Surface.
+
+Dev.34 CI 47890295111 / Device QA 47890294950 green. Dev.35 adds actual video buffer arrival and static EGL color/reconnection tests. New results pending. Actual WallpaperService display, video-to-EGL handoff on OEM devices, resource measurements and signed release remain open.

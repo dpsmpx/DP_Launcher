@@ -258,5 +258,5 @@
     <string name="wallpaper_video_preview">Video preview (disable battery saver to play)</string>
     <string name="wallpaper_video_apply">Apply video</string>
     <string name="wallpaper_video_system">Set system video wallpaper</string>
-    <string name="wallpaper_video_system_notice">Android will ask you to confirm. Video is muted. When playback stops or the file is removed, Android may show the last frame or black. Select another system wallpaper to exit this mode.</string>
+    <string name="wallpaper_video_system_notice">Android will ask you to confirm. Video is muted. When playback stops or the file is removed, a static color is attempted. If the device rejects the frame, Android may show the last frame or black. Select another system wallpaper to exit this mode.</string>
 </resources>

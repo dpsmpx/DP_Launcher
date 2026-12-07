@@ -84,6 +84,7 @@ internal class VideoWallpaperView(
     private var player:MediaPlayer?=null
     private var output:Surface?=null
     private var failed=false
+    private val timeout=Runnable{if(player!=null)fail()}
     private var videoW=0
     private var videoH=0
     init{
@@ -110,9 +111,9 @@ internal class VideoWallpaperView(
         if(!allowed()){stop();return}
         if(failed||player!=null)return
         val texture=surfaceTexture ?: return
-        val mp=MediaPlayer()
-        player=mp
         try{
+            val mp=MediaPlayer()
+            player=mp
             val target=Surface(texture);output=target
             mp.setSurface(target);mp.setDataSource(source.absolutePath)
             mp.setOnVideoSizeChangedListener{current,w,h->
@@ -124,10 +125,11 @@ internal class VideoWallpaperView(
                 runCatching{current.isLooping=true;current.setVolume(0f,0f);current.start()}.onFailure{fail()}
             }
             mp.setOnInfoListener{current,what,_->
-                if(current===player&&what==MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START){alpha=1f;state(true)}
+                if(current===player&&what==MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START){removeCallbacks(timeout);alpha=1f;state(true)}
                 false
             }
             mp.setOnErrorListener{current,_,_->if(current===player)fail();true}
+            postDelayed(timeout,8000)
             mp.prepareAsync()
         }catch(e:Exception){fail()}
     }
@@ -138,6 +140,7 @@ internal class VideoWallpaperView(
     }
     private fun fail(){failed=true;stop();state(false)}
     private fun stop(){
+        removeCallbacks(timeout)
         alpha=0f
         val old=player;player=null
         runCatching{old?.release()}

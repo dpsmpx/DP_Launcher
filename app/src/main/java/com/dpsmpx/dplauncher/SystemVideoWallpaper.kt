@@ -75,37 +75,47 @@ class DpVideoWallpaperService:WallpaperService(){
         private var requested:String?=null
         private var failed:String?=null
         private var holderSurface:Surface?=null
-        private val player=SystemVideoPlayer(::allowed,failure={failed=requested})
+        private var fallbackColor:Int?=null
+        private val player=SystemVideoPlayer(::allowed,failure={failed=requested;showFallback()})
         private val signals=WallpaperSignals(this@DpVideoWallpaperService){refresh()}
         private fun allowed():Boolean{
             val config=DpWallpaperSettings.read(this@DpVideoWallpaperService)
             return !dead&&VideoPolicy.playing(visible,ready&&holderSurface?.isValid==true,power.isInteractive,
                 power.isPowerSaveMode,config.still,config.speed)
         }
+        private fun showFallback(){
+            val surface=holderSurface ?: return
+            if(dead||!visible||!ready||!power.isInteractive||!surface.isValid||player.active)return
+            val config=DpWallpaperSettings.read(this@DpVideoWallpaperService)
+            val color=VideoFallback.color(config,DpWallpaperSettings.scene(this@DpVideoWallpaperService))
+            if(fallbackColor==color)return
+            if(VideoFallback.draw(surface,color))fallbackColor=color
+        }
         private fun refresh(){
             val id=VideoWallpaperStore.selected(this@DpVideoWallpaperService)
             val surface=holderSurface
             if(!allowed()||id==null||surface==null){
-                player.stop();requested=null;failed=null;return
+                player.stop();requested=null;failed=null;showFallback();return
             }
-            if(requested==id&&(player.active||failed==id))return
-            player.stop();requested=id;failed=null
+            if(requested==id&&player.active)return
+            if(requested==id&&failed==id){showFallback();return}
+            player.stop();requested=id;failed=null;fallbackColor=null
             player.start(VideoWallpaperStore.file(this@DpVideoWallpaperService,id),surface)
         }
         override fun onCreate(surfaceHolder:SurfaceHolder){
             super.onCreate(surfaceHolder);setTouchEventsEnabled(false);signals.start()
         }
-        override fun onVisibilityChanged(visible:Boolean){this.visible=visible;refresh()}
+        override fun onVisibilityChanged(visible:Boolean){this.visible=visible;if(!visible)fallbackColor=null;refresh()}
         override fun onSurfaceCreated(holder:SurfaceHolder){
-            super.onSurfaceCreated(holder);holderSurface=holder.surface;ready=holder.surface.isValid;refresh()
+            super.onSurfaceCreated(holder);fallbackColor=null;holderSurface=holder.surface;ready=holder.surface.isValid;refresh()
         }
         override fun onSurfaceChanged(holder:SurfaceHolder,format:Int,width:Int,height:Int){
             super.onSurfaceChanged(holder,format,width,height)
-            player.stop();requested=null;failed=null
+            player.stop();requested=null;failed=null;fallbackColor=null
             holderSurface=holder.surface;ready=width>0&&height>0&&holder.surface.isValid;refresh()
         }
         override fun onSurfaceDestroyed(holder:SurfaceHolder){
-            ready=false;holderSurface=null;player.stop();requested=null;failed=null
+            ready=false;holderSurface=null;player.stop();requested=null;failed=null;fallbackColor=null
             super.onSurfaceDestroyed(holder)
         }
         override fun onDestroy(){
