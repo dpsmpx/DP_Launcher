@@ -9,8 +9,8 @@ android {
         applicationId = "com.dpsmpx.dplauncher"
         minSdk = 30
         targetSdk = 36
-        versionCode = 11
-        versionName = "0.1.0-dev.11"
+        versionCode = 12
+        versionName = "0.1.0-dev.12"
     }
     val releaseStore = System.getenv("DP_RELEASE_KEYSTORE")
     val releasePassword = System.getenv("KEYSTORE_PASSWORD")

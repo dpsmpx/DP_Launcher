@@ -15,6 +15,8 @@ class Workspace {
         const val ROOT = "root"
         const val NEW = "system:new"
         const val ARCHIVE = "system:archive"
+        const val MAX_SLOT=10000
+        const val MAX_DEPTH=64
         fun newFolderId() = "folder:" + java.util.UUID.randomUUID()
     }
     private var entries = linkedMapOf<String, Entry>()
@@ -59,12 +61,12 @@ class Workspace {
         for (e in map.values) {
             if ((e.kind==Kind.WEB && (e.payload==null||WebLink.normalize(e.payload)!=e.payload||WebLink.id(e.payload)!=e.id)) ||
                 (e.kind==Kind.PINNED && (e.payload.isNullOrBlank()||e.publisher.isNullOrBlank()||WebLink.pinnedId(e.publisher,e.payload)!=e.id))) return false
-            if (e.portrait < 0 || e.landscape < 0 || !pslots.add(e.parent to e.portrait) ||
+            if ((e.id!=ARCHIVE&&(e.portrait>MAX_SLOT||e.landscape>MAX_SLOT)) || e.portrait < 0 || e.landscape < 0 || !pslots.add(e.parent to e.portrait) ||
                 !lslots.add(e.parent to e.landscape)) return false
             if (e.parent != ROOT && map[e.parent]?.kind != Kind.FOLDER) return false
             var p = e.parent; val seen = hashSetOf(e.id)
             while (p != ROOT) {
-                if (!seen.add(p)) return false
+                if (!seen.add(p)||seen.size>MAX_DEPTH) return false
                 p = map[p]?.parent ?: return false
             }
         }
@@ -92,22 +94,44 @@ class Workspace {
         val ok = transaction { map ->
             val ids = catalog.mapTo(hashSetOf()) { it.id }
             map.values.filter { it.kind == Kind.APP && it.id !in ids }.forEach { remembered[it.id]=it; map.remove(it.id) }
+            // Allocate slots from per-parent sets; avoid rescanning the entire catalog for each app.
+            val occupied=mutableMapOf<Pair<String,Orientation>,MutableSet<Int>>()
+            val cursors=mutableMapOf<Pair<String,Orientation>,Int>()
+            fun used(parent:String,o:Orientation)=occupied.getOrPut(parent to o){hashSetOf()}
+            fun reserve(e:Entry){
+                used(e.parent,Orientation.PORTRAIT).add(e.portrait)
+                used(e.parent,Orientation.LANDSCAPE).add(e.landscape)
+            }
+            map.values.forEach(::reserve)
+            fun next(parent:String,o:Orientation):Int{
+                val key=parent to o
+                var n=cursors[key] ?: 0
+                val slots=used(parent,o)
+                while(n in slots)n++
+                cursors[key]=n
+                return n
+            }
+            fun insert(id:String,kind:Kind,label:String,parent:String){
+                val e=Entry(id,kind,label,parent,next(parent,Orientation.PORTRAIT),next(parent,Orientation.LANDSCAPE))
+                map[id]=e;reserve(e)
+            }
             for (app in catalog.sortedWith(compareBy({ it.label.lowercase(java.util.Locale.ROOT) }, { it.id }))) {
                 val old = map[app.id]
                 if (old != null) { if (old.kind != Kind.APP) return@transaction false; map[app.id] = old.copy(label=app.label); continue }
                 val prior=remembered.remove(app.id)
                 if(restoreReinstalled && prior!=null && (prior.parent==ROOT||map[prior.parent]?.kind==Kind.FOLDER) &&
                     (prior.parent!=ROOT||prior.slot(orientation)<rootCapacity) &&
-                    map.values.none{it.parent==prior.parent&&(it.portrait==prior.portrait||it.landscape==prior.landscape)}){
-                    map[app.id]=prior.copy(label=app.label);continue
+                    prior.portrait in 0..MAX_SLOT&&prior.landscape in 0..MAX_SLOT&&
+                    prior.portrait !in used(prior.parent,Orientation.PORTRAIT)&&prior.landscape !in used(prior.parent,Orientation.LANDSCAPE)){
+                    val restored=prior.copy(label=app.label);map[app.id]=restored;reserve(restored);continue
                 }
                 val category = app.category
                 val dest = if (first && !category.isNullOrBlank()) {
                     val id = "category:" + category
-                    if (id !in map && firstFree(map,ROOT,orientation)<rootCapacity) add(map,id,Kind.FOLDER,category,ROOT)
+                    if (id !in map && next(ROOT,orientation)<rootCapacity) insert(id,Kind.FOLDER,category,ROOT)
                     if(id in map)id else NEW
                 } else NEW
-                add(map,app.id,Kind.APP,app.label,dest)
+                insert(app.id,Kind.APP,app.label,dest)
             }; true
         }
         if (ok) { initialized = true; removed=LinkedHashMap(remembered.entries.toList().takeLast(4000).associate{it.key to it.value}) }
@@ -223,8 +247,9 @@ class Workspace {
     }
     fun folderTargets(o: Orientation): List<Pair<Entry, Int>> {
         val result=mutableListOf<Pair<Entry,Int>>()
+        val grouped=entries.values.filter{it.kind==Kind.FOLDER}.groupBy{it.parent}
         fun visit(parent: String, depth: Int) {
-            for(e in children(parent,o,false).filter { it.kind==Kind.FOLDER }) {
+            for(e in grouped[parent].orEmpty().sortedBy{it.slot(o)}) {
                 result.add(e to depth)
                 visit(e.id,depth+1)
             }
@@ -234,8 +259,9 @@ class Workspace {
     }
     fun folderApps(id: String, o: Orientation, descendants: Boolean): List<Entry> {
         val result=mutableListOf<Entry>()
+        val grouped=entries.values.groupBy{it.parent}
         fun visit(folder: String) {
-            for(e in children(folder,o)) {
+            for(e in grouped[folder].orEmpty().filter{folder!=ROOT||(it.id!=ARCHIVE&&(it.id!=NEW||showNew))}.sortedBy{it.slot(o)}) {
                 if(e.kind!=Kind.FOLDER) result.add(e) else if(descendants) visit(e.id)
             }
         }

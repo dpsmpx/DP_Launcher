@@ -43,6 +43,7 @@ class HomeActivity : Activity() {
     private lateinit var launcher: LauncherApps
     private val worker=Executors.newSingleThreadExecutor()
     private val documents by lazy{BackupDocuments(this,store)}
+    private val restoreJournal by lazy{RestoreJournal(this,store,documents)}
     private var documentBusy=false
     private var pendingFormat=InventoryFormat.JSON
     private val updates by lazy{ReleaseUpdates(this)}
@@ -60,12 +61,14 @@ class HomeActivity : Activity() {
     private var ready=false
     private var startedExternal=false
     private var loadFailed=false
+    private var callbackRegistered=false
     private var platformBack:OnBackInvokedCallback?=null
     private val systemUsage by lazy { SystemUsage(this) }
     private var usageSnapshot=emptyMap<String,LaunchStat>()
     private lateinit var root: LinearLayout
     private lateinit var surface: FrameLayout
     private val cells=linkedMapOf<Int,View>()
+    private var cellEntries=emptyMap<Int,Entry>()
     private var gridScroll: ScrollView?=null
     private var dockView:View?=null
     private val badgeObserver:()->Unit={
@@ -176,7 +179,8 @@ class HomeActivity : Activity() {
         override fun onPackagesUnavailable(packageNames:Array<out String>,user:android.os.UserHandle,replacing:Boolean){if(!replacing) refresh()}
     }
     override fun onCreate(state:Bundle?){
-        if(getSharedPreferences("ui",MODE_PRIVATE).getString("uiTheme","DARK")=="LIGHT")setTheme(R.style.AppThemeLight)
+        val themeWasLight=getSharedPreferences("ui",MODE_PRIVATE).getString("uiTheme","DARK")=="LIGHT"
+        if(themeWasLight)setTheme(R.style.AppThemeLight)
         super.onCreate(state)
         pendingFormat=runCatching{InventoryFormat.valueOf(state?.getString("inventoryFormat") ?: "JSON")}.getOrDefault(InventoryFormat.JSON)
         if(Build.VERSION.SDK_INT>=33){
@@ -187,11 +191,24 @@ class HomeActivity : Activity() {
         window.setFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER,WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
         launcher=getSystemService(LauncherApps::class.java)
         store=WorkspaceStore(this)
-        try { workspace=store.load() } catch(e:Exception){ loadFailed=true; setContentView(TextView(this).apply{text="Workspace recovery required. Existing data was not overwritten."}); return }
+        try{
+            val recovered=restoreJournal.recover(prefs)
+            workspace=store.load()
+            if(recovered){
+                documentMessage(R.string.import_recovered)
+                val expectedLight=prefs.getString("uiTheme","DARK")=="LIGHT"
+                if(expectedLight!=themeWasLight){recreate();return}
+            }
+        }catch(e:Exception){
+            loadFailed=true
+            setContentView(TextView(this).apply{text=getString(R.string.recovery_required)})
+            return
+        }
         applyOrientation()
         render()
         launcher.registerCallback(callback)
         prefs.registerOnSharedPreferenceChangeListener(backupSettingsListener)
+        callbackRegistered=true
         NotificationBadges.observe(badgeObserver)
         refresh()
         receivePin(intent)
@@ -207,7 +224,7 @@ class HomeActivity : Activity() {
     } }
     override fun onNewIntent(intent:Intent){super.onNewIntent(intent); if(!loadFailed){clearGesture(); currentFolder=Workspace.ROOT; searching=false; settings=false; render();receivePin(intent) }}
     override fun onPause(){ updateResumed=false;clearGesture(); super.onPause() }
-    override fun onDestroy(){ NotificationBadges.unobserve(badgeObserver); if(Build.VERSION.SDK_INT>=33)platformBack?.let{onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it)}; handler.removeCallbacksAndMessages(null); if(::launcher.isInitialized && !loadFailed){launcher.unregisterCallback(callback);prefs.unregisterOnSharedPreferenceChangeListener(backupSettingsListener)}; worker.shutdownNow(); documentWorker.shutdownNow();updateWorker.shutdownNow(); super.onDestroy() }
+    override fun onDestroy(){ NotificationBadges.unobserve(badgeObserver); if(Build.VERSION.SDK_INT>=33)platformBack?.let{onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it)}; handler.removeCallbacksAndMessages(null); if(callbackRegistered){launcher.unregisterCallback(callback);prefs.unregisterOnSharedPreferenceChangeListener(backupSettingsListener)}; worker.shutdownNow(); documentWorker.shutdownNow();updateWorker.shutdownNow(); super.onDestroy() }
     private fun category(info:LauncherActivityInfo):String?=when(info.applicationInfo.category){
         ApplicationInfo.CATEGORY_GAME -> getString(R.string.games)
         ApplicationInfo.CATEGORY_AUDIO,ApplicationInfo.CATEGORY_VIDEO,ApplicationInfo.CATEGORY_IMAGE -> getString(R.string.media)
@@ -220,7 +237,7 @@ class HomeActivity : Activity() {
     private var refreshing=false
     private var pending=false
     private fun refresh(){
-        if(loadFailed||isDestroyed)return
+        if(loadFailed||isDestroyed||!callbackRegistered)return
         if(tracking||drag!=null||quickFolder!=null){refreshAfterGesture=true;return}
         if(refreshing){pending=true;return};refreshing=true
         worker.execute {
@@ -232,7 +249,7 @@ class HomeActivity : Activity() {
             val usage=if(allowUsage)runCatching{systemUsage.read(loaded.getOrNull()?.keys ?: emptySet())}.getOrDefault(emptyMap())else emptyMap()
             runOnUiThread {
                 refreshing=false
-                if(isDestroyed)return@runOnUiThread
+                if(isDestroyed||loadFailed||!callbackRegistered)return@runOnUiThread
                 if(tracking||drag!=null||quickFolder!=null){refreshAfterGesture=true;return@runOnUiThread}
                 loaded.onSuccess { next ->
                     if(catalog.keys!=next.keys)iconCache.evictAll()
@@ -264,7 +281,7 @@ class HomeActivity : Activity() {
         root=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setBackgroundColor(if(desktop)backgroundTint() else if(lightUi())0xfff5f7fa.toInt() else 0xff202A34.toInt())
             setPadding(dp(6),dp(6),dp(6),dp(6)) }
         surface=FrameLayout(this).apply{addView(root,FrameLayout.LayoutParams(-1,-1))}
-        cells.clear();gridScroll=null;settingsBody=null;dockView=null
+        cells.clear();cellEntries=emptyMap();gridScroll=null;settingsBody=null;dockView=null
         setContentView(surface)
         root.setOnApplyWindowInsetsListener { v,insets ->
             val bars=displayInsets(insets,desktop)
@@ -364,6 +381,7 @@ class HomeActivity : Activity() {
         val grid=GridLayout(this).apply{columnCount=cols}
         val items=workspace.children(currentFolder,orientation())
         val bySlot=items.associateBy { it.slot(orientation()) }
+        cellEntries=bySlot
         val last=(items.maxOfOrNull{it.slot(orientation())}?:-1)+1
         val desktop=currentFolder==Workspace.ROOT
         val count=if(desktop)metrics.count(last,rootCapacity!=Int.MAX_VALUE) else maxOf(cols*2,((last+cols-1)/cols+1)*cols)
@@ -980,17 +998,19 @@ class HomeActivity : Activity() {
             .setMessage(getString(R.string.backup_summary,entries.count{it.kind!=Kind.FOLDER},entries.count{it.kind==Kind.FOLDER},absent))
             .setPositiveButton(android.R.string.ok){_,_->
                 if(workspace.locked)return@setPositiveButton
-                val old=workspace;val oldRaw=documents.encode(old,prefs)
-                val oldSettings=documents.decode(oldRaw).settings
+                val wasLight=lightUi()
                 try{
-                    documents.recovery(oldRaw)
                     require(incoming.reconcile(catalog.map{(id,a)->CatalogItem(id,a.first().label.toString(),category(a.first()))}))
-                    store.save(incoming)
-                    if(!documents.applySettings(prefs,decoded.settings)){
-                        store.save(old);documents.applySettings(prefs,oldSettings);error("Settings write failed")
-                    }
-                    workspace=incoming;currentFolder=Workspace.ROOT;applyOrientation();render();runCatching{AutoBackup.changed(this)};documentMessage(R.string.backup_saved)
-                }catch(e:Exception){documentMessage(R.string.backup_failed)}
+                    restoreJournal.replace(workspace,incoming,decoded.settings,prefs)
+                    workspace=incoming;currentFolder=Workspace.ROOT
+                    runCatching{AutoBackup.changed(this)}
+                    documentMessage(R.string.backup_saved)
+                    if(wasLight!=lightUi())recreate() else {applyOrientation();render()}
+                }catch(e:Exception){
+                    documentMessage(R.string.backup_failed)
+                    // The next activity must recover the undo log before enabling edits.
+                    if(restoreJournal.hasPending())recreate()
+                }
             }.setNegativeButton(android.R.string.cancel,null).show()
     }
     private fun chooseSize(key:String,values:IntArray,current:Int,affectsCapacity:Boolean){
@@ -1028,7 +1048,7 @@ class HomeActivity : Activity() {
     private fun cellAt(x:Float,y:Float):Int?=cells.entries.firstOrNull{visibleAt(it.value,x,y)}?.key
     private fun entryAt(x:Float,y:Float):Entry?{
         val slot=cellAt(x,y)?:return null
-        return workspace.children(cellParent,orientation()).firstOrNull{it.slot(orientation())==slot}
+        return cellEntries[slot]
     }
     private fun cancelChild(){
         val t=SystemClock.uptimeMillis()
@@ -1116,7 +1136,7 @@ class HomeActivity : Activity() {
     private fun targetAt(x:Float,y:Float):Pair<View?,Target?>{
         targets.entries.firstOrNull{visibleAt(it.key,x,y)}?.let{return it.key to it.value}
         val slot=cellAt(x,y)?:return null to null
-        val e=workspace.children(cellParent,orientation()).firstOrNull{it.slot(orientation())==slot}
+        val e=cellEntries[slot]
         return cells[slot] to Target("cell",e?.id.orEmpty(),slot)
     }
     private fun actionFor(target:Target,now:Long):DropAction{

@@ -20,8 +20,11 @@ class BackupDocuments(private val context:Context,private val store:WorkspaceSto
     }
     data class Decoded(val workspace:Workspace,val settings:Map<String,Any>)
     fun encode(w:Workspace,prefs:SharedPreferences):String{
+        return encodeSettings(w,prefs.all.filterValues{it!=null}.mapValues{it.value!!})
+    }
+    fun encodeSettings(w:Workspace,values:Map<String,Any>):String{
         val settings=JSONObject()
-        for((k,v) in prefs.all){
+        for((k,v) in values){
             if((k in boolKeys&&v is Boolean)||(k in intKeys&&v is Int)||(k in stringKeys&&v is String))settings.put(k,v)
         }
         return JSONObject().put("type","dp-launcher-backup").put("schema",1).put("createdAt",System.currentTimeMillis())

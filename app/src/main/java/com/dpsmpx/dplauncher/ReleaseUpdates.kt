@@ -95,7 +95,7 @@ class ReleaseUpdates(private val context:Context){
         require(UpdatePolicy.validAsset(candidate.url,candidate.tag,UpdatePolicy.APK)&&UpdatePolicy.validDigest(candidate.digest))
         val dir=File(context.cacheDir,"verified-updates").apply{mkdirs()}
         dir.listFiles()?.forEach{it.delete()}
-        val tmp=File.createTempFile("download-",".tmp",dir)
+        val tmp=File.createTempFile("download-",".apk",dir)
         try{
             val digest=MessageDigest.getInstance("SHA-256")
             val count=request(candidate.url){c->

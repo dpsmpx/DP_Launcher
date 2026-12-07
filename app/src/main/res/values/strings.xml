@@ -140,4 +140,6 @@
 <string name="update_verify_error">APK download or verification failed. The signing certificate may differ from the installed version.</string>
 <string name="update_verified">Checksum, package, version and signing certificate verified. Open Android installer?</string>
 <string name="update_install">Install</string>
+<string name="import_recovered">Interrupted import rolled back; previous layout restored</string>
+<string name="recovery_required">Workspace recovery required. Existing data was not overwritten.</string>
 </resources>

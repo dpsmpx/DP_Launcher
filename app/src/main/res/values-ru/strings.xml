@@ -140,4 +140,6 @@
 <string name="update_verify_error">Загрузка или проверка APK не пройдена. Возможно, подпись отличается от установленной версии.</string>
 <string name="update_verified">Контрольная сумма, пакет, версия и сертификат совпадают. Передать APK системному установщику?</string>
 <string name="update_install">Установить</string>
+<string name="import_recovered">Прерванный импорт отменён, прежняя раскладка восстановлена</string>
+<string name="recovery_required">Требуется восстановление раскладки. Существующие данные не перезаписаны.</string>
 </resources>

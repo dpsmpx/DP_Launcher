@@ -1,6 +1,6 @@
 # MVP implementation ledger
 
-Status: 0.1.0-dev.11; signed release pipeline and updater, not an MVP release.
+Status: 0.1.0-dev.12; recoverable import and catalog scaling, not an MVP release.
 
 ## Increment 1 — implemented in source, pending CI/device verification
 - Android project (Kotlin, native Views, API 30–36), GPL-3.0-only, HOME role.
@@ -86,6 +86,15 @@ Status: 0.1.0-dev.11; signed release pipeline and updater, not an MVP release.
 - GitHub REST stable/latest and opt-in prerelease checks, ETag cache, bounded HTTPS redirects/assets, versionCode comparison, explicit download, SHA-256, exact package/version/signer comparison; scoped content provider and Android installer. Auto check opt-in on activity resume at most daily; no background update service or silent install.
 - Four JVM policy tests. Signed release workflow and Android update integration not run yet; requires configured secrets and real device. Debug-signed APK cannot normally upgrade to release-signed APK; export/import before switching. Exact signer matching intentionally does not support signing-key rotation yet.
 - Next: CI verification, signed artifact validation, recovery transaction journal, device acceptance and optimization.
+
+## Increment 12 — import recovery and catalog scaling
+- CI 47834637480 fully green: 46 tests, lint, APK and diagnostics.
+- Durable private undo journal across workspace and portable settings. Startup rolls back interrupted imports; commit point is journal removal. Automatic backup snapshot synchronized with import; pending journal prevents mixed-state export. Existing pre-import recovery retained.
+- Reconcile uses per-parent occupied slot sets/cursors rather than scanning all entries per insertion; folder traversals group children once; drag lookup reuses rendered slot map.
+- Defensive slot ceiling 10000 and folder ancestry ceiling 64 prevent pathological restored layouts; invalid operations fail without changing hierarchy. These bounds are engineering defaults, not user-specified limits. Large actual view grids still need virtualization.
+- APK parsing uses .apk temporary suffix. Four simulated transaction and three scale/validation tests. QA_ACCEPTANCE.md tracks source coverage versus device acceptance.
+- Signed workflow not dispatched: current GitHub connector exposes read/rerun but not new workflow dispatch. No signed release or device timing claims.
+- Next: runtime acceptance, grid virtualization, device instrumentation, signed workflow and profile handling.
 
 ## Next increment — core interaction completion
 - Test and refine drag interaction, including multi-touch cancellation, hover target feedback, scrolling and lock; add fixed-workspace capacity constraints and gesture instrumentation.

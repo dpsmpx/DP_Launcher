@@ -9,6 +9,7 @@ import org.json.JSONObject
 import java.io.File
 
 class WorkspaceStore(context: Context) {
+    companion object { val IO_LOCK=Any() }
     private val file=AtomicFile(File(context.filesDir,"workspace.json"))
     private fun decode(it:JSONObject)=Entry(it.getString("id"),Kind.valueOf(it.getString("kind")),it.getString("label"),
         it.getString("parent"),it.getInt("portrait"),it.getInt("landscape"),it.optInt("folderColor",0xff80cbc4.toInt()),
@@ -30,9 +31,11 @@ class WorkspaceStore(context: Context) {
         w.includeHidden=root.optBoolean("includeHidden"); w.collision=Collision.valueOf(root.optString("collision","SWAP"))
         return w
     }
-    fun load():Workspace=try{decodeWorkspace(String(file.readFully(),Charsets.UTF_8))}
+    fun load():Workspace=synchronized(IO_LOCK){
+        try{decodeWorkspace(String(file.readFully(),Charsets.UTF_8))}
         catch(_:java.io.FileNotFoundException){Workspace()}
         catch(e:Exception){throw IllegalStateException("Workspace recovery required",e)}
+    }
     fun encodeWorkspace(w: Workspace):String {
         val root=JSONObject().put("schema",1).put("initialized",w.initialized).put("showNew",w.showNew)
             .put("locked",w.locked).put("includeHidden",w.includeHidden).put("collision",w.collision.name)
@@ -42,7 +45,7 @@ class WorkspaceStore(context: Context) {
         root.put("entries",a).put("removed",removed).put("restoreReinstalled",w.restoreReinstalled)
         return root.toString()
     }
-    fun save(w:Workspace){
+    fun save(w:Workspace)=synchronized(IO_LOCK){
         val raw=encodeWorkspace(w)
         val stream=file.startWrite()
         try { stream.write(raw.toByteArray(Charsets.UTF_8)); file.finishWrite(stream) }

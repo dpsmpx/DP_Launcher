@@ -1,0 +1,26 @@
+# MVP acceptance matrix — dev.12
+
+Source-level coverage is not Android acceptance. No physical-device or signed-release results asserted here.
+
+| ID | Coverage in repository | Remaining verification |
+|---|---|---|
+| AT01 | Catalog uniqueness/reinstall + 2000-entry JVM stress | Install/remove/update/locale, 50/200/500/2000 Android catalog |
+| AT02 | Hierarchy, hidden archive model | Tap/folder navigation and restore on device |
+| AT03 | Search/alias/layout ranking tests | IME, Enter/Back, rapid typing, rotate, hardware keyboard |
+| AT04 | Atomic store + undo journal fault simulations | Kill process during import, restart/reboot, corrupt file |
+| AT05 | Restore validation and transaction | SAF cross-DPI, missing packages, cancel and provider failure |
+| AT06 | Update policy tests | HTTP errors, bad signature, real signed upgrade, cancel installer |
+| AT07 | Current profile only | Work/private profiles and suspended apps not complete |
+| AT08 | Grid geometry/edge inset tests | HyperOS, gesture/3-button navigation, font scale, TalkBack |
+| AT09 | System wallpaper/tint | Live wallpaper lifecycle; later own media/DSL |
+| AT10 | Catalog stress | Measure startup, search, folder, PSS and frame times |
+| AT11–13 | Drop rules and tree tests | Continuous gestures, all targets and uninstall cancel |
+| AT14–15 | Archive, lock, search modes, Dock policy | Real UI and four folder views |
+| AT16 | Backup formats/rotation/crypto/journal tests | SAF revoke, Doze, reboot, share and Keystore failure |
+| AT17–20 | Model/geometry/hover tests | Orientation, full grid, pinned shortcuts, folder marker |
+| AT21 | Delimited inventory and crypto tests | JSON roundtrip via Android, password and malformed file |
+| AT22 | Badge display policy | Grant/revoke notification access, current profile counts |
+
+Device matrix: Android 11, 13, 15, 16 where available; prioritize Redmi Note 13 and Poco X7 Pro. Record OS/build, navigation mode, display density, APK version and signer. Test on a secondary launcher setup or keep system launcher available. Export data before changing signing certificate. No acceptance claim until measured.
+
+Performance targets from requirements: cold startup p95 <=500ms, warm HOME <=150ms, search <=50ms, folder <=100ms, PSS <=60MiB at 500 apps, 2000-entry stress, APK <=5MiB provisional. Use actual measurements, not inferred timings from JVM tests.

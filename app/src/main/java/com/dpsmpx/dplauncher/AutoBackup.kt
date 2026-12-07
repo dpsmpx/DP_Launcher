@@ -45,9 +45,16 @@ object AutoBackup {
         val p=config(context)
         if(job==PERIODIC&&!p.getBoolean("periodic",false)||job==CHANGE&&!p.getBoolean("changes",false)||stopped())return@synchronized true
         try{
-            val store=WorkspaceStore(context);val w=store.load()
-            require(w.initialized)
-            val raw=BackupDocuments(context,store).encode(w,context.getSharedPreferences("ui",Context.MODE_PRIVATE))
+            val raw=synchronized(WorkspaceStore.IO_LOCK){
+                val store=WorkspaceStore(context)
+                val documents=BackupDocuments(context,store)
+                val prefs=context.getSharedPreferences("ui",Context.MODE_PRIVATE)
+                // Never export a mixed layout/preferences state while an import is pending.
+                check(!RestoreJournal(context,store,documents).hasPending())
+                val w=store.load()
+                require(w.initialized)
+                documents.encode(w,prefs)
+            }
             val encrypted=p.getBoolean("encrypted",false)
             val data=if(encrypted)BackupKey(context).encrypt(raw) else raw
             if(stopped())return@synchronized false
