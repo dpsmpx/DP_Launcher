@@ -121,4 +121,58 @@ class HomeGestureTest{
             assertEquals("Cancelled drag must not persist layout changes",before,store.encodeWorkspace(store.load()))
         }finally{inst.runOnMainSync{activity.finish()}}
     }
+    /** Mutating UI test runs only on an explicitly designated disposable emulator. */
+    @Test fun committedDragMovesNewFolderToEmptyCell(){
+        org.junit.Assume.assumeTrue(InstrumentationRegistry.getArguments().getString("dpDisposable")=="true")
+        val inst=InstrumentationRegistry.getInstrumentation()
+        val ctx=inst.targetContext
+        val activity=inst.startActivitySync(Intent(ctx,HomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        val store=WorkspaceStore(ctx)
+        var original:com.dpsmpx.dplauncher.core.Workspace?=null
+        try{
+            var source:Pair<Float,Float>?=null
+            var destination:Pair<Float,Float>?=null
+            var destinationSlot=-1
+            val deadline=SystemClock.uptimeMillis()+15000L
+            val folder=ctx.getString(R.string.folder_accessibility,ctx.getString(R.string.new_apps))
+            while((source==null||destination==null)&&SystemClock.uptimeMillis()<deadline){
+                inst.waitForIdleSync()
+                inst.runOnMainSync{
+                    val g=find(activity.window.decorView,GridView::class.java)
+                    if(g!=null)for(i in 0 until g.childCount){
+                        val child=g.getChildAt(i)
+                        if(!child.isShown||child.height<=0)continue
+                        val xy=IntArray(2);child.getLocationOnScreen(xy)
+                        val point=(xy[0]+child.width/2f) to (xy[1]+child.height/2f)
+                        if(child.contentDescription==folder)source=point
+                        if(child.contentDescription==ctx.getString(R.string.empty_cell)&&i>=g.numColumns&&i<g.childCount-g.numColumns){
+                            destination=point;destinationSlot=g.firstVisiblePosition+i
+                        }
+                    }
+                }
+                if(source==null||destination==null)SystemClock.sleep(100)
+            }
+            val (x,y)=requireNotNull(source);val (tx,ty)=requireNotNull(destination)
+            original=store.load()
+            assertFalse(original.locked)
+            val down=SystemClock.uptimeMillis()
+            fun event(action:Int,px:Float,py:Float){
+                val e=MotionEvent.obtain(down,SystemClock.uptimeMillis(),action,px,py,0)
+                e.source=android.view.InputDevice.SOURCE_TOUCHSCREEN
+                try{inst.sendPointerSync(e)}finally{e.recycle()}
+            }
+            event(MotionEvent.ACTION_DOWN,x,y);SystemClock.sleep(400)
+            inst.waitForIdleSync()
+            inst.runOnMainSync{assertNotNull(activity.findViewById<View>(R.id.gesture_overlay))}
+            // Release in the same gesture, without a second touch.
+            for(i in 1..5){event(MotionEvent.ACTION_MOVE,x+(tx-x)*i/5,y+(ty-y)*i/5);SystemClock.sleep(20)}
+            event(MotionEvent.ACTION_UP,tx,ty);inst.waitForIdleSync()
+            val orientation=if(ctx.resources.configuration.orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE)
+                com.dpsmpx.dplauncher.core.Orientation.LANDSCAPE else com.dpsmpx.dplauncher.core.Orientation.PORTRAIT
+            assertEquals(destinationSlot,store.load().get(com.dpsmpx.dplauncher.core.Workspace.NEW)?.slot(orientation))
+        }finally{
+            inst.runOnMainSync{activity.finish()};inst.waitForIdleSync()
+            original?.let{store.save(it)}
+        }
+    }
 }

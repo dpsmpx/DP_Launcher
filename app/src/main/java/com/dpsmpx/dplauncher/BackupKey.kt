@@ -12,9 +12,9 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-class BackupKey(context:Context){
-    private val prefs=context.getSharedPreferences("backup_key",Context.MODE_PRIVATE)
-    private val alias="dp_launcher_backup_wrap_v1"
+class BackupKey internal constructor(context:Context,private val alias:String,prefsName:String){
+    constructor(context:Context):this(context,"dp_launcher_backup_wrap_v1","backup_key")
+    private val prefs=context.getSharedPreferences(prefsName,Context.MODE_PRIVATE)
     private fun keyStore()=KeyStore.getInstance("AndroidKeyStore").apply{load(null)}
     private fun key(create:Boolean):SecretKey{
         val store=keyStore()

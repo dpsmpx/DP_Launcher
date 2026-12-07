@@ -46,7 +46,7 @@ jobs:
           arch: x86_64
           target: google_apis
           disable-animations: true
-          script: gradle --no-daemon :app:connectedDebugAndroidTest
+          script: gradle --no-daemon :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.dpDisposable=true
       - name: Upload device reports
         if: always()
         uses: actions/upload-artifact@v4

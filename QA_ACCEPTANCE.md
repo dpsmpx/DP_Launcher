@@ -1,4 +1,4 @@
-# MVP acceptance matrix — dev.17
+# MVP acceptance matrix — dev.18
 
 Source-level coverage is not Android acceptance. No physical-device or signed-release results asserted here.
 
@@ -32,3 +32,5 @@ Android test APK: `gradle :app:assembleDebugAndroidTest`. Run on a fresh disposa
 Additional instrumented settings navigation test: rightward swipe, workspace page, return to section list. Accessibility preset uses 56dp cells and 32dp icons. TalkBack and font-scale acceptance remain open.
 
 Dev.17 adds a cancelled long-press drag and a durable journal recovery test using isolated storage. The latter simulates interruption; actual process kill/restart is still pending. Device QA now also triggers on main pushes changing app/src/androidTest or its workflow. Regular CI reports actual debug APK size; a warning is not a failed build. Runtime results are not yet recorded.
+
+Dev.18 adds five instrumented tests covering Keystore rotation and missing-key rejection, SAF missing grant, persisted collision strategies, nested folder deletion and committed New-folder drag. The mutating drag is skipped unless the disposable-emulator runner argument dpDisposable=true is explicitly set. Debug APK dev.17 measured 2,988,960 bytes in CI 47843149713; signed APK size pending. Positive SAF grant/write and real device timing remain open.

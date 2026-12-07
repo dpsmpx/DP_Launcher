@@ -70,6 +70,9 @@ jobs:
           "$sdk/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$apk"
           mkdir -p dist
           cp "$apk" dist/dp-launcher.apk
+          bytes="$(stat -c '%s' "$apk")"
+          printf 'Signed APK bytes: %s\n' "$bytes" >> "$GITHUB_STEP_SUMMARY"
+          if (( bytes > 5242880 )); then echo "::warning::Signed APK exceeds provisional 5 MiB budget"; fi
           (cd dist && sha256sum dp-launcher.apk > dp-launcher.apk.sha256)
           "$sdk/build-tools/36.0.0/aapt" dump badging "$apk" > "$RUNNER_TEMP/dp-badging.txt"
           python3 scripts/release_metadata.py "$RUNNER_TEMP/dp-badging.txt" dist

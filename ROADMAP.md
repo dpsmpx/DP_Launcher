@@ -1,6 +1,6 @@
 # MVP implementation ledger
 
-Status: 0.1.0-dev.17; runtime QA and search regression, not an MVP release.
+Status: 0.1.0-dev.18; placement and backup integration QA, not an MVP release.
 
 ## Increment 1 — implemented in source, pending CI/device verification
 - Android project (Kotlin, native Views, API 30–36), GPL-3.0-only, HOME role.
@@ -131,6 +131,13 @@ Status: 0.1.0-dev.17; runtime QA and search regression, not an MVP release.
 - Instrumented cancelled long-press drag test (stable gesture overlay ID) checks overlay activation/removal and unchanged persisted workspace. Additional isolated Android storage test simulates interrupted import with a durable journal and verifies fresh-store rollback of both stores. This is a simulated interrupted process, not a real kill/restart test.
 - Device QA automatically runs on main pushes changing instrumented test sources or its workflow, in addition to manual trigger; ordinary changes retain fast CI. Android CI records actual debug APK bytes in summary and artifact, warning above provisional 5 MiB budget.
 - Runtime emulator results, signed artifact and physical-device verification remain pending. Next: review runtime reports, fix any device-test failures, expand tests for actual committed drops, profile transitions, SAF and Keystore, then release readiness.
+
+## Increment 18 — placement and backup integration QA
+- Android CI 47843149713 green (67 JVM tests, lint, both APKs); debug APK measured 2,988,960 bytes (2.85 MiB, below provisional 5 MiB). Device QA 47843149835 was still running when implementation started.
+- Five added instrumented tests: Keystore key wrapping/rotation and fail-closed missing key using isolated test alias, SAF rejection without persisted permission, persisted collision strategies with independent landscape coordinates, nested folder deletion preserving subtree, actual UI drag committing New folder to an empty desktop cell.
+- Actual mutating UI test requires explicit dpDisposable=true runner argument (set on disposable CI emulator); restores original workspace afterward. Other integration tests use isolated files/key names. Positive SAF provider selection/write/rename/rotation is still unverified.
+- Signed release workflow now reports actual signed APK size; signing not performed/published by this commit.
+- Next: inspect emulator reports and correct any failures; expand runtime acceptance (including positive SAF grant and profile transitions), improve release readiness and measure startup/PSS.
 
 ## Next increment — core interaction completion
 - Test and refine drag interaction, including multi-touch cancellation, hover target feedback, scrolling and lock; add fixed-workspace capacity constraints and gesture instrumentation.
