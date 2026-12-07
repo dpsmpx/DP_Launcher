@@ -6,7 +6,8 @@ import android.net.Uri
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
 import com.dpsmpx.dplauncher.core.BackupNames
-import java.util.UUID
+import com.dpsmpx.dplauncher.core.BackupCrypto
+import com.dpsmpx.dplauncher.core.BackupTreeWriter
 
 /** Explicitly granted SAF tree. No broad storage permission or filesystem path assumptions. */
 class SafBackupTarget(private val context:Context,private val tree:Uri){
@@ -29,13 +30,15 @@ class SafBackupTarget(private val context:Context,private val tree:Uri){
     private fun folder(create:Boolean):String?{
         requireGrant(create)
         val root=DocumentsContract.getTreeDocumentId(tree)
-        val existing=children(root).filter{it.name=="DP Launcher Backups"&&it.mime==Document.MIME_TYPE_DIR}
-        require(existing.size<=1){"Ambiguous backup folder"}
+        val existing=children(root).filter{it.name=="DP Launcher Backups"}
+        require(existing.size<=1&&existing.all{it.mime==Document.MIME_TYPE_DIR}){"Ambiguous backup folder"}
         if(existing.isNotEmpty())return existing.single().id
         if(!create)return null
         val made=DocumentsContract.createDocument(resolver,document(root),Document.MIME_TYPE_DIR,"DP Launcher Backups")
             ?: error("Cannot create backup folder")
-        return DocumentsContract.getDocumentId(made)
+        val id=DocumentsContract.getDocumentId(made)
+        check(children(root).filter{it.name=="DP Launcher Backups"}.singleOrNull()?.let{it.id==id&&it.mime==Document.MIME_TYPE_DIR}==true)
+        return id
     }
     data class Copy(val id:String,val name:String){
         val encrypted get()=name.endsWith(".dpb")
@@ -49,50 +52,37 @@ class SafBackupTarget(private val context:Context,private val tree:Uri){
         return candidates.filter{it.name in unique}.sortedByDescending{it.name}.map{Copy(it.id,it.name)}
     }
     fun read(copy:Copy):String{
-        // Revalidate the selected identity against current directory contents.
         require(copies().any{it==copy}){"Backup is no longer available"}
         val raw=BackupDocuments(context,WorkspaceStore(context)).read(document(copy.id))
-        require(com.dpsmpx.dplauncher.core.BackupCrypto.encrypted(raw)==copy.encrypted){"Backup format mismatch"}
+        require(BackupCrypto.encrypted(raw)==copy.encrypted){"Backup format mismatch"}
         return raw
     }
     fun write(data:String,encrypted:Boolean,keep:Int,stopped:()->Boolean){
-        val id=checkNotNull(folder(true))
-        val name="dp-launcher-"+System.currentTimeMillis()+"-"+UUID.randomUUID()+if(encrypted)".dpb" else ".json"
+        requireGrant(true)
         val bytes=data.toByteArray(Charsets.UTF_8)
-        require(bytes.size<=12*1024*1024)
-        val temp=DocumentsContract.createDocument(resolver,document(id),"application/octet-stream","dp-launcher-incomplete-"+UUID.randomUUID()+".tmp")
-            ?: error("Cannot create document")
-        var completed=false
-        try{
-            (resolver.openOutputStream(temp,"wt") ?: error("Cannot write document")).use{it.write(bytes)}
-            check(!stopped())
-            val same=(resolver.openInputStream(temp) ?: error("Cannot verify document")).use{input->
-                val buffer=ByteArray(8192);var offset=0;var matches=true
-                while(true){
-                    val n=input.read(buffer);if(n<0)break
-                    if(offset+n>bytes.size){matches=false;break}
-                    for(i in 0 until n){if(buffer[i]!=bytes[offset+i]){matches=false;break}}
-                    if(!matches)break
-                    offset+=n
-                }
-                matches&&offset==bytes.size
+        require(bytes.size<=BackupTreeWriter.MAX_BYTES&&BackupCrypto.encrypted(data)==encrypted)
+        check(!stopped())
+        val folderId=checkNotNull(folder(true))
+        val backend=object:BackupTreeWriter.Backend{
+            override fun list()=children(folderId).filter{it.mime!=Document.MIME_TYPE_DIR}.map{BackupTreeWriter.Item(it.id,it.name)}
+            override fun create(name:String):String{
+                requireGrant(true)
+                val uri=DocumentsContract.createDocument(resolver,document(folderId),"application/octet-stream",name)
+                    ?: error("Cannot create document")
+                return DocumentsContract.getDocumentId(uri)
             }
-            check(same&&!stopped())
-            val renamed=checkNotNull(DocumentsContract.renameDocument(resolver,temp,name))
-            completed=true
-            val saved=children(id).filter{it.mime!=Document.MIME_TYPE_DIR&&BackupNames.owned(it.name)}
-            // Some providers silently alter requested names. Do not rotate old copies
-            // unless the new completed document can be found under the expected name.
-            check(saved.count{it.name==name}==1&&saved.any{it.name==name&&it.id==DocumentsContract.getDocumentId(renamed)})
-            val duplicates=saved.groupingBy{it.name}.eachCount()
-            val old=BackupNames.expired(saved.map{it.name},keep).toSet()
-            for(child in saved){
-                if(child.name in old&&duplicates[child.name]==1){
-                    check(DocumentsContract.deleteDocument(resolver,document(child.id)))
-                }
+            override fun output(id:String)=resolver.openOutputStream(document(id),"wt") ?: error("Cannot write document")
+            override fun input(id:String)=resolver.openInputStream(document(id)) ?: error("Cannot verify document")
+            override fun rename(id:String,name:String):String{
+                requireGrant(true)
+                val renamed=checkNotNull(DocumentsContract.renameDocument(resolver,document(id),name))
+                return DocumentsContract.getDocumentId(renamed)
             }
-        }finally{
-            if(!completed)runCatching{DocumentsContract.deleteDocument(resolver,temp)}
+            override fun delete(id:String):Boolean{
+                requireGrant(true)
+                return DocumentsContract.deleteDocument(resolver,document(id))
+            }
         }
+        BackupTreeWriter.write(backend,bytes,encrypted,keep,stopped)
     }
 }

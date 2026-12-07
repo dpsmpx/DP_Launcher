@@ -9,4 +9,12 @@ object BackupNames {
         return counts.keys.filter{counts[it]==1}.sortedDescending()
     }
     fun expired(names:List<String>,keep:Int)=names.filter(::owned).distinct().sortedDescending().drop(keep.coerceIn(1,30))
+    /** The just-written verified copy is protected even when the device clock moved backwards.
+     * Ambiguous names are neither deleted nor used as a replacement for a known-good retained copy.
+     */
+    fun expiredKeeping(names:List<String>,keep:Int,protected:String):List<String>{
+        val safe=listed(names)
+        require(protected in safe)
+        return safe.filterNot{it==protected}.drop(keep.coerceIn(1,30)-1)
+    }
 }

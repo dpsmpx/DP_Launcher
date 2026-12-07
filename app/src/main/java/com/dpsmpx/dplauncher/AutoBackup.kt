@@ -40,7 +40,8 @@ object AutoBackup {
         }
     }
     fun directory(context:Context)=File(context.filesDir,"backups").apply{mkdirs()}
-    fun copies(context:Context):List<File> = directory(context).listFiles()?.filter{it.isFile&&(it.name.endsWith(".json")||it.name.endsWith(".dpb"))}
+    private val localName=Regex("[0-9]{13}-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.(json|dpb)")
+    fun copies(context:Context):List<File> = directory(context).listFiles()?.filter{it.isFile&&localName.matches(it.name)}
         ?.sortedByDescending{it.name} ?: emptyList()
     fun run(context:Context,job:Int,stopped:()->Boolean):Boolean=synchronized(lock){
         val p=config(context)
@@ -77,7 +78,12 @@ object AutoBackup {
                     check(!stopped()&&encrypted==p.getBoolean("encrypted",false)&&p.getString("tree",null)==null)
                     file.finishWrite(out)
                 }catch(e:Exception){file.failWrite(out);throw e}
-                copies(context).drop(keep).forEach{check(it.delete())}
+                check(!stopped()&&encrypted==p.getBoolean("encrypted",false)&&p.getString("tree",null)==null)
+                // Keep the new verified AtomicFile even after a backwards clock change.
+                copies(context).filterNot{it.name==name}.drop(keep-1).forEach{
+                    check(!stopped()&&encrypted==p.getBoolean("encrypted",false)&&p.getString("tree",null)==null)
+                    check(it.delete())
+                }
             }
             p.edit().putLong("lastSuccess",System.currentTimeMillis()).remove("lastError").apply()
             BackupNotices.clear(context)

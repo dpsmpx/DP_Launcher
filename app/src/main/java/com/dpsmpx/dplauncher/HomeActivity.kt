@@ -184,7 +184,7 @@ class HomeActivity : Activity() {
     private var refreshAfterGesture=false
     private val prefs by lazy { getSharedPreferences("ui",MODE_PRIVATE) }
     private val backupSettingsListener=android.content.SharedPreferences.OnSharedPreferenceChangeListener{_,key->
-        if(key in setOf("quickEnabled","quickDescendants","flatFolder","quickRow","fixedDesktop","independentLayout","extendedSearch","recommendUnused","cellDp","iconDp","unusedDays","emptySearch","aliases","edgeAuto","edgeLeft","edgeRight","hideStatus","wallpaperDim","workspaceTint","orientationMode","dockEnabled","dockMode","dockIds","uiTheme"))runCatching{AutoBackup.changed(this)}
+        if(key in setOf("quickEnabled","quickDescendants","flatFolder","quickRow","fixedDesktop","independentLayout","extendedSearch","recommendUnused","cellDp","iconDp","unusedDays","emptySearch","aliases","edgeAuto","edgeLeft","edgeRight","hideStatus","wallpaperDim","workspaceTint","orientationMode","dockEnabled","dockMode","dockIds","uiTheme","iconPack"))runCatching{AutoBackup.changed(this)}
     }
     private fun dp(v:Int)=(v*resources.displayMetrics.density+.5f).toInt()
     private fun orientation()=if(prefs.getBoolean("independentLayout",true)&&resources.configuration.orientation==Configuration.ORIENTATION_LANDSCAPE) Orientation.LANDSCAPE else Orientation.PORTRAIT
@@ -1354,7 +1354,11 @@ class HomeActivity : Activity() {
                     require(flags==(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION))
                     contentResolver.takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
                     val old=autoPrefs.getString("tree",null)
-                    check(autoPrefs.edit().putString("tree",uri.toString()).commit())
+                    try{check(autoPrefs.edit().putString("tree",uri.toString()).commit())}
+                    catch(e:Exception){
+                        if(old!=uri.toString())runCatching{contentResolver.releasePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)}
+                        throw e
+                    }
                     if(old!=null&&old!=uri.toString())runCatching{contentResolver.releasePersistableUriPermission(Uri.parse(old),Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)}
                     AutoBackup.changed(this)
                 }.onFailure{documentMessage(R.string.backup_failed)}
@@ -1546,6 +1550,7 @@ class HomeActivity : Activity() {
             .setPositiveButton(android.R.string.ok){_,_->
                 if(workspace.locked)return@setPositiveButton
                 val wasLight=lightUi()
+                val oldPack=selectedIconPack()
                 try{
                     incoming.visibleProfileApps=workspace.visibleProfileApps
                     require(incoming.reconcile(catalogMetadata,authoritativeScopes=scanScopes,preserveIds=temporarilyUnavailable))
@@ -1553,7 +1558,12 @@ class HomeActivity : Activity() {
                     workspace=incoming;currentFolder=Workspace.ROOT
                     runCatching{AutoBackup.changed(this)}
                     documentMessage(R.string.backup_saved)
-                    if(wasLight!=lightUi())recreate() else {applyOrientation();render()}
+                    if(wasLight!=lightUi())recreate() else {
+                        if(oldPack!=selectedIconPack()){
+                            iconPack=null;loadedIconPackId="";iconCache.evictAll();catalogDirty=true;refresh()
+                        }
+                        applyOrientation();render()
+                    }
                 }catch(e:Exception){
                     documentMessage(R.string.backup_failed)
                     // The next activity must recover the undo log before enabling edits.

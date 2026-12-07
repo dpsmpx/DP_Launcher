@@ -31,6 +31,25 @@ class AndroidStorageTest{
             assertEquals("broken",File(temp,"workspace.json").readText())
         }finally{temp.deleteRecursively()}
     }
+    @Test fun iconPackPortableSettingRoundTrip(){
+        val base=InstrumentationRegistry.getInstrumentation().targetContext
+        val name="qa-iconpack-"+java.util.UUID.randomUUID()
+        val prefs=base.getSharedPreferences(name,Context.MODE_PRIVATE)
+        val documents=BackupDocuments(base,WorkspaceStore(base))
+        val workspace=Workspace()
+        try{
+            assertTrue(prefs.edit().putString("iconPack","com.example.icons").commit())
+            val encoded=documents.encode(workspace,prefs)
+            val decoded=documents.decode(encoded)
+            assertEquals("com.example.icons",decoded.settings["iconPack"])
+            assertTrue(documents.applySettings(prefs,emptyMap()))
+            assertFalse(prefs.contains("iconPack"))
+            assertTrue(documents.applySettings(prefs,decoded.settings))
+            assertEquals("com.example.icons",prefs.getString("iconPack",""))
+            assertTrue(runCatching{documents.decode(documents.encodeSettings(workspace,mapOf("iconPack" to "../bad")))}.isFailure)
+            assertEquals("com.example.icons",prefs.getString("iconPack",""))
+        }finally{base.deleteSharedPreferences(name)}
+    }
     @Test fun androidInventoryJsonRoundTrip(){
         val entries=listOf(InventoryItem("com.test","Тест, \"Example\"","com.store","Store"))
         assertEquals(entries,InventoryCodec.decode(InventoryCodec.encode(entries,InventoryFormat.JSON)))
