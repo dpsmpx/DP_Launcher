@@ -138,7 +138,7 @@ internal class DpWallpaperRenderer{
     }
 }
 
-private class WallpaperSignals(private val context:Context,private val changed:()->Unit){
+internal class WallpaperSignals(private val context:Context,private val changed:()->Unit){
     private val prefs=DpWallpaperSettings.prefs(context)
     private val listener=SharedPreferences.OnSharedPreferenceChangeListener{_,key->if(DpWallpaperSettings.relevant(key))changed()}
     private val receiver=object:BroadcastReceiver(){override fun onReceive(context:Context,intent:Intent){changed()}}
@@ -163,7 +163,7 @@ private class WallpaperSignals(private val context:Context,private val changed:(
 internal class DpWallpaperView(context:Context,private val previewScene:WallpaperScene?=null):View(context){
     private val renderer=DpWallpaperRenderer()
     private val power=context.getSystemService(PowerManager::class.java)
-    private fun readConfig()=DpWallpaperSettings.read(context).let{if(previewScene!=null)it.copy(solidColor=null) else it}
+    private fun readConfig()=DpWallpaperSettings.read(context).let{if(previewScene!=null)it.copy(solidColor=null) else if(VideoWallpaperStore.selected(context)!=null)it.copy(still=true) else it}
     private val gif=GifPlayback(context.applicationContext){invalidate()}
     private var config=readConfig()
     private var scene=previewScene ?: DpWallpaperSettings.scene(context)

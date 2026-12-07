@@ -251,4 +251,10 @@
     <string name="wallpaper_gif_choose">Выбрать GIF (только на устройстве)</string>
     <string name="wallpaper_gif_remove">Удалить GIF и вернуться к эффекту</string>
     <string name="wallpaper_gif_invalid">GIF не поддерживается или превышен лимит ресурсов</string>
+    <string name="wallpaper_video">Видеообои (внутри лаунчера)</string>
+    <string name="wallpaper_video_choose">Выбрать локальный MP4 / H.264</string>
+    <string name="wallpaper_video_remove">Удалить видео и вернуться к эффекту</string>
+    <string name="wallpaper_video_invalid">Видео не поддерживается или превышен лимит ресурсов</string>
+    <string name="wallpaper_video_preview">Предпросмотр видео (без энергосбережения)</string>
+    <string name="wallpaper_video_apply">Применить видео</string>
 </resources>

@@ -1,0 +1,148 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package com.dpsmpx.dplauncher
+
+import android.content.Context
+import android.graphics.Matrix
+import android.graphics.SurfaceTexture
+import android.media.MediaExtractor
+import android.media.MediaFormat
+import android.media.MediaPlayer
+import android.os.PowerManager
+import android.view.Surface
+import android.view.TextureView
+import android.view.View
+import com.dpsmpx.dplauncher.core.VideoPolicy
+import java.io.File
+import java.io.InputStream
+import java.util.UUID
+
+internal data class VideoInfo(val width:Int,val height:Int,val durationUs:Long,val samples:Int)
+internal object VideoWallpaperStore{
+    const val KEY="dpWallpaperVideo"
+    private val idPattern=Regex("[0-9a-f]{32}")
+    private fun directory(context:Context)=File(context.filesDir,"wallpaper-video")
+    fun selected(context:Context):String?=runCatching{
+        DpWallpaperSettings.prefs(context).getString(KEY,null)?.takeIf{idPattern.matches(it)}
+    }.getOrNull()
+    fun file(context:Context,id:String):File{
+        require(idPattern.matches(id))
+        return File(directory(context),"$id.mp4")
+    }
+    fun inspect(file:File):VideoInfo{
+        require(file.isFile&&file.length() in 12L..VideoPolicy.MAX_BYTES.toLong())
+        // Require an ISO base media file type box; codec is checked independently.
+        val header=ByteArray(12)
+        java.io.DataInputStream(file.inputStream()).use{it.readFully(header)}
+        require(String(header,4,4,Charsets.US_ASCII)=="ftyp")
+        val extractor=MediaExtractor()
+        try{
+            extractor.setDataSource(file.absolutePath)
+            val tracks=(0 until extractor.trackCount).filter{
+                extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("video/")==true
+            }
+            require(tracks.size==1)
+            val index=tracks.single();val format=extractor.getTrackFormat(index)
+            require(format.getString(MediaFormat.KEY_MIME)=="video/avc")
+            val width=format.getInteger(MediaFormat.KEY_WIDTH)
+            val height=format.getInteger(MediaFormat.KEY_HEIGHT)
+            val duration=format.getLong(MediaFormat.KEY_DURATION)
+            val fps=if(format.containsKey(MediaFormat.KEY_FRAME_RATE))format.getInteger(MediaFormat.KEY_FRAME_RATE) else null
+            VideoPolicy.validate(width,height,duration,fps,1)
+            extractor.selectTrack(index)
+            var samples=0
+            while(extractor.sampleTrackIndex>=0){
+                check(!Thread.currentThread().isInterrupted)
+                samples++;require(samples<=VideoPolicy.MAX_SAMPLES)
+                if(!extractor.advance())break
+            }
+            VideoPolicy.validate(width,height,duration,fps,samples)
+            return VideoInfo(width,height,duration,samples)
+        }finally{extractor.release()}
+    }
+    fun stage(context:Context,input:InputStream):Pair<String,VideoInfo>{
+        val dir=directory(context);check(dir.isDirectory||dir.mkdirs())
+        val id=UUID.randomUUID().toString().replace("-","")
+        val target=file(context,id)
+        try{
+            target.outputStream().use{VideoPolicy.copy(input,it);it.fd.sync()}
+            return id to inspect(target)
+        }catch(e:Exception){target.delete();throw e}
+    }
+    fun delete(context:Context,id:String){file(context,id).delete()}
+    fun prune(context:Context,keep:String?){
+        directory(context).listFiles()?.filter{it.extension=="mp4"&&idPattern.matches(it.nameWithoutExtension)&&it.nameWithoutExtension!=keep}?.forEach{it.delete()}
+    }
+}
+
+/** Internal HOME/preview playback. All MediaPlayer state is owned by the UI thread. */
+internal class VideoWallpaperView(
+    context:Context,private val source:File,private val preview:Boolean=false,
+    private val state:(Boolean)->Unit={}
+):TextureView(context),TextureView.SurfaceTextureListener{
+    private val power=context.getSystemService(PowerManager::class.java)
+    private val signals=WallpaperSignals(context){refresh()}
+    private var player:MediaPlayer?=null
+    private var output:Surface?=null
+    private var failed=false
+    private var videoW=0
+    private var videoH=0
+    init{
+        surfaceTextureListener=this
+        isOpaque=false;alpha=0f
+        isClickable=false;isFocusable=false
+        importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
+    override fun onAttachedToWindow(){super.onAttachedToWindow();signals.start();refresh()}
+    override fun onDetachedFromWindow(){signals.stop();stop();super.onDetachedFromWindow()}
+    override fun onWindowVisibilityChanged(visibility:Int){super.onWindowVisibilityChanged(visibility);if(isAttachedToWindow)refresh()}
+    override fun onVisibilityAggregated(isVisible:Boolean){super.onVisibilityAggregated(isVisible);if(isAttachedToWindow)refresh()}
+    override fun onSurfaceTextureAvailable(texture:SurfaceTexture,width:Int,height:Int){refresh()}
+    override fun onSurfaceTextureSizeChanged(texture:SurfaceTexture,width:Int,height:Int){crop()}
+    override fun onSurfaceTextureDestroyed(texture:SurfaceTexture):Boolean{stop();return true}
+    override fun onSurfaceTextureUpdated(texture:SurfaceTexture){}
+    private fun allowed():Boolean{
+        val config=DpWallpaperSettings.read(context)
+        return VideoPolicy.playing(isAttachedToWindow&&isShown&&windowVisibility==VISIBLE,
+            isAvailable,power.isInteractive,power.isPowerSaveMode,!preview&&config.still,if(preview)100 else config.speed)
+    }
+    private fun refresh(){
+        if(!allowed()){stop();return}
+        if(failed||player!=null)return
+        val texture=surfaceTexture ?: return
+        val mp=MediaPlayer()
+        player=mp
+        try{
+            val target=Surface(texture);output=target
+            mp.setSurface(target);mp.setDataSource(source.absolutePath)
+            mp.isLooping=true;mp.setVolume(0f,0f)
+            mp.setOnVideoSizeChangedListener{current,w,h->
+                if(current===player){videoW=w;videoH=h;crop()}
+            }
+            mp.setOnPreparedListener{current->
+                if(current!==player)return@setOnPreparedListener
+                if(!allowed()){stop();return@setOnPreparedListener}
+                runCatching{current.start()}.onFailure{fail()}
+            }
+            mp.setOnInfoListener{current,what,_->
+                if(current===player&&what==MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START){alpha=1f;state(true)}
+                false
+            }
+            mp.setOnErrorListener{current,_,_->if(current===player)fail();true}
+            mp.prepareAsync()
+        }catch(e:Exception){fail()}
+    }
+    private fun crop(){
+        if(width<=0||height<=0||videoW<=0||videoH<=0)return
+        val (sx,sy)=VideoPolicy.cropScale(width,height,videoW,videoH)
+        setTransform(Matrix().apply{setScale(sx,sy,width/2f,height/2f)})
+    }
+    private fun fail(){failed=true;stop();state(false)}
+    private fun stop(){
+        alpha=0f
+        val old=player;player=null
+        runCatching{old?.release()}
+        output?.release();output=null
+        videoW=0;videoH=0
+        if(old!=null)state(false)
+    }
+}

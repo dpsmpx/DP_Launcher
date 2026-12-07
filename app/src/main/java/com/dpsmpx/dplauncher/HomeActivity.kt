@@ -402,8 +402,14 @@ class HomeActivity : Activity() {
         root=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setBackgroundColor(if(desktop)if(activeSolid()!=null)Color.TRANSPARENT else backgroundTint() else if(lightUi())0xfff5f7fa.toInt() else 0xff202A34.toInt())
             setPadding(dp(6),dp(6),dp(6),dp(6)) }
         surface=FrameLayout(this).apply{
-            if(desktop&&prefs.getBoolean("dpWallpaperInside",false))
+            if(desktop&&prefs.getBoolean("dpWallpaperInside",false)){
                 addView(DpWallpaperView(this@HomeActivity),FrameLayout.LayoutParams(-1,-1))
+                if(DpWallpaperSettings.solid(this@HomeActivity)==null){
+                    VideoWallpaperStore.selected(this@HomeActivity)?.let{id->
+                        addView(VideoWallpaperView(this@HomeActivity,VideoWallpaperStore.file(this@HomeActivity,id)),FrameLayout.LayoutParams(-1,-1))
+                    }
+                }
+            }
             addView(root,FrameLayout.LayoutParams(-1,-1))
         }
         cells.clear();cellEntries=emptyMap();gridScroll=null;recycledGrid=null;settingsBody=null;dockView=null;widgetView=null
@@ -1431,6 +1437,10 @@ class HomeActivity : Activity() {
         if(requestCode==WidgetShelf.BIND_REQUEST||requestCode==WidgetShelf.CONFIG_REQUEST){
             widgetResult(requestCode,resultCode,data);return
         }
+        if(requestCode==817){
+            if(resultCode==RESULT_OK&&!loadFailed&&!workspace.locked)data?.data?.let(::prepareVideo)
+            return
+        }
         if(requestCode==816){
             if(resultCode==RESULT_OK&&!loadFailed&&!workspace.locked)data?.data?.let(::prepareGif)
             return
@@ -1699,11 +1709,70 @@ class HomeActivity : Activity() {
         }.show()
     }
     private fun wallpaper(){
-        val options=arrayOf(getString(R.string.wallpaper_system),getString(R.string.wallpaper_dp),getString(R.string.wallpaper_solid),getString(R.string.wallpaper_gif))
+        val options=arrayOf(getString(R.string.wallpaper_system),getString(R.string.wallpaper_dp),getString(R.string.wallpaper_solid),getString(R.string.wallpaper_gif),getString(R.string.wallpaper_video))
         AlertDialog.Builder(this).setTitle(R.string.wallpaper).setItems(options){_,i->
             if(i==0)runCatching{startActivity(Intent(Intent.ACTION_SET_WALLPAPER))}.onFailure{documentMessage(R.string.wallpaper_unavailable)}
-            else if(i==1)dpWallpaperMenu() else if(i==2)solidWallpaperMenu() else gifWallpaperMenu()
+            else if(i==1)dpWallpaperMenu() else if(i==2)solidWallpaperMenu() else if(i==3)gifWallpaperMenu() else videoWallpaperMenu()
         }.setNegativeButton(android.R.string.cancel,null).show()
+    }
+    private fun videoWallpaperMenu(){
+        AlertDialog.Builder(this).setTitle(R.string.wallpaper_video)
+            .setItems(arrayOf(getString(R.string.wallpaper_video_choose),getString(R.string.wallpaper_video_remove))){_,i->
+                if(workspace.locked){documentMessage(R.string.backup_locked);return@setItems}
+                if(i==0)pickDocument(false,817,"video/mp4","")
+                else{
+                    prefs.edit().remove(VideoWallpaperStore.KEY).apply()
+                    VideoWallpaperStore.prune(this,null)
+                    if(!settings&&!searching)render()
+                }
+            }.setNegativeButton(android.R.string.cancel,null).show()
+    }
+    private fun prepareVideo(uri:Uri){
+        if(documentBusy)return
+        documentBusy=true
+        documentWorker.execute{
+            val result=runCatching{
+                (contentResolver.openInputStream(uri) ?: error("Cannot open video")).use{VideoWallpaperStore.stage(this,it)}
+            }
+            runOnUiThread{
+                documentBusy=false
+                if(isDestroyed||isFinishing){
+                    result.getOrNull()?.let{VideoWallpaperStore.delete(this,it.first)}
+                    return@runOnUiThread
+                }
+                result.onFailure{documentMessage(R.string.wallpaper_video_invalid)}.onSuccess{(id,_)->
+                    var accepted=false
+                    var playable=false
+                    val dialog=AlertDialog.Builder(this).setTitle(R.string.wallpaper_video_preview)
+                        .setNegativeButton(android.R.string.cancel,null).setPositiveButton(R.string.wallpaper_video_apply,null).create()
+                    val preview=VideoWallpaperView(this,VideoWallpaperStore.file(this,id),true){ok->
+                        playable=ok
+                        if(dialog.isShowing)dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.isEnabled=ok
+                    }
+                    val box=FrameLayout(this).apply{
+                        setBackgroundColor(Color.BLACK)
+                        addView(preview,FrameLayout.LayoutParams(-1,dp(300)))
+                    }
+                    dialog.setView(box)
+                    dialog.setOnDismissListener{if(!accepted)VideoWallpaperStore.delete(this,id)}
+                    dialog.setOnShowListener{
+                        val button=dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                        button.isEnabled=playable
+                        button.setOnClickListener{
+                            if(workspace.locked){documentMessage(R.string.backup_locked);return@setOnClickListener}
+                            if(!playable)return@setOnClickListener
+                            val saved=prefs.edit().putString(VideoWallpaperStore.KEY,id)
+                                .remove(GifWallpaperStore.KEY).remove("dpWallpaperSolid").putBoolean("dpWallpaperInside",true).commit()
+                            if(!saved){documentMessage(R.string.wallpaper_video_invalid);return@setOnClickListener}
+                            accepted=true;dialog.dismiss()
+                            VideoWallpaperStore.prune(this,id);GifWallpaperStore.prune(this,null)
+                            if(!settings&&!searching)render()
+                        }
+                    }
+                    dialog.show()
+                }
+            }
+        }
     }
     private fun gifWallpaperMenu(){
         AlertDialog.Builder(this).setTitle(R.string.wallpaper_gif)
@@ -1760,7 +1829,7 @@ class HomeActivity : Activity() {
                 result.onFailure{documentMessage(R.string.wallpaper_gif_invalid)}.onSuccess{id->
                     if(workspace.locked){GifWallpaperStore.prune(this,GifWallpaperStore.selected(this));documentMessage(R.string.backup_locked)}
                     else{
-                        prefs.edit().putString(GifWallpaperStore.KEY,id).remove("dpWallpaperSolid").putBoolean("dpWallpaperInside",true).apply()
+                        prefs.edit().putString(GifWallpaperStore.KEY,id).remove(VideoWallpaperStore.KEY).remove("dpWallpaperSolid").putBoolean("dpWallpaperInside",true).apply()
                         GifWallpaperStore.prune(this,id)
                         if(!settings&&!searching)render()
                     }
@@ -1782,7 +1851,7 @@ class HomeActivity : Activity() {
             }else SolidWallpaperPicker.show(this,current ?: Color.BLACK,i==1){color->
                 if(workspace.locked){documentMessage(R.string.backup_locked)}
                 else{
-                    prefs.edit().putString("dpWallpaperSolid",SolidWallpaper.format(color)).remove(GifWallpaperStore.KEY).putBoolean("dpWallpaperInside",true).apply()
+                    prefs.edit().putString("dpWallpaperSolid",SolidWallpaper.format(color)).remove(VideoWallpaperStore.KEY).remove(GifWallpaperStore.KEY).putBoolean("dpWallpaperInside",true).apply()
                     if(!settings&&!searching)render()
                 }
             }
@@ -1803,7 +1872,8 @@ class HomeActivity : Activity() {
             getString(R.string.wallpaper_dsl)+": "+getString(if(DpWallpaperSettings.scene(this)!=null)R.string.wallpaper_on else R.string.wallpaper_off),
             getString(R.string.wallpaper_dsl_reset),
             getString(R.string.wallpaper_solid),
-            getString(R.string.wallpaper_gif)
+            getString(R.string.wallpaper_gif),
+            getString(R.string.wallpaper_video)
         )
         AlertDialog.Builder(this).setTitle(R.string.wallpaper_dp).setItems(options){_,i->
             when(i){
@@ -1824,7 +1894,7 @@ class HomeActivity : Activity() {
                 3->{
                     val values=WallpaperPreset.values()
                     AlertDialog.Builder(this).setSingleChoiceItems(values.map{getString(wallpaperPresetLabel(it))}.toTypedArray(),config.preset.ordinal){d,n->
-                        prefs.edit().putString("dpWallpaperPreset",values[n].name).remove(GifWallpaperStore.KEY).remove("dpWallpaperSolid").remove("dpWallpaperDsl").apply();if(!settings&&!searching)render();d.dismiss();dpWallpaperMenu()
+                        prefs.edit().putString("dpWallpaperPreset",values[n].name).remove(VideoWallpaperStore.KEY).remove(GifWallpaperStore.KEY).remove("dpWallpaperSolid").remove("dpWallpaperDsl").apply();if(!settings&&!searching)render();d.dismiss();dpWallpaperMenu()
                     }.show()
                 }
                 4->{
@@ -1838,9 +1908,10 @@ class HomeActivity : Activity() {
                 7->wallpaperNumber("dpWallpaperIntensity",intArrayOf(0,25,50,75,100),config.intensity)
                 8->{prefs.edit().putBoolean("dpWallpaperStill",!config.still).apply();dpWallpaperMenu()}
                 9->editWallpaperDsl()
-                10->{prefs.edit().remove(GifWallpaperStore.KEY).remove("dpWallpaperDsl").remove("dpWallpaperSolid").apply();if(!settings&&!searching)render();dpWallpaperMenu()}
+                10->{prefs.edit().remove(VideoWallpaperStore.KEY).remove(GifWallpaperStore.KEY).remove("dpWallpaperDsl").remove("dpWallpaperSolid").apply();if(!settings&&!searching)render();dpWallpaperMenu()}
                 11->solidWallpaperMenu()
                 12->gifWallpaperMenu()
+                13->videoWallpaperMenu()
             }
         }.setNegativeButton(android.R.string.cancel,null).show()
     }
@@ -1864,7 +1935,7 @@ class HomeActivity : Activity() {
                 val frame=FrameLayout(this).apply{addView(preview,FrameLayout.LayoutParams(-1,dp(300)))}
                 AlertDialog.Builder(this).setTitle(R.string.wallpaper_preview).setView(frame)
                     .setNegativeButton(android.R.string.cancel,null).setPositiveButton(R.string.wallpaper_dsl_apply){_,_->
-                        prefs.edit().putString("dpWallpaperDsl",source).remove(GifWallpaperStore.KEY).remove("dpWallpaperSolid").apply();if(!settings&&!searching)render();dialog.dismiss();dpWallpaperMenu()
+                        prefs.edit().putString("dpWallpaperDsl",source).remove(VideoWallpaperStore.KEY).remove(GifWallpaperStore.KEY).remove("dpWallpaperSolid").apply();if(!settings&&!searching)render();dialog.dismiss();dpWallpaperMenu()
                     }.show()
             }
         }

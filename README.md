@@ -4,7 +4,7 @@ Lightweight, local-first Android launcher. Android 11+, target SDK 36. GPL-3.0-o
 
 [Requirements / требования](RESEARCH_AND_REQUIREMENTS.md) · [Roadmap](ROADMAP.md)
 
-**0.1.0-dev.32 — local GIF wallpapers, not a finished MVP.**
+**0.1.0-dev.33 — internal video wallpapers, not a finished MVP.**
 Native HOME, personal and opt-in accessible additional-profile catalog, workspace persistence, basic grid/folders and search. Basic drag and continuous folder gesture are now implemented in source; Dev.27 Android CI and Android 15 instrumentation passed. Dev.28 adds native algorithmic wallpaper presets for in-launcher and system preview/application. Physical-device verification and dev.28 CI remain pending; do not use as a sole launcher yet.
 
 Build: JDK 17, Android SDK 36, Gradle 8.13. Run `gradle :app:testDebugUnitTest :app:assembleDebug`.
@@ -19,3 +19,5 @@ Dev.30: standard solid colors and full HSV/HEX color picker; static fill, portab
 Dev.31: DPW particles and fixed mathematical waveforms; dev.30 Android CI and emulator QA passed. New revision not yet verified.
 
 Dev.32: local GIF import, preview and bounded playback. Dev.31 CI and emulator QA passed. New revision not yet verified.
+
+Dev.33: optional local H.264 MP4 video wallpaper within HOME. Dev.32 CI and emulator QA passed. New revision not yet verified; system video wallpaper is a separate pending increment.

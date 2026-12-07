@@ -70,3 +70,5 @@ Dev.29 CI 47875710411 / Device QA 47875710210 green. Dev.30 adds exact solid pix
 Dev.30 CI 47877514940 / Device QA 47877514166 green. Dev.31 adds particle/waveform bounds, deterministic phases, animated/static pixel rendering and backup roundtrip. Actual physical wallpaper performance, picker UX, power and lifecycle still require device verification.
 
 Dev.31 CI 47878784249 / Device QA 47878784025 green. Dev.32 adds GIF container bounds and two-frame native decode/render test. Real picker, lifecycle, hardware composition and battery not yet verified; GIF is local only and not included in backup.
+
+Dev.32 CI 47885749300 / Device QA 47885749343 green. Dev.33 adds bounded internal video selection, native metadata extraction fixture and lifecycle policy tests. TextureView playback, system video, hardware decoder selection, battery and physical memory are not verified; system video not implemented yet.
