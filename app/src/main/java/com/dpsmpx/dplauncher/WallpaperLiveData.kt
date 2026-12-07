@@ -8,6 +8,8 @@ import android.content.IntentFilter
 import android.os.BatteryManager
 import android.os.SystemClock
 import com.dpsmpx.dplauncher.core.SceneValueSource
+import com.dpsmpx.dplauncher.core.SceneCondition
+import com.dpsmpx.dplauncher.core.SceneDataSnapshot
 import com.dpsmpx.dplauncher.core.WallpaperDataPolicy
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -19,7 +21,13 @@ internal object WallpaperNotificationData{
     data class Snapshot(val count:Int,val lines:List<String>)
     @Volatile var snapshot:Snapshot?=null
         private set
-    fun replace(value:Snapshot?){snapshot=value}
+    private val callbacks=java.util.concurrent.CopyOnWriteArraySet<()->Unit>()
+    fun observe(callback:()->Unit){callbacks.add(callback)}
+    fun unobserve(callback:()->Unit){callbacks.remove(callback)}
+    fun replace(value:Snapshot?){
+        if(snapshot==value)return
+        snapshot=value;callbacks.forEach{it()}
+    }
 }
 internal class WallpaperLiveData(private val context:Context){
     companion object{
@@ -33,8 +41,9 @@ internal class WallpaperLiveData(private val context:Context){
     private var last=-1000L
     private var sources=emptySet<SceneValueSource>()
     private var privateWas=false
-    private var cached=emptyMap<SceneValueSource,List<String>>()
-    fun clear(){last=-1000L;sources=emptySet();cached=emptyMap();privateWas=false}
+    private var cached=SceneDataSnapshot()
+    private var notificationSnapshot:WallpaperNotificationData.Snapshot?=null
+    fun clear(){last=-1000L;sources=emptySet();cached=SceneDataSnapshot();privateWas=false;notificationSnapshot=null}
     fun enabled(s:Set<SceneValueSource>,privateHome:Boolean):Boolean=s.any{source->
         when(source){
             SceneValueSource.TIME,SceneValueSource.TIME_SECONDS,SceneValueSource.DATE->prefs.getBoolean(CLOCK,false)
@@ -42,18 +51,20 @@ internal class WallpaperLiveData(private val context:Context){
             SceneValueSource.NOTIFICATION_COUNT,SceneValueSource.NOTIFICATIONS->privateHome&&prefs.getBoolean(WallpaperNotificationData.KEY,false)
         }
     }
-    fun read(s:Set<SceneValueSource>,privateHome:Boolean):Map<SceneValueSource,List<String>>{
-        if(s.isEmpty()){if(cached.isNotEmpty())clear();return emptyMap()}
+    fun read(s:Set<SceneValueSource>,privateHome:Boolean):SceneDataSnapshot{
+        if(s.isEmpty()){if(sources.isNotEmpty())clear();return SceneDataSnapshot()}
         val now=SystemClock.elapsedRealtime()
         val wantPrivate=privateHome&&prefs.getBoolean(WallpaperNotificationData.KEY,false)&&
             (SceneValueSource.NOTIFICATIONS in s||SceneValueSource.NOTIFICATION_COUNT in s)
         val privateAllowed=wantPrivate&&WallpaperDataPolicy.privateAllowed(true,NotificationBadges.allowed(context),privateHome,
             runCatching{context.getSystemService(KeyguardManager::class.java).isKeyguardLocked}.getOrDefault(true))
-        if(s==sources&&privateWas==privateAllowed&&now-last<1000)return cached
-        sources=s;privateWas=privateAllowed;last=now
+        val notifications=if(privateAllowed)WallpaperNotificationData.snapshot else null
+        if(s==sources&&privateWas==privateAllowed&&notificationSnapshot===notifications&&now-last<1000)return cached
+        sources=s;privateWas=privateAllowed;last=now;notificationSnapshot=notifications
         val next=linkedMapOf<SceneValueSource,List<String>>()
-        if(prefs.getBoolean(CLOCK,false)){
-            val dt=LocalDateTime.now()
+        var hour:Int?=null;var percent:Int?=null;var charging:Boolean?=null
+        if(prefs.getBoolean(CLOCK,false)&&(SceneValueSource.TIME in s||SceneValueSource.TIME_SECONDS in s||SceneValueSource.DATE in s)){
+            val dt=LocalDateTime.now();hour=dt.hour
             if(SceneValueSource.TIME in s)next[SceneValueSource.TIME]=listOf(dt.format(time))
             if(SceneValueSource.TIME_SECONDS in s)next[SceneValueSource.TIME_SECONDS]=listOf(dt.format(seconds))
             if(SceneValueSource.DATE in s)next[SceneValueSource.DATE]=listOf(dt.format(date))
@@ -62,20 +73,24 @@ internal class WallpaperLiveData(private val context:Context){
             val battery=runCatching{context.registerReceiver(null,IntentFilter(Intent.ACTION_BATTERY_CHANGED))}.getOrNull()
             if(battery!=null){
                 val level=battery.getIntExtra(BatteryManager.EXTRA_LEVEL,-1);val scale=battery.getIntExtra(BatteryManager.EXTRA_SCALE,-1)
-                if(level>=0&&scale>0&&SceneValueSource.BATTERY in s)next[SceneValueSource.BATTERY]=listOf("${(100L*level/scale).coerceIn(0,100)}%")
+                if(level>=0&&scale>0&&SceneValueSource.BATTERY in s){
+                    val measured=(100L*level/scale).coerceIn(0,100).toInt();percent=measured
+                    next[SceneValueSource.BATTERY]=listOf("$measured%")
+                }
                 if(SceneValueSource.CHARGING in s){
                     val status=battery.getIntExtra(BatteryManager.EXTRA_STATUS,-1)
-                    if(status==BatteryManager.BATTERY_STATUS_CHARGING||status==BatteryManager.BATTERY_STATUS_FULL)
-                        next[SceneValueSource.CHARGING]=listOf(context.getString(R.string.wallpaper_data_charging))
-                    else if(status==BatteryManager.BATTERY_STATUS_DISCHARGING||status==BatteryManager.BATTERY_STATUS_NOT_CHARGING)
-                        next[SceneValueSource.CHARGING]=listOf(context.getString(R.string.wallpaper_data_on_battery))
+                    if(status==BatteryManager.BATTERY_STATUS_CHARGING||status==BatteryManager.BATTERY_STATUS_FULL){
+                        charging=true;next[SceneValueSource.CHARGING]=listOf(context.getString(R.string.wallpaper_data_charging))
+                    }else if(status==BatteryManager.BATTERY_STATUS_DISCHARGING||status==BatteryManager.BATTERY_STATUS_NOT_CHARGING){
+                        charging=false;next[SceneValueSource.CHARGING]=listOf(context.getString(R.string.wallpaper_data_on_battery))
+                    }
                 }
             }
         }
-        if(privateAllowed)WallpaperNotificationData.snapshot?.let{n->
+        notifications?.let{n->
             if(SceneValueSource.NOTIFICATION_COUNT in s)next[SceneValueSource.NOTIFICATION_COUNT]=listOf(n.count.toString())
             if(SceneValueSource.NOTIFICATIONS in s)next[SceneValueSource.NOTIFICATIONS]=n.lines
         }
-        cached=next;return cached
+        cached=SceneDataSnapshot(next,SceneCondition.fromInputs(hour,percent,charging,notifications?.count));return cached
     }
 }

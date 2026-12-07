@@ -23,13 +23,13 @@ enum class SceneWave{
 }
 data class ScenePrimitive(val shape:SceneShape,val x:Float,val y:Float,val w:Float,val h:Float,
                           val color:Int,val dx:Float,val dy:Float,val period:Float,
-                          val wave:SceneWave=SceneWave.SIN,val phase:Double=0.0,val yPhase:Double=0.0,val imageSlot:Int?=null,val motionExpression:SceneExpression?=null){
+                          val wave:SceneWave=SceneWave.SIN,val phase:Double=0.0,val yPhase:Double=0.0,val imageSlot:Int?=null,val motionExpression:SceneExpression?=null,val condition:SceneCondition?=null){
     private fun evaluate(cycles:Double)=motionExpression?.motion(cycles) ?: wave.evaluate(cycles)
     fun offset(seconds:Double):Float=evaluate(seconds/period+phase)
     fun offsetY(seconds:Double):Float=if(yPhase==0.0)offset(seconds) else evaluate(seconds/period+phase+yPhase)
 }
 data class WallpaperScene(val startColor:Int,val endColor:Int,val shapes:List<ScenePrimitive>,val matrix:Boolean=false,val values:List<SceneValue> = emptyList()){
-    val dataSources=values.map{it.source}.toSet()
+    val dataSources=(values.map{it.source}+values.mapNotNull{it.condition?.source}+shapes.mapNotNull{it.condition?.source}).toSet()
     val animated=matrix||shapes.any{it.dx!=0f||it.dy!=0f}
     val imageSlots=shapes.mapNotNull{it.imageSlot}.toSet()
 }
@@ -60,8 +60,14 @@ object WallpaperDsl{
         var matrix=false
         for((lineNumber,line) in lines.drop(2)){
             try{
-                val a=line.split(spaces)
+                val tokens=line.split(spaces)
+                val condition=if(tokens[0]=="when"){
+                    require(tokens.size>=3)
+                    SceneCondition.values().firstOrNull{it.name.lowercase(java.util.Locale.ROOT)==tokens[1]} ?: throw IllegalArgumentException("Unknown condition")
+                }else null
+                val a=if(condition!=null)tokens.drop(2) else tokens
                 if(a[0]=="matrix"){
+                    require(condition==null)
                     require(a.size==1&&!matrix&&shapes.isEmpty()&&values.isEmpty())
                     matrix=true
                 }else if(a[0]=="value"){
@@ -72,7 +78,7 @@ object WallpaperDsl{
                     require(x+w<=1.000001f&&y+h<=1.000001f)
                     val rows=if(a.size==8){require(a[7] in listOf("1","2","3","4","5","6","7","8"));a[7].toInt()}else if(source==SceneValueSource.NOTIFICATIONS)4 else 1
                     require(source==SceneValueSource.NOTIFICATIONS||rows==1)
-                    values.add(SceneValue(source,x,y,w,h,color(a[6]),rows))
+                    values.add(SceneValue(source,x,y,w,h,color(a[6]),rows,condition))
                 }else if(a[0]=="particles"){
                     require(a.size==9||a.size==10)
                     require(countPattern.matches(a[1]))
@@ -83,7 +89,7 @@ object WallpaperDsl{
                     val dx=num(a[6],-1f,1f);val dy=num(a[7],-1f,1f);val period=num(a[8],1f,120f)
                     val (motion,formula)=motion(a.getOrNull(9))
                     // Expand once at parse time, with evenly spaced deterministic phases.
-                    repeat(count){i->shapes.add(ScenePrimitive(SceneShape.CIRCLE,x,y,radius,radius,c,dx,dy,period,motion,i.toDouble()/count,0.25,motionExpression=formula))}
+                    repeat(count){i->shapes.add(ScenePrimitive(SceneShape.CIRCLE,x,y,radius,radius,c,dx,dy,period,motion,i.toDouble()/count,0.25,motionExpression=formula,condition=condition))}
                 }else if(a[0]=="image"){
                     // image slot x y width height opacity [dx dy period [wave]]
                     require(a.size in listOf(7,10,11)&&shapes.size+values.size<MAX_DRAWABLES)
@@ -96,7 +102,7 @@ object WallpaperDsl{
                     val dy=if(a.size>7)num(a[8],-1f,1f) else 0f
                     val period=if(a.size>7)num(a[9],1f,120f) else 1f
                     val (motion,formula)=motion(a.getOrNull(10))
-                    shapes.add(ScenePrimitive(SceneShape.IMAGE,x,y,w,h,(alpha shl 24) or 0xffffff,dx,dy,period,motion,imageSlot=slot,motionExpression=formula))
+                    shapes.add(ScenePrimitive(SceneShape.IMAGE,x,y,w,h,(alpha shl 24) or 0xffffff,dx,dy,period,motion,imageSlot=slot,motionExpression=formula,condition=condition))
                 }else{
                     val circle=a[0]=="circle"
                     require(circle||a[0]=="rect"||a[0]=="ellipse")
@@ -110,7 +116,7 @@ object WallpaperDsl{
                     val dy=if(a.size>base)num(a[base+1],-1f,1f) else 0f
                     val period=if(a.size>base)num(a[base+2],1f,120f) else 1f
                     val (motion,formula)=motion(a.getOrNull(base+3))
-                    shapes.add(ScenePrimitive(when(a[0]){"circle"->SceneShape.CIRCLE;"ellipse"->SceneShape.ELLIPSE;else->SceneShape.RECT},x,y,w,h,c,dx,dy,period,motion,motionExpression=formula))
+                    shapes.add(ScenePrimitive(when(a[0]){"circle"->SceneShape.CIRCLE;"ellipse"->SceneShape.ELLIPSE;else->SceneShape.RECT},x,y,w,h,c,dx,dy,period,motion,motionExpression=formula,condition=condition))
                 }
             }catch(e:IllegalArgumentException){throw IllegalArgumentException("Invalid command at line "+lineNumber,e)}
         }

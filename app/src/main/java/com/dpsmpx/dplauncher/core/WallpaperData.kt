@@ -2,8 +2,33 @@
 package com.dpsmpx.dplauncher.core
 
 enum class SceneValueSource{TIME,TIME_SECONDS,DATE,BATTERY,CHARGING,NOTIFICATION_COUNT,NOTIFICATIONS}
-data class SceneValue(val source:SceneValueSource,val x:Float,val y:Float,val w:Float,val h:Float,val color:Int,val rows:Int)
+data class SceneValue(val source:SceneValueSource,val x:Float,val y:Float,val w:Float,val h:Float,val color:Int,val rows:Int,val condition:SceneCondition?=null)
+/** Declarative level-triggered conditions; unknown/unconsented input never matches. */
+enum class SceneCondition(val source:SceneValueSource){
+    DAY(SceneValueSource.TIME),NIGHT(SceneValueSource.TIME),
+    CHARGING(SceneValueSource.CHARGING),ON_BATTERY(SceneValueSource.CHARGING),
+    LOW_BATTERY(SceneValueSource.BATTERY),
+    HAS_NOTIFICATIONS(SceneValueSource.NOTIFICATION_COUNT),NO_NOTIFICATIONS(SceneValueSource.NOTIFICATION_COUNT);
+    companion object{
+        fun fromInputs(hour:Int?,battery:Int?,charging:Boolean?,notificationCount:Int?):Set<SceneCondition>{
+            val result=linkedSetOf<SceneCondition>()
+            if(hour!=null&&hour in 0..23)result.add(if(hour in 6..17)DAY else NIGHT)
+            if(battery!=null&&battery in 0..20)result.add(LOW_BATTERY)
+            if(charging!=null)result.add(if(charging)CHARGING else ON_BATTERY)
+            if(notificationCount!=null&&notificationCount>=0)result.add(if(notificationCount>0)HAS_NOTIFICATIONS else NO_NOTIFICATIONS)
+            return result
+        }
+    }
+}
+data class SceneDataSnapshot(val values:Map<SceneValueSource,List<String>> = emptyMap(),val conditions:Set<SceneCondition> = emptySet())
 object WallpaperDataPolicy{
+    fun refreshDelay(sources:Set<SceneValueSource>,privateHome:Boolean,powerSave:Boolean,wallClockMs:Long):Long{
+        if(powerSave)return 60_000L
+        if(SceneValueSource.TIME_SECONDS in sources||
+            privateHome&&(SceneValueSource.NOTIFICATIONS in sources||SceneValueSource.NOTIFICATION_COUNT in sources))return 1000L
+        // Minute boundaries, not a free-running one-second loop for static fields.
+        return 60_000L-Math.floorMod(wallClockMs,60_000L)
+    }
     fun privateAllowed(optIn:Boolean,permission:Boolean,homeFocused:Boolean,locked:Boolean)=
         optIn&&permission&&homeFocused&&!locked
     fun safeText(value:String,limit:Int=96):String{

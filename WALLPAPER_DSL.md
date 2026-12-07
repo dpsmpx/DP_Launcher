@@ -72,3 +72,16 @@ value notifications .03 .17 .94 .26 #e0ffe8 5
 ```
 
 `matrix` must be first drawing command after background; draws black Matrix Rain with complete integer cells, ASCII monospaced glyphs, bright falling heads and trails. Also first built-in preset. `value source x y width height color [rows]` uses normalized top-left rectangle, must fit viewport; overlays after all shapes. Sources: time (HH:mm), time_seconds, date (yyyy-MM-dd), battery (percent), charging, notification_count, notifications (app and title, no bodies). Max 8 fields, 1–8 rows for list only; ellipsis fits line to width. No source automatically enabled. Choose DP wallpapers > Wallpaper data sources; status bar remains independently configurable. Time/battery are public to system wallpaper if opted in; notification list/count only on unlocked focused internal HOME with explicit opt-in and Android notification access. Notification data is ephemeral, not backed up; consent is not portable. No arbitrary Android or network access. Existing scenes remain valid.
+
+## Reactive conditions (dev.40)
+
+```
+DPW 1
+background #000000 #000000
+matrix
+when low_battery rect .5 .9 .8 .04 #ccff4444
+when charging value battery .03 .02 .4 .07 #e0ffe8
+when has_notifications value notifications .03 .17 .94 .26 #e0ffe8 5
+```
+
+Prefix a circle, rect, ellipse, image, particles or value with `when condition`. Supported conditions: day (06:00–17:59 local), night, charging, on_battery, low_battery (0–20%), has_notifications, no_notifications. No nested conditions, matrix condition or arbitrary action. Conditions use the same explicit opt-in as corresponding data fields and fail closed when unknown; notification conditions cannot expose private state on system/preview wallpaper. Condition sources are requested even without a value field. Conditional commands use existing budgets. Static redraws follow data changes and minute boundaries (seconds/private notifications once per second; power-saver periodic refresh once per minute). No automatic hiding of status bar.

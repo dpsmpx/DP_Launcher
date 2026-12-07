@@ -164,6 +164,25 @@ class WallpaperRendererTest{
         val settings=mapOf("dpWallpaperDsl" to raw,"dpWallpaperPreset" to "MATRIX")
         assertEquals(settings,docs.decode(docs.encodeSettings(Workspace(),settings+mapOf(WallpaperLiveData.CLOCK to true,WallpaperNotificationData.KEY to true))).settings)
     }
+    @Test fun conditionalShapesAndValuesFailClosedAndRenderWhenActive(){
+        val raw="DPW 1\nbackground #000000 #000000\nwhen low_battery circle .5 .5 .1 #ff0000\nwhen has_notifications value notifications .05 .05 .9 .2 #ffffff 1"
+        val scene=WallpaperDsl.parse(raw)
+        val bitmap=Bitmap.createBitmap(100,100,Bitmap.Config.ARGB_8888)
+        val pixels=IntArray(10000)
+        try{
+            val renderer=DpWallpaperRenderer();val config=WallpaperConfig(intensity=100)
+            val data=mapOf(SceneValueSource.NOTIFICATIONS to listOf("Example"))
+            renderer.draw(Canvas(bitmap),config,0L,scene,data=data)
+            bitmap.getPixels(pixels,0,100,0,0,100,100)
+            assertTrue(pixels.all{it==android.graphics.Color.BLACK})
+            renderer.draw(Canvas(bitmap),config,0L,scene,data=data,conditions=setOf(SceneCondition.LOW_BATTERY))
+            assertEquals(android.graphics.Color.RED,bitmap.getPixel(50,50))
+            renderer.draw(Canvas(bitmap),config,0L,scene,data=data,conditions=setOf(SceneCondition.HAS_NOTIFICATIONS))
+            assertEquals(android.graphics.Color.BLACK,bitmap.getPixel(50,50))
+            bitmap.getPixels(pixels,0,100,0,0,100,100)
+            assertTrue(pixels.any{it!=android.graphics.Color.BLACK})
+        }finally{bitmap.recycle()}
+    }
     @Test fun portableWallpaperSettingsAndBounds(){
         val context=InstrumentationRegistry.getInstrumentation().targetContext
         val documents=BackupDocuments(context,WorkspaceStore(context))
