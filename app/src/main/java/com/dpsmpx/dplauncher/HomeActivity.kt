@@ -97,25 +97,38 @@ class HomeActivity : Activity() {
     private val widgetShelf by lazy{WidgetShelf(this)}
     private var widgetView:View?=null
     private var activityStarted=false
-    private fun widgetHeight(width:Int,height:Int,cell:Int,info:android.appwidget.AppWidgetProviderInfo?=widgetShelf.info(),requestedDp:Int=widgetShelf.heightDp()):Int{
-        if(info==null)return 0
-        val targetWidth=if(Build.VERSION.SDK_INT>=31&&info.targetCellWidth>0)dp(cell)*info.targetCellWidth.coerceAtMost(100) else 0
-        val targetHeight=if(Build.VERSION.SDK_INT>=31&&info.targetCellHeight>0)dp(cell)*info.targetCellHeight.coerceAtMost(100) else 0
-        val minimumWidth=maxOf(info.minWidth,targetWidth)
-        val minimumHeight=maxOf(info.minHeight,targetHeight)
-        val preferred=if(info.resizeMode and android.appwidget.AppWidgetProviderInfo.RESIZE_VERTICAL!=0)dp(requestedDp.coerceIn(96,320)) else minimumHeight
-        return WidgetShelfPolicy.height(width,height,dp(cell),minimumWidth,minimumHeight,preferred,dp(96),dp(320))
-    }
     private fun workspaceArea(cell:Int):Pair<Int,Int>{
         val metrics=windowManager.currentWindowMetrics
         val inset=displayInsets(metrics.windowInsets,true)
         val (left,right)=edgePadding(metrics.windowInsets)
         return metrics.bounds.width()-left-right to metrics.bounds.height()-inset.top-inset.bottom-dp(12)-dockHeight(cell)
     }
-    private fun widgetFits(info:android.appwidget.AppWidgetProviderInfo,requestedDp:Int=widgetShelf.heightDp()):Boolean{
+    private fun widgetTile(record:WidgetRecord,info:android.appwidget.AppWidgetProviderInfo,cell:Int):WidgetTile{
+        val targetWidth=if(Build.VERSION.SDK_INT>=31&&info.targetCellWidth>0)dp(cell)*info.targetCellWidth.coerceAtMost(100) else 0
+        val targetHeight=if(Build.VERSION.SDK_INT>=31&&info.targetCellHeight>0)dp(cell)*info.targetCellHeight.coerceAtMost(100) else 0
+        val minimumWidth=maxOf(info.minWidth,targetWidth)
+        val minimumHeight=maxOf(info.minHeight,targetHeight)
+        val preferred=if(info.resizeMode and android.appwidget.AppWidgetProviderInfo.RESIZE_VERTICAL!=0)dp(record.heightDp) else minimumHeight
+        return WidgetTile(record.id,record.half,minimumWidth,minimumHeight,preferred)
+    }
+    private fun widgetPlan(w:Int,h:Int,cell:Int,tiles:List<WidgetTile>):List<WidgetRow>{
+        val metrics=WorkspaceGeometry.measure(w,h,dp(cell))
+        val requiredRows=if(fixedRequested()&&workspace.fitsRoot(orientation(),metrics.capacity)){
+            val last=workspace.children(Workspace.ROOT,orientation()).maxOfOrNull{it.slot(orientation())} ?: 0
+            last/metrics.columns+1
+        }else 1
+        val budget=minOf(h/2,h-requiredRows*dp(cell))
+        return WidgetShelfLayout.plan(w,budget,dp(96),dp(320),tiles)
+    }
+    private fun widgetTiles(records:List<WidgetRecord>,cell:Int)=records.mapNotNull{record->
+        widgetShelf.info(record.id)?.let{widgetTile(record,it,cell)}
+    }
+    private fun widgetRows(w:Int,h:Int,cell:Int)=widgetPlan(w,h,cell,widgetTiles(widgetShelf.records(),cell))
+    private fun widgetFits(records:List<WidgetRecord>,extra:WidgetTile?=null):Boolean{
         val (w,h)=workspaceArea(cellDp())
-        val height=widgetHeight(w,h,cellDp(),info,requestedDp)
-        return height>0&&(!fixedRequested()||workspace.fitsRoot(orientation(),WorkspaceGeometry.measure(w,h-height,dp(cellDp())).capacity))
+        val tiles=widgetTiles(records,cellDp())+listOfNotNull(extra)
+        val rows=widgetPlan(w,h,cellDp(),tiles)
+        return rows.flatMap{it.cells}.map{it.id}.toSet()==tiles.map{it.id}.toSet()
     }
     private val badgeObserver:()->Unit={
         handler.post{
@@ -214,7 +227,7 @@ class HomeActivity : Activity() {
     }
     private fun gridMetrics(cell:Int=cellDp()):GridMetrics{
         val (w,h)=workspaceArea(cell)
-        return WorkspaceGeometry.measure(w,h-widgetHeight(w,h,cell),dp(cell))
+        return WorkspaceGeometry.measure(w,h-widgetRows(w,h,cell).sumOf{it.height},dp(cell))
     }
     private fun geometry(cell:Int=cellDp()):Pair<Int,Int> = gridMetrics(cell).let{it.columns to it.capacity}
     private fun capacityFor(folder:String)=if(folder==Workspace.ROOT)rootCapacity else Int.MAX_VALUE
@@ -456,11 +469,21 @@ class HomeActivity : Activity() {
         if(!ready && catalog.isEmpty()){root.addView(text(getString(R.string.loading)));return}
         if(currentFolder==Workspace.ROOT){
             val (w,h)=workspaceArea(cellDp())
-            val height=widgetHeight(w,h,cellDp())
-            if(height>0){
-                val view=widgetShelf.view() ?: text(getString(R.string.widget_unavailable))
-                widgetView=view
-                root.addView(view,LinearLayout.LayoutParams(-1,height))
+            val rows=widgetRows(w,h,cellDp())
+            if(rows.isNotEmpty()){
+                val shelf=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+                for(row in rows){
+                    val line=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
+                    for(cell in row.cells){
+                        val view=widgetShelf.view(cell.id) ?: text(getString(R.string.widget_unavailable))
+                        line.addView(view,LinearLayout.LayoutParams(0,-1,cell.span.toFloat()))
+                    }
+                    val remaining=2-row.cells.sumOf{it.span}
+                    if(remaining>0)line.addView(Space(this),LinearLayout.LayoutParams(0,-1,remaining.toFloat()))
+                    shelf.addView(line,LinearLayout.LayoutParams(-1,row.height))
+                }
+                widgetView=shelf
+                root.addView(shelf,LinearLayout.LayoutParams(-1,rows.sumOf{it.height}))
             }
         }
         if(currentFolder==Workspace.ROOT&&fixedRequested()&&rootCapacity==Int.MAX_VALUE)
@@ -1052,48 +1075,92 @@ class HomeActivity : Activity() {
         if(workspace.locked){documentMessage(R.string.backup_locked);return}
         if(widgetShelf.hasPending()){
             AlertDialog.Builder(this).setMessage(R.string.widget_pending)
-                .setPositiveButton(R.string.widget_cancel){_,_->widgetShelf.cancelPending()}
+                .setPositiveButton(R.string.widget_cancel){_,_->if(!workspace.locked)widgetShelf.cancelPending()}
                 .setNegativeButton(android.R.string.cancel,null).show()
             return
         }
-        if(!widgetShelf.hasActive()){
-            val providers=widgetShelf.providers()
-            if(providers.isEmpty()){documentMessage(R.string.widget_none);return}
-            val labels=providers.map{widgetShelf.label(it)+" ("+it.provider.packageName+")"}.toTypedArray()
-            AlertDialog.Builder(this).setTitle(R.string.widget_add).setItems(labels){_,i->
-                if(workspace.locked)return@setItems
-                val info=providers[i]
-                if(!widgetFits(info)){documentMessage(R.string.widget_no_space);return@setItems}
-                runCatching{widgetShelf.begin(info);advanceWidget()}.onFailure{
+        val records=widgetShelf.records()
+        val labels=mutableListOf(getString(R.string.widget_add))
+        labels.addAll(records.map{record->
+            val info=widgetShelf.info(record.id)
+            val name=info?.let{widgetShelf.label(it)} ?: getString(R.string.widget_unavailable)
+            val width=getString(if(record.half)R.string.widget_half_width else R.string.widget_full_width)
+            "$name · $width"
+        })
+        AlertDialog.Builder(this).setTitle(R.string.widgets).setItems(labels.toTypedArray()){_,index->
+            if(!workspace.locked){
+                if(index==0)addWidgetDialog() else editWidgetDialog(records[index-1].id)
+            }
+        }.setNegativeButton(android.R.string.cancel,null).show()
+    }
+    private fun addWidgetDialog(){
+        if(widgetShelf.records().size>=WidgetRecord.MAX_COUNT){documentMessage(R.string.widget_limit);return}
+        val providers=widgetShelf.providers()
+        if(providers.isEmpty()){documentMessage(R.string.widget_none);return}
+        val labels=providers.map{widgetShelf.label(it)+" ("+it.provider.packageName+")"}.toTypedArray()
+        AlertDialog.Builder(this).setTitle(R.string.widget_add).setItems(labels){_,i->
+            if(workspace.locked)return@setItems
+            val info=providers[i]
+            val widths=arrayOf(getString(R.string.widget_full_width),getString(R.string.widget_half_width))
+            AlertDialog.Builder(this).setTitle(R.string.widget_width).setItems(widths) widthChoice@{_,choice->
+                if(workspace.locked)return@widthChoice
+                val half=choice==1
+                val proposed=widgetTile(WidgetRecord(-1,160,half),info,cellDp())
+                if(!widgetFits(widgetShelf.records(),proposed)){documentMessage(R.string.widget_no_space);return@widthChoice}
+                runCatching{widgetShelf.begin(info,half);advanceWidget()}.onFailure{
                     widgetShelf.cancelPending();documentMessage(R.string.widget_failed)
                 }
             }.setNegativeButton(android.R.string.cancel,null).show()
-            return
-        }
-        val info=widgetShelf.info()
-        val canResize=info!=null&&info.resizeMode and android.appwidget.AppWidgetProviderInfo.RESIZE_VERTICAL!=0
-        val choices=mutableListOf(getString(R.string.widget_remove))
-        if(canResize)choices.add(getString(R.string.widget_height))
-        val title=info?.let{widgetShelf.label(it)} ?: getString(R.string.widget_unavailable)
-        AlertDialog.Builder(this).setTitle(title).setItems(choices.toTypedArray()){_,i->
-            if(workspace.locked)return@setItems
-            if(i==0)AlertDialog.Builder(this).setMessage(R.string.widget_remove_confirm)
+        }.setNegativeButton(android.R.string.cancel,null).show()
+    }
+    private fun editWidgetDialog(id:Int){
+        val records=widgetShelf.records()
+        val index=records.indexOfFirst{it.id==id}
+        if(index<0||workspace.locked)return
+        val record=records[index]
+        val info=widgetShelf.info(id)
+        val choices=mutableListOf<Pair<Int,()->Unit>>()
+        choices.add(R.string.widget_remove to {
+            AlertDialog.Builder(this).setMessage(R.string.widget_remove_confirm)
                 .setPositiveButton(android.R.string.ok){_,_->if(!workspace.locked){
-                    if(!widgetShelf.remove())documentMessage(R.string.widget_failed)
+                    if(!widgetShelf.remove(id))documentMessage(R.string.widget_failed)
                     render()
                 }}.setNegativeButton(android.R.string.cancel,null).show()
-            else if(info!=null){
-                val values=intArrayOf(96,128,160,192,256,320)
-                AlertDialog.Builder(this).setSingleChoiceItems(values.map{"$it dp"}.toTypedArray(),values.indexOf(widgetShelf.heightDp())){d,n->
-                    if(!workspace.locked){
-                        if(widgetFits(info,values[n])){
-                            if(!widgetShelf.resize(values[n]))documentMessage(R.string.widget_failed)
-                        }else documentMessage(R.string.widget_no_space)
-                    }
-                    d.dismiss()
+        })
+        if(info!=null){
+            choices.add(R.string.widget_width to {
+                val widths=arrayOf(getString(R.string.widget_full_width),getString(R.string.widget_half_width))
+                AlertDialog.Builder(this).setSingleChoiceItems(widths,if(record.half)1 else 0){d,n->
+                    changeWidget(record.copy(half=n==1));d.dismiss()
                 }.show()
+            })
+            if(info.resizeMode and android.appwidget.AppWidgetProviderInfo.RESIZE_VERTICAL!=0){
+                choices.add(R.string.widget_height to {
+                    val values=intArrayOf(96,128,160,192,256,320)
+                    AlertDialog.Builder(this).setSingleChoiceItems(values.map{"$it dp"}.toTypedArray(),values.indexOf(record.heightDp)){d,n->
+                        changeWidget(record.copy(heightDp=values[n]));d.dismiss()
+                    }.show()
+                })
             }
-        }.setNegativeButton(android.R.string.cancel,null).show()
+        }
+        if(index>0)choices.add(R.string.widget_move_up to {moveWidget(id,-1)})
+        if(index<records.lastIndex)choices.add(R.string.widget_move_down to {moveWidget(id,1)})
+        AlertDialog.Builder(this).setTitle(info?.let{widgetShelf.label(it)} ?: getString(R.string.widget_unavailable))
+            .setItems(choices.map{getString(it.first)}.toTypedArray()){_,i->if(!workspace.locked)choices[i].second()}
+            .setNegativeButton(android.R.string.cancel,null).show()
+    }
+    private fun changeWidget(record:WidgetRecord){
+        if(workspace.locked)return
+        val records=widgetShelf.records()
+        if(records.none{it.id==record.id})return
+        if(!widgetFits(records.map{if(it.id==record.id)record else it})){documentMessage(R.string.widget_no_space);return}
+        if(!widgetShelf.update(record))documentMessage(R.string.widget_failed)
+        render()
+    }
+    private fun moveWidget(id:Int,delta:Int){
+        if(workspace.locked)return
+        if(!widgetShelf.move(id,delta))documentMessage(R.string.widget_failed)
+        render()
     }
     private fun advanceWidget(){
         val info=widgetShelf.pendingInfo()
@@ -1105,7 +1172,7 @@ class HomeActivity : Activity() {
     }
     private fun completeWidget(){
         val info=widgetShelf.pendingInfo()
-        if(workspace.locked||info==null||!widgetFits(info)||!widgetShelf.commit()){
+        if(workspace.locked||info==null||!widgetFits(widgetShelf.records(),widgetTile(widgetShelf.pendingRecord(),info,cellDp()))||!widgetShelf.commit()){
             widgetShelf.cancelPending();documentMessage(R.string.widget_failed);return
         }
         if(activityStarted)widgetShelf.start()
@@ -1466,12 +1533,13 @@ class HomeActivity : Activity() {
         val options=mutableListOf(getString(R.string.settings),getString(R.string.wallpaper))
         if(!workspace.locked){
             options.add(getString(R.string.create_folder))
-            if(currentFolder==Workspace.ROOT)options.add(getString(R.string.sort_desktop_apps))
+            if(currentFolder==Workspace.ROOT){options.add(getString(R.string.sort_desktop_apps));options.add(getString(R.string.widgets))}
             else if(workspace.extractableApps(currentFolder).isNotEmpty())options.add(getString(R.string.extract_folder_apps))
         }
         AlertDialog.Builder(this).setItems(options.toTypedArray()){_,i->when(i){
             0->showSettings();1->wallpaper();2->nameDialog{if(mutate{workspace.createFolder(Workspace.newFolderId(),it,currentFolder,orientation(),capacityFor(currentFolder))})render()}
             3->if(currentFolder==Workspace.ROOT)sortDesktopDialog()else extractFolderDialog(currentFolder)
+            4->if(currentFolder==Workspace.ROOT&&!workspace.locked)widgetMenu()
         }}.show()
     }
     private fun sortLocale():java.util.Locale=resources.configuration.locales[0]

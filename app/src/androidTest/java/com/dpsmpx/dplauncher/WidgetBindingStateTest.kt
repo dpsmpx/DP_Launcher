@@ -3,39 +3,60 @@ package com.dpsmpx.dplauncher
 
 import android.content.ComponentName
 import android.content.Context
+import android.content.SharedPreferences
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.dpsmpx.dplauncher.core.WidgetRecord
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class WidgetBindingStateTest{
-    private fun isolated(test:(WidgetBindingState,()->WidgetBindingState)->Unit){
+    private fun isolated(test:(SharedPreferences,()->WidgetBindingState)->Unit){
         val context=InstrumentationRegistry.getInstrumentation().targetContext
         val name="widget-test-"+java.util.UUID.randomUUID()
-        val open={WidgetBindingState(context.getSharedPreferences(name,Context.MODE_PRIVATE))}
-        try{test(open(),open)}finally{context.deleteSharedPreferences(name)}
+        val prefs=context.getSharedPreferences(name,Context.MODE_PRIVATE)
+        val open={WidgetBindingState(prefs)}
+        try{test(prefs,open)}finally{context.deleteSharedPreferences(name)}
     }
+    private val component=ComponentName("test.provider","test.provider.Widget")
     @Test fun pendingAndActiveSurviveReopen(){
-        isolated{state,open->
-            val component=ComponentName("test.provider","test.provider.Widget")
-            assertTrue(state.begin(123,component));assertTrue(state.stage(1))
+        isolated{_,open->
+            val state=open()
+            assertTrue(state.begin(123,component,true));assertTrue(state.stage(1))
             val restored=open();assertEquals(123,restored.pending());assertEquals(component,restored.component());assertEquals(1,restored.stage())
             assertTrue(restored.stage(2));assertTrue(restored.complete())
-            val active=open();assertEquals(123,active.active());assertEquals(-1,active.pending());assertNull(active.component())
-            assertTrue(active.resize(256));assertEquals(256,open().height())
-            assertTrue(active.clearActive());assertEquals(-1,open().active())
+            val active=open();assertEquals(listOf(WidgetRecord(123,160,true)),active.records());assertEquals(-1,active.pending());assertNull(active.component())
+            assertTrue(active.update(WidgetRecord(123,256,true)));assertEquals(256,open().records().single().heightDp)
+            assertTrue(active.clearActive(123));assertTrue(open().records().isEmpty())
         }
     }
     @Test fun rejectsInvalidAndConcurrentAssignments(){
-        isolated{state,open->
-            val component=ComponentName("test.provider","test.provider.Widget")
-            assertFalse(state.begin(-1,component));assertFalse(state.complete());assertFalse(state.resize(160))
+        isolated{_,open->
+            val state=open()
+            assertFalse(state.begin(-1,component));assertFalse(state.complete())
             assertTrue(state.begin(123,component));assertFalse(state.begin(456,component));assertFalse(state.stage(9))
             assertTrue(state.clearPending());assertEquals(-1,open().pending())
-            assertTrue(state.begin(456,component));assertTrue(state.complete())
-            assertFalse(state.begin(789,component));assertFalse(state.resize(321))
+            for(id in 1..WidgetRecord.MAX_COUNT){assertTrue(state.begin(id,component));assertTrue(state.complete())}
+            assertFalse(state.begin(789,component));assertFalse(state.update(WidgetRecord(1,321)))
+        }
+    }
+    @Test fun migratesLegacyAndPersistsOrderWithoutRebinding(){
+        isolated{prefs,open->
+            assertTrue(prefs.edit().putInt("active",91).putInt("height",192).commit())
+            val state=open();assertEquals(listOf(WidgetRecord(91,192,false)),state.records())
+            assertTrue(state.begin(92,component,true));assertTrue(state.complete())
+            assertTrue(state.move(92,-1));assertEquals(listOf(92,91),open().records().map{it.id})
+            assertFalse(prefs.contains("active"));assertFalse(prefs.contains("height"))
+            assertTrue(state.clearActive(92));assertEquals(listOf(WidgetRecord(91,192,false)),open().records())
+        }
+    }
+    @Test fun corruptRecordsCannotBeOverwritten(){
+        isolated{prefs,open->
+            assertTrue(prefs.edit().putString("records","not json").commit())
+            val state=open();assertFalse(state.begin(12,component));assertFalse(state.update(WidgetRecord(12)))
+            assertEquals("not json",prefs.getString("records",null))
         }
     }
 }

@@ -198,4 +198,10 @@
     <string name="widget_unavailable">Виджет недоступен</string>
     <string name="widget_no_space">Недостаточно места на рабочем столе для виджета.</string>
     <string name="widget_failed">Не удалось назначить виджет или сохранить изменения.</string>
+    <string name="widget_width">Ширина виджета</string>
+    <string name="widget_full_width">Полная ширина</string>
+    <string name="widget_half_width">Половина ширины</string>
+    <string name="widget_move_up">Переместить раньше</string>
+    <string name="widget_move_down">Переместить позже</string>
+    <string name="widget_limit">Поддерживается до четырёх виджетов рабочего стола.</string>
 </resources>

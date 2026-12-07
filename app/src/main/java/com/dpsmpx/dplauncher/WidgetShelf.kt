@@ -12,29 +12,74 @@ import android.content.SharedPreferences
 import android.os.Bundle
 import android.os.Process
 import android.view.View
+import com.dpsmpx.dplauncher.core.WidgetRecord
+import org.json.JSONArray
+import org.json.JSONObject
 
 internal class WidgetBindingState(private val prefs:SharedPreferences){
-    fun active()=prefs.getInt("active",-1)
+    private fun read():List<WidgetRecord>?=runCatching{
+        val raw=prefs.getString("records",null)
+        if(raw==null){
+            val old=prefs.getInt("active",-1)
+            if(old>0)listOf(WidgetRecord(old,prefs.getInt("height",160).coerceIn(96,320),false))else emptyList()
+        }else{
+            val array=JSONArray(raw)
+            require(array.length()<=WidgetRecord.MAX_COUNT)
+            (0 until array.length()).map{index->
+                val obj=array.getJSONObject(index)
+                WidgetRecord(obj.getInt("id"),obj.getInt("height"),obj.getBoolean("half")).also{require(it.valid())}
+            }.also{records->require(records.map{it.id}.distinct().size==records.size)}
+        }
+    }.getOrNull()
+    fun records()=read().orEmpty()
     fun pending()=prefs.getInt("pending",-1)
     fun component()=ComponentName.unflattenFromString(prefs.getString("component","").orEmpty())
     fun stage()=prefs.getInt("stage",0)
-    fun height()=prefs.getInt("height",160).coerceIn(96,320)
-    fun begin(id:Int,component:ComponentName):Boolean{
-        if(id<=0||active()>0||pending()>0)return false
-        return prefs.edit().putInt("pending",id).putString("component",component.flattenToString()).putInt("stage",0).commit()
+    fun pendingRecord()=WidgetRecord(pending(),160,prefs.getBoolean("pendingHalf",false))
+    private fun encode(records:List<WidgetRecord>)=JSONArray().apply{
+        records.forEach{put(JSONObject().put("id",it.id).put("height",it.heightDp).put("half",it.half))}
+    }.toString()
+    private fun save(records:List<WidgetRecord>,clearPending:Boolean=false):Boolean{
+        if(records.size>WidgetRecord.MAX_COUNT||records.any{!it.valid()}||records.map{it.id}.distinct().size!=records.size)return false
+        val editor=prefs.edit().putString("records",encode(records)).remove("active").remove("height")
+        if(clearPending)editor.remove("pending").remove("component").remove("stage").remove("pendingHalf")
+        return editor.commit()
+    }
+    fun begin(id:Int,component:ComponentName,half:Boolean=false):Boolean{
+        val records=read() ?: return false
+        if(id<=0||records.size>=WidgetRecord.MAX_COUNT||records.any{it.id==id}||pending()>0)return false
+        return prefs.edit().putInt("pending",id).putString("component",component.flattenToString()).putInt("stage",0).putBoolean("pendingHalf",half).commit()
     }
     fun stage(value:Int):Boolean=pending()>0&&value in 1..2&&prefs.edit().putInt("stage",value).commit()
     fun complete():Boolean{
-        val id=pending()
-        if(id<=0||active()>0)return false
-        return prefs.edit().putInt("active",id).remove("pending").remove("component").remove("stage").remove("height").commit()
+        val records=read() ?: return false
+        val record=pendingRecord()
+        if(!record.valid()||records.any{it.id==record.id})return false
+        return save(records+record,true)
     }
-    fun clearPending()=prefs.edit().remove("pending").remove("component").remove("stage").commit()
-    fun clearActive()=prefs.edit().remove("active").remove("height").commit()
-    fun resize(dp:Int)=active()>0&&dp in 96..320&&prefs.edit().putInt("height",dp).commit()
+    fun clearPending()=prefs.edit().remove("pending").remove("component").remove("stage").remove("pendingHalf").commit()
+    fun clearActive(id:Int):Boolean{
+        val records=read() ?: return false
+        if(records.none{it.id==id})return false
+        return save(records.filterNot{it.id==id})
+    }
+    fun update(record:WidgetRecord):Boolean{
+        val records=read() ?: return false
+        if(!record.valid()||records.none{it.id==record.id})return false
+        return save(records.map{if(it.id==record.id)record else it})
+    }
+    fun move(id:Int,delta:Int):Boolean{
+        val records=read()?.toMutableList() ?: return false
+        if(delta !in listOf(-1,1))return false
+        val from=records.indexOfFirst{it.id==id}
+        val to=from+delta
+        if(from<0||to !in records.indices)return false
+        java.util.Collections.swap(records,from,to)
+        return save(records)
+    }
 }
 
-/** Device-local single widget host. Never rebind imported IDs or other profiles. */
+/** Device-local bounded widget shelf. Never rebind imported IDs or other profiles. */
 internal class WidgetShelf(private val activity:Activity){
     companion object{
         const val BIND_REQUEST=821
@@ -45,12 +90,13 @@ internal class WidgetShelf(private val activity:Activity){
     private val manager by lazy{AppWidgetManager.getInstance(activity)}
     private val host by lazy{AppWidgetHost(activity,HOST_ID)}
     private var listening=false
-    fun hasActive()=state.active()>0
+    fun records()=state.records()
     fun hasPending()=state.pending()>0
-    fun hasWork()=hasActive()||hasPending()
+    fun hasWork()=records().isNotEmpty()||hasPending()
     fun pendingId()=state.pending()
-    fun heightDp()=state.height()
-    fun resize(dp:Int)=state.resize(dp)
+    fun pendingRecord()=state.pendingRecord()
+    fun update(record:WidgetRecord)=state.update(record)
+    fun move(id:Int,delta:Int)=state.move(id,delta)
     fun recover(savedPendingId:Int){
         if(hasPending()&&savedPendingId!=pendingId())cancelPending()
     }
@@ -66,15 +112,15 @@ internal class WidgetShelf(private val activity:Activity){
         if(id<=0)return null
         return runCatching{manager.getAppWidgetInfo(id)?.takeIf{it.profile==Process.myUserHandle()}}.getOrNull()
     }
-    fun info()=localInfo(state.active())
+    fun info(id:Int)=localInfo(id).takeIf{records().any{record->record.id==id}}
     fun pendingInfo()=localInfo(pendingId())?.takeIf{it.provider==state.component()}
     private fun options()=Bundle().apply{
         putInt(AppWidgetManager.OPTION_APPWIDGET_HOST_CATEGORY,AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN)
     }
-    fun begin(info:AppWidgetProviderInfo){
-        require(!hasWork()&&info.profile==Process.myUserHandle())
+    fun begin(info:AppWidgetProviderInfo,half:Boolean=false){
+        require(!hasPending()&&records().size<WidgetRecord.MAX_COUNT&&info.profile==Process.myUserHandle())
         val id=host.allocateAppWidgetId()
-        if(!state.begin(id,info.provider)){
+        if(!state.begin(id,info.provider,half)){
             runCatching{host.deleteAppWidgetId(id)}
             error("Widget state not durable")
         }
@@ -101,18 +147,17 @@ internal class WidgetShelf(private val activity:Activity){
         val id=pendingId()
         if(id>0&&runCatching{host.deleteAppWidgetId(id)}.isSuccess)state.clearPending()
     }
-    fun remove():Boolean{
-        val id=state.active()
-        if(id<=0)return false
+    fun remove(id:Int):Boolean{
+        if(records().none{it.id==id})return false
         if(runCatching{host.deleteAppWidgetId(id)}.isFailure)return false
-        val ok=state.clearActive()
+        val ok=state.clearActive(id)
         if(!hasWork())stop()
         return ok
     }
-    fun view():View?{
-        val info=info() ?: return null
+    fun view(id:Int):View?{
+        val info=info(id) ?: return null
         return runCatching{
-            val view=host.createView(activity,state.active(),info)
+            val view=host.createView(activity,id,info)
             view.addOnLayoutChangeListener{_,left,top,right,bottom,oldLeft,oldTop,oldRight,oldBottom->
                 val w=right-left;val h=bottom-top
                 if(w>0&&h>0&&(w!=oldRight-oldLeft||h!=oldBottom-oldTop)){
