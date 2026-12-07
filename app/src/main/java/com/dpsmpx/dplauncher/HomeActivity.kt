@@ -95,7 +95,7 @@ class HomeActivity : Activity() {
     private var refreshAfterGesture=false
     private val prefs by lazy { getSharedPreferences("ui",MODE_PRIVATE) }
     private val backupSettingsListener=android.content.SharedPreferences.OnSharedPreferenceChangeListener{_,key->
-        if(key in setOf("quickEnabled","quickDescendants","flatFolder","quickRow","fixedDesktop","independentLayout","extendedSearch","recommendUnused","cellDp","iconDp","unusedDays","emptySearch","aliases","edgeAuto","edgeLeft","edgeRight"))runCatching{AutoBackup.changed(this)}
+        if(key in setOf("quickEnabled","quickDescendants","flatFolder","quickRow","fixedDesktop","independentLayout","extendedSearch","recommendUnused","cellDp","iconDp","unusedDays","emptySearch","aliases","edgeAuto","edgeLeft","edgeRight","hideStatus","wallpaperDim","workspaceTint","orientationMode"))runCatching{AutoBackup.changed(this)}
     }
     private fun dp(v:Int)=(v*resources.displayMetrics.density+.5f).toInt()
     private fun orientation()=if(prefs.getBoolean("independentLayout",true)&&resources.configuration.orientation==Configuration.ORIENTATION_LANDSCAPE) Orientation.LANDSCAPE else Orientation.PORTRAIT
@@ -110,9 +110,33 @@ class HomeActivity : Activity() {
         val right=WorkspaceGeometry.edge(dp(6),gestures.right,dp(prefs.getInt("edgeRight",12).coerceIn(0,48)),auto)
         return maxOf(left,bars.left+dp(6)) to maxOf(right,bars.right+dp(6))
     }
+    private fun hideStatus()=prefs.getBoolean("hideStatus",false)
+    private fun displayInsets(insets:WindowInsets,desktop:Boolean):android.graphics.Insets{
+        val types=if(desktop&&hideStatus())WindowInsets.Type.navigationBars() or WindowInsets.Type.displayCutout()
+            else WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()
+        return insets.getInsetsIgnoringVisibility(types)
+    }
+    private fun applyOrientation(){
+        val desired=when(prefs.getString("orientationMode","AUTO")){
+            "PORTRAIT"->android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            "LANDSCAPE"->android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+            else->android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
+        if(requestedOrientation!=desired)requestedOrientation=desired
+    }
+    private fun backgroundTint():Int{
+        val alpha=prefs.getInt("wallpaperDim",50).coerceIn(0,100)*255/100
+        val rgb=when(prefs.getString("workspaceTint","SLATE")){
+            "BLACK"->0x000000
+            "BLUE"->0x142C48
+            "GREEN"->0x15382C
+            else->0x202A34
+        }
+        return (alpha shl 24) or rgb
+    }
     private fun gridMetrics(cell:Int=cellDp()):GridMetrics{
         val metrics=windowManager.currentWindowMetrics
-        val inset=metrics.windowInsets.getInsetsIgnoringVisibility(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+        val inset=displayInsets(metrics.windowInsets,true)
         val (left,right)=edgePadding(metrics.windowInsets)
         val w=metrics.bounds.width()-left-right
         val h=metrics.bounds.height()-inset.top-inset.bottom-dp(12)
@@ -139,6 +163,7 @@ class HomeActivity : Activity() {
         launcher=getSystemService(LauncherApps::class.java)
         store=WorkspaceStore(this)
         try { workspace=store.load() } catch(e:Exception){ loadFailed=true; setContentView(TextView(this).apply{text="Workspace recovery required. Existing data was not overwritten."}); return }
+        applyOrientation()
         render()
         launcher.registerCallback(callback)
         prefs.registerOnSharedPreferenceChangeListener(backupSettingsListener)
@@ -203,13 +228,16 @@ class HomeActivity : Activity() {
     }
     private fun label(e:Entry)=when(e.id){Workspace.NEW->getString(R.string.new_apps);Workspace.ARCHIVE->getString(R.string.archive);else->e.label}
     private fun resetRoot(){
-        root=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setBackgroundColor(0x80202A34.toInt())
+        val desktop=!searching&&!settings
+        val controller=window.insetsController
+        if(desktop&&hideStatus())controller?.hide(WindowInsets.Type.statusBars()) else controller?.show(WindowInsets.Type.statusBars())
+        root=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setBackgroundColor(if(desktop)backgroundTint() else 0xff202A34.toInt())
             setPadding(dp(6),dp(6),dp(6),dp(6)) }
         surface=FrameLayout(this).apply{addView(root,FrameLayout.LayoutParams(-1,-1))}
         cells.clear();gridScroll=null;settingsBody=null
         setContentView(surface)
         root.setOnApplyWindowInsetsListener { v,insets ->
-            val bars=insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+            val bars=displayInsets(insets,desktop)
             val ime=insets.getInsets(WindowInsets.Type.ime())
             val (left,right)=if(!searching&&!settings)edgePadding(insets) else (bars.left+dp(6) to bars.right+dp(6))
             v.setPadding(left,bars.top+dp(6),right,maxOf(bars.bottom,ime.bottom)+dp(6))
@@ -529,11 +557,38 @@ class HomeActivity : Activity() {
             else startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
         }
         button(R.string.wallpaper){wallpaper()}
+        toggle(R.string.hide_status,hideStatus()){v->
+            if(!workspace.locked)prefs.edit().putBoolean("hideStatus",v).apply()
+            showSettings()
+        }
+        button(R.string.wallpaper_dim){choosePercent()}
+        button(R.string.workspace_tint){
+            val values=arrayOf("SLATE","BLACK","BLUE","GREEN")
+            val labels=arrayOf(getString(R.string.tint_slate),getString(R.string.tint_black),getString(R.string.tint_blue),getString(R.string.tint_green))
+            AlertDialog.Builder(this).setSingleChoiceItems(labels,values.indexOf(prefs.getString("workspaceTint","SLATE"))){d,i->
+                prefs.edit().putString("workspaceTint",values[i]).apply();d.dismiss()
+            }.show()
+        }
+        button(R.string.orientation_mode){
+            if(!workspace.locked){
+                val values=arrayOf("AUTO","PORTRAIT","LANDSCAPE")
+                val labels=arrayOf(getString(R.string.orientation_auto),getString(R.string.orientation_portrait),getString(R.string.orientation_landscape))
+                AlertDialog.Builder(this).setSingleChoiceItems(labels,values.indexOf(prefs.getString("orientationMode","AUTO"))){d,i->
+                    prefs.edit().putString("orientationMode",values[i]).apply();d.dismiss();applyOrientation()
+                }.show()
+            }
+        }
         button(R.string.collision){
             AlertDialog.Builder(this).setSingleChoiceItems(arrayOf(getString(R.string.swap),getString(R.string.append),getString(R.string.shift)),workspace.collision.ordinal){d,i->
                 if(!workspace.locked){workspace.collision=Collision.values()[i];persist()};d.dismiss()
             }.setNegativeButton(android.R.string.cancel,null).show()
         }
+    }
+    private fun choosePercent(){
+        val values=intArrayOf(0,15,30,50,70,85,100)
+        AlertDialog.Builder(this).setSingleChoiceItems(values.map{"$it%"}.toTypedArray(),values.indexOf(prefs.getInt("wallpaperDim",50))){d,i->
+            prefs.edit().putInt("wallpaperDim",values[i]).apply();d.dismiss()
+        }.show()
     }
     private fun backupMenu(){
         val options=arrayOf(getString(R.string.backup_export),getString(R.string.backup_import),getString(R.string.inventory_export),getString(R.string.inventory_import),getString(R.string.backup_recover),getString(R.string.backup_encrypt_export),getString(R.string.backup_share),getString(R.string.backup_auto),getString(R.string.backup_local))
@@ -568,7 +623,7 @@ class HomeActivity : Activity() {
     @Deprecated("Native SAF activity result")
     override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?){
         super.onActivityResult(requestCode,resultCode,data)
-        if(requestCode !in 810..814||resultCode!=RESULT_OK||loadFailed)return
+        if(requestCode !in 810..815||resultCode!=RESULT_OK||loadFailed)return
         val uri=data?.data ?: return
         when(requestCode){
             810->{
@@ -591,6 +646,18 @@ class HomeActivity : Activity() {
                 }){documentMessage(R.string.backup_saved)}
             }
             813->documentTask({InventoryCodec.decode(documents.read(uri))}){previewInventory(it)}
+            815->{
+                val flags=(data.flags and (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION))
+                runCatching{
+                    require(flags==(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION))
+                    contentResolver.takePersistableUriPermission(uri,flags)
+                    val old=autoPrefs.getString("tree",null)
+                    check(autoPrefs.edit().putString("tree",uri.toString()).commit())
+                    if(old!=null&&old!=uri.toString())runCatching{contentResolver.releasePersistableUriPermission(Uri.parse(old),flags)}
+                    AutoBackup.changed(this)
+                }.onFailure{documentMessage(R.string.backup_failed)}
+                autoBackupMenu()
+            }
             814->passwordDialog(true){password->
                 val raw=documents.encode(workspace,prefs)
                 documentTask({try{val m=BackupCrypto.newMaterial(password);try{documents.write(uri,BackupCrypto.encrypt(raw,m))}finally{m.key.fill(0)}}finally{password.fill(0.toChar())}}){documentMessage(R.string.backup_saved)}
@@ -643,7 +710,10 @@ class HomeActivity : Activity() {
             getString(R.string.backup_interval)+": "+p.getInt("days",1),
             getString(R.string.backup_retention)+": "+p.getInt("retention",7),
             getString(R.string.backup_auto_encrypted)+": "+p.getBoolean("encrypted",false),
-            getString(R.string.backup_last)+": "+status+(if(p.contains("lastError"))" · "+getString(R.string.backup_failed)else "")
+            getString(R.string.backup_last)+": "+status+(if(p.contains("lastError"))" · "+getString(R.string.backup_failed)else ""),
+            getString(R.string.backup_destination)+": "+getString(if(p.contains("tree"))R.string.backup_external else R.string.backup_local),
+            getString(R.string.backup_notify)+": "+p.getBoolean("notifyErrors",false),
+            getString(R.string.backup_change_password)
         )
         AlertDialog.Builder(this).setTitle(R.string.backup_auto).setItems(options){_,i->
             when(i){
@@ -664,6 +734,27 @@ class HomeActivity : Activity() {
                 4->if(p.getBoolean("encrypted",false)){
                     AlertDialog.Builder(this).setMessage(R.string.backup_disable_encryption).setPositiveButton(android.R.string.ok){_,_->p.edit().putBoolean("encrypted",false).commit();autoBackupMenu()}.setNegativeButton(android.R.string.cancel,null).show()
                 }else passwordDialog(true){pass->
+                    documentTask({try{BackupKey(this).configure(pass);check(p.edit().putBoolean("encrypted",true).commit())}finally{pass.fill(0.toChar())}}){autoBackupMenu()}
+                }
+                6->AlertDialog.Builder(this).setItems(arrayOf(getString(R.string.backup_external),getString(R.string.backup_local))){_,n->
+                    if(n==0){
+                        val intent=Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+                        runCatching{startActivityForResult(intent,815)}.onFailure{documentMessage(R.string.backup_failed)}
+                    }else{
+                        val old=p.getString("tree",null)
+                        p.edit().remove("tree").commit()
+                        if(old!=null)runCatching{contentResolver.releasePersistableUriPermission(Uri.parse(old),Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)}
+                        AutoBackup.changed(this);autoBackupMenu()
+                    }
+                }.show()
+                7->{
+                    val enabled=!p.getBoolean("notifyErrors",false)
+                    p.edit().putBoolean("notifyErrors",enabled).apply()
+                    if(enabled&&Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)
+                        requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),816)
+                    autoBackupMenu()
+                }
+                8->passwordDialog(true){pass->
                     documentTask({try{BackupKey(this).configure(pass);check(p.edit().putBoolean("encrypted",true).commit())}finally{pass.fill(0.toChar())}}){autoBackupMenu()}
                 }
             }
@@ -719,7 +810,7 @@ class HomeActivity : Activity() {
                     if(!documents.applySettings(prefs,decoded.settings)){
                         store.save(old);documents.applySettings(prefs,oldSettings);error("Settings write failed")
                     }
-                    workspace=incoming;currentFolder=Workspace.ROOT;render();documentMessage(R.string.backup_saved)
+                    workspace=incoming;currentFolder=Workspace.ROOT;applyOrientation();render();runCatching{AutoBackup.changed(this)};documentMessage(R.string.backup_saved)
                 }catch(e:Exception){documentMessage(R.string.backup_failed)}
             }.setNegativeButton(android.R.string.cancel,null).show()
     }

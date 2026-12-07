@@ -97,4 +97,20 @@
 <string name="edge_auto">Учитывать системные жесты по краям</string>
 <string name="edge_left">Левый отступ сетки (dp)</string>
 <string name="edge_right">Правый отступ сетки (dp)</string>
+<string name="backup_destination">Каталог автоматических копий</string>
+<string name="backup_external">Внешний каталог SAF</string>
+<string name="backup_notify">Уведомлять об ошибках</string>
+<string name="backup_check_settings">Проверьте настройки резервирования, доступ к каталогу и ключу.</string>
+<string name="backup_change_password">Изменить пароль будущих копий</string>
+<string name="hide_status">Скрывать строку состояния на рабочем столе</string>
+<string name="wallpaper_dim">Затемнение обоев</string>
+<string name="workspace_tint">Оттенок рабочего пространства</string>
+<string name="tint_slate">Графит</string>
+<string name="tint_black">Чёрный</string>
+<string name="tint_blue">Синий</string>
+<string name="tint_green">Зелёный</string>
+<string name="orientation_mode">Ориентация экрана</string>
+<string name="orientation_auto">Автоматическая</string>
+<string name="orientation_portrait">Вертикальная</string>
+<string name="orientation_landscape">Горизонтальная</string>
 </resources>

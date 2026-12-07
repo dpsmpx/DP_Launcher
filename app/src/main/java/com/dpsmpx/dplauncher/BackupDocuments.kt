@@ -14,9 +14,9 @@ class BackupDocuments(private val context:Context,private val store:WorkspaceSto
     companion object {
         const val MAX_BYTES=8*1024*1024
         // Permission-dependent settings and search/usage history are deliberately excluded.
-        private val boolKeys=setOf("quickEnabled","quickDescendants","flatFolder","quickRow","fixedDesktop","independentLayout","extendedSearch","recommendUnused","edgeAuto")
-        private val intKeys=mapOf("cellDp" to 40..72,"iconDp" to 20..40,"unusedDays" to 1..365,"edgeLeft" to 0..48,"edgeRight" to 0..48)
-        private val stringKeys=setOf("emptySearch","aliases")
+        private val boolKeys=setOf("quickEnabled","quickDescendants","flatFolder","quickRow","fixedDesktop","independentLayout","extendedSearch","recommendUnused","edgeAuto","hideStatus")
+        private val intKeys=mapOf("cellDp" to 40..72,"iconDp" to 20..40,"unusedDays" to 1..365,"edgeLeft" to 0..48,"edgeRight" to 0..48,"wallpaperDim" to 0..100)
+        private val stringKeys=setOf("emptySearch","aliases","workspaceTint","orientationMode")
     }
     data class Decoded(val workspace:Workspace,val settings:Map<String,Any>)
     fun encode(w:Workspace,prefs:SharedPreferences):String{
@@ -40,6 +40,8 @@ class BackupDocuments(private val context:Context,private val store:WorkspaceSto
         if(data.has("emptySearch")){
             val v=data.getString("emptySearch");require(v in listOf("HISTORY","RECENT","FREQUENT"));settings["emptySearch"]=v
         }
+        if(data.has("workspaceTint")){val v=data.getString("workspaceTint");require(v in listOf("SLATE","BLACK","BLUE","GREEN"));settings["workspaceTint"]=v}
+        if(data.has("orientationMode")){val v=data.getString("orientationMode");require(v in listOf("AUTO","PORTRAIT","LANDSCAPE"));settings["orientationMode"]=v}
         if(data.has("aliases")){
             val v=data.getString("aliases");require(v.length<=512000)
             val aliases=JSONObject(v);require(aliases.length()<=10000)

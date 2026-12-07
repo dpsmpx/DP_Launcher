@@ -1,6 +1,6 @@
 # MVP implementation ledger
 
-Status: 0.1.0-dev.8; workspace gesture refinement, not an MVP release.
+Status: 0.1.0-dev.9; external backup and appearance, not an MVP release.
 
 ## Increment 1 — implemented in source, pending CI/device verification
 - Android project (Kotlin, native Views, API 30–36), GPL-3.0-only, HOME role.
@@ -64,6 +64,14 @@ Status: 0.1.0-dev.8; workspace gesture refinement, not an MVP release.
 - Included edge preferences in backup and coalesced settings-change backups for portable settings; external SAF directory still pending.
 - Physical device verification of OEM gesture arbitration, screen inset geometry and rotation remains required.
 
+## Increment 9 — external backup and appearance
+- CI 47829731182 fully green, 37 JVM tests, lint and APK artifact.
+- Automatic SAF tree selection with persisted read/write grant; dedicated DP Launcher Backups subdirectory; write temporary file, verify bytes, rename before rotation. Rotate only recognized backup names, do not delete unrelated documents. Providers without rename/delete support may report failure; no silent internal/plaintext fallback.
+- Optional error notifications, password rotation for future copies, last success/error status, settings-change jobs remain coalesced. Preserve pending change jobs when reconfiguring periodic schedules.
+- Workspace wallpaper dimming and four tint presets, optional hidden status bar, auto/portrait/landscape orientation, settings included in backup. Android large-screen orientation restrictions and exact inset geometry require device tests.
+- Two JVM retention tests. External restore uses existing SAF import; external backup list UI and cross-store import journal still pending.
+- Next: Dock, notification dots/counts, complete visual settings, signed release pipeline/update checks; core physical-device QA remains open.
+
 ## Next increment — core interaction completion
 - Test and refine drag interaction, including multi-touch cancellation, hover target feedback, scrolling and lock; add fixed-workspace capacity constraints and gesture instrumentation.
 - Verify four access modes and improve per-folder customization, quick chooser scrolling, precise gesture arbitration and physical grid geometry.
@@ -71,7 +79,7 @@ Status: 0.1.0-dev.8; workspace gesture refinement, not an MVP release.
 - Refine search and usage after CI, accessibility, RU/EN refinement, insets and gesture tests.
 
 ## Following increments — completeness
-- Backup continuation: external automatic SAF destination, settings change triggers, failure notification, recovery atomicity and real-device validation. Manual SAF/inventory in increment 6; encrypted/automatic/share in increment 7.
+- Backup continuation: recovery atomicity and real-device validation, external directory browsing. External SAF destination, settings change triggers and failure notifications implemented in increments 8–9. Manual SAF/inventory in increment 6; encrypted/automatic/share in increment 7.
 - Browser pinned shortcuts, PWA, manual URL, recommendations, system wallpaper and themes, optional dock/badges.
 - Signed release pipeline using KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD; signed update checks and installer verification. No secret values stored.
 - Device/CI verification against AT01–AT22; performance budget measurement; no 1.0 release before acceptance.

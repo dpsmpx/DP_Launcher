@@ -97,4 +97,20 @@
 <string name="edge_auto">Respect system edge gestures</string>
 <string name="edge_left">Left grid inset (dp)</string>
 <string name="edge_right">Right grid inset (dp)</string>
+<string name="backup_destination">Automatic backup destination</string>
+<string name="backup_external">External SAF directory</string>
+<string name="backup_notify">Notify on failures</string>
+<string name="backup_check_settings">Check backup settings, directory access and encryption key.</string>
+<string name="backup_change_password">Change password for future copies</string>
+<string name="hide_status">Hide desktop status bar</string>
+<string name="wallpaper_dim">Wallpaper dimming</string>
+<string name="workspace_tint">Workspace tint</string>
+<string name="tint_slate">Slate</string>
+<string name="tint_black">Black</string>
+<string name="tint_blue">Blue</string>
+<string name="tint_green">Green</string>
+<string name="orientation_mode">Screen orientation</string>
+<string name="orientation_auto">Automatic</string>
+<string name="orientation_portrait">Portrait</string>
+<string name="orientation_landscape">Landscape</string>
 </resources>

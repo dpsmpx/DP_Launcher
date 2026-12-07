@@ -22,7 +22,8 @@ object AutoBackup {
     private fun scheduler(context:Context)=context.getSystemService(JobScheduler::class.java)
     fun schedule(context:Context){
         val p=config(context);val s=scheduler(context)
-        s.cancel(PERIODIC);s.cancel(CHANGE)
+        s.cancel(PERIODIC)
+        if(!p.getBoolean("changes",false))s.cancel(CHANGE)
         if(p.getBoolean("periodic",false)){
             check(s.schedule(JobInfo.Builder(PERIODIC,ComponentName(context,BackupJob::class.java))
                 .setPeriodic(p.getInt("days",1).coerceIn(1,30)*DAY).setPersisted(true).build())==JobScheduler.RESULT_SUCCESS)
@@ -32,8 +33,10 @@ object AutoBackup {
         if(!config(context).getBoolean("changes",false))return
         val s=scheduler(context)
         if(s.getPendingJob(CHANGE)!=null)return
-        s.schedule(JobInfo.Builder(CHANGE,ComponentName(context,BackupJob::class.java))
-            .setMinimumLatency(60000L).setPersisted(true).build())
+        if(s.schedule(JobInfo.Builder(CHANGE,ComponentName(context,BackupJob::class.java))
+            .setMinimumLatency(60000L).setPersisted(true).build())!=JobScheduler.RESULT_SUCCESS){
+            config(context).edit().putString("lastError","schedule_failed").apply();BackupNotices.failed(context)
+        }
     }
     fun directory(context:Context)=File(context.filesDir,"backups").apply{mkdirs()}
     fun copies(context:Context):List<File> = directory(context).listFiles()?.filter{it.isFile&&(it.name.endsWith(".json")||it.name.endsWith(".dpb"))}
@@ -50,14 +53,30 @@ object AutoBackup {
             if(stopped())return@synchronized false
             // Abort if the selected encryption policy changed during the job.
             require(encrypted==p.getBoolean("encrypted",false))
-            val name=System.currentTimeMillis().toString()+"-"+UUID.randomUUID()+if(encrypted)".dpb" else ".json"
-            val file=AtomicFile(File(directory(context),name));val out=file.startWrite()
-            try{out.write(data.toByteArray(Charsets.UTF_8));file.finishWrite(out)}
-            catch(e:Exception){file.failWrite(out);throw e}
-            copies(context).drop(p.getInt("retention",7).coerceIn(1,30)).forEach{it.delete()}
+            val target=p.getString("tree",null)
+            val keep=p.getInt("retention",7).coerceIn(1,30)
+            if(target!=null){
+                SafBackupTarget(context,android.net.Uri.parse(target)).write(data,encrypted,keep){
+                    stopped()||encrypted!=p.getBoolean("encrypted",false)||target!=p.getString("tree",null)
+                }
+            }else{
+                val name=System.currentTimeMillis().toString()+"-"+UUID.randomUUID()+if(encrypted)".dpb" else ".json"
+                val file=AtomicFile(File(directory(context),name));val out=file.startWrite()
+                try{
+                    out.write(data.toByteArray(Charsets.UTF_8))
+                    check(!stopped()&&encrypted==p.getBoolean("encrypted",false)&&p.getString("tree",null)==null)
+                    file.finishWrite(out)
+                }catch(e:Exception){file.failWrite(out);throw e}
+                copies(context).drop(keep).forEach{check(it.delete())}
+            }
             p.edit().putLong("lastSuccess",System.currentTimeMillis()).remove("lastError").apply()
+            BackupNotices.clear(context)
             true
-        }catch(e:Exception){p.edit().putString("lastError","backup_failed").apply();false}
+        }catch(e:Exception){
+            p.edit().putString("lastError","backup_failed").apply()
+            runCatching{BackupNotices.failed(context)}
+            false
+        }
     }
 }
 class BackupJob:JobService(){
