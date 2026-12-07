@@ -187,4 +187,15 @@
     <string name="icon_pack">Набор иконок</string>
     <string name="icon_pack_system">Системные иконки</string>
     <string name="icon_pack_missing">Набор иконок недоступен — выберите другой</string>
+    <string name="widgets">Виджет рабочего стола</string>
+    <string name="widget_add">Добавить виджет</string>
+    <string name="widget_none">В текущем профиле нет совместимых виджетов.</string>
+    <string name="widget_pending">Назначение виджета не завершено. Отменить?</string>
+    <string name="widget_cancel">Отменить назначение</string>
+    <string name="widget_remove">Удалить виджет</string>
+    <string name="widget_remove_confirm">Удалить виджет и его системную привязку?</string>
+    <string name="widget_height">Высота виджета</string>
+    <string name="widget_unavailable">Виджет недоступен</string>
+    <string name="widget_no_space">Недостаточно места на рабочем столе для виджета.</string>
+    <string name="widget_failed">Не удалось назначить виджет или сохранить изменения.</string>
 </resources>

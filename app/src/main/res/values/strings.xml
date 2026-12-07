@@ -187,4 +187,15 @@
     <string name="icon_pack">Icon pack</string>
     <string name="icon_pack_system">System icons</string>
     <string name="icon_pack_missing">Icon pack unavailable — choose another</string>
+    <string name="widgets">Desktop widget</string>
+    <string name="widget_add">Add a desktop widget</string>
+    <string name="widget_none">No compatible widgets in the current profile.</string>
+    <string name="widget_pending">A widget assignment is in progress. Cancel it?</string>
+    <string name="widget_cancel">Cancel assignment</string>
+    <string name="widget_remove">Remove widget</string>
+    <string name="widget_remove_confirm">Remove this widget and its system binding?</string>
+    <string name="widget_height">Widget height</string>
+    <string name="widget_unavailable">Widget unavailable</string>
+    <string name="widget_no_space">Not enough desktop space for this widget.</string>
+    <string name="widget_failed">Widget assignment or storage failed.</string>
 </resources>

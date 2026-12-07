@@ -94,6 +94,29 @@ class HomeActivity : Activity() {
     private var createdCells=0L
     private var reusedCells=0L
     private var dockView:View?=null
+    private val widgetShelf by lazy{WidgetShelf(this)}
+    private var widgetView:View?=null
+    private var activityStarted=false
+    private fun widgetHeight(width:Int,height:Int,cell:Int,info:android.appwidget.AppWidgetProviderInfo?=widgetShelf.info(),requestedDp:Int=widgetShelf.heightDp()):Int{
+        if(info==null)return 0
+        val targetWidth=if(Build.VERSION.SDK_INT>=31&&info.targetCellWidth>0)dp(cell)*info.targetCellWidth.coerceAtMost(100) else 0
+        val targetHeight=if(Build.VERSION.SDK_INT>=31&&info.targetCellHeight>0)dp(cell)*info.targetCellHeight.coerceAtMost(100) else 0
+        val minimumWidth=maxOf(info.minWidth,targetWidth)
+        val minimumHeight=maxOf(info.minHeight,targetHeight)
+        val preferred=if(info.resizeMode and android.appwidget.AppWidgetProviderInfo.RESIZE_VERTICAL!=0)dp(requestedDp.coerceIn(96,320)) else minimumHeight
+        return WidgetShelfPolicy.height(width,height,dp(cell),minimumWidth,minimumHeight,preferred,dp(96),dp(320))
+    }
+    private fun workspaceArea(cell:Int):Pair<Int,Int>{
+        val metrics=windowManager.currentWindowMetrics
+        val inset=displayInsets(metrics.windowInsets,true)
+        val (left,right)=edgePadding(metrics.windowInsets)
+        return metrics.bounds.width()-left-right to metrics.bounds.height()-inset.top-inset.bottom-dp(12)-dockHeight(cell)
+    }
+    private fun widgetFits(info:android.appwidget.AppWidgetProviderInfo,requestedDp:Int=widgetShelf.heightDp()):Boolean{
+        val (w,h)=workspaceArea(cellDp())
+        val height=widgetHeight(w,h,cellDp(),info,requestedDp)
+        return height>0&&(!fixedRequested()||workspace.fitsRoot(orientation(),WorkspaceGeometry.measure(w,h-height,dp(cellDp())).capacity))
+    }
     private val badgeObserver:()->Unit={
         handler.post{
             if(!isDestroyed&&::surface.isInitialized)invalidateIcons(surface)
@@ -190,12 +213,8 @@ class HomeActivity : Activity() {
         else if(view is ViewGroup)for(i in 0 until view.childCount)invalidateIcons(view.getChildAt(i))
     }
     private fun gridMetrics(cell:Int=cellDp()):GridMetrics{
-        val metrics=windowManager.currentWindowMetrics
-        val inset=displayInsets(metrics.windowInsets,true)
-        val (left,right)=edgePadding(metrics.windowInsets)
-        val w=metrics.bounds.width()-left-right
-        val h=metrics.bounds.height()-inset.top-inset.bottom-dp(12)-dockHeight(cell)
-        return WorkspaceGeometry.measure(w,h,dp(cell))
+        val (w,h)=workspaceArea(cell)
+        return WorkspaceGeometry.measure(w,h-widgetHeight(w,h,cell),dp(cell))
     }
     private fun geometry(cell:Int=cellDp()):Pair<Int,Int> = gridMetrics(cell).let{it.columns to it.capacity}
     private fun capacityFor(folder:String)=if(folder==Workspace.ROOT)rootCapacity else Int.MAX_VALUE
@@ -232,6 +251,7 @@ class HomeActivity : Activity() {
             setContentView(TextView(this).apply{text=getString(R.string.recovery_required)})
             return
         }
+        widgetShelf.recover(state?.getInt("pendingWidgetId",-1) ?: -1)
         applyOrientation()
         render()
         launcher.registerCallback(callback)
@@ -252,6 +272,8 @@ class HomeActivity : Activity() {
         receivePin(intent)
         runCatching{AutoBackup.schedule(this)}
     }
+    override fun onStart(){super.onStart();activityStarted=true;if(!loadFailed&&widgetShelf.hasWork())widgetShelf.start()}
+    override fun onStop(){activityStarted=false;widgetShelf.stop();super.onStop()}
     override fun onResume(){ super.onResume();updateResumed=true; if(!loadFailed && ::workspace.isInitialized){
         if(pendingInstall&&packageManager.canRequestPackageInstalls()){pendingInstall=false;installUpdate()}
         if(updatePrefs.getBoolean("auto",false)&&System.currentTimeMillis()-updatePrefs.getLong("lastAttempt",0L)>=86400000L)checkUpdate(false)
@@ -330,7 +352,7 @@ class HomeActivity : Activity() {
         root=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setBackgroundColor(if(desktop)backgroundTint() else if(lightUi())0xfff5f7fa.toInt() else 0xff202A34.toInt())
             setPadding(dp(6),dp(6),dp(6),dp(6)) }
         surface=FrameLayout(this).apply{addView(root,FrameLayout.LayoutParams(-1,-1))}
-        cells.clear();cellEntries=emptyMap();gridScroll=null;recycledGrid=null;settingsBody=null;dockView=null
+        cells.clear();cellEntries=emptyMap();gridScroll=null;recycledGrid=null;settingsBody=null;dockView=null;widgetView=null
         setContentView(surface)
         val currentRoot=root
         fun applyStatusBar(){
@@ -432,6 +454,15 @@ class HomeActivity : Activity() {
             setOnClickListener{currentFolder=workspace.get(currentFolder)?.parent?:Workspace.ROOT;render()}
         })
         if(!ready && catalog.isEmpty()){root.addView(text(getString(R.string.loading)));return}
+        if(currentFolder==Workspace.ROOT){
+            val (w,h)=workspaceArea(cellDp())
+            val height=widgetHeight(w,h,cellDp())
+            if(height>0){
+                val view=widgetShelf.view() ?: text(getString(R.string.widget_unavailable))
+                widgetView=view
+                root.addView(view,LinearLayout.LayoutParams(-1,height))
+            }
+        }
         if(currentFolder==Workspace.ROOT&&fixedRequested()&&rootCapacity==Int.MAX_VALUE)
             root.addView(text(getString(R.string.fixed_overflow)).apply{textSize=12f})
         if(currentFolder!=Workspace.ROOT&&folderAccess(currentFolder).flat&&normalFolderOverride!=currentFolder){
@@ -852,6 +883,7 @@ class HomeActivity : Activity() {
             SettingsPage.APPEARANCE->{
                 button(R.string.wallpaper){wallpaper()}
                 button(R.string.icon_pack){chooseIconPack()}
+                button(R.string.widgets){widgetMenu()}
                 toggle(R.string.hide_status,hideStatus()){v->
                     if(!workspace.locked)prefs.edit().putBoolean("hideStatus",v).apply()
                     showSettings()
@@ -1016,6 +1048,80 @@ class HomeActivity : Activity() {
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         runCatching{startActivity(intent)}.onFailure{documentMessage(R.string.update_error)}
     }
+    private fun widgetMenu(){
+        if(workspace.locked){documentMessage(R.string.backup_locked);return}
+        if(widgetShelf.hasPending()){
+            AlertDialog.Builder(this).setMessage(R.string.widget_pending)
+                .setPositiveButton(R.string.widget_cancel){_,_->widgetShelf.cancelPending()}
+                .setNegativeButton(android.R.string.cancel,null).show()
+            return
+        }
+        if(!widgetShelf.hasActive()){
+            val providers=widgetShelf.providers()
+            if(providers.isEmpty()){documentMessage(R.string.widget_none);return}
+            val labels=providers.map{widgetShelf.label(it)+" ("+it.provider.packageName+")"}.toTypedArray()
+            AlertDialog.Builder(this).setTitle(R.string.widget_add).setItems(labels){_,i->
+                if(workspace.locked)return@setItems
+                val info=providers[i]
+                if(!widgetFits(info)){documentMessage(R.string.widget_no_space);return@setItems}
+                runCatching{widgetShelf.begin(info);advanceWidget()}.onFailure{
+                    widgetShelf.cancelPending();documentMessage(R.string.widget_failed)
+                }
+            }.setNegativeButton(android.R.string.cancel,null).show()
+            return
+        }
+        val info=widgetShelf.info()
+        val canResize=info!=null&&info.resizeMode and android.appwidget.AppWidgetProviderInfo.RESIZE_VERTICAL!=0
+        val choices=mutableListOf(getString(R.string.widget_remove))
+        if(canResize)choices.add(getString(R.string.widget_height))
+        val title=info?.let{widgetShelf.label(it)} ?: getString(R.string.widget_unavailable)
+        AlertDialog.Builder(this).setTitle(title).setItems(choices.toTypedArray()){_,i->
+            if(workspace.locked)return@setItems
+            if(i==0)AlertDialog.Builder(this).setMessage(R.string.widget_remove_confirm)
+                .setPositiveButton(android.R.string.ok){_,_->if(!workspace.locked){
+                    if(!widgetShelf.remove())documentMessage(R.string.widget_failed)
+                    render()
+                }}.setNegativeButton(android.R.string.cancel,null).show()
+            else if(info!=null){
+                val values=intArrayOf(96,128,160,192,256,320)
+                AlertDialog.Builder(this).setSingleChoiceItems(values.map{"$it dp"}.toTypedArray(),values.indexOf(widgetShelf.heightDp())){d,n->
+                    if(!workspace.locked){
+                        if(widgetFits(info,values[n])){
+                            if(!widgetShelf.resize(values[n]))documentMessage(R.string.widget_failed)
+                        }else documentMessage(R.string.widget_no_space)
+                    }
+                    d.dismiss()
+                }.show()
+            }
+        }.setNegativeButton(android.R.string.cancel,null).show()
+    }
+    private fun advanceWidget(){
+        val info=widgetShelf.pendingInfo()
+        if(info==null){
+            widgetShelf.requestBind()
+        }else if(info.configure!=null){
+            widgetShelf.requestConfigure()
+        }else completeWidget()
+    }
+    private fun completeWidget(){
+        val info=widgetShelf.pendingInfo()
+        if(workspace.locked||info==null||!widgetFits(info)||!widgetShelf.commit()){
+            widgetShelf.cancelPending();documentMessage(R.string.widget_failed);return
+        }
+        if(activityStarted)widgetShelf.start()
+        currentFolder=Workspace.ROOT
+        render()
+    }
+    private fun widgetResult(requestCode:Int,resultCode:Int,data:Intent?){
+        if(!widgetShelf.matchesRequest(requestCode))return
+        val id=data?.getIntExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID,widgetShelf.pendingId()) ?: widgetShelf.pendingId()
+        if(loadFailed||resultCode!=RESULT_OK||id!=widgetShelf.pendingId()||workspace.locked||widgetShelf.pendingInfo()==null){
+            widgetShelf.cancelPending();return
+        }
+        runCatching{
+            if(requestCode==WidgetShelf.BIND_REQUEST)advanceWidget() else completeWidget()
+        }.onFailure{widgetShelf.cancelPending();documentMessage(R.string.widget_failed)}
+    }
     private fun chooseIconPack(){
         worker.execute{
             val choices=IconPack.discover(this)
@@ -1091,11 +1197,15 @@ class HomeActivity : Activity() {
     }
     override fun onSaveInstanceState(outState:Bundle){
         outState.putString("inventoryFormat",pendingFormat.name)
+        outState.putInt("pendingWidgetId",widgetShelf.pendingId())
         super.onSaveInstanceState(outState)
     }
     @Deprecated("Native SAF activity result")
     override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?){
         super.onActivityResult(requestCode,resultCode,data)
+        if(requestCode==WidgetShelf.BIND_REQUEST||requestCode==WidgetShelf.CONFIG_REQUEST){
+            widgetResult(requestCode,resultCode,data);return
+        }
         if(requestCode !in 810..815||resultCode!=RESULT_OK||loadFailed)return
         val uri=data?.data ?: return
         when(requestCode){
@@ -1715,7 +1825,7 @@ class HomeActivity : Activity() {
         if(loadFailed||!::root.isInitialized)return super.dispatchTouchEvent(ev)
         if(ev.actionMasked==MotionEvent.ACTION_DOWN){
             clearGesture();swallowGestureTail=false
-            if(searching||settings||!ready)return super.dispatchTouchEvent(ev)
+            if(searching||settings||!ready||widgetView?.let{visibleAt(it,ev.x,ev.y)}==true)return super.dispatchTouchEvent(ev)
             tracking=true;pointer=ev.getPointerId(0)
             downX=ev.x;downY=ev.y
             lastX=downX;lastY=downY;downAt=ev.downTime;downEntry=entryAt(downX,downY)
