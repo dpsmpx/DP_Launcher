@@ -10,6 +10,7 @@ on:
       - 'gradle/**'
       - '.github/workflows/device-qa.yml'
       - 'scripts/emulator-benchmark.sh'
+      - 'scripts/readme-screenshots.sh'
 permissions:
   contents: read
 concurrency:
@@ -63,6 +64,14 @@ jobs:
             adb shell input keyevent 82 || true
             gradle --no-daemon :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.dpDisposable=true
             DP_DISPOSABLE_EMULATOR=true bash scripts/emulator-benchmark.sh || echo '::warning::Emulator benchmark did not complete'
+            if [ "${{ matrix.api }}" = 35 ] && [ "${{ contains(github.event.head_commit.message, '[docs-screenshots]') }}" = true ]; then DP_DISPOSABLE_EMULATOR=true bash scripts/readme-screenshots.sh || echo '::warning::README screenshots not captured'; fi
+      - name: Upload real README screenshots
+        if: matrix.api == 35 && contains(github.event.head_commit.message, '[docs-screenshots]')
+        uses: actions/upload-artifact@v4
+        with:
+          name: dp-launcher-readme-screenshots
+          path: app/build/reports/readme-screenshots/*.png
+          if-no-files-found: warn
       - name: Upload device reports
         if: always()
         uses: actions/upload-artifact@v4

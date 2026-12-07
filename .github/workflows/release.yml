@@ -155,3 +155,55 @@ jobs:
             echo "::error::Development versions must be prereleases"; exit 1
           fi
           gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "DP Launcher $tag" --generate-notes "${args[@]}" dist/dp-launcher.apk dist/dp-launcher.apk.sha256 dist/update.json
+
+  readme_screenshots:
+    needs: [candidate_gate, signed]
+    if: always() && needs.candidate_gate.outputs.approved == 'true' && contains(github.event.workflow_run.head_commit.message, '[docs-screenshots]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+      - name: Install only verified emulator screenshots in README
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          [[ "$CANDIDATE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          head="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
+          [[ "$head" == "$CANDIDATE_SHA" ]] || { echo 'main changed; refusing screenshot commit'; exit 1; }
+          run="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/device-qa.yml/runs?head_sha=$CANDIDATE_SHA&event=push&per_page=20" --jq '.workflow_runs | sort_by(.id) | last | select(.conclusion=="success") | .id')"
+          [[ "$run" =~ ^[0-9]+$ ]]
+          mkdir -p "$RUNNER_TEMP/readme-capture" docs/screenshots
+          gh run download "$run" --repo "$GITHUB_REPOSITORY" --name dp-launcher-readme-screenshots --dir "$RUNNER_TEMP/readme-capture"
+          python3 - "$RUNNER_TEMP/readme-capture" "$CANDIDATE_SHA" <<'PY'
+          import pathlib, struct, sys
+          src=pathlib.Path(sys.argv[1])
+          dst=pathlib.Path("docs/screenshots")
+          images=[]
+          for name in ("home.png","settings.png"):
+              data=(src/name).read_bytes()
+              if not data.startswith(b"\x89PNG\r\n\x1a\n") or len(data)<4096: raise ValueError(name)
+              w,h=struct.unpack(">II",data[16:24])
+              if not (100<w<=4096 and 100<h<=4096): raise ValueError(name)
+              (dst/name).write_bytes(data)
+              images.append(data)
+          if images[0]==images[1]: raise ValueError("Identical screenshots")
+          readme=pathlib.Path("README.md")
+          text=readme.read_text()
+          marker="<!-- screenshots:pending -->"
+          if text.count(marker)!=1: raise ValueError("README marker missing")
+          section='## Скриншоты\n\n<p>\n  <img src="docs/screenshots/home.png" alt="Рабочий стол DP Launcher" width="270">\n  <img src="docs/screenshots/settings.png" alt="Настройки DP Launcher" width="270">\n</p>\n\nРеальный интерфейс на чистом эмуляторе Android 15 (API 35), debug APK коммита `'+sys.argv[2][:7]+'`.'
+          readme.write_text(text.replace(marker,section))
+          PY
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add README.md docs/screenshots/home.png docs/screenshots/settings.png
+          git commit -m 'docs: add real Android emulator screenshots'
+          git push origin HEAD:main

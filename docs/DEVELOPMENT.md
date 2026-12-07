@@ -1,0 +1,40 @@
+# Разработка и выпуск
+
+## Сборка
+
+JDK 17, Gradle 8.13, Android SDK 36 и Build Tools 36.0.0. minSdk 26, targetSdk 36, applicationId com.dpsmpx.dplauncher. Gradle wrapper в текущем дереве отсутствует; используйте установленный Gradle указанной версии.
+
+```bash
+gradle :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest
+```
+
+Debug APK: app/build/outputs/apk/debug/app-debug.apk. Для инструментальных тестов используйте чистый эмулятор:
+```bash
+gradle :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.dpDisposable=true
+```
+Не запускайте мутационные QA-сценарии на личных данных.
+
+## Карта исходников
+
+| Компонент | Файлы |
+|---|---|
+| HOME, жесты, настройки | HomeActivity.kt, PlatformWindow.kt, WindowHitBounds.kt |
+| Каталог и данные | ProfileCatalog.kt, WorkspaceStore.kt, core/Workspace.kt, core/Inventory.kt |
+| Поиск и размещение | core/SearchMatcher.kt, core/DropPlan.kt, core/WorkspaceGeometry.kt, core/FolderAccess.kt |
+| Виджеты, иконки, badges | WidgetShelf.kt, IconPack.kt, IconOverride.kt, NotificationBadges.kt |
+| Копии и восстановление | AutoBackup.kt, BackupDocuments.kt, SafBackupTarget.kt, RestoreJournal.kt, core/BackupCrypto.kt |
+| Обои | DpWallpaper.kt, MatrixRain.kt, core/WallpaperDsl.kt, core/SceneExpression.kt, core/SceneTextStyle.kt |
+| Медиа | GifWallpaper.kt, VideoWallpaper.kt, VideoTranscode.kt, ShortVideoTranscode.kt, SequentialVideoFrames.kt, WallpaperMediaArchive.kt |
+| Обновления | ReleaseUpdates.kt, PlatformPackage.kt, UpdateProvider.kt, core/UpdatePolicy.kt |
+
+Все Kotlin-файлы находятся в app/src/main/java/com/dpsmpx/dplauncher. JVM-тесты — app/src/test; Android-тесты — app/src/androidTest. Media3 1.8.1 используется для локальной видеоконвертации.
+
+## CI и подпись
+
+- [Android CI](https://github.com/dpsmpx/DP_Launcher/actions/workflows/android.yml): JVM, lint, debug APK и Android test APK.
+- [Android device QA](https://github.com/dpsmpx/DP_Launcher/actions/workflows/device-qa.yml): API 26 и 35, отдельные эмуляторы, отчёты, необязательный benchmark.
+- [Signed Android release](https://github.com/dpsmpx/DP_Launcher/actions/workflows/release.yml): ручной запуск из main; для автоматического подписанного кандидата коммит main с маркером [signed-candidate] должен пройти обе проверки для того же SHA.
+
+Подпись использует существующие Actions secrets KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD. Не публикуйте ключи в репозитории и не создавайте новый ключ для существующего канала обновления. Workflow проверяет APK через apksigner, создаёт dp-launcher.apk, dp-launcher.apk.sha256, update.json и загружает артефакт dp-launcher-signed. Ручная публикация — publish=true; dev-версии только prerelease. Не путайте артефакт с опубликованным релизом. Не публикуйте до зелёного CI и оценки [QA](../QA_ACCEPTANCE.md).
+
+Скриншоты для README получают на чистом API 35 эмуляторе средствами adb screencap; без имитации интерфейса и без пользовательских данных. Сценарий запускается для явно отмеченного документационного кандидата. Изображения добавляются только после проверки реальных PNG и актуального SHA.
