@@ -143,3 +143,7 @@ CI №79 success; QA №61: на API 26/35 по 61 тесту успешно, т
 ## Прокручиваемая сетка виджетов
 
 [CI №91](https://github.com/dpsmpx/DP_Launcher/actions/runs/48132784711) / [QA №73](https://github.com/dpsmpx/DP_Launcher/actions/runs/48132784895) success. WidgetScrollGrid сохраняет ограниченное число host views, материализует только viewport + overscan, проверяет прямоугольники по логической сетке, учитывает widget extent при расчёте числа строк. JVM tests: 2000 slots, viewport windows, far anchor and bounds. Реальный host test расширен: fixed→scroll, folder slot 1999, bounded attached cells, binding сохранён. Новый CI ожидается. Физические жесты, TalkBack, производительность scroll-grid, дальний editor и direct drag требуют дальнейшей приёмки.
+
+## Прямое редактирование виджета на рабочем столе
+
+[CI №92](https://github.com/dpsmpx/DP_Launcher/actions/runs/48134795657) / [QA №74](https://github.com/dpsmpx/DP_Launcher/actions/runs/48134795595) success. WidgetInlineEditorView отображает временную рамку над реальным HOME, использует фактическое смещение/ширину content и viewport clipping, поддерживает move/resize и scroll вне рамки. HomeActivity revalidates records, orientation, dimensions, provider, complete plan before commit, отменяет edit при Back/pause/root replacement, откладывает catalog refresh. Тест MotionEvent покрывает resize/cancel/scroll/move; WidgetGridHostTest расширен реальным host и проверкой invalid/cancel/durable Apply. Новый CI ожидается. Это не физическая приёмка и не измерение FPS.

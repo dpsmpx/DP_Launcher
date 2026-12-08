@@ -53,6 +53,16 @@ class WidgetGridHostTest{
             if(v is ViewGroup)for(i in 0 until v.childCount)findScroll(v.getChildAt(i))?.let{return it}
             return null
         }
+        fun <T:View> findType(v:View,type:Class<T>):T?{
+            if(type.isInstance(v))return type.cast(v)
+            if(v is ViewGroup)for(i in 0 until v.childCount)findType(v.getChildAt(i),type)?.let{return it}
+            return null
+        }
+        fun findButton(v:View,label:String):android.widget.Button?{
+            if(v is android.widget.Button&&v.text.toString()==label)return v
+            if(v is ViewGroup)for(i in 0 until v.childCount)findButton(v.getChildAt(i),label)?.let{return it}
+            return null
+        }
         fun await(label:String,condition:()->Boolean){
             val deadline=SystemClock.uptimeMillis()+15000
             do{
@@ -97,6 +107,52 @@ class WidgetGridHostTest{
                 options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)>0&&
                     options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT)>0
             }
+            // Edit a real host on the actual desktop, not the modal miniature.
+            var columns=0
+            inst.runOnMainSync{
+                val view=requireNotNull(find(home.window.decorView))
+                columns=(view.parent as GridLayout).columnCount
+                assertTrue(home.startInlineWidgetEdit(id))
+            }
+            await("Inline editor laid out over the desktop"){
+                findType(home.window.decorView,WidgetInlineEditorView::class.java)?.width?.let{it>0}==true
+            }
+            inst.runOnMainSync{
+                val editor=requireNotNull(findType(home.window.decorView,WidgetInlineEditorView::class.java))
+                val hostView=requireNotNull(find(home.window.decorView))
+                val hostOrigin=requireNotNull(WindowHitBounds.origin(home.window.decorView,hostView))
+                val origin=requireNotNull(WindowHitBounds.origin(home.window.decorView,editor))
+                val x=hostOrigin.first-origin.first+hostView.width/3f
+                val y=hostOrigin.second-origin.second+hostView.height/4f
+                val step=48*ctx.resources.displayMetrics.density
+                val dx=(hostView.parent as GridLayout).width.toFloat()/columns
+                var down=0L
+                fun event(action:Int,px:Float,py:Float){
+                    if(action==android.view.MotionEvent.ACTION_DOWN)down=SystemClock.uptimeMillis()
+                    val ev=android.view.MotionEvent.obtain(down,SystemClock.uptimeMillis(),action,px,py,0)
+                    try{assertTrue(editor.dispatchTouchEvent(ev))}finally{ev.recycle()}
+                }
+                event(android.view.MotionEvent.ACTION_DOWN,x,y)
+                event(android.view.MotionEvent.ACTION_MOVE,x-dx,y)
+                assertFalse("Occupied slot is invalid",editor.valid)
+                assertEquals(1,state.records().single().portraitSlot)
+                event(android.view.MotionEvent.ACTION_CANCEL,x-dx,y)
+                assertTrue(editor.valid)
+                assertEquals(1,editor.draft.anchor)
+                event(android.view.MotionEvent.ACTION_DOWN,x,y)
+                event(android.view.MotionEvent.ACTION_UP,x,y+step)
+                assertEquals(1+columns,editor.draft.anchor)
+                assertTrue(editor.valid)
+                assertEquals("Draft must not persist before Apply",1,state.records().single().portraitSlot)
+                requireNotNull(findButton(home.window.decorView,ctx.getString(R.string.widget_inline_apply))).performClick()
+            }
+            await("Applied widget move updates the real host and durable record"){
+                state.records().single().portraitSlot==1+columns&&
+                    findType(home.window.decorView,WidgetInlineEditorView::class.java)==null&&
+                    find(home.window.decorView)?.let{it.width>0&&it.height>0}==true
+            }
+            assertEquals(before,store.load().children(Workspace.ROOT,Orientation.PORTRAIT,false))
+            inst.runOnMainSync{assertTrue(home.placeWidgetInGrid(id,1))}
             // Switch the same binding to scroll mode and create a distant folder.
             inst.runOnMainSync{home.finish()}
             inst.waitForIdleSync()

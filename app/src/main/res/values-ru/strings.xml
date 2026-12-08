@@ -204,6 +204,9 @@
     <string name="widget_move_up">Переместить раньше</string>
     <string name="widget_move_down">Переместить позже</string>
     <string name="widget_grid_requested">Выбрана позиция в сетке</string>
+    <string name="widget_inline_edit">Редактировать на рабочем столе</string>
+    <string name="widget_inline_apply">Применить</string>
+    <string name="widget_inline_hint">Переместите рамку виджета или измените размер за белый угол. Свайп вне рамки прокручивает сетку. Примените или отмените изменения.</string>
     <string name="widget_grid_edit">Изменить положение и размер в сетке</string>
     <string name="widget_grid_edit_hint">Перетащите прямоугольник для перемещения. Белый угол меняет размер, если это поддерживается. Серые ячейки заняты. Подтвердите изменения или отмените их.</string>
     <string name="widget_grid_place">Разместить в сетке рабочего стола</string>

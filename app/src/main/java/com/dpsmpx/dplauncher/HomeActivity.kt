@@ -118,6 +118,9 @@ class HomeActivity : Activity() {
     private val widgetShelf by lazy{WidgetShelf(this)}
     private var widgetView:View?=null
     private val inlineWidgetViews=mutableListOf<View>()
+    private val inlineWidgetHosts=mutableMapOf<Int,View>()
+    private var inlineEditLayer:FrameLayout?=null
+    private var inlineEditor:WidgetInlineEditorView?=null
     private var activityStarted=false
     private fun workspaceArea(cell:Int):Pair<Int,Int>{
         val metrics=PlatformWindow.current(this)
@@ -352,7 +355,7 @@ class HomeActivity : Activity() {
         if(ready){if(prefs.getBoolean("otherProfiles",false)){catalogDirty=true;hideSecondaryUntilScan()};refresh()}
     } }
     override fun onNewIntent(intent:Intent){super.onNewIntent(intent); if(!loadFailed){clearGesture(); currentFolder=Workspace.ROOT; searching=false; settings=false; render();receivePin(intent) }}
-    override fun onPause(){ updateResumed=false;cancelContactSearch();clearGesture(); super.onPause() }
+    override fun onPause(){ updateResumed=false;cancelContactSearch();closeInlineEditor(false);clearGesture(); super.onPause() }
     // ConstantState cache is expendable; attached ImageViews retain their own drawables.
     // UI_HIDDEN alone is not memory pressure and should not penalize ordinary HOME return.
     @Suppress("DEPRECATION")
@@ -384,7 +387,7 @@ class HomeActivity : Activity() {
     private var pending=false
     private fun refresh(){
         if(loadFailed||isDestroyed||!callbackRegistered)return
-        if(tracking||drag!=null||quickFolder!=null){refreshAfterGesture=true;return}
+        if(tracking||drag!=null||quickFolder!=null||inlineEditLayer!=null){refreshAfterGesture=true;return}
         if(refreshing){pending=true;return};refreshing=true
         val forced=catalogDirty;catalogDirty=false
         val scanStart=SystemClock.elapsedRealtime()
@@ -418,7 +421,7 @@ class HomeActivity : Activity() {
             runOnUiThread {
                 refreshing=false
                 if(isDestroyed||loadFailed||!callbackRegistered)return@runOnUiThread
-                if(tracking||drag!=null||quickFolder!=null){catalogDirty=catalogDirty||forced;refreshAfterGesture=true;return@runOnUiThread}
+                if(tracking||drag!=null||quickFolder!=null||inlineEditLayer!=null){catalogDirty=catalogDirty||forced;refreshAfterGesture=true;return@runOnUiThread}
                 scanSamples.add(SystemClock.elapsedRealtime()-scanStart)
                 loaded.onSuccess { (scanned,metadata) ->
                     if(includeProfiles!=prefs.getBoolean("otherProfiles",false)||packId!=selectedIconPack()||rawOverrides!=overrideRaw()||catalogDirty){pending=false;catalogDirty=true;refresh();return@runOnUiThread}
@@ -460,6 +463,7 @@ class HomeActivity : Activity() {
     private var systemVideoWasActive=false
     private fun systemVideoActive()=runCatching{WallpaperManager.getInstance(this).wallpaperInfo?.component?.className==DpVideoWallpaperService::class.java.name}.getOrDefault(false)
     private fun resetRoot(){
+        closeInlineEditor(false)
         systemVideoWasActive=systemVideoActive()
         searchRefresh=null
         searchField=null
@@ -478,7 +482,7 @@ class HomeActivity : Activity() {
             }
             addView(root,FrameLayout.LayoutParams(-1,-1))
         }
-        cells.clear();cellEntries=emptyMap();gridScroll=null;widgetScrollGrid=null;recycledGrid=null;settingsBody=null;dockView=null;widgetView=null;inlineWidgetViews.clear()
+        cells.clear();cellEntries=emptyMap();gridScroll=null;widgetScrollGrid=null;recycledGrid=null;settingsBody=null;dockView=null;widgetView=null;inlineWidgetViews.clear();inlineWidgetHosts.clear()
         setContentView(surface)
         val currentRoot=root
         fun applyStatusBar(){
@@ -676,6 +680,7 @@ class HomeActivity : Activity() {
                     }
                     grid.addView(child,lp)
                     inlineWidgetViews.add(child)
+                    inlineWidgetHosts[widget.id]=child
                     continue
                 }
                 if(i in covered)continue
@@ -692,6 +697,7 @@ class HomeActivity : Activity() {
             val widgets=widgetLayout.grid.map{rect->
                 val child=widgetShelf.view(rect.id) ?: text(getString(R.string.widget_unavailable))
                 inlineWidgetViews.add(child)
+                inlineWidgetHosts[rect.id]=child
                 rect to child
             }
             val grid=WidgetScrollGrid(this,cols,rows,metrics.rowHeight,widgets,makeCell={slot->
@@ -1583,7 +1589,10 @@ class HomeActivity : Activity() {
         }
         if(info!=null){
             choices.add(R.string.widget_grid_place to {chooseWidgetPosition(id)})
-            if(record.slot(orientation())!=null)choices.add(R.string.widget_grid_edit to {editWidgetGrid(id)})
+            if(record.slot(orientation())!=null){
+                choices.add(R.string.widget_inline_edit to {openInlineWidgetEdit(id)})
+                choices.add(R.string.widget_grid_edit to {editWidgetGrid(id)})
+            }
         }
         if(record.slot(orientation())!=null)choices.add(R.string.widget_grid_shelf to {
             if(!workspace.locked){
@@ -1609,6 +1618,126 @@ class HomeActivity : Activity() {
         if(!widgetShelf.update(record.at(orientation(),slot)))return false
         currentFolder=Workspace.ROOT
         render()
+        return true
+    }
+    private fun closeInlineEditor(resumeRefresh:Boolean=true){
+        inlineEditLayer?.let{layer->(layer.parent as? ViewGroup)?.removeView(layer)}
+        inlineEditLayer=null
+        inlineEditor=null
+        if(resumeRefresh&&refreshAfterGesture){refreshAfterGesture=false;refresh()}
+    }
+    private fun openInlineWidgetEdit(id:Int){
+        if(workspace.locked)return
+        currentFolder=Workspace.ROOT
+        if(!searching&&!settings&&startInlineWidgetEdit(id))return
+        render()
+        val frame=surface
+        frame.viewTreeObserver.addOnPreDrawListener(object:ViewTreeObserver.OnPreDrawListener{
+            override fun onPreDraw():Boolean{
+                val observer=frame.viewTreeObserver
+                if(observer.isAlive)observer.removeOnPreDrawListener(this)
+                frame.post{
+                    if(frame===surface&&!isFinishing&&!isDestroyed&&updateResumed&&!startInlineWidgetEdit(id))
+                        documentMessage(R.string.widget_no_space)
+                }
+                return true
+            }
+        })
+    }
+    internal fun startInlineWidgetEdit(id:Int):Boolean{
+        if(workspace.locked||searching||settings||!ready||currentFolder!=Workspace.ROOT||inlineEditLayer!=null)return false
+        val host=inlineWidgetHosts[id] ?: return false
+        val content=host.parent as? ViewGroup ?: return false
+        if(content.width<=0||host.width<=0||host.height<=0)return false
+        val scroll=widgetScrollGrid
+        val viewport:View=scroll ?: content
+        val records=widgetShelf.records()
+        val record=records.firstOrNull{it.id==id} ?: return false
+        val info=widgetShelf.info(id) ?: return false
+        val o=orientation()
+        val fixed=fixedRequested()
+        val cell=cellDp()
+        val (w,h)=workspaceArea(cell)
+        val tiles=widgetTiles(records,cell)
+        val layout=widgetDesktop(w,h,cell,tiles)
+        val initial=layout.grid.firstOrNull{it.id==id} ?: return false
+        val logical=if(scroll==null)layout.metrics else layout.metrics.copy(
+            rows=(content.height/layout.metrics.rowHeight).coerceAtLeast(layout.metrics.rows),remainder=0)
+        if(initial.slots(logical.columns).last()>=logical.capacity)return false
+        val horizontal=info.resizeMode and android.appwidget.AppWidgetProviderInfo.RESIZE_HORIZONTAL!=0
+        val vertical=info.resizeMode and android.appwidget.AppWidgetProviderInfo.RESIZE_VERTICAL!=0
+        if(scroll!=null&&WindowHitBounds.visible(window.decorView,host)==null)
+            scroll.scrollTo(0,host.top)
+        fun candidate(rect:WidgetGridCell):WidgetRecord?{
+            if((!horizontal&&rect.columns!=initial.columns)||(!vertical&&rect.rows!=initial.rows))return null
+            val height=if(rect.rows==initial.rows)record.heightDp else WidgetGridDraft.heightDp(rect.rows,cell) ?: return null
+            val next=record.at(o,rect.anchor).copy(heightDp=height)
+                .withSpan(o,if(rect.columns==initial.columns)record.span(o)else rect.columns)
+            val plan=widgetDesktop(w,h,cell,tiles.map{if(it.id==id)widgetTile(next,info,cell)else it})
+            return next.takeIf{plan.ids()==layout.ids()&&plan.grid.firstOrNull{it.id==id}==rect&&
+                plan.grid.map{it.id}.containsAll(layout.grid.map{it.id})&&plan.metrics==layout.metrics}
+        }
+        fun geometry():WidgetInlineGeometry?{
+            if(host.parent!==content||content.width<=0)return null
+            val (sx,sy)=WindowHitBounds.origin(window.decorView,surface) ?: return null
+            val (x,y)=WindowHitBounds.origin(window.decorView,content) ?: return null
+            val bounds=WindowHitBounds.visible(window.decorView,viewport) ?: return null
+            bounds.offset(-sx,-sy)
+            return WidgetInlineGeometry(x-sx,y-sy,content.width.toFloat(),bounds,logical)
+        }
+        clearGesture()
+        val layer=FrameLayout(this)
+        val bar=LinearLayout(this).apply{
+            orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL
+            setBackgroundColor(0xe6203039.toInt())
+        }
+        val cancel=Button(this).apply{setText(android.R.string.cancel);isAllCaps=false}
+        val apply=Button(this).apply{setText(R.string.widget_inline_apply);isAllCaps=false}
+        val status=TextView(this).apply{setTextColor(Color.WHITE);textSize=12f;gravity=Gravity.CENTER}
+        fun describe(rect:WidgetGridCell,valid:Boolean){
+            status.text=if(valid)getString(R.string.widget_grid_coordinates,rect.anchor/logical.columns+1,
+                rect.anchor%logical.columns+1,rect.columns,rect.rows) else getString(R.string.widget_no_space)
+            apply.isEnabled=valid
+        }
+        val editor=WidgetInlineEditorView(this,initial,horizontal,vertical,::geometry,
+            {delta->scroll?.scrollBy(0,delta)}){rect->
+            val valid=candidate(rect)!=null;describe(rect,valid);valid
+        }
+        inlineEditLayer=layer;inlineEditor=editor
+        layer.addView(editor,FrameLayout.LayoutParams(-1,-1))
+        bar.addView(cancel,LinearLayout.LayoutParams(-2,-2))
+        bar.addView(status,LinearLayout.LayoutParams(0,-2,1f))
+        bar.addView(apply,LinearLayout.LayoutParams(-2,-2))
+        val bounds=WindowHitBounds.visible(window.decorView,host)
+        val vp=WindowHitBounds.visible(window.decorView,viewport)
+        val toolbarTop=bounds!=null&&vp!=null&&bounds.centerY()>vp.centerY()
+        layer.addView(bar,FrameLayout.LayoutParams(-1,-2,if(toolbarTop)Gravity.TOP else Gravity.BOTTOM).apply{
+            topMargin=root.paddingTop
+            bottomMargin=root.paddingBottom
+        })
+        describe(initial,true)
+        cancel.setOnClickListener{closeInlineEditor()}
+        apply.setOnClickListener{
+            val rect=editor.draft
+            val (nowW,nowH)=workspaceArea(cellDp())
+            val current=widgetShelf.records()
+            val next=if(editor.valid&&!workspace.locked&&orientation()==o&&fixedRequested()==fixed&&
+                cellDp()==cell&&w==nowW&&h==nowH&&current==records)candidate(rect)else null
+            val live=if(next!=null){
+                val plan=widgetDesktop(nowW,nowH,cell,widgetTiles(current.map{if(it.id==id)next else it},cell))
+                plan.grid.firstOrNull{it.id==id}==rect&&plan.ids()==layout.ids()&&
+                    plan.grid.map{it.id}.containsAll(layout.grid.map{it.id})&&plan.metrics==layout.metrics
+            }else false
+            if(next==null||!live||!widgetShelf.update(next)){
+                describe(rect,false);documentMessage(R.string.widget_no_space);return@setOnClickListener
+            }
+            val offset=scroll?.scrollY ?: 0
+            closeInlineEditor(false)
+            render()
+            widgetScrollGrid?.let{grid->grid.post{grid.scrollTo(0,offset)}}
+            if(refreshAfterGesture){refreshAfterGesture=false;refresh()}
+        }
+        surface.addView(layer,FrameLayout.LayoutParams(-1,-1))
         return true
     }
     private fun editWidgetGrid(id:Int){
@@ -2993,7 +3122,7 @@ class HomeActivity : Activity() {
             "decor=${bounds(window.decorView)} grid=${bounds(grid)} first=${bounds(grid?.getChildAt(0))}"
     }
     override fun dispatchTouchEvent(ev:MotionEvent):Boolean{
-        if(loadFailed||!::root.isInitialized)return super.dispatchTouchEvent(ev)
+        if(loadFailed||!::root.isInitialized||inlineEditLayer!=null)return super.dispatchTouchEvent(ev)
         if(ev.actionMasked==MotionEvent.ACTION_DOWN){
             clearGesture();swallowGestureTail=false
             if(searching||settings||!ready||widgetView?.let{visibleAt(it,ev.x,ev.y)}==true||
@@ -3068,6 +3197,7 @@ class HomeActivity : Activity() {
     override fun onBackPressed(){ if(Build.VERSION.SDK_INT<33)handleBack() }
     private fun handleBack(){
         if(loadFailed){finish();return}
+        if(inlineEditLayer!=null){closeInlineEditor();return}
         if(drag!=null||quickFolder!=null){finishGesture();return}
         if(settings&&settingsPage!=null){settingsPage=null;showSettings();return}
         if(searching||settings){render();return}
