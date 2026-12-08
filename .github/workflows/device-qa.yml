@@ -10,6 +10,8 @@ on:
       - 'gradle/**'
       - '.github/workflows/device-qa.yml'
       - 'scripts/emulator-benchmark.sh'
+      - 'scripts/summarize-emulator-benchmark.py'
+      - 'scripts/test-emulator-benchmark.py'
       - 'scripts/report-ui-scale.sh'
       - 'scripts/readme-screenshots.sh'
 permissions:
@@ -47,6 +49,10 @@ jobs:
           yes | "$manager" --sdk_root="$sdk" --licenses
           set -o pipefail
           "$manager" --sdk_root="$sdk" "platforms;android-36" "build-tools;36.0.0"
+      - name: Validate benchmark tooling
+        run: |
+          bash -n scripts/emulator-benchmark.sh scripts/report-ui-scale.sh
+          python3 scripts/test-emulator-benchmark.py
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules

@@ -9,7 +9,7 @@ if grep -q 'entries=2000 query_samples=' "$out/ui-scale.txt"; then
         echo '### Synthetic Android UI scale (not frame latency)'
         echo
         echo '~~~text'
-        grep 'entries=2000 query_samples=' "$out/ui-scale.txt"
+        grep 'entries=2000 query_samples=' "$out/ui-scale.txt" | tee /dev/stderr
         echo '~~~'
     } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
 else
