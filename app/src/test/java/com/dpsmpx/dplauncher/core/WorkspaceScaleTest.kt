@@ -116,8 +116,10 @@ class WorkspaceScaleTest{
         assertFalse(w.moveInto(f.id,sub.id))
         assertTrue(w.moveInto(c.id,Workspace.NEW))
         assertEquals(listOf(b),w.children(sub.id,Orientation.PORTRAIT))
-        assertTrue(w.rename(a.id,"Renamed"))
-        assertEquals("Renamed",w.children(f.id,Orientation.PORTRAIT).last().label)
+        assertFalse("Installed app labels are owned by the catalog",w.rename(a.id,"Renamed"))
+        assertTrue(w.rename(sub.id,"Renamed"))
+        assertEquals("Renamed",w.children(f.id,Orientation.PORTRAIT).first().label)
+        assertEquals("A",w.children(f.id,Orientation.PORTRAIT).last().label)
         assertTrue(w.restore(initial,true))
         assertEquals(listOf(b,c),w.children(sub.id,Orientation.PORTRAIT))
         w.showNew=false

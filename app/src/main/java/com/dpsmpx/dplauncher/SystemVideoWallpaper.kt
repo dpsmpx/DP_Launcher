@@ -80,7 +80,7 @@ class DpVideoWallpaperService:WallpaperService(){
         private val signals=WallpaperSignals(this@DpVideoWallpaperService){refresh()}
         private fun allowed():Boolean{
             val config=DpWallpaperSettings.read(this@DpVideoWallpaperService)
-            return !dead&&VideoPolicy.playing(visible,ready&&holderSurface?.isValid==true,power.isInteractive,
+            return !dead&&config.solidColor==null&&VideoPolicy.playing(visible,ready&&holderSurface?.isValid==true,power.isInteractive,
                 power.isPowerSaveMode,config.still,config.speed)
         }
         private fun showFallback(){

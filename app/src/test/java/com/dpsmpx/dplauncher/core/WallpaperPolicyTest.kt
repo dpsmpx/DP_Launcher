@@ -11,6 +11,17 @@ class WallpaperPolicyTest{
         assertFalse(WallpaperPolicy.animate(c,true,true,false,false))
         assertFalse(WallpaperPolicy.animate(c,true,true,true,true))
     }
+    @Test fun mediaResourcesRequireVisibleInteractiveSurfaceButKeepStaticImages(){
+        for(visible in listOf(false,true))for(ready in listOf(false,true))for(interactive in listOf(false,true)){
+            val expected=visible&&ready&&interactive
+            assertEquals(expected,WallpaperPolicy.resourcesActive(visible,ready,interactive))
+            assertEquals(expected,WallpaperPolicy.mediaActive(WallpaperConfig(still=true),visible,ready,interactive))
+            assertFalse(WallpaperPolicy.mediaActive(WallpaperConfig(solidColor=0xff112233.toInt()),visible,ready,interactive))
+        }
+        assertTrue(WallpaperPolicy.mediaActive(WallpaperConfig(still=true),true,true,true))
+        assertFalse(WallpaperPolicy.animate(WallpaperConfig(still=true),true,true,true,false))
+        assertFalse(WallpaperPolicy.animate(WallpaperConfig(),true,true,true,true))
+    }
     @Test fun staticZeroSpeedAndZeroIntensityStopLoop(){
         for(c in listOf(WallpaperConfig(still=true),WallpaperConfig(speed=0),WallpaperConfig(intensity=0)))
             assertFalse(WallpaperPolicy.animate(c,true,true,true,false))

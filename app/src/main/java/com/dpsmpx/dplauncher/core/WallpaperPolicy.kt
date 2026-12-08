@@ -8,8 +8,13 @@ data class WallpaperConfig(val preset:WallpaperPreset=WallpaperPreset.AURORA,val
     fun bounded()=copy(fps=fps.coerceIn(5,30),speed=speed.coerceIn(0,200),intensity=intensity.coerceIn(0,100))
 }
 object WallpaperPolicy{
+    fun resourcesActive(visible:Boolean,surfaceReady:Boolean,interactive:Boolean)=
+        visible&&surfaceReady&&interactive
+    // Static GIFs and DSL images are still needed in visible still/power-save mode.
+    fun mediaActive(config:WallpaperConfig,visible:Boolean,surfaceReady:Boolean,interactive:Boolean)=
+        resourcesActive(visible,surfaceReady,interactive)&&config.solidColor==null
     fun animate(config:WallpaperConfig,visible:Boolean,surfaceReady:Boolean,interactive:Boolean,powerSave:Boolean)=
-        visible&&surfaceReady&&interactive&&!powerSave&&config.solidColor==null&&!config.still&&config.speed>0&&config.intensity>0
+        mediaActive(config,visible,surfaceReady,interactive)&&!powerSave&&!config.still&&config.speed>0&&config.intensity>0
     fun frameDelay(config:WallpaperConfig)= (1000L+config.bounded().fps-1)/config.bounded().fps
     fun primitives(config:WallpaperConfig)= (config.bounded().intensity*24/100)
     fun phase(elapsedMs:Long,config:WallpaperConfig):Double{

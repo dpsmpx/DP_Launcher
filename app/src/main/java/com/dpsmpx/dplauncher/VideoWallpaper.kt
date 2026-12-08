@@ -102,7 +102,7 @@ internal class VideoWallpaperView(
     override fun onSurfaceTextureUpdated(texture:SurfaceTexture){}
     private fun allowed():Boolean{
         val config=DpWallpaperSettings.read(context)
-        return (preview||VideoWallpaperStore.selected(context)?.let{VideoWallpaperStore.file(context,it)==source}==true)&&
+        return (preview||(config.solidColor==null&&VideoWallpaperStore.selected(context)?.let{VideoWallpaperStore.file(context,it)==source}==true))&&
             VideoPolicy.playing(isAttachedToWindow&&isShown&&windowVisibility==VISIBLE,
             isAvailable,power.isInteractive,power.isPowerSaveMode,!preview&&config.still,if(preview)100 else config.speed)
     }
