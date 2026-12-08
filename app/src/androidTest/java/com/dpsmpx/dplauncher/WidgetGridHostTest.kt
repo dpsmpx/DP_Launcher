@@ -109,10 +109,20 @@ class WidgetGridHostTest{
             }
             // Edit a real host on the actual desktop, not the modal miniature.
             var columns=0
+            var desktop:ViewGroup?=null
+            var oldFocusability=0
+            var oldAccessibility=0
             inst.runOnMainSync{
                 val view=requireNotNull(find(home.window.decorView))
                 columns=(view.parent as GridLayout).columnCount
+                var ancestor:View=view
+                while(ancestor.parent is ViewGroup&&ancestor.parent !is android.widget.FrameLayout)ancestor=ancestor.parent as View
+                desktop=ancestor as ViewGroup
+                oldFocusability=desktop!!.descendantFocusability
+                oldAccessibility=desktop!!.importantForAccessibility
                 assertTrue(home.startInlineWidgetEdit(id))
+                assertEquals(ViewGroup.FOCUS_BLOCK_DESCENDANTS,desktop!!.descendantFocusability)
+                assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS,desktop!!.importantForAccessibility)
             }
             await("Inline editor laid out over the desktop"){
                 findType(home.window.decorView,WidgetInlineEditorView::class.java)?.width?.let{it>0}==true
@@ -152,6 +162,15 @@ class WidgetGridHostTest{
                     find(home.window.decorView)?.let{it.width>0&&it.height>0}==true
             }
             assertEquals(before,store.load().children(Workspace.ROOT,Orientation.PORTRAIT,false))
+            inst.runOnMainSync{
+                assertEquals(oldFocusability,desktop!!.descendantFocusability)
+                assertEquals(oldAccessibility,desktop!!.importantForAccessibility)
+                assertTrue(home.returnWidgetToShelf(id))
+                assertNull(state.records().single().portraitSlot)
+            }
+            await("Unpinned host returns to the shelf"){
+                find(home.window.decorView)?.let{it.width>0&&it.height>0&&it.parent !is GridLayout}==true
+            }
             inst.runOnMainSync{assertTrue(home.placeWidgetInGrid(id,1))}
             // Switch the same binding to scroll mode and create a distant folder.
             inst.runOnMainSync{home.finish()}
@@ -192,6 +211,16 @@ class WidgetGridHostTest{
                 assertTrue("Scroll must reuse at least one actual cell View",grid.visibleCells().values.any{it in initialCells})
                 assertTrue(grid.pooledCount() in 0..64)
                 assertSame("Widget host must not enter the cell pool",initialHost,find(scrollHome.window.decorView))
+            }
+            var previousOffset=0
+            inst.runOnMainSync{
+                val grid=requireNotNull(findScroll(scrollHome.window.decorView))
+                previousOffset=grid.scrollY
+                assertTrue(previousOffset>0)
+                assertTrue(scrollHome.startInlineWidgetEdit(id))
+                assertTrue(grid.scrollY<previousOffset)
+                requireNotNull(findButton(scrollHome.window.decorView,ctx.getString(android.R.string.cancel))).performClick()
+                assertEquals(previousOffset,grid.scrollY)
             }
             assertEquals(1,state.records().single().portraitSlot)
             assertEquals(1999,store.load().get(far)?.portrait)

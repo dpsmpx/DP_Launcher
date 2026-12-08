@@ -128,6 +128,9 @@ class HomeActivity : Activity() {
     private var inlineEditLayer:FrameLayout?=null
     private var inlineEditor:WidgetInlineEditorView?=null
     private var inlineRootAccessibility:Int?=null
+    private var inlineRootFocusability:Int?=null
+    private var inlinePreviousFocus:View?=null
+    private var inlineScrollOffset:Int?=null
     private var activityStarted=false
     private fun workspaceArea(cell:Int):Pair<Int,Int>{
         val metrics=PlatformWindow.current(this)
@@ -185,7 +188,8 @@ class HomeActivity : Activity() {
     private fun widgetFits(records:List<WidgetRecord>,extra:WidgetTile?=null):Boolean{
         val (w,h)=workspaceArea(cellDp())
         val tiles=widgetTiles(records,cellDp())+listOfNotNull(extra)
-        return widgetDesktop(w,h,cellDp(),tiles).ids()==tiles.map{it.id}.toSet()
+        val before=widgetDesktop(w,h,cellDp(),widgetTiles(records,cellDp()))
+        return WidgetPlacementPolicy.accept(before,widgetDesktop(w,h,cellDp(),tiles),tiles.map{it.id}.toSet())
     }
     private val badgeObserver:()->Unit={
         handler.post{
@@ -1627,6 +1631,7 @@ class HomeActivity : Activity() {
         val index=records.indexOfFirst{it.id==id}
         if(index<0||workspace.locked)return
         val record=records[index]
+        val openedOrientation=orientation()
         val info=widgetShelf.info(id)
         val choices=mutableListOf<Pair<Int,()->Unit>>()
         choices.add(R.string.widget_remove to {
@@ -1640,14 +1645,25 @@ class HomeActivity : Activity() {
             choices.add(R.string.widget_width to {
                 val widths=arrayOf(getString(R.string.widget_full_width),getString(R.string.widget_half_width))
                 AlertDialog.Builder(this).setSingleChoiceItems(widths,if(record.half(orientation()))1 else 0){d,n->
-                    changeWidget(record.withHalf(orientation(),n==1).withSpan(orientation(),null));d.dismiss()
+                    val liveInfo=widgetShelf.info(id)
+                    if(orientation()==openedOrientation&&widgetShelf.records().firstOrNull{it.id==id}==record&&
+                        liveInfo!=null&&(record.slot(openedOrientation)==null||
+                            liveInfo.resizeMode and android.appwidget.AppWidgetProviderInfo.RESIZE_HORIZONTAL!=0))
+                        changeWidget(record.withHalf(openedOrientation,n==1).withSpan(openedOrientation,null))
+                    else documentMessage(R.string.widget_no_space)
+                    d.dismiss()
                 }.show()
             })
             if(info.resizeMode and android.appwidget.AppWidgetProviderInfo.RESIZE_VERTICAL!=0){
                 choices.add(R.string.widget_height to {
                     val values=intArrayOf(96,128,160,192,256,320)
                     AlertDialog.Builder(this).setSingleChoiceItems(values.map{"$it dp"}.toTypedArray(),values.indexOf(record.height(orientation()))){d,n->
-                        changeWidget(record.withHeight(orientation(),values[n]));d.dismiss()
+                        val liveInfo=widgetShelf.info(id)
+                        if(orientation()==openedOrientation&&widgetShelf.records().firstOrNull{it.id==id}==record&&
+                            liveInfo!=null&&liveInfo.resizeMode and android.appwidget.AppWidgetProviderInfo.RESIZE_VERTICAL!=0)
+                            changeWidget(record.withHeight(openedOrientation,values[n]))
+                        else documentMessage(R.string.widget_no_space)
+                        d.dismiss()
                     }.show()
                 })
             }
@@ -1660,17 +1676,28 @@ class HomeActivity : Activity() {
             }
         }
         if(record.slot(orientation())!=null)choices.add(R.string.widget_grid_shelf to {
-            if(!workspace.locked){
-                val current=widgetShelf.records().firstOrNull{it.id==id}
-                if(current!=null&&!widgetShelf.update(current.at(orientation(),null)))documentMessage(R.string.widget_failed)
-                render()
-            }
+            if(orientation()!=openedOrientation||!returnWidgetToShelf(id))documentMessage(R.string.widget_no_space)
         })
         if(index>0)choices.add(R.string.widget_move_up to {moveWidget(id,-1)})
         if(index<records.lastIndex)choices.add(R.string.widget_move_down to {moveWidget(id,1)})
         AlertDialog.Builder(this).setTitle(info?.let{widgetShelf.label(it)} ?: getString(R.string.widget_unavailable))
             .setItems(choices.map{getString(it.first)}.toTypedArray()){_,i->if(!workspace.locked)choices[i].second()}
             .setNegativeButton(android.R.string.cancel,null).show()
+    }
+    internal fun returnWidgetToShelf(id:Int):Boolean{
+        if(workspace.locked)return false
+        val records=widgetShelf.records()
+        val record=records.firstOrNull{it.id==id} ?: return false
+        val o=orientation()
+        if(record.slot(o)==null||widgetShelf.info(id)==null)return false
+        val candidate=record.at(o,null)
+        val (w,h)=workspaceArea(cellDp())
+        val oldPlan=widgetDesktop(w,h,cellDp(),widgetTiles(records,cellDp()))
+        val tiles=widgetTiles(records.map{if(it.id==id)candidate else it},cellDp())
+        val plan=widgetDesktop(w,h,cellDp(),tiles)
+        if(!WidgetPlacementPolicy.accept(oldPlan,plan,tiles.map{it.id}.toSet(),id,requireShelf=true))return false
+        if(!widgetShelf.update(candidate))return false
+        currentFolder=Workspace.ROOT;render();return true
     }
     internal fun placeWidgetInGrid(id:Int,slot:Int):Boolean{
         if(workspace.locked)return false
@@ -1679,16 +1706,25 @@ class HomeActivity : Activity() {
         val tiles=widgetTiles(records,cellDp())
         val (w,h)=workspaceArea(cellDp())
         val plan=widgetDesktop(w,h,cellDp(),tiles.map{if(it.id==id)it.copy(anchor=slot)else it})
-        if(plan.grid.none{it.id==id}||plan.ids()!=tiles.map{it.id}.toSet())return false
+        val before=widgetDesktop(w,h,cellDp(),tiles)
+        if(plan.grid.none{it.id==id}||!WidgetPlacementPolicy.accept(before,plan,tiles.map{it.id}.toSet(),id))return false
         if(!widgetShelf.update(record.at(orientation(),slot)))return false
         currentFolder=Workspace.ROOT
         render()
         return true
     }
-    private fun closeInlineEditor(resumeRefresh:Boolean=true){
+    private fun closeInlineEditor(resumeRefresh:Boolean=true,restoreScroll:Boolean=true){
         inlineEditLayer?.let{layer->(layer.parent as? ViewGroup)?.removeView(layer)}
-        inlineRootAccessibility?.let{if(::root.isInitialized)root.importantForAccessibility=it}
+        if(::root.isInitialized){
+            inlineRootAccessibility?.let{root.importantForAccessibility=it}
+            inlineRootFocusability?.let{root.descendantFocusability=it}
+        }
+        if(restoreScroll)inlineScrollOffset?.let{widgetScrollGrid?.scrollTo(0,it)}
+        inlinePreviousFocus?.takeIf{it.isAttachedToWindow&&it.isShown}?.requestFocus()
         inlineRootAccessibility=null
+        inlineRootFocusability=null
+        inlinePreviousFocus=null
+        inlineScrollOffset=null
         inlineEditLayer=null
         inlineEditor=null
         if(resumeRefresh&&refreshAfterGesture){refreshAfterGesture=false;refresh()}
@@ -1733,6 +1769,7 @@ class HomeActivity : Activity() {
         if(initial.slots(logical.columns).last()>=logical.capacity)return false
         val horizontal=info.resizeMode and android.appwidget.AppWidgetProviderInfo.RESIZE_HORIZONTAL!=0
         val vertical=info.resizeMode and android.appwidget.AppWidgetProviderInfo.RESIZE_VERTICAL!=0
+        inlineScrollOffset=scroll?.scrollY
         if(scroll!=null&&WindowHitBounds.visible(window.decorView,host)==null)
             scroll.scrollTo(0,host.top)
         fun candidate(rect:WidgetGridCell):WidgetRecord?{
@@ -1741,8 +1778,7 @@ class HomeActivity : Activity() {
             val next=record.at(o,rect.anchor).withHeight(o,if(rect.rows==initial.rows)(if(o==Orientation.PORTRAIT)record.portraitHeight else record.landscapeHeight)else height)
                 .withSpan(o,if(rect.columns==initial.columns)record.span(o)else rect.columns)
             val plan=widgetDesktop(w,h,cell,tiles.map{if(it.id==id)widgetTile(next,info,cell)else it})
-            return next.takeIf{plan.ids()==layout.ids()&&plan.grid.firstOrNull{it.id==id}==rect&&
-                plan.grid.map{it.id}.containsAll(layout.grid.map{it.id})&&plan.metrics==layout.metrics}
+            return next.takeIf{WidgetPlacementPolicy.accept(layout,plan,layout.ids(),id)&&plan.grid.firstOrNull{it.id==id}==rect&&plan.metrics==layout.metrics}
         }
         fun geometry():WidgetInlineGeometry?{
             if(host.parent!==content||content.width<=0)return null
@@ -1772,6 +1808,10 @@ class HomeActivity : Activity() {
         }
         inlineEditLayer=layer;inlineEditor=editor
         inlineRootAccessibility=root.importantForAccessibility
+        inlineRootFocusability=root.descendantFocusability
+        inlinePreviousFocus=root.findFocus()
+        root.findFocus()?.clearFocus()
+        root.descendantFocusability=ViewGroup.FOCUS_BLOCK_DESCENDANTS
         root.importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         editor.contentDescription=getString(R.string.widget_inline_hint)+" "+getString(R.string.widget_keyboard_hint)
         layer.addView(editor,FrameLayout.LayoutParams(-1,-1))
@@ -1793,16 +1833,19 @@ class HomeActivity : Activity() {
             val current=widgetShelf.records()
             val next=if(editor.valid&&!workspace.locked&&orientation()==o&&fixedRequested()==fixed&&
                 cellDp()==cell&&w==nowW&&h==nowH&&current==records)candidate(rect)else null
-            val live=if(next!=null){
+            val liveInfo=widgetShelf.info(id)
+            val live=if(next!=null&&liveInfo!=null&&liveInfo.provider==info.provider&&
+                WidgetGridDraft.resizeAllowed(initial,rect,
+                    liveInfo.resizeMode and android.appwidget.AppWidgetProviderInfo.RESIZE_HORIZONTAL!=0,
+                    liveInfo.resizeMode and android.appwidget.AppWidgetProviderInfo.RESIZE_VERTICAL!=0)){
                 val plan=widgetDesktop(nowW,nowH,cell,widgetTiles(current.map{if(it.id==id)next else it},cell))
-                plan.grid.firstOrNull{it.id==id}==rect&&plan.ids()==layout.ids()&&
-                    plan.grid.map{it.id}.containsAll(layout.grid.map{it.id})&&plan.metrics==layout.metrics
+                plan.grid.firstOrNull{it.id==id}==rect&&WidgetPlacementPolicy.accept(layout,plan,layout.ids(),id)&&plan.metrics==layout.metrics
             }else false
             if(next==null||!live||!widgetShelf.update(next)){
                 describe(rect,false);documentMessage(R.string.widget_no_space);return@setOnClickListener
             }
             val offset=scroll?.scrollY ?: 0
-            closeInlineEditor(false)
+            closeInlineEditor(false,restoreScroll=false)
             render()
             widgetScrollGrid?.let{grid->grid.post{grid.scrollTo(0,offset)}}
             if(refreshAfterGesture){refreshAfterGesture=false;refresh()}
@@ -1843,14 +1886,14 @@ class HomeActivity : Activity() {
                 .withSpan(o,if(rect.columns==initial.columns)record.span(o)else rect.columns)
             val changed=tiles.map{if(it.id==id)widgetTile(candidate,info,cell)else it}
             val plan=widgetDesktop(w,h,cell,changed)
-            return candidate.takeIf{plan.ids()==layout.ids()&&plan.grid.firstOrNull{it.id==id}==rect&&
-                plan.grid.map{it.id}.containsAll(layout.grid.map{it.id})&&plan.metrics==layout.metrics}
+            return candidate.takeIf{WidgetPlacementPolicy.accept(layout,plan,layout.ids(),id)&&plan.grid.firstOrNull{it.id==id}==rect&&plan.metrics==layout.metrics}
         }
         var draft=initial
         var valid=true
         val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(16),dp(8),dp(16),dp(8))}
         box.addView(text(getString(R.string.widget_grid_edit_hint)))
-        val status=text("").apply{gravity=Gravity.CENTER}
+        val status=text(getString(R.string.widget_grid_coordinates,initial.anchor/layout.metrics.columns+1,
+            initial.anchor%layout.metrics.columns+1,initial.columns,initial.rows)).apply{gravity=Gravity.CENTER}
         val editor=WidgetGridEditorView(this,previewMetrics,occupied,initial,horizontal,vertical){rect->
             draft=rect;valid=proposed(rect)!=null
             status.text=if(valid)getString(R.string.widget_grid_coordinates,rect.anchor/layout.metrics.columns+1,
@@ -1872,9 +1915,12 @@ class HomeActivity : Activity() {
                 val candidate=if(valid&&!workspace.locked&&fixedRequested()==fixed&&orientation()==o&&cellDp()==cell&&
                     nowW==w&&nowH==h&&current==records)proposed(draft)else null
                 val currentInfo=widgetShelf.info(id)
-                val live=if(candidate!=null&&currentInfo!=null){
+                val live=if(candidate!=null&&currentInfo!=null&&currentInfo.provider==info.provider&&
+                    WidgetGridDraft.resizeAllowed(initial,draft,
+                        currentInfo.resizeMode and android.appwidget.AppWidgetProviderInfo.RESIZE_HORIZONTAL!=0,
+                        currentInfo.resizeMode and android.appwidget.AppWidgetProviderInfo.RESIZE_VERTICAL!=0)){
                     val plan=widgetDesktop(nowW,nowH,cell,widgetTiles(current.map{if(it.id==id)candidate else it},cell))
-                    plan.grid.firstOrNull{it.id==id}==draft&&plan.ids()==layout.ids()&&plan.grid.map{it.id}.containsAll(layout.grid.map{it.id})
+                    plan.grid.firstOrNull{it.id==id}==draft&&WidgetPlacementPolicy.accept(layout,plan,layout.ids(),id)&&plan.metrics==layout.metrics
                 }else false
                 if(candidate==null||!live||!widgetShelf.update(candidate)){
                     documentMessage(R.string.widget_no_space);return@setOnClickListener
@@ -1892,38 +1938,40 @@ class HomeActivity : Activity() {
         val o=orientation()
         val (w,h)=workspaceArea(cellDp())
         val tiles=widgetTiles(records,cellDp())
-        val full=WorkspaceGeometry.measure(w,h,dp(cellDp()))
+        val cell=cellDp()
+        val full=WorkspaceGeometry.measure(w,h,dp(cell))
+        val before=widgetDesktop(w,h,cell,tiles)
         // Enumerate feasible anchors against the same geometry used by render().
         val choices=(0 until full.capacity.coerceAtMost(Workspace.MAX_SLOT+1)).mapNotNull{slot->
             val plan=widgetDesktop(w,h,cellDp(),tiles.map{if(it.id==id)it.copy(anchor=slot)else it})
             val placed=plan.grid.firstOrNull{it.id==id} ?: return@mapNotNull null
-            if(plan.ids()!=tiles.map{it.id}.toSet())return@mapNotNull null
+            if(!WidgetPlacementPolicy.accept(before,plan,tiles.map{it.id}.toSet(),id))return@mapNotNull null
             slot to getString(R.string.widget_grid_coordinates,slot/plan.metrics.columns+1,slot%plan.metrics.columns+1,placed.columns,placed.rows)
         }
         if(choices.isEmpty()){documentMessage(R.string.widget_no_space);return}
         AlertDialog.Builder(this).setTitle(R.string.widget_grid_place)
             .setSingleChoiceItems(choices.map{it.second}.toTypedArray(),choices.indexOfFirst{it.first==record.slot(o)}){d,n->
-                if(!workspace.locked&&fixedRequested()==fixed&&orientation()==o){
+                if(!workspace.locked&&fixedRequested()==fixed&&orientation()==o&&cellDp()==cell&&
+                    workspaceArea(cell)==(w to h)&&widgetShelf.records()==records){
                     if(!placeWidgetInGrid(id,choices[n].first))documentMessage(R.string.widget_no_space)
-                }
+                }else documentMessage(R.string.widget_no_space)
                 d.dismiss()
             }.setNegativeButton(android.R.string.cancel,null).show()
     }
-    private fun widgetEditFits(before:List<WidgetRecord>,after:List<WidgetRecord>):Boolean{
+    private fun widgetEditFits(before:List<WidgetRecord>,after:List<WidgetRecord>,editedId:Int?=null):Boolean{
         val (w,h)=workspaceArea(cellDp())
         val oldPlan=widgetDesktop(w,h,cellDp(),widgetTiles(before,cellDp()))
         val tiles=widgetTiles(after,cellDp())
         val plan=widgetDesktop(w,h,cellDp(),tiles)
         // Explicit edits cannot silently displace an already visible grid widget
         // or hide a bound provider. Passive screen changes may still use fallback.
-        return plan.ids()==tiles.map{it.id}.toSet()&&
-            plan.grid.map{it.id}.containsAll(oldPlan.grid.map{it.id})
+        return WidgetPlacementPolicy.accept(oldPlan,plan,tiles.map{it.id}.toSet(),editedId)
     }
     private fun changeWidget(record:WidgetRecord){
         if(workspace.locked)return
         val records=widgetShelf.records()
         if(records.none{it.id==record.id})return
-        if(!widgetEditFits(records,records.map{if(it.id==record.id)record else it})){
+        if(!widgetEditFits(records,records.map{if(it.id==record.id)record else it},record.id)){
             documentMessage(R.string.widget_no_space);return
         }
         if(!widgetShelf.update(record))documentMessage(R.string.widget_failed)
@@ -3237,12 +3285,13 @@ class HomeActivity : Activity() {
             val slop=ViewConfiguration.get(this).scaledTouchSlop
             if(kotlin.math.abs(dx)>slop||kotlin.math.abs(dy)>slop)cancelHold()
             val rootTop=WindowHitBounds.origin(window.decorView,root)?.second ?: 0f
-            val top=downY>=rootTop+root.paddingTop&&downY<=rootTop+root.paddingTop+dp(60)
+            val scrollCanReturn=(widgetScrollGrid?.canScrollVertically(-1)==true||recycledGrid?.canScrollVertically(-1)==true)
+            val top=!scrollCanReturn&&downY>=rootTop+root.paddingTop&&downY<=rootTop+root.paddingTop+dp(60)
             val e=downEntry
             when{
                 e!=null&&!workspace.locked&&dx< -dp(18)&&-dx>kotlin.math.abs(dy)*1.35f->{beginDrag(e,true);return true}
                 e?.kind==Kind.FOLDER&&folderAccess(e.id).continuous&&dy< -dp(26)&&-dy>kotlin.math.abs(dx)*1.35f->{beginQuick(e);updateQuick(x,y);return true}
-                WorkspaceGeometry.searchSwipe(currentFolder==Workspace.ROOT,top,downBlank,dx,dy,dp(32).toFloat())->{cancelChild();gestureClaimed=true;search();return true}
+                WorkspaceGeometry.searchSwipe(currentFolder==Workspace.ROOT,top,downBlank&&!scrollCanReturn,dx,dy,dp(32).toFloat())->{cancelChild();gestureClaimed=true;search();return true}
                 currentFolder==Workspace.ROOT&&dx>dp(42)&&dx>kotlin.math.abs(dy)*1.5f->{cancelChild();gestureClaimed=true;showSettings();return true}
             }
         }

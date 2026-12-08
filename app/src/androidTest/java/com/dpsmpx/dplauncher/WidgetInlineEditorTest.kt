@@ -38,6 +38,26 @@ class WidgetInlineEditorTest{
             assertEquals(2,view.draft.rows)
         }
     }
+    @Test fun keyboardBoundaryConsumesArrowAndRevealsOffscreenDraft(){
+        val inst=InstrumentationRegistry.getInstrumentation()
+        inst.runOnMainSync{
+            val initial=WidgetGridCell(1,0,2,2)
+            val metrics=GridMetrics(6,30,50,0)
+            var top=0f
+            var scrolled=0
+            val view=WidgetInlineEditorView(inst.targetContext,initial,false,false,
+                {WidgetInlineGeometry(0f,top,600f,RectF(0f,0f,600f,150f),metrics)},
+                {delta->scrolled+=delta;top-=delta}){true}
+            view.layout(0,0,600,150)
+            assertTrue(view.isFocusableInTouchMode)
+            assertTrue(view.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN,android.view.KeyEvent.KEYCODE_DPAD_LEFT)))
+            assertEquals(initial,view.draft)
+            repeat(3){assertTrue(view.performAccessibilityAction(R.id.widget_move_down_access,null))}
+            assertEquals(18,view.draft.anchor)
+            assertEquals(100,scrolled)
+            assertFalse(view.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN,android.view.KeyEvent.KEYCODE_TAB)))
+        }
+    }
     @Test fun liveCoordinatesResizeCancelAndScrollOutside(){
         val inst=InstrumentationRegistry.getInstrumentation()
         inst.runOnMainSync{

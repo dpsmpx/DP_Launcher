@@ -3,6 +3,8 @@ package com.dpsmpx.dplauncher.core
 
 /** A gesture edits only a temporary cell rectangle. Persistence is a separate action. */
 object WidgetGridDraft{
+    fun resizeAllowed(initial:WidgetGridCell,next:WidgetGridCell,horizontal:Boolean,vertical:Boolean)=
+        initial.id==next.id&&(horizontal||initial.columns==next.columns)&&(vertical||initial.rows==next.rows)
     fun move(rect:WidgetGridCell,metrics:GridMetrics,dx:Int,dy:Int):WidgetGridCell{
         require(metrics.columns>=rect.columns&&metrics.rows>=rect.rows)
         val x=(rect.anchor%metrics.columns+dx).coerceIn(0,metrics.columns-rect.columns)

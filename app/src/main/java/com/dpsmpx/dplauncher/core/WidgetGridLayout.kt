@@ -39,3 +39,19 @@ object WidgetGridLayout{
         return result
     }
 }
+
+/** Explicit edits must preserve all non-target grid rectangles. An intentional
+ * unpin is the only edit allowed to remove its own existing grid rectangle. */
+object WidgetPlacementPolicy{
+    fun accept(before:WidgetDesktopLayout,after:WidgetDesktopLayout,expected:Set<Int>,
+        editedId:Int?=null,requireShelf:Boolean=false):Boolean{
+        if(after.ids()!=expected||!after.ids().containsAll(before.ids()))return false
+        if(requireShelf&&(editedId==null||after.shelf.none{row->row.cells.any{it.id==editedId}}||
+                after.grid.any{it.id==editedId}))return false
+        return before.grid.all{old->
+            if(old.id==editedId&&requireShelf)true
+            else if(old.id==editedId)after.grid.any{it.id==old.id}
+            else after.grid.any{it==old}
+        }
+    }
+}

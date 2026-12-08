@@ -42,6 +42,7 @@ internal class WidgetEditorAccessibility(private val view:View,private val metri
     }
     init{
         view.isFocusable=true
+        view.isFocusableInTouchMode=true
         view.importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_YES
         view.accessibilityDelegate=object:View.AccessibilityDelegate(){
             override fun onInitializeAccessibilityNodeInfo(host:View,info:AccessibilityNodeInfo){
@@ -69,8 +70,10 @@ internal class WidgetEditorAccessibility(private val view:View,private val metri
             }
             val step=steps.firstOrNull{it.dx==pair.first&&it.dy==pair.second&&it.resize==event.isShiftPressed}
                 ?: return@setOnKeyListener false
-            if(!supported(step))return@setOnKeyListener false
-            val target=next(step) ?: return@setOnKeyListener false
+            // Keep arrow keys in the active editor even at a boundary or
+            // on a non-resizable axis. Tab remains available for the toolbar.
+            if(!supported(step))return@setOnKeyListener true
+            val target=next(step) ?: return@setOnKeyListener true
             update(target);true
         }
     }

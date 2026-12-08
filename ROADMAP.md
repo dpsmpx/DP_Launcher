@@ -1,6 +1,6 @@
 # План развития DP Launcher
 
-Состояние исходников: 0.1.1 (системные жесты, проверка на реальных устройствах ожидается). Полная историческая последовательность инкрементов находится в [архиве разработки](docs/history/IMPLEMENTATION_LEDGER.md); исходные согласованные требования — в [ТЗ](RESEARCH_AND_REQUIREMENTS.md).
+Состояние исходников: 0.1.2-dev.54 (стабилизация после публичного prerelease 0.1.1). Полная историческая последовательность инкрементов находится в [архиве разработки](docs/history/IMPLEMENTATION_LEDGER.md); исходные согласованные требования — в [ТЗ](RESEARCH_AND_REQUIREMENTS.md).
 
 ## Реализовано в исходниках
 
@@ -96,3 +96,7 @@ CI №102 / QA №84 success (API26/35 по 80 тестов). Cold p95 498/553 m
 CI №103 / QA №85 success. Signed Android release №99 success: production APK v0.1.1 (versionCode 53) собран, обновление 52→53 с совпадающими сертификатами и ready HOME прошло на API26/35. Publish skipped по плану. Артефакт https://github.com/dpsmpx/DP_Launcher/actions/runs/48160251566/artifacts/16216060650. Следующий блок связывает проверку с точным SHA APK, baseline, исходным commit и run ID; publication повторно получает latest stable и требует evidence обеих API, отказывает при изменении baseline/артефакта. Python negative tests. Добавлен [чек-лист физической приёмки](docs/PHYSICAL_QA.md), все результаты ещё пустые. Новый подписанный кандидат ожидается без публикации.
 
 CI №104 / QA №86 success, Signed Android release №101 success (signed и production_upgrade API26/35), publish skipped. По явному запросу владельца запускается prerelease v0.1.1 (versionCode 53) через новый маркер publish-prerelease вместе с signed-candidate. Приложение не изменено; новый workflow повторно проверяет точный SHA, подпись, обновление и evidence. Прежняя стабильная v0.1.0 остаётся latest. Публикация ещё не подтверждена; физическая приёмка отдельно.
+
+## 0.1.2 — стабилизация после prerelease
+
+[v0.1.1](https://github.com/dpsmpx/DP_Launcher/releases/tag/v0.1.1) опубликован как prerelease, Android CI №105 / QA №87 / signed №103 success. Владелец сообщил об успешном обновлении с 0.1.0 встроенной функцией и корректной работе; модель/условия и сохранность всех данных не зафиксированы. Разработка теперь пакетами 10–20 связанных задач перед одним CI. Первый пакет: общая политика сохранения видимых bindings и нетронутых grid rects при добавлении/перемещении/возврате на shelf/редактировании; проверка актуальных provider axes/geometry/records при сохранении; блокировка underlying focus, восстановление accessibility/focus и scroll offset на cancel, focus in touch mode, удержание стрелок в редакторе и reveal draft, отмена незавершённых касаний при detach, начальный статус модального редактора, поиск не перехватывает вертикальный возврат прокрученной сетки. JVM и Android регрессии. Новый CI ожидается. Не публиковать dev автоматически; физическая приёмка отдельно.

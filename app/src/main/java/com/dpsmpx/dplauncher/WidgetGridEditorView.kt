@@ -74,6 +74,7 @@ internal class WidgetGridEditorView(context:Context,private val metrics:GridMetr
     override fun onTouchEvent(event:MotionEvent):Boolean{
         when(event.actionMasked){
             MotionEvent.ACTION_DOWN->{
+                cancelGesture()
                 val box=rect(draft)
                 if(!box.contains(event.x,event.y))return true
                 start=draft;x0=event.x;y0=event.y;pointer=event.getPointerId(0)
@@ -84,7 +85,7 @@ internal class WidgetGridEditorView(context:Context,private val metrics:GridMetr
             MotionEvent.ACTION_MOVE,MotionEvent.ACTION_UP->{
                 val original=start ?: return true
                 val index=event.findPointerIndex(pointer)
-                if(index<0){update(original);start=null;pointer=-1;parent?.requestDisallowInterceptTouchEvent(false);return true}
+                if(index<0){cancelGesture();return true}
                 val dx=((event.getX(index)-x0)/unit()).roundToInt()
                 val dy=((event.getY(index)-y0)/unit()).roundToInt()
                 update(if(resizing)WidgetGridDraft.resize(original,metrics,dx,dy,horizontal,vertical)
@@ -94,10 +95,16 @@ internal class WidgetGridEditorView(context:Context,private val metrics:GridMetr
                     if(dx==0&&dy==0)performClick()
                 }
             }
-            MotionEvent.ACTION_CANCEL,MotionEvent.ACTION_POINTER_DOWN->{
-                start?.let(::update);start=null;pointer=-1;parent?.requestDisallowInterceptTouchEvent(false)
-            }
+            MotionEvent.ACTION_CANCEL,MotionEvent.ACTION_POINTER_DOWN->cancelGesture()
         }
         return true
+    }
+    private fun cancelGesture(){
+        start?.let(::update);start=null;pointer=-1;resizing=false
+        parent?.requestDisallowInterceptTouchEvent(false)
+    }
+    override fun onDetachedFromWindow(){
+        cancelGesture()
+        super.onDetachedFromWindow()
     }
 }

@@ -48,7 +48,20 @@ internal class WidgetInlineEditorView(context:Context,initial:WidgetGridCell,
         isClickable=true
         contentDescription=context.getString(R.string.widget_inline_hint)
     }
-    private val accessible=WidgetEditorAccessibility(this,{geometry()?.metrics},{draft},horizontal,vertical,{valid},::update)
+    private val accessible=WidgetEditorAccessibility(this,{geometry()?.metrics},{draft},horizontal,vertical,{valid}){next->
+        update(next)
+        revealDraft()
+    }
+    private fun revealDraft(){
+        val g=geometry() ?: return
+        val box=g.rect(draft)
+        val delta=when{
+            box.top<g.viewport.top -> box.top-g.viewport.top
+            box.bottom>g.viewport.bottom&&box.height()<=g.viewport.height() -> box.bottom-g.viewport.bottom
+            else -> 0f
+        }
+        if(delta!=0f){scrollByPixels(delta.roundToInt());invalidate()}
+    }
     private fun handle(g:WidgetInlineGeometry)=minOf(g.cellWidth*.7f,32*resources.displayMetrics.density)
     private fun update(next:WidgetGridCell){
         if(next!=draft){draft=next;valid=changed(next);accessible.changed()}
@@ -79,6 +92,7 @@ internal class WidgetInlineEditorView(context:Context,initial:WidgetGridCell,
         val g=geometry()
         when(event.actionMasked){
             MotionEvent.ACTION_DOWN->{
+                cancelGesture()
                 if(g==null||!g.viewport.contains(event.x,event.y))return true
                 pointer=event.getPointerId(0);x0=event.x;y0=event.y;lastY=y0;top0=g.top
                 val box=g.rect(draft)
@@ -109,6 +123,10 @@ internal class WidgetInlineEditorView(context:Context,initial:WidgetGridCell,
         return true
     }
     private fun cancelGesture(){
-        start?.let(::update);start=null;pointer=-1;scrolling=false
+        start?.let(::update);start=null;pointer=-1;scrolling=false;resizing=false
+    }
+    override fun onDetachedFromWindow(){
+        cancelGesture()
+        super.onDetachedFromWindow()
     }
 }
