@@ -293,6 +293,93 @@ class HomeGestureTest{
             if(oldHistory==null)ui.edit().remove("history").commit() else ui.edit().putString("history",oldHistory).commit()
         }
     }
+    /** Large synthetic folder catalog, not 2000 installed APKs. Diagnostic timings
+     * are main-thread preparation times, not display presentation or device SLA.
+     */
+    @Test fun largeFolderSearchAndGridRemainVirtualized(){
+        org.junit.Assume.assumeTrue(InstrumentationRegistry.getArguments().getString("dpDisposable")=="true")
+        assertTrue(Build.HARDWARE in listOf("ranchu","goldfish")||Build.FINGERPRINT.startsWith("generic"))
+        val inst=InstrumentationRegistry.getInstrumentation()
+        val ctx=inst.targetContext
+        val prefs=ctx.getSharedPreferences("contact_search",android.content.Context.MODE_PRIVATE)
+        val ui=ctx.getSharedPreferences("ui",android.content.Context.MODE_PRIVATE)
+        val oldMode=prefs.getString("mode",null)
+        val oldHistory=ui.getString("history",null)
+        val store=WorkspaceStore(ctx)
+        val original=store.load()
+        val fixture=store.decodeWorkspace(store.encodeWorkspace(original))
+        val parent=Workspace.newFolderId()
+        val token=java.util.UUID.randomUUID().toString().take(8)
+        val parentName="DpBulkContainer"+token
+        val prefix="DpBulkItem"+token
+        fun name(i:Int)=prefix+i.toString().padStart(4,'0')
+        assertTrue(fixture.createFolder(parent,parentName,Workspace.ROOT))
+        val children=(0 until 2000).map{i->
+            com.dpsmpx.dplauncher.core.Entry("folder:"+token+":"+i,com.dpsmpx.dplauncher.core.Kind.FOLDER,name(i),parent,i,i,folderModes=0)
+        }
+        assertTrue(fixture.restore(fixture.snapshot().map{if(it.id==parent)it.copy(folderModes=0)else it}+children,true))
+        fun await(label:String,condition:()->Boolean){
+            val deadline=SystemClock.uptimeMillis()+15000L
+            do{
+                inst.waitForIdleSync()
+                var met=false
+                inst.runOnMainSync{met=condition()}
+                if(met)return
+                SystemClock.sleep(50)
+            }while(SystemClock.uptimeMillis()<deadline)
+            fail(label)
+        }
+        try{
+            store.save(fixture)
+            assertTrue(prefs.edit().putString("mode","FOLDERS").commit())
+            exercise(false){activity->
+                val samples=mutableListOf<Long>()
+                inst.runOnMainSync{
+                    val field=activity.findViewById<EditText>(R.id.search_query)
+                    val list=activity.findViewById<ListView>(R.id.search_results)
+                    field.setText(prefix)
+                    assertEquals(2000,list.adapter.count)
+                    list.setSelection(1999)
+                }
+                await("Large result list scrolls without materializing all rows"){
+                    val list=activity.findViewById<ListView>(R.id.search_results)
+                    list.lastVisiblePosition==1999&&list.childCount in 1 until 2000
+                }
+                inst.runOnMainSync{
+                    val field=activity.findViewById<EditText>(R.id.search_query)
+                    val list=activity.findViewById<ListView>(R.id.search_results)
+                    for(i in 0 until 40){
+                        val start=SystemClock.elapsedRealtimeNanos()
+                        field.setText(name(i*49))
+                        samples.add((SystemClock.elapsedRealtimeNanos()-start)/1000)
+                        assertTrue(list.adapter.count>=1)
+                        val first=list.adapter.getView(0,null,list)
+                        assertNotNull("Exact folder must rank first",findText(first,name(i*49)))
+                    }
+                    field.setText(parentName)
+                    assertEquals(1,list.adapter.count)
+                    field.onEditorAction(EditorInfo.IME_ACTION_GO)
+                }
+                await("Large folder grid is laid out"){
+                    val grid=find(activity.window.decorView,GridView::class.java)
+                    grid!=null&&grid.count>=2000&&grid.childCount in 1 until 2000
+                }
+                inst.runOnMainSync{
+                    find(activity.window.decorView,GridView::class.java)!!.setSelection(1999)
+                }
+                await("Last folder cell is reachable"){
+                    val grid=find(activity.window.decorView,GridView::class.java)
+                    grid!=null&&grid.firstVisiblePosition<=1999&&grid.lastVisiblePosition>=1999&&grid.childCount in 1 until 2000
+                }
+                val sorted=samples.sorted()
+                android.util.Log.i("DPLauncherScale","entries=2000 query_samples=${sorted.size} query_p95_us=${sorted[37]} query_max_us=${sorted.last()} process_pss_kib=${android.os.Debug.getPss()}")
+            }
+        }finally{
+            store.save(original)
+            if(oldMode==null)prefs.edit().remove("mode").commit() else prefs.edit().putString("mode",oldMode).commit()
+            if(oldHistory==null)ui.edit().remove("history").commit() else ui.edit().putString("history",oldHistory).commit()
+        }
+    }
     @Test fun cancelledLongPressDragKeepsLayout(){
         val inst=InstrumentationRegistry.getInstrumentation()
         val ctx=inst.targetContext

@@ -63,6 +63,14 @@ jobs:
             adb shell wm dismiss-keyguard || true
             adb shell input keyevent 82 || true
             gradle --no-daemon :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.dpDisposable=true
+            mkdir -p app/build/reports/emulator-benchmark
+            adb logcat -d -s DPLauncherScale:I '*:S' > app/build/reports/emulator-benchmark/ui-scale.txt
+            if grep -q 'entries=2000 query_samples=' app/build/reports/emulator-benchmark/ui-scale.txt; then
+              echo '### Synthetic Android UI scale (not frame latency)' >> "$GITHUB_STEP_SUMMARY"
+              grep 'entries=2000 query_samples=' app/build/reports/emulator-benchmark/ui-scale.txt >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo '::warning::UI scale timing record unavailable'
+            fi
             DP_DISPOSABLE_EMULATOR=true bash scripts/emulator-benchmark.sh || echo '::warning::Emulator benchmark did not complete'
             if [ "${{ matrix.api }}" = 35 ] && [ "${{ contains(github.event.head_commit.message, '[docs-screenshots]') }}" = true ]; then DP_DISPOSABLE_EMULATOR=true bash scripts/readme-screenshots.sh || echo '::warning::README screenshots not captured'; fi
       - name: Upload real README screenshots
