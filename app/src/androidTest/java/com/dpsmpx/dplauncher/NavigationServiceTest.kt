@@ -3,6 +3,8 @@ package com.dpsmpx.dplauncher
 
 import android.Manifest
 import android.app.UiAutomation
+import android.app.KeyguardManager
+import android.os.PowerManager
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
@@ -56,6 +58,10 @@ class NavigationServiceTest{
             Build.HARDWARE in listOf("ranchu","goldfish")||Build.FINGERPRINT.startsWith("generic"))
         val inst=InstrumentationRegistry.getInstrumentation()
         val context=inst.targetContext
+        val power=context.getSystemService(PowerManager::class.java)
+        val keyguard=context.getSystemService(KeyguardManager::class.java)
+        assertTrue("Disposable emulator must start awake and unlocked",
+            power.isInteractive&&!keyguard.isKeyguardLocked&&!keyguard.isDeviceSecure)
         val automation=inst.getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES)
         fun shell(command:String):String=ParcelFileDescriptor.AutoCloseInputStream(automation.executeShellCommand(command))
             .bufferedReader().use{it.readText().trim()}
@@ -100,6 +106,16 @@ class NavigationServiceTest{
             fail(label)
         }
         fun setEnabled(value:Boolean){inst.runOnMainSync{NavigationPrefs.setEnabled(context,value)}}
+        var screenCycleStarted=false
+        var shadeOpened=false
+        fun wakeAndDismiss(){
+            shell("input keyevent KEYCODE_WAKEUP")
+            waitFor("Display must wake"){power.isInteractive}
+            shell("wm dismiss-keyguard")
+            // Non-secure disposable emulators may still show a swipe-only lock screen.
+            if(keyguard.isKeyguardLocked)shell("input keyevent 82")
+            waitFor("Non-secure emulator must unlock"){power.isInteractive&&!keyguard.isKeyguardLocked}
+        }
         fun launchProbe(){
             var previous:NavigationProbeActivity?=null
             inst.runOnMainSync{
@@ -261,6 +277,43 @@ class NavigationServiceTest{
             }
             setEnabled(true)
             waitFor("Resuming must reattach all overlays"){NavigationGestureService.active}
+            launchProbe()
+            // Open the real SystemUI panel, not a mock tile or launcher settings screen.
+            // Shell invocation is confined to CI; the released app never uses these commands.
+            shadeOpened=true
+            try{
+                shell("cmd statusbar expand-settings")
+                waitFor("Quick Settings must take focus from foreground probe"){
+                    !NavigationProbeActivity.focused&&NavigationGestureService.connected
+                }
+                shell("cmd statusbar collapse")
+                waitFor("Closing Quick Settings must restore focus and valid overlay zones"){
+                    NavigationProbeActivity.instance?.let{
+                        NavigationProbeActivity.resumed&&NavigationProbeActivity.focused&&zonesFitDisplay(it)
+                    }==true
+                }
+            }finally{
+                shell("cmd statusbar collapse")
+                shadeOpened=false
+            }
+            // Verify actual screen power transition, including no active touch strips
+            // while non-interactive. Never set or remove a device credential.
+            screenCycleStarted=true
+            shell("input keyevent KEYCODE_SLEEP")
+            waitFor("Screen off must detach all zones without revoking accessibility"){
+                !power.isInteractive&&NavigationGestureService.connected&&
+                    !NavigationGestureService.active&&NavigationGestureService.attachedZoneCount==0&&
+                    NavigationGestureService.zoneBounds.isEmpty()
+            }
+            wakeAndDismiss()
+            waitFor("Unlocked interactive display must restore the navigation overlays"){
+                NavigationGestureService.connected&&NavigationGestureService.active&&
+                    NavigationGestureService.zoneBounds.size==3
+            }
+            screenCycleStarted=false
+            launchProbe()
+            swipe(NavEdge.RIGHT)
+            waitFor("Back must still work after Quick Settings and screen cycle"){NavigationProbeActivity.instance==null}
             // Revoke only our service; any previous unrelated service setting is restored below.
             val remaining=existing.filterNot{ComponentName.unflattenFromString(it)==serviceComponent}
             // API 26 does not reliably clear the active service list with settings delete.
@@ -277,6 +330,11 @@ class NavigationServiceTest{
                 remaining.mapNotNull{ComponentName.unflattenFromString(it)}.toSet(),
                 components(read("enabled_accessibility_services")).mapNotNull{ComponentName.unflattenFromString(it)}.toSet())
         }finally{
+            // Even a failed lifecycle assertion must not leave the emulator asleep
+            // or SystemUI covering subsequent instrumentation tests.
+            if(shadeOpened)runCatching{shell("cmd statusbar collapse")}
+            if(screenCycleStarted)runCatching{wakeAndDismiss()}
+                .onFailure{android.util.Log.e("DPNavigationTest","Display cleanup failed",it)}
             inst.runOnMainSync{NavigationProbeActivity.instance?.finish()}
             setEnabled(false)
             try{
