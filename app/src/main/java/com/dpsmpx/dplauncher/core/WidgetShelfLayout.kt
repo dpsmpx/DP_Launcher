@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dplauncher.core
 
-data class WidgetRecord(val id:Int,val heightDp:Int=160,val half:Boolean=false){
+data class WidgetRecord(val id:Int,val heightDp:Int=160,val half:Boolean=false,
+                        val portraitSlot:Int?=null,val landscapeSlot:Int?=null){
     companion object{const val MAX_COUNT=4}
-    fun valid()=id>0&&heightDp in 96..320
+    fun valid()=id>0&&heightDp in 96..320&&listOfNotNull(portraitSlot,landscapeSlot).all{it in 0..Workspace.MAX_SLOT}
+    fun slot(o:Orientation)=if(o==Orientation.PORTRAIT)portraitSlot else landscapeSlot
+    fun at(o:Orientation,slot:Int?)=if(o==Orientation.PORTRAIT)copy(portraitSlot=slot)else copy(landscapeSlot=slot)
 }
-data class WidgetTile(val id:Int,val half:Boolean,val minWidth:Int,val minHeight:Int,val preferred:Int)
+data class WidgetTile(val id:Int,val half:Boolean,val minWidth:Int,val minHeight:Int,val preferred:Int,val anchor:Int?=null)
 data class WidgetCell(val id:Int,val span:Int)
 data class WidgetRow(val cells:List<WidgetCell>,val height:Int)
 

@@ -27,7 +27,11 @@ internal class WidgetBindingState(private val prefs:SharedPreferences){
             require(array.length()<=WidgetRecord.MAX_COUNT)
             (0 until array.length()).map{index->
                 val obj=array.getJSONObject(index)
-                WidgetRecord(obj.getInt("id"),obj.getInt("height"),obj.getBoolean("half")).also{require(it.valid())}
+                fun slot(key:String):Int?=if(!obj.has(key)||obj.isNull(key))null else{
+                    val value=obj.get(key);require(value is Int);value
+                }
+                WidgetRecord(obj.getInt("id"),obj.getInt("height"),obj.getBoolean("half"),
+                    slot("portraitSlot"),slot("landscapeSlot")).also{require(it.valid())}
             }.also{records->require(records.map{it.id}.distinct().size==records.size)}
         }
     }.getOrNull()
@@ -37,7 +41,10 @@ internal class WidgetBindingState(private val prefs:SharedPreferences){
     fun stage()=prefs.getInt("stage",0)
     fun pendingRecord()=WidgetRecord(pending(),160,prefs.getBoolean("pendingHalf",false))
     private fun encode(records:List<WidgetRecord>)=JSONArray().apply{
-        records.forEach{put(JSONObject().put("id",it.id).put("height",it.heightDp).put("half",it.half))}
+        records.forEach{record->put(JSONObject().put("id",record.id).put("height",record.heightDp).put("half",record.half).apply{
+            record.portraitSlot?.let{put("portraitSlot",it)}
+            record.landscapeSlot?.let{put("landscapeSlot",it)}
+        })}
     }.toString()
     private fun save(records:List<WidgetRecord>,clearPending:Boolean=false):Boolean{
         if(records.size>WidgetRecord.MAX_COUNT||records.any{!it.valid()}||records.map{it.id}.distinct().size!=records.size)return false

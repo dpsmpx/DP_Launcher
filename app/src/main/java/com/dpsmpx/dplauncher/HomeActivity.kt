@@ -116,6 +116,7 @@ class HomeActivity : Activity() {
     private var dockView:View?=null
     private val widgetShelf by lazy{WidgetShelf(this)}
     private var widgetView:View?=null
+    private val inlineWidgetViews=mutableListOf<View>()
     private var activityStarted=false
     private fun workspaceArea(cell:Int):Pair<Int,Int>{
         val metrics=PlatformWindow.current(this)
@@ -129,7 +130,7 @@ class HomeActivity : Activity() {
         val minimumWidth=maxOf(info.minWidth,targetWidth)
         val minimumHeight=maxOf(info.minHeight,targetHeight)
         val preferred=if(info.resizeMode and android.appwidget.AppWidgetProviderInfo.RESIZE_VERTICAL!=0)dp(record.heightDp) else minimumHeight
-        return WidgetTile(record.id,record.half,minimumWidth,minimumHeight,preferred)
+        return WidgetTile(record.id,record.half,minimumWidth,minimumHeight,preferred,record.slot(orientation()))
     }
     private fun widgetPlan(w:Int,h:Int,cell:Int,tiles:List<WidgetTile>):List<WidgetRow>{
         val metrics=WorkspaceGeometry.measure(w,h,dp(cell))
@@ -143,12 +144,29 @@ class HomeActivity : Activity() {
     private fun widgetTiles(records:List<WidgetRecord>,cell:Int)=records.mapNotNull{record->
         widgetShelf.info(record.id)?.let{widgetTile(record,it,cell)}
     }
-    private fun widgetRows(w:Int,h:Int,cell:Int)=widgetPlan(w,h,cell,widgetTiles(widgetShelf.records(),cell))
+    private fun widgetDesktop(w:Int,h:Int,cell:Int,tiles:List<WidgetTile>):WidgetDesktopLayout{
+        val size=dp(cell)
+        fun withShelf(rows:List<WidgetRow>)=WorkspaceGeometry.measure(w,h-rows.sumOf{it.height},size)
+        val anchored=tiles.filter{it.anchor!=null}
+        if(fixedRequested()&&anchored.isNotEmpty()){
+            val shelf=widgetPlan(w,h,cell,tiles.filter{it.anchor==null})
+            val metrics=withShelf(shelf)
+            if(workspace.fitsRoot(orientation(),metrics.capacity)){
+                val occupied=workspace.children(Workspace.ROOT,orientation(),visibleOnly=false).mapTo(hashSetOf()){it.slot(orientation())}
+                val grid=WidgetGridLayout.plan(w,metrics,dp(96),dp(320),occupied,anchored)
+                if(grid!=null)return WidgetDesktopLayout(shelf,grid,metrics)
+            }
+        }
+        // No app relocation or binding deletion when geometry or catalog changes.
+        // Fall back to the existing shelf; remember the requested anchors for later.
+        val shelf=widgetPlan(w,h,cell,tiles)
+        return WidgetDesktopLayout(shelf,emptyList(),withShelf(shelf))
+    }
+    private fun widgetDesktop(w:Int,h:Int,cell:Int)=widgetDesktop(w,h,cell,widgetTiles(widgetShelf.records(),cell))
     private fun widgetFits(records:List<WidgetRecord>,extra:WidgetTile?=null):Boolean{
         val (w,h)=workspaceArea(cellDp())
         val tiles=widgetTiles(records,cellDp())+listOfNotNull(extra)
-        val rows=widgetPlan(w,h,cellDp(),tiles)
-        return rows.flatMap{it.cells}.map{it.id}.toSet()==tiles.map{it.id}.toSet()
+        return widgetDesktop(w,h,cellDp(),tiles).ids()==tiles.map{it.id}.toSet()
     }
     private val badgeObserver:()->Unit={
         handler.post{
@@ -247,7 +265,7 @@ class HomeActivity : Activity() {
     }
     private fun gridMetrics(cell:Int=cellDp()):GridMetrics{
         val (w,h)=workspaceArea(cell)
-        return WorkspaceGeometry.measure(w,h-widgetRows(w,h,cell).sumOf{it.height},dp(cell))
+        return widgetDesktop(w,h,cell).metrics
     }
     private fun geometry(cell:Int=cellDp()):Pair<Int,Int> = gridMetrics(cell).let{it.columns to it.capacity}
     private fun capacityFor(folder:String)=if(folder==Workspace.ROOT)rootCapacity else Int.MAX_VALUE
@@ -452,7 +470,7 @@ class HomeActivity : Activity() {
             }
             addView(root,FrameLayout.LayoutParams(-1,-1))
         }
-        cells.clear();cellEntries=emptyMap();gridScroll=null;recycledGrid=null;settingsBody=null;dockView=null;widgetView=null
+        cells.clear();cellEntries=emptyMap();gridScroll=null;recycledGrid=null;settingsBody=null;dockView=null;widgetView=null;inlineWidgetViews.clear()
         setContentView(surface)
         val currentRoot=root
         fun applyStatusBar(){
@@ -549,8 +567,9 @@ class HomeActivity : Activity() {
         val renderStart=SystemClock.elapsedRealtime()
         searching=false;settings=false;resetRoot()
         val (areaWidth,areaHeight)=workspaceArea(cellDp())
-        val widgetRowsForRender=widgetRows(areaWidth,areaHeight,cellDp())
-        val metrics=WorkspaceGeometry.measure(areaWidth,areaHeight-widgetRowsForRender.sumOf{it.height},dp(cellDp()))
+        val widgetLayout=widgetDesktop(areaWidth,areaHeight,cellDp())
+        val widgetRowsForRender=widgetLayout.shelf
+        val metrics=widgetLayout.metrics
         val cols=metrics.columns
         val physicalCapacity=metrics.capacity
         rootCapacity=if(fixedRequested()&&workspace.fitsRoot(orientation(),physicalCapacity))physicalCapacity else Int.MAX_VALUE
@@ -636,7 +655,21 @@ class HomeActivity : Activity() {
         val count=if(fixed)rootCapacity else GridSlots.count(cols,if(desktop)metrics.rows else 2,last)
         if(fixed){
             val grid=GridLayout(this).apply{columnCount=cols}
+            val anchors=widgetLayout.grid.associateBy{it.anchor}
+            val covered=widgetLayout.grid.flatMap{it.slots(cols)}.toSet()
             for(i in 0 until count){
+                val widget=anchors[i]
+                if(widget!=null){
+                    val child=widgetShelf.view(widget.id) ?: text(getString(R.string.widget_unavailable))
+                    val lp=GridLayout.LayoutParams(GridLayout.spec(i/cols,widget.rows),
+                        GridLayout.spec(i%cols,widget.columns,widget.columns.toFloat())).apply{
+                        width=0;height=(0 until widget.rows).sumOf{metrics.heightAt(i+it*cols)}
+                    }
+                    grid.addView(child,lp)
+                    inlineWidgetViews.add(child)
+                    continue
+                }
+                if(i in covered)continue
                 val e=bySlot[i];val child=if(e==null) View(this) else icon(e)
                 val lp=GridLayout.LayoutParams(GridLayout.spec(i/cols),GridLayout.spec(i%cols,1f)).apply{width=0;height=metrics.heightAt(i)}
                 grid.addView(child,lp);cells[i]=child
@@ -1457,7 +1490,8 @@ class HomeActivity : Activity() {
             val info=widgetShelf.info(record.id)
             val name=info?.let{widgetShelf.label(it)} ?: getString(R.string.widget_unavailable)
             val width=getString(if(record.half)R.string.widget_half_width else R.string.widget_full_width)
-            "$name · $width"
+            val placement=if(record.slot(orientation())!=null)" · "+getString(R.string.widget_grid_requested) else ""
+            "$name · $width$placement"
         })
         AlertDialog.Builder(this).setTitle(R.string.widgets).setItems(labels.toTypedArray()){_,index->
             if(!workspace.locked){
@@ -1515,11 +1549,52 @@ class HomeActivity : Activity() {
                 })
             }
         }
+        if(info!=null&&fixedRequested())choices.add(R.string.widget_grid_place to {chooseWidgetPosition(id)})
+        if(record.slot(orientation())!=null)choices.add(R.string.widget_grid_shelf to {
+            if(!workspace.locked){
+                val current=widgetShelf.records().firstOrNull{it.id==id}
+                if(current!=null&&!widgetShelf.update(current.at(orientation(),null)))documentMessage(R.string.widget_failed)
+                render()
+            }
+        })
         if(index>0)choices.add(R.string.widget_move_up to {moveWidget(id,-1)})
         if(index<records.lastIndex)choices.add(R.string.widget_move_down to {moveWidget(id,1)})
         AlertDialog.Builder(this).setTitle(info?.let{widgetShelf.label(it)} ?: getString(R.string.widget_unavailable))
             .setItems(choices.map{getString(it.first)}.toTypedArray()){_,i->if(!workspace.locked)choices[i].second()}
             .setNegativeButton(android.R.string.cancel,null).show()
+    }
+    private fun chooseWidgetPosition(id:Int){
+        if(workspace.locked||!fixedRequested())return
+        val records=widgetShelf.records()
+        val record=records.firstOrNull{it.id==id} ?: return
+        val o=orientation()
+        val (w,h)=workspaceArea(cellDp())
+        val tiles=widgetTiles(records,cellDp())
+        val full=WorkspaceGeometry.measure(w,h,dp(cellDp()))
+        // Enumerate feasible anchors against the same geometry used by render().
+        val choices=(0 until full.capacity.coerceAtMost(Workspace.MAX_SLOT+1)).mapNotNull{slot->
+            val plan=widgetDesktop(w,h,cellDp(),tiles.map{if(it.id==id)it.copy(anchor=slot)else it})
+            val placed=plan.grid.firstOrNull{it.id==id} ?: return@mapNotNull null
+            if(plan.ids()!=tiles.map{it.id}.toSet())return@mapNotNull null
+            slot to getString(R.string.widget_grid_coordinates,slot/plan.metrics.columns+1,slot%plan.metrics.columns+1,placed.columns,placed.rows)
+        }
+        if(choices.isEmpty()){documentMessage(R.string.widget_no_space);return}
+        AlertDialog.Builder(this).setTitle(R.string.widget_grid_place)
+            .setSingleChoiceItems(choices.map{it.second}.toTypedArray(),choices.indexOfFirst{it.first==record.slot(o)}){d,n->
+                if(!workspace.locked&&fixedRequested()&&orientation()==o){
+                    val current=widgetShelf.records()
+                    val currentTiles=widgetTiles(current,cellDp())
+                    val (nowW,nowH)=workspaceArea(cellDp())
+                    val chosen=choices[n].first
+                    val plan=widgetDesktop(nowW,nowH,cellDp(),currentTiles.map{if(it.id==id)it.copy(anchor=chosen)else it})
+                    val existing=current.firstOrNull{it.id==id}
+                    if(existing==null||plan.grid.none{it.id==id}||plan.ids()!=currentTiles.map{it.id}.toSet()){
+                        documentMessage(R.string.widget_no_space)
+                    }else if(!widgetShelf.update(existing.at(o,chosen)))documentMessage(R.string.widget_failed)
+                    render()
+                }
+                d.dismiss()
+            }.setNegativeButton(android.R.string.cancel,null).show()
     }
     private fun changeWidget(record:WidgetRecord){
         if(workspace.locked)return
@@ -1703,7 +1778,7 @@ class HomeActivity : Activity() {
                 7->autoBackupMenu()
                 8->localBackups()
                 9->externalBackups()
-                10->AlertDialog.Builder(this).setMessage(R.string.wallpaper_archive_export_notice).setNegativeButton(android.R.string.cancel,null).setPositiveButton(android.R.string.ok){_,_->pickDocument(true,822,"application/zip","dp-wallpaper-media.zip")}.show()
+                10->AlertDialog.Builder(this).setMessage(R.string.wallpaper_archive_export_notice).setNegativeButton(android.R.string.cancel,null).setPositiveButton(android.R.string.ok){_,_->pickDocument(true,824,"application/zip","dp-wallpaper-media.zip")}.show()
                 11->if(!workspace.locked)pickDocument(false,823,"application/zip","")else documentMessage(R.string.backup_locked)
             }
         }.show()
@@ -1733,9 +1808,9 @@ class HomeActivity : Activity() {
         if(requestCode==WidgetShelf.BIND_REQUEST||requestCode==WidgetShelf.CONFIG_REQUEST){
             widgetResult(requestCode,resultCode,data);return
         }
-        if(requestCode==822||requestCode==823){
+        if(requestCode==824||requestCode==823){
             if(resultCode==RESULT_OK&&!loadFailed)data?.data?.let{uri->
-                if(requestCode==822)documentTask({WallpaperMediaArchive(this).export(uri)}){documentMessage(R.string.backup_saved)}
+                if(requestCode==824)documentTask({WallpaperMediaArchive(this).export(uri)}){documentMessage(R.string.backup_saved)}
                 else if(!workspace.locked)importWallpaperArchive(uri)
             }
             return
@@ -2786,7 +2861,8 @@ class HomeActivity : Activity() {
         if(loadFailed||!::root.isInitialized)return super.dispatchTouchEvent(ev)
         if(ev.actionMasked==MotionEvent.ACTION_DOWN){
             clearGesture();swallowGestureTail=false
-            if(searching||settings||!ready||widgetView?.let{visibleAt(it,ev.x,ev.y)}==true)return super.dispatchTouchEvent(ev)
+            if(searching||settings||!ready||widgetView?.let{visibleAt(it,ev.x,ev.y)}==true||
+                inlineWidgetViews.any{visibleAt(it,ev.x,ev.y)})return super.dispatchTouchEvent(ev)
             tracking=true;pointer=ev.getPointerId(0)
             downX=ev.x;downY=ev.y
             lastX=downX;lastY=downY;downAt=ev.downTime;downEntry=entryAt(downX,downY)

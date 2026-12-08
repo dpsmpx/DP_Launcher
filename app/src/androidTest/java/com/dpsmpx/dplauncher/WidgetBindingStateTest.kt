@@ -52,6 +52,29 @@ class WidgetBindingStateTest{
             assertTrue(state.clearActive(92));assertEquals(listOf(WidgetRecord(91,192,false)),open().records())
         }
     }
+    @Test fun gridAnchorsPersistIndependentlyAndLegacyDefaultsToShelf(){
+        isolated{prefs,open->
+            assertTrue(prefs.edit().putString("records","[{\"id\":12,\"height\":160,\"half\":true}]").commit())
+            val before=open().records().single()
+            assertNull(before.portraitSlot);assertNull(before.landscapeSlot)
+            val placed=before.at(com.dpsmpx.dplauncher.core.Orientation.PORTRAIT,24)
+                .at(com.dpsmpx.dplauncher.core.Orientation.LANDSCAPE,5)
+            assertTrue(open().update(placed))
+            assertEquals(placed,open().records().single())
+            assertFalse(open().update(placed.copy(portraitSlot=-1)))
+            assertTrue(open().update(placed.at(com.dpsmpx.dplauncher.core.Orientation.PORTRAIT,null)))
+            assertNull(open().records().single().portraitSlot)
+            assertEquals(5,open().records().single().landscapeSlot)
+        }
+    }
+    @Test fun corruptGridAnchorIsNotSilentlyOverwritten(){
+        isolated{prefs,open->
+            val raw="[{\"id\":12,\"height\":160,\"half\":true,\"portraitSlot\":-1}]"
+            assertTrue(prefs.edit().putString("records",raw).commit())
+            assertFalse(open().update(WidgetRecord(12)))
+            assertEquals(raw,prefs.getString("records",null))
+        }
+    }
     @Test fun corruptRecordsCannotBeOverwritten(){
         isolated{prefs,open->
             assertTrue(prefs.edit().putString("records","not json").commit())

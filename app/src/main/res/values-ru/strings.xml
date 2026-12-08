@@ -203,6 +203,10 @@
     <string name="widget_half_width">Половина ширины</string>
     <string name="widget_move_up">Переместить раньше</string>
     <string name="widget_move_down">Переместить позже</string>
+    <string name="widget_grid_requested">Выбрана позиция в сетке</string>
+    <string name="widget_grid_place">Разместить в фиксированной сетке</string>
+    <string name="widget_grid_shelf">Вернуть в область виджетов</string>
+    <string name="widget_grid_coordinates">Строка %1$d, столбец %2$d · %3$d × %4$d ячеек</string>
     <string name="widget_limit">Поддерживается до четырёх виджетов рабочего стола.</string>
     <string name="performance_first_ready">Первый готовый рабочий стол перед отрисовкой (от создания Activity)</string>
     <string name="individual_icons">Индивидуальные иконки приложений</string>
