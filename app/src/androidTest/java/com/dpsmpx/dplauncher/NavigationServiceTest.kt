@@ -296,17 +296,35 @@ class NavigationServiceTest{
                         it.editor.text.toString()=="Rotation IME"
                 }==true
             }
-            // IME restoration is OEM-dependent. If still visible, Back must
-            // dismiss it before a second Back closes the rotated probe.
-            var rotatedIme=false
-            inst.runOnMainSync{rotatedIme=NavigationProbeActivity.instance?.let{imeVisible(it)}==true}
-            swipe(NavEdge.RIGHT)
-            if(rotatedIme){
-                waitFor("Back must dismiss the restored IME after rotation"){
-                    NavigationProbeActivity.instance?.let{!imeVisible(it)&&it.editor.text.toString()=="Rotation IME"}==true
-                }
+            // IME insets can change while the rotated window is settling. Do not
+            // infer the outcome of Back from a pre-swipe snapshot of the IME.
+            fun rotatedBack(){
+                var before=0L
+                inst.runOnMainSync{before=NavigationGestureService.actionSequence}
                 swipe(NavEdge.RIGHT)
+                waitFor("Rotated right-edge swipe must dispatch accepted BACK"){
+                    NavigationGestureService.actionSequence>before&&
+                        NavigationGestureService.lastAction==NavAction.BACK&&NavigationGestureService.lastActionAccepted
+                }
             }
+            rotatedBack()
+            waitFor("First rotated Back must finish the probe or dismiss IME"){
+                val probe=NavigationProbeActivity.instance
+                probe==null||probe.isFinishing||(!imeVisible(probe)&&probe.editor.text.toString()=="Rotation IME")
+            }
+            // Give the Activity transition time to complete before deciding if
+            // a second accepted Back is needed. Never retry a rejected gesture.
+            SystemClock.sleep(500)
+            var needsSecond=false
+            inst.runOnMainSync{
+                val probe=NavigationProbeActivity.instance
+                needsSecond=probe!=null&&!probe.isFinishing
+                if(needsSecond){
+                    assertEquals("Rotation IME",probe!!.editor.text.toString())
+                    assertFalse("First Back must leave IME hidden",imeVisible(probe))
+                }
+            }
+            if(needsSecond)rotatedBack()
             waitFor("Right-edge Back must work after rotation"){NavigationProbeActivity.instance==null}
             launchProbe()
             var sequence=0L

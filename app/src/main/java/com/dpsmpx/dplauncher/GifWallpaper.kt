@@ -16,7 +16,6 @@ import com.dpsmpx.dplauncher.core.GifInfo
 import com.dpsmpx.dplauncher.core.WallpaperConfig
 import java.io.File
 import java.util.UUID
-import java.util.concurrent.Executors
 
 /** Explicitly imported local GIF only. No persisted external URI or media permission. */
 internal object GifWallpaperStore{
@@ -85,21 +84,31 @@ internal class GifPlayback(private val context:Context,private val changed:()->U
     private var pending:java.util.concurrent.Future<*>?=null
     var frame:GifFrame?=null
         private set
+    val loading:Boolean get()=pending!=null
     fun select(id:String?){
         if(requested==id)return
         clear();requested=id
         if(id==null)return
         val token=generation
         pending=worker.submit{
-            val decoded=runCatching{GifFrame.decode(GifWallpaperStore.read(context,id))}.getOrNull()
-            main.post{
+            val decoded=runCatching{
+                check(!Thread.currentThread().isInterrupted)
+                val bytes=GifWallpaperStore.read(context,id)
+                check(!Thread.currentThread().isInterrupted)
+                GifFrame.decode(bytes)
+            }.getOrNull()
+            if(!Thread.currentThread().isInterrupted)main.post{
                 if(token==generation){frame=decoded;pending=null;changed()}
             }
         }
     }
-    fun clear(){generation++;pending?.cancel(true);pending=null;requested=null;frame=null}
+    fun clear(){
+        if(requested==null&&pending==null&&frame==null)return
+        generation++;pending?.cancel(true);worker.purge();pending=null;requested=null;frame=null
+    }
     companion object{
-        private val worker=Executors.newSingleThreadExecutor()
+        private val worker=java.util.concurrent.ThreadPoolExecutor(1,1,0L,
+            java.util.concurrent.TimeUnit.MILLISECONDS,java.util.concurrent.LinkedBlockingQueue<Runnable>())
         private val main=Handler(Looper.getMainLooper())
     }
 }

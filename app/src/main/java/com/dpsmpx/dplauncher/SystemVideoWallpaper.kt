@@ -46,7 +46,8 @@ internal class SystemVideoPlayer(
             }
             mp.setOnInfoListener{current,what,_->
                 if(current===player&&what==MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START){
-                    cancelTimeout();rendered()
+                    if(!eligible())stop()
+                    else{cancelTimeout();rendered()}
                 }
                 false
             }
@@ -107,10 +108,16 @@ class DpVideoWallpaperService:WallpaperService(){
         }
         override fun onVisibilityChanged(visible:Boolean){this.visible=visible;if(!visible)fallbackColor=null;refresh()}
         override fun onSurfaceCreated(holder:SurfaceHolder){
-            super.onSurfaceCreated(holder);fallbackColor=null;holderSurface=holder.surface;ready=holder.surface.isValid;refresh()
+            super.onSurfaceCreated(holder)
+            player.stop();requested=null;failed=null;fallbackColor=null
+            // Android follows onSurfaceCreated with onSurfaceChanged. Wait for
+            // positive dimensions before allocating the decoder.
+            holderSurface=holder.surface;ready=false
         }
         override fun onSurfaceChanged(holder:SurfaceHolder,format:Int,width:Int,height:Int){
             super.onSurfaceChanged(holder,format,width,height)
+            // A Surface wrapper can be reused by Android with a different
+            // native buffer queue. Always respect the authoritative change.
             player.stop();requested=null;failed=null;fallbackColor=null
             holderSurface=holder.surface;ready=width>0&&height>0&&holder.surface.isValid;refresh()
         }

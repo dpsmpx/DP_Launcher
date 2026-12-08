@@ -15,7 +15,18 @@ object WallpaperPolicy{
         resourcesActive(visible,surfaceReady,interactive)&&config.solidColor==null
     fun animate(config:WallpaperConfig,visible:Boolean,surfaceReady:Boolean,interactive:Boolean,powerSave:Boolean)=
         mediaActive(config,visible,surfaceReady,interactive)&&!powerSave&&!config.still&&config.speed>0&&config.intensity>0
-    fun frameDelay(config:WallpaperConfig)= (1000L+config.bounded().fps-1)/config.bounded().fps
+    fun frameDelay(config:WallpaperConfig):Long{
+        val fps=config.fps.coerceIn(5,30)
+        return (1000L+fps-1)/fps
+    }
+    // GIF takes precedence over a DSL scene. During decoding keep a cheap
+    // static fallback; only load scene bitmaps when GIF is absent or failed.
+    fun sceneMediaActive(media:Boolean,gifLoading:Boolean,gifReady:Boolean)=media&&!gifLoading&&!gifReady
+    fun renderAnimated(config:WallpaperConfig,active:Boolean,powerSave:Boolean,
+        gifLoading:Boolean,gifAnimated:Boolean?,sceneAnimated:Boolean?):Boolean=
+        !gifLoading&&animate(config,active,active,active,powerSave)&&(gifAnimated ?: (sceneAnimated!=false))
+    // Bounded recovery after transient Surface lock failures; no busy loop.
+    fun surfaceRetryDelay(failures:Int):Long?=when(failures){1->100L;2->250L;3->500L;else->null}
     fun primitives(config:WallpaperConfig)= (config.bounded().intensity*24/100)
     fun phase(elapsedMs:Long,config:WallpaperConfig):Double{
         if(config.still||config.speed<=0)return 0.0

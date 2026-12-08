@@ -10,6 +10,38 @@ import org.junit.Test
 import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class WallpaperRendererTest{
+    @Test fun wallpaperPreferenceSignalsCoalesceAndStopCleanly(){
+        val inst=InstrumentationRegistry.getInstrumentation()
+        val context=inst.targetContext
+        val prefs=DpWallpaperSettings.prefs(context)
+        val key1="dpWallpaperQaSignalA"
+        val key2="dpWallpaperQaSignalB"
+        var callbacks=0
+        val signals=WallpaperSignals(context){callbacks++}
+        try{
+            inst.runOnMainSync{
+                signals.start()
+                prefs.edit().putString(key1,"one").putString(key2,"two").apply()
+                prefs.edit().putString(key1,"three").apply()
+                assertEquals(0,callbacks)
+            }
+            inst.waitForIdleSync()
+            inst.runOnMainSync{
+                assertEquals(1,callbacks)
+                prefs.edit().putString(key2,"four").apply()
+                signals.stop()
+            }
+            inst.waitForIdleSync()
+            inst.runOnMainSync{
+                assertEquals(1,callbacks)
+                prefs.edit().putString(key1,"five").apply()
+            }
+            inst.waitForIdleSync()
+            inst.runOnMainSync{assertEquals(1,callbacks)}
+        }finally{
+            inst.runOnMainSync{signals.stop();prefs.edit().remove(key1).remove(key2).apply()}
+        }
+    }
     @Test fun everyPresetAndPaletteRendersOpaqueFrame(){
         val bitmap=Bitmap.createBitmap(120,200,Bitmap.Config.ARGB_8888)
         try{

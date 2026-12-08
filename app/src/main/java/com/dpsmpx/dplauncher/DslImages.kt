@@ -10,7 +10,6 @@ import android.util.AtomicFile
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
-import java.util.concurrent.Executors
 
 /** Fixed local slots, never an arbitrary path or URI supplied by DSL. */
 internal object DslImageStore{
@@ -86,23 +85,32 @@ internal class DslImagePlayback(private val context:Context,private val changed:
     var images:Map<Int,Bitmap> = emptyMap()
         private set
     fun select(slots:Set<Int>){
-        val next=if(slots.isEmpty())null else slots to DslImageStore.revision(context)
+        val next=if(slots.isEmpty())null else slots.toSet() to DslImageStore.revision(context)
         if(key==next)return
         clear();key=next
         if(next==null)return
         val token=generation
         pending=worker.submit{
-            val loaded=next.first.mapNotNull{slot->DslImageStore.load(context,slot)?.let{slot to it}}.toMap()
-            main.post{
+            val loaded=linkedMapOf<Int,Bitmap>()
+            for(slot in next.first){
+                if(Thread.currentThread().isInterrupted)break
+                DslImageStore.load(context,slot)?.let{loaded[slot]=it}
+            }
+            if(Thread.currentThread().isInterrupted)loaded.values.forEach{it.recycle()}
+            else main.post{
                 if(token==generation){images=loaded;pending=null;changed()}
                 else loaded.values.forEach{it.recycle()}
             }
         }
     }
     // Previously drawn hardware frames can hold the bitmap; release references, not recycle.
-    fun clear(){generation++;pending?.cancel(true);pending=null;key=null;images=emptyMap()}
+    fun clear(){
+        if(key==null&&pending==null&&images.isEmpty())return
+        generation++;pending?.cancel(true);worker.purge();pending=null;key=null;images=emptyMap()
+    }
     companion object{
-        private val worker=Executors.newSingleThreadExecutor()
+        private val worker=java.util.concurrent.ThreadPoolExecutor(1,1,0L,
+            java.util.concurrent.TimeUnit.MILLISECONDS,java.util.concurrent.LinkedBlockingQueue<Runnable>())
         private val main=Handler(Looper.getMainLooper())
     }
 }

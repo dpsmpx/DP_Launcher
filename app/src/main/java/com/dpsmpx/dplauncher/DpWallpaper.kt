@@ -198,9 +198,22 @@ internal class DpWallpaperRenderer{
 
 internal class WallpaperSignals(private val context:Context,private val changed:()->Unit){
     private val prefs=DpWallpaperSettings.prefs(context)
-    private val listener=SharedPreferences.OnSharedPreferenceChangeListener{_,key->if(DpWallpaperSettings.relevant(key))changed()}
-    private val receiver=object:BroadcastReceiver(){override fun onReceive(context:Context,intent:Intent){changed()}}
+    private val handler=Handler(Looper.getMainLooper())
     private var registered=false
+    private val dispatch=Runnable{if(registered)changed()}
+    private val listener=SharedPreferences.OnSharedPreferenceChangeListener{_,key->
+        if(registered&&DpWallpaperSettings.relevant(key)){
+            handler.removeCallbacks(dispatch);handler.post(dispatch)
+        }
+    }
+    private val receiver=object:BroadcastReceiver(){
+        override fun onReceive(context:Context,intent:Intent){
+            // Screen-off/power changes stop media immediately rather than
+            // waiting for an already queued preference refresh.
+            handler.removeCallbacks(dispatch)
+            if(registered)changed()
+        }
+    }
     fun start(){
         if(registered)return
         prefs.registerOnSharedPreferenceChangeListener(listener)
@@ -213,7 +226,7 @@ internal class WallpaperSignals(private val context:Context,private val changed:
     }
     fun stop(){
         if(!registered)return
-        registered=false;prefs.unregisterOnSharedPreferenceChangeListener(listener)
+        registered=false;handler.removeCallbacks(dispatch);prefs.unregisterOnSharedPreferenceChangeListener(listener)
         runCatching{context.unregisterReceiver(receiver)}
     }
 }
@@ -225,7 +238,7 @@ internal class DpWallpaperView(context:Context,private val previewScene:Wallpape
     private val nextFrame=Runnable{invalidate()}
     private val power=context.getSystemService(PowerManager::class.java)
     private fun readConfig()=DpWallpaperSettings.read(context).let{if(previewScene!=null)it.copy(solidColor=null) else if(VideoWallpaperStore.selected(context)!=null)it.copy(still=true) else it}
-    private val gif=GifPlayback(context.applicationContext){invalidate()}
+    private val gif=GifPlayback(context.applicationContext){refreshGif();if(active())invalidate()}
     private val assets=DslImagePlayback(context.applicationContext){invalidate()}
     private var config=readConfig()
     private var scene=previewScene ?: DpWallpaperSettings.scene(context)
@@ -236,8 +249,8 @@ internal class DpWallpaperView(context:Context,private val previewScene:Wallpape
     private fun refreshGif(){
         if(!active()){suspendFrames();return}
         val media=WallpaperPolicy.mediaActive(config,true,true,true)
-        assets.select(if(media)scene?.imageSlots.orEmpty() else emptySet())
         gif.select(if(media&&previewScene==null)GifWallpaperStore.selected(context) else null)
+        assets.select(if(WallpaperPolicy.sceneMediaActive(media,gif.loading,gif.frame!=null))scene?.imageSlots.orEmpty() else emptySet())
     }
     private val signals=WallpaperSignals(context){
         liveData.clear();config=readConfig();scene=previewScene ?: DpWallpaperSettings.scene(context)
@@ -256,10 +269,10 @@ internal class DpWallpaperView(context:Context,private val previewScene:Wallpape
         if(!shown){suspendFrames();return}
         val movie=gif.frame
         val savePower=power.isPowerSaveMode
-        val animate=WallpaperPolicy.animate(config,true,true,true,savePower)&&(movie?.animated ?: (scene?.animated!=false))
+        val animate=WallpaperPolicy.renderAnimated(config,shown,savePower,gif.loading,movie?.animated,scene?.animated)
         val elapsed=if(animate)SystemClock.elapsedRealtime() else 0L
         val privateVisible=privateHome&&shown&&hasWindowFocus()
-        val sources=if(config.solidColor==null&&movie==null&&shown)scene?.dataSources.orEmpty() else emptySet()
+        val sources=if(config.solidColor==null&&movie==null&&shown&&!gif.loading)scene?.dataSources.orEmpty() else emptySet()
         dataSignals.select(sources,privateVisible,shown)
         val snapshot=liveData.read(sources,privateVisible)
         if(movie!=null)movie.draw(canvas,config,elapsed) else renderer.draw(canvas,config,elapsed,scene,assets.images,snapshot.values,snapshot.conditions)
@@ -281,18 +294,19 @@ class DpWallpaperService:WallpaperService(){
         private var visible=false
         private var ready=false
         private var dead=false
+        private var surfaceFailures=0
         private val frame=Runnable{drawFrame()}
-        private val gif=GifPlayback(this@DpWallpaperService){requestFrame()}
+        private val gif=GifPlayback(this@DpWallpaperService){refreshGif();requestFrame()}
         private val assets=DslImagePlayback(this@DpWallpaperService){requestFrame()}
         private fun active()=!dead&&WallpaperPolicy.resourcesActive(visible,ready,power.isInteractive)
         private fun suspendFrames(){
-            handler.removeCallbacks(frame);dataSignals.stop();liveData.clear();assets.clear();gif.clear()
+            handler.removeCallbacks(frame);surfaceFailures=0;dataSignals.stop();liveData.clear();assets.clear();gif.clear()
         }
         private fun refreshGif(){
             if(!active()){suspendFrames();return}
             val media=WallpaperPolicy.mediaActive(config,true,true,true)
-            assets.select(if(media)scene?.imageSlots.orEmpty() else emptySet())
             gif.select(if(media)GifWallpaperStore.selected(this@DpWallpaperService) else null)
+            assets.select(if(WallpaperPolicy.sceneMediaActive(media,gif.loading,gif.frame!=null))scene?.imageSlots.orEmpty() else emptySet())
         }
         private val signals=WallpaperSignals(this@DpWallpaperService){
             liveData.clear();config=DpWallpaperSettings.read(this@DpWallpaperService);scene=DpWallpaperSettings.scene(this@DpWallpaperService);refreshGif();requestFrame()
@@ -315,16 +329,16 @@ class DpWallpaperService:WallpaperService(){
             dead=true;ready=false;visible=false;suspendFrames();signals.stop();super.onDestroy()
         }
         private fun requestFrame(){
-            handler.removeCallbacks(frame)
+            handler.removeCallbacks(frame);surfaceFailures=0
             if(active())handler.post(frame) else suspendFrames()
         }
         private fun drawFrame(){
             if(!active()){suspendFrames();return}
-            if(!surfaceHolder.surface.isValid)return
+            if(!surfaceHolder.surface.isValid){retrySurface();return}
             val movie=gif.frame
             val savePower=power.isPowerSaveMode
-            val animate=WallpaperPolicy.animate(config,true,true,true,savePower)&&(movie?.animated ?: (scene?.animated!=false))
-            val sources=if(config.solidColor==null&&movie==null)scene?.dataSources.orEmpty() else emptySet()
+            val animate=WallpaperPolicy.renderAnimated(config,true,savePower,gif.loading,movie?.animated,scene?.animated)
+            val sources=if(config.solidColor==null&&movie==null&&!gif.loading)scene?.dataSources.orEmpty() else emptySet()
             dataSignals.select(sources,false,true)
             val snapshot=liveData.read(sources,false)
             val success=runCatching{
@@ -334,10 +348,16 @@ class DpWallpaperService:WallpaperService(){
                 finally{surfaceHolder.unlockCanvasAndPost(canvas)}
                 true
             }.getOrDefault(false)
-            if(success&&active()){
+            if(!success){retrySurface();return}
+            surfaceFailures=0
+            if(active()){
                 if(animate)handler.postDelayed(frame,WallpaperPolicy.frameDelay(config))
                 else if(liveData.enabled(sources,false))handler.postDelayed(frame,WallpaperDataPolicy.refreshDelay(sources,false,savePower,System.currentTimeMillis()))
             }
+        }
+        private fun retrySurface(){
+            if(!active()){suspendFrames();return}
+            WallpaperPolicy.surfaceRetryDelay(++surfaceFailures)?.let{handler.postDelayed(frame,it)}
         }
     }
 }

@@ -34,6 +34,27 @@ class WallpaperPolicyTest{
         assertEquals(200L,WallpaperPolicy.frameDelay(WallpaperConfig(fps=-1)))
         assertEquals(0,WallpaperPolicy.primitives(WallpaperConfig(intensity=-20)))
     }
+    @Test fun gifSelectionSuppressesUnusedSceneMediaAndAnimation(){
+        for(media in listOf(false,true))for(loading in listOf(false,true))for(ready in listOf(false,true)){
+            assertEquals(media&&!loading&&!ready,WallpaperPolicy.sceneMediaActive(media,loading,ready))
+        }
+        val c=WallpaperConfig()
+        assertFalse(WallpaperPolicy.renderAnimated(c,true,false,true,null,true))
+        assertTrue(WallpaperPolicy.renderAnimated(c,true,false,false,null,true))
+        assertFalse(WallpaperPolicy.renderAnimated(c,true,false,false,false,true))
+        assertTrue(WallpaperPolicy.renderAnimated(c,true,false,false,true,false))
+        assertFalse(WallpaperPolicy.renderAnimated(c,true,true,false,true,true))
+        assertFalse(WallpaperPolicy.renderAnimated(c,false,false,false,true,true))
+        assertFalse(WallpaperPolicy.renderAnimated(c.copy(still=true),true,false,false,true,true))
+    }
+    @Test fun transientSurfaceRecoveryIsBounded(){
+        assertNull(WallpaperPolicy.surfaceRetryDelay(0))
+        assertEquals(100L,WallpaperPolicy.surfaceRetryDelay(1))
+        assertEquals(250L,WallpaperPolicy.surfaceRetryDelay(2))
+        assertEquals(500L,WallpaperPolicy.surfaceRetryDelay(3))
+        assertNull(WallpaperPolicy.surfaceRetryDelay(4))
+        assertNull(WallpaperPolicy.surfaceRetryDelay(Int.MAX_VALUE))
+    }
     @Test fun timePhaseIsBoundedAndStatic(){
         assertEquals(0.0,WallpaperPolicy.phase(Long.MAX_VALUE,WallpaperConfig(still=true)),0.0)
         assertTrue(WallpaperPolicy.phase(Long.MAX_VALUE,WallpaperConfig()) in 0.0..360.0)
