@@ -4,4 +4,12 @@
     <item type="id" name="search_query"/>
     <item type="id" name="search_mode"/>
     <item type="id" name="search_results"/>
+    <item type="id" name="widget_move_left"/>
+    <item type="id" name="widget_move_right"/>
+    <item type="id" name="widget_move_up_access"/>
+    <item type="id" name="widget_move_down_access"/>
+    <item type="id" name="widget_narrower"/>
+    <item type="id" name="widget_wider"/>
+    <item type="id" name="widget_shorter"/>
+    <item type="id" name="widget_taller"/>
 </resources>

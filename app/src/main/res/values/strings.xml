@@ -358,4 +358,13 @@
     <string name="search_hint_web">Query or address</string>
     <string name="search_hint_folders">Folder name</string>
     <string name="search_hint_shortcuts">Shortcut name</string>
+    <string name="widget_move_left">Move left</string>
+    <string name="widget_move_right">Move right</string>
+    <string name="widget_move_up_access">Move up</string>
+    <string name="widget_move_down_access">Move down</string>
+    <string name="widget_narrower">Reduce width</string>
+    <string name="widget_wider">Increase width</string>
+    <string name="widget_shorter">Reduce height</string>
+    <string name="widget_taller">Increase height</string>
+    <string name="widget_keyboard_hint">Arrow keys move; Shift plus arrow keys resize. Tab selects controls.</string>
 </resources>

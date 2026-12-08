@@ -121,6 +121,7 @@ class HomeActivity : Activity() {
     private val inlineWidgetHosts=mutableMapOf<Int,View>()
     private var inlineEditLayer:FrameLayout?=null
     private var inlineEditor:WidgetInlineEditorView?=null
+    private var inlineRootAccessibility:Int?=null
     private var activityStarted=false
     private fun workspaceArea(cell:Int):Pair<Int,Int>{
         val metrics=PlatformWindow.current(this)
@@ -1624,6 +1625,8 @@ class HomeActivity : Activity() {
     }
     private fun closeInlineEditor(resumeRefresh:Boolean=true){
         inlineEditLayer?.let{layer->(layer.parent as? ViewGroup)?.removeView(layer)}
+        inlineRootAccessibility?.let{if(::root.isInitialized)root.importantForAccessibility=it}
+        inlineRootAccessibility=null
         inlineEditLayer=null
         inlineEditor=null
         if(resumeRefresh&&refreshAfterGesture){refreshAfterGesture=false;refresh()}
@@ -1706,6 +1709,9 @@ class HomeActivity : Activity() {
             val valid=candidate(rect)!=null;describe(rect,valid);valid
         }
         inlineEditLayer=layer;inlineEditor=editor
+        inlineRootAccessibility=root.importantForAccessibility
+        root.importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        editor.contentDescription=getString(R.string.widget_inline_hint)+" "+getString(R.string.widget_keyboard_hint)
         layer.addView(editor,FrameLayout.LayoutParams(-1,-1))
         bar.addView(cancel,LinearLayout.LayoutParams(-2,-2))
         bar.addView(status,LinearLayout.LayoutParams(0,-2,1f))
@@ -1740,6 +1746,7 @@ class HomeActivity : Activity() {
             if(refreshAfterGesture){refreshAfterGesture=false;refresh()}
         }
         surface.addView(layer,FrameLayout.LayoutParams(-1,-1))
+        editor.requestFocus()
         return true
     }
     private fun editWidgetGrid(id:Int){
@@ -1788,12 +1795,14 @@ class HomeActivity : Activity() {
                 rect.anchor%layout.metrics.columns+1,rect.columns,rect.rows) else getString(R.string.widget_no_space)
             valid
         }
+        editor.contentDescription=getString(R.string.widget_grid_edit_hint)+" "+getString(R.string.widget_keyboard_hint)
         box.addView(editor,LinearLayout.LayoutParams(-1,dp(360)))
         box.addView(status)
         val dialog=AlertDialog.Builder(this).setTitle(R.string.widget_grid_edit).setView(box)
             .setPositiveButton(android.R.string.ok,null).setNegativeButton(android.R.string.cancel,null).create()
         editor.onValidityChanged={ok->dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.isEnabled=ok}
         dialog.setOnShowListener{
+            editor.requestFocus()
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
                 // Recheck the live provider, layout and records before committing a draft.
                 val (nowW,nowH)=workspaceArea(cellDp())

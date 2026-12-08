@@ -358,4 +358,13 @@
     <string name="search_hint_web">Запрос или адрес</string>
     <string name="search_hint_folders">Название папки</string>
     <string name="search_hint_shortcuts">Название ярлыка</string>
+    <string name="widget_move_left">Переместить влево</string>
+    <string name="widget_move_right">Переместить вправо</string>
+    <string name="widget_move_up_access">Переместить вверх</string>
+    <string name="widget_move_down_access">Переместить вниз</string>
+    <string name="widget_narrower">Уменьшить ширину</string>
+    <string name="widget_wider">Увеличить ширину</string>
+    <string name="widget_shorter">Уменьшить высоту</string>
+    <string name="widget_taller">Увеличить высоту</string>
+    <string name="widget_keyboard_hint">Стрелки перемещают, Shift со стрелками меняет размер. Tab выбирает элементы управления.</string>
 </resources>

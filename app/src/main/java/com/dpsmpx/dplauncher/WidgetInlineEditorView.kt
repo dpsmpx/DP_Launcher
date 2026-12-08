@@ -48,9 +48,10 @@ internal class WidgetInlineEditorView(context:Context,initial:WidgetGridCell,
         isClickable=true
         contentDescription=context.getString(R.string.widget_inline_hint)
     }
+    private val accessible=WidgetEditorAccessibility(this,{geometry()?.metrics},{draft},horizontal,vertical,{valid},::update)
     private fun handle(g:WidgetInlineGeometry)=minOf(g.cellWidth*.7f,32*resources.displayMetrics.density)
     private fun update(next:WidgetGridCell){
-        if(next!=draft){draft=next;valid=changed(next)}
+        if(next!=draft){draft=next;valid=changed(next);accessible.changed()}
         invalidate()
     }
     override fun onDraw(canvas:Canvas){

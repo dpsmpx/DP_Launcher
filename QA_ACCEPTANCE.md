@@ -155,3 +155,7 @@ CI №79 success; QA №61: на API 26/35 по 61 тесту успешно, т
 ## Плитка DP Navigation — проверка реального SystemUI
 
 CI №94 / QA №76 подтвердили независимые размеры и recycling виджетов. Добавлена проверка DP tile через SystemUI shell commands на disposable emulator, а не прямой вызов TileService.onClick: добавление, pause (0 overlays, accessibility connected), resume (3 overlays), удаление только добавленной плитки и восстановление прежней конфигурации. Tile слушает local preference только в onStartListening/onStopListening, service запрашивает обновление состояния при bind/revoke/enable, настройки синхронизируют открытый switch. Новый CI ожидается; физическое нажатие, OEM и защищённый экран не подтверждены.
+
+## Доступность редакторов виджетов
+
+[CI №95](https://github.com/dpsmpx/DP_Launcher/actions/runs/48141445840) / [QA №77](https://github.com/dpsmpx/DP_Launcher/actions/runs/48141445915) success. WidgetEditorAccessibility: единая модель шагов на одну ячейку, custom accessibility actions только для допустимых геометрических направлений и осей поставщика, D-pad/Shift+D-pad, описание координат и конфликта (stateDescription API30+, contentDescription ранее). Inline overlay исключает underlying root из accessibility tree и восстанавливает его при закрытии. Тесты обоих редакторов проверяют action list/dispatch, недопустимые оси, invalid draft и клавиатурные события; persistence остаётся только при Apply. Новый CI ожидается; это не подтверждает работу с включённым TalkBack или физическую клавиатуру.

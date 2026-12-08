@@ -13,6 +13,32 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class WidgetGridEditorTest{
+    @Test fun accessibilityActionsUseSameValidationAndRespectResizeAxes(){
+        val inst=InstrumentationRegistry.getInstrumentation()
+        inst.runOnMainSync{
+            val initial=WidgetGridCell(1,13,3,2)
+            var draft=initial
+            var valid=true
+            val view=WidgetGridEditorView(inst.targetContext,GridMetrics(6,8,48,0),
+                setOf(25),initial,true,false){next->
+                draft=next
+                25 !in next.slots(6)
+            }
+            view.onValidityChanged={valid=it}
+            val node=view.createAccessibilityNodeInfo()
+            assertTrue(node.actionList.any{it.id==R.id.widget_wider})
+            assertFalse(node.actionList.any{it.id==R.id.widget_taller})
+            node.recycle()
+            assertFalse(view.performAccessibilityAction(R.id.widget_taller,null))
+            assertTrue(view.performAccessibilityAction(R.id.widget_move_down_access,null))
+            assertEquals(19,draft.anchor);assertFalse(valid)
+            assertTrue(view.performAccessibilityAction(R.id.widget_move_up_access,null))
+            assertEquals(initial,draft);assertTrue(valid)
+            assertTrue(view.performAccessibilityAction(R.id.widget_wider,null))
+            assertEquals(4,draft.columns)
+            assertFalse(view.performAccessibilityAction(R.id.widget_taller,null))
+        }
+    }
     @Test fun touchMoveResizeCancelAndInvalidPreview(){
         val inst=InstrumentationRegistry.getInstrumentation()
         inst.runOnMainSync{

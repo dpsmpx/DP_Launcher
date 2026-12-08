@@ -30,6 +30,7 @@ internal class WidgetGridEditorView(context:Context,private val metrics:GridMetr
         contentDescription=context.getString(R.string.widget_grid_edit_hint)
         isClickable=true
     }
+    private val accessible=WidgetEditorAccessibility(this,{metrics},{draft},horizontal,vertical,{valid},::update)
     private fun unit()=minOf(width.toFloat()/metrics.columns,height.toFloat()/metrics.rows).coerceAtLeast(1f)
     private fun left()=(width-unit()*metrics.columns)/2
     private fun top()=(height-unit()*metrics.rows)/2
@@ -42,7 +43,7 @@ internal class WidgetGridEditorView(context:Context,private val metrics:GridMetr
     private fun handleSize()=minOf(unit()*.65f,32*resources.displayMetrics.density)
     private fun update(next:WidgetGridCell){
         if(next==draft)return
-        draft=next;valid=validate(next);onValidityChanged?.invoke(valid);invalidate()
+        draft=next;valid=validate(next);onValidityChanged?.invoke(valid);accessible.changed();invalidate()
     }
     override fun onDraw(canvas:Canvas){
         super.onDraw(canvas)

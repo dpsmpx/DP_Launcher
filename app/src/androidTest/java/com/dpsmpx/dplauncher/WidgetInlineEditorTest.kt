@@ -13,6 +13,31 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class WidgetInlineEditorTest{
+    @Test fun keyboardAndAccessibilityMoveSameDraft(){
+        val inst=InstrumentationRegistry.getInstrumentation()
+        inst.runOnMainSync{
+            val initial=WidgetGridCell(1,13,3,2)
+            val metrics=GridMetrics(6,30,50,0)
+            val view=WidgetInlineEditorView(inst.targetContext,initial,false,true,
+                {WidgetInlineGeometry(10f,20f,600f,RectF(10f,20f,610f,420f),metrics)},
+                {}){it.anchor!=19}
+            view.layout(0,0,640,440)
+            assertTrue(view.isFocusable)
+            assertTrue(view.performAccessibilityAction(R.id.widget_move_down_access,null))
+            assertEquals(19,view.draft.anchor);assertFalse(view.valid)
+            assertTrue(view.performAccessibilityAction(R.id.widget_move_up_access,null))
+            assertTrue(view.valid)
+            assertFalse(view.performAccessibilityAction(R.id.widget_wider,null))
+            assertTrue(view.performAccessibilityAction(R.id.widget_taller,null))
+            assertEquals(3,view.draft.rows)
+            assertTrue(view.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN,android.view.KeyEvent.KEYCODE_DPAD_RIGHT)))
+            assertEquals(14,view.draft.anchor)
+            val now=SystemClock.uptimeMillis()
+            assertTrue(view.dispatchKeyEvent(android.view.KeyEvent(now,now,android.view.KeyEvent.ACTION_DOWN,
+                android.view.KeyEvent.KEYCODE_DPAD_UP,0,android.view.KeyEvent.META_SHIFT_ON)))
+            assertEquals(2,view.draft.rows)
+        }
+    }
     @Test fun liveCoordinatesResizeCancelAndScrollOutside(){
         val inst=InstrumentationRegistry.getInstrumentation()
         inst.runOnMainSync{
