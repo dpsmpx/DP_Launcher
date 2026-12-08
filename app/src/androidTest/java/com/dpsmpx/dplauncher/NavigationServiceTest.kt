@@ -95,15 +95,23 @@ class NavigationServiceTest{
         }
         fun setEnabled(value:Boolean){inst.runOnMainSync{NavigationPrefs.setEnabled(context,value)}}
         fun launchProbe(){
+            var previous:NavigationProbeActivity?=null
             inst.runOnMainSync{
+                previous=NavigationProbeActivity.instance
                 context.startActivity(Intent(context,NavigationProbeActivity::class.java)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
             }
-            waitFor("Probe activity must be foreground"){NavigationProbeActivity.resumed}
+            waitFor("Fresh probe must be foreground and focused"){
+                NavigationProbeActivity.instance!=null&&NavigationProbeActivity.instance!==previous&&NavigationProbeActivity.resumed&&NavigationProbeActivity.focused
+            }
         }
         fun finishProbe(){
-            inst.runOnMainSync{NavigationProbeActivity.instance?.finishAndRemoveTask()}
-            waitFor("Probe must close"){NavigationProbeActivity.instance==null}
+            // Background Activity destruction is asynchronous and is not the navigation contract.
+            // FLAG_ACTIVITY_CLEAR_TASK on the next launch clears any retained old task.
+            inst.runOnMainSync{NavigationProbeActivity.instance?.finish()}
+            waitFor("Probe must be finishing or closed"){
+                NavigationProbeActivity.instance?.isFinishing!=false
+            }
         }
         fun swipe(edge:NavEdge,hold:Boolean=false,tap:Boolean=false){
             var bounds:Rect?=null
@@ -171,7 +179,9 @@ class NavigationServiceTest{
             waitFor("Held bottom swipe must dispatch accepted RECENTS"){
                 NavigationGestureService.actionSequence>sequence&&NavigationGestureService.lastAction==NavAction.RECENTS&&NavigationGestureService.lastActionAccepted
             }
-            waitFor("Held bottom gesture must leave the foreground probe"){!NavigationProbeActivity.resumed}
+            // Launcher3/Quickstep can keep the card Activity RESUMED behind Overview.
+            // Focus loss plus the separately asserted accepted RECENTS is the portable contract.
+            waitFor("Recents must take focus from the probe"){!NavigationProbeActivity.focused}
             finishProbe()
             setEnabled(false)
             waitFor("Pausing must detach every overlay while keeping service connected"){
@@ -195,7 +205,7 @@ class NavigationServiceTest{
                 remaining.mapNotNull{ComponentName.unflattenFromString(it)}.toSet(),
                 components(read("enabled_accessibility_services")).mapNotNull{ComponentName.unflattenFromString(it)}.toSet())
         }finally{
-            inst.runOnMainSync{NavigationProbeActivity.instance?.finishAndRemoveTask()}
+            inst.runOnMainSync{NavigationProbeActivity.instance?.finish()}
             setEnabled(false)
             try{
                 if(components(oldServices).isEmpty()){

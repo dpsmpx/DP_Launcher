@@ -13,6 +13,7 @@ import com.dpsmpx.dplauncher.core.SearchSources
 internal object ContactSearch{
     fun allowed(context:Context)=context.checkSelfPermission(Manifest.permission.READ_CONTACTS)==PackageManager.PERMISSION_GRANTED
     fun find(context:Context,query:String,signal:CancellationSignal):List<PhoneHit>{
+        signal.throwIfCanceled()
         if(!allowed(context)||query.trim().length<2)return emptyList()
         val matches=ArrayList<Pair<Int,PhoneHit>>()
         val seen=HashSet<Pair<String,String>>()
@@ -27,6 +28,7 @@ internal object ContactSearch{
                 if(seen.add(hit.name to number))matches.add(rank to hit)
             }
         }
+        signal.throwIfCanceled()
         return matches.sortedWith(compareBy<Pair<Int,PhoneHit>>({it.first},{it.second.name},{it.second.number})).take(30).map{it.second}
     }
 }

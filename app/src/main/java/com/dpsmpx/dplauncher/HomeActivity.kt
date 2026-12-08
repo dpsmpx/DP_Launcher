@@ -927,7 +927,8 @@ class HomeActivity : Activity() {
             }
         }
         fun publish(reset:Boolean=false){
-            rows=localRows+contactRows+webRows
+            // Keep existing web rows at fixed indices while async contact results arrive.
+            rows=localRows+webRows+contactRows
             adapter.notifyDataSetChanged()
             if(reset)results.setSelection(0)
         }
@@ -986,7 +987,7 @@ class HomeActivity : Activity() {
         field.setOnEditorActionListener{_,action,event->
             val enter=event?.keyCode==KeyEvent.KEYCODE_ENTER&&event.action==KeyEvent.ACTION_UP
             if(action==android.view.inputmethod.EditorInfo.IME_ACTION_GO||enter){
-                val target=localRows.firstOrNull{it is SearchRow.App} ?: webRows.firstOrNull()
+                val target=localRows.firstOrNull{it is SearchRow.App} ?: contactRows.firstOrNull{it is SearchRow.Contact} ?: webRows.firstOrNull()
                 target?.let{openRow(it);true} ?: false
             }else false
         }

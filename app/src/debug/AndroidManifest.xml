@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.WRITE_CONTACTS"/>
     <application>
         <activity android:name=".NavigationProbeActivity" android:exported="false"
             android:taskAffinity="com.dpsmpx.dplauncher.navigation_probe"
-            android:excludeFromRecents="true" android:windowSoftInputMode="adjustResize"/>
+            android:excludeFromRecents="false" android:windowSoftInputMode="adjustResize"/>
     </application>
 </manifest>

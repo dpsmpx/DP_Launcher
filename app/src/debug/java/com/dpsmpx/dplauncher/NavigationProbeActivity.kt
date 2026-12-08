@@ -11,7 +11,7 @@ import android.widget.TextView
 class NavigationProbeActivity:Activity(){
     override fun onCreate(state:Bundle?){
         super.onCreate(state)
-        instance=this
+        instance=this;resumed=false;focused=false
         setContentView(LinearLayout(this).apply{
             orientation=LinearLayout.VERTICAL
             addView(TextView(this@NavigationProbeActivity).apply{text="DP navigation probe"})
@@ -20,14 +20,16 @@ class NavigationProbeActivity:Activity(){
             requestFocus()
         })
     }
-    override fun onResume(){super.onResume();resumed=true}
-    override fun onPause(){resumed=false;super.onPause()}
+    override fun onResume(){super.onResume();if(instance===this)resumed=true}
+    override fun onPause(){if(instance===this)resumed=false;super.onPause()}
+    override fun onWindowFocusChanged(hasFocus:Boolean){super.onWindowFocusChanged(hasFocus);if(instance===this)focused=hasFocus}
     override fun onDestroy(){
-        if(instance===this)instance=null
+        if(instance===this){instance=null;resumed=false;focused=false}
         super.onDestroy()
     }
     companion object{
         var instance:NavigationProbeActivity?=null;private set
         var resumed=false;private set
+        var focused=false;private set
     }
 }
