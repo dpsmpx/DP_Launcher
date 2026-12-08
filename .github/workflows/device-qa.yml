@@ -15,6 +15,7 @@ on:
       - 'scripts/report-ui-scale.sh'
       - 'scripts/test-report-ui-scale.sh'
       - 'scripts/readme-screenshots.sh'
+      - 'scripts/crash-restore-qa.sh'
 permissions:
   contents: read
 concurrency:
@@ -52,7 +53,7 @@ jobs:
           "$manager" --sdk_root="$sdk" "platforms;android-36" "build-tools;36.0.0"
       - name: Validate benchmark tooling
         run: |
-          for script in scripts/emulator-benchmark.sh scripts/report-ui-scale.sh scripts/test-report-ui-scale.sh; do bash -n "$script"; done
+          for script in scripts/emulator-benchmark.sh scripts/report-ui-scale.sh scripts/test-report-ui-scale.sh scripts/crash-restore-qa.sh; do bash -n "$script"; done
           python3 scripts/test-emulator-benchmark.py
           bash scripts/test-report-ui-scale.sh
       - name: Enable KVM
@@ -73,6 +74,7 @@ jobs:
             adb shell input keyevent 82 || true
             gradle --no-daemon :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.dpDisposable=true || { bash scripts/report-ui-scale.sh || true; exit 1; }
             bash scripts/report-ui-scale.sh
+            DP_DISPOSABLE_EMULATOR=true bash scripts/crash-restore-qa.sh
             DP_DISPOSABLE_EMULATOR=true bash scripts/emulator-benchmark.sh || echo '::warning::Emulator benchmark did not complete'
             if [ "${{ matrix.api }}" = 35 ] && [ "${{ contains(github.event.head_commit.message, '[docs-screenshots]') }}" = true ]; then DP_DISPOSABLE_EMULATOR=true bash scripts/readme-screenshots.sh || echo '::warning::README screenshots not captured'; fi
       - name: Upload real README screenshots

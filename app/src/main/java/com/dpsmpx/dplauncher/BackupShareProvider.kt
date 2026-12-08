@@ -20,7 +20,8 @@ class BackupShareProvider:ContentProvider(){
             val d=dir(c)
             d.listFiles()?.filter{System.currentTimeMillis()-it.lastModified()>86400000L}?.forEach{it.delete()}
             val name=UUID.randomUUID().toString()+if(encrypted)".dpb" else ".json"
-            File(d,name).writeText(raw,Charsets.UTF_8)
+            require(com.dpsmpx.dplauncher.core.BackupCrypto.encrypted(raw)==encrypted)
+            PrivateStorage.write(android.util.AtomicFile(File(d,name)),raw.toByteArray(Charsets.UTF_8),12*1024*1024)
             return Uri.Builder().scheme("content").authority(c.packageName+".backupshare").appendPath(name).build()
         }
     }

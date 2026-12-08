@@ -43,6 +43,13 @@ object AutoBackup {
     private val localName=Regex("[0-9]{13}-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.(json|dpb)")
     fun copies(context:Context):List<File> = directory(context).listFiles()?.filter{it.isFile&&localName.matches(it.name)}
         ?.sortedByDescending{it.name} ?: emptyList()
+    fun readCopy(context:Context,copy:File):String=synchronized(lock){
+        require(copies(context).any{it==copy}){"Backup no longer available"}
+        val raw=copy.inputStream().use{String(PrivateStorage.readBounded(it,12*1024*1024),Charsets.UTF_8)}
+        require(BackupCrypto.encrypted(raw)==(copy.extension=="dpb")){"Backup format mismatch"}
+        if(copy.extension=="json")BackupDocuments(context,WorkspaceStore(context)).decode(raw)
+        raw
+    }
     fun run(context:Context,job:Int,stopped:()->Boolean):Boolean=synchronized(lock){
         val p=config(context)
         require(job in setOf(PERIODIC,CHANGE,MANUAL))
@@ -57,7 +64,7 @@ object AutoBackup {
                 check(!RestoreJournal(context,store,documents).hasPending())
                 val w=store.load()
                 require(w.initialized)
-                documents.encode(w,prefs)
+                documents.encode(w,prefs).also{documents.decode(it)}
             }
             val encrypted=p.getBoolean("encrypted",false)
             val data=if(encrypted)BackupKey(context).encrypt(raw) else raw

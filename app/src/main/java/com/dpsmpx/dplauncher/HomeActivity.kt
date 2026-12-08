@@ -1918,8 +1918,8 @@ class HomeActivity : Activity() {
             val f=copies[i]
             AlertDialog.Builder(this).setItems(arrayOf(getString(R.string.backup_import),getString(R.string.backup_share))){_,choice->
                 if(choice==0){
-                    if(!workspace.locked)documentTask({require(f.length()<=12*1024*1024);f.readText()}){readBackup(it)}else documentMessage(R.string.backup_locked)
-                }else documentTask({require(f.length()<=12*1024*1024);BackupShareProvider.create(this,f.readText(),f.extension=="dpb")}){shareUri(it,f.extension=="dpb")}
+                    if(!workspace.locked)documentTask({AutoBackup.readCopy(this,f)}){readBackup(it)}else documentMessage(R.string.backup_locked)
+                }else documentTask({BackupShareProvider.create(this,AutoBackup.readCopy(this,f),f.extension=="dpb")}){shareUri(it,f.extension=="dpb")}
             }.show()
         }.show()
     }
