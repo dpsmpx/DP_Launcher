@@ -40,6 +40,19 @@ object WallpaperDsl{
     const val MAX_DRAWABLES=64
     const val MAX_VALUES=8
     const val MATRIX_EXAMPLE="DPW 1\nbackground #000000 #000000\nmatrix\nvalue time .03 .02 .55 .07 #e0ffe8\nvalue battery .72 .02 .25 .07 #e0ffe8\nvalue date .03 .10 .65 .04 #90ffb0\nvalue notifications .03 .17 .94 .26 #e0ffe8 5"
+    const val MATRIX_DATA_EXAMPLE="""DPW 1
+background #000000 #000000
+matrix
+rect .5 .17 .98 .26 #CC001008
+rect .5 .43 .98 .24 #BB001008
+rect .5 .89 .98 .08 #CC001008
+value battery .03 .045 .28 .04 #AAFFBB size=.040 weight=bold template="BAT {value}"
+value charging .32 .045 .36 .04 #AAFFBB size=.032 align=center overflow=shrink
+value notification_count .69 .045 .28 .04 #AAFFBB size=.035 align=right template="N {value}"
+value time_seconds .025 .095 .95 .12 #EEFFEE size=.17 align=center weight=bold overflow=shrink
+value date .04 .22 .92 .065 #B8FFD0 size=.065 align=center overflow=shrink format="EEE, dd MMM"
+value notifications .045 .32 .91 .22 #D6FFE0 6 size=.032 valign=top overflow=ellipsis
+value next_alarm .04 .85 .92 .08 #D6FFE0 size=.045 align=center weight=bold overflow=shrink"""
     const val EXAMPLE="DPW 1\nbackground #07182e #19475b\ncircle 0.3 0.4 0.12 #664edce2 0.12 0.05 8\nrect 0.7 0.65 0.24 0.18 #99748cf5 -0.10 0.08 12"
     const val PARTICLE_EXAMPLE="DPW 1\nbackground #06182e #19475b\nparticles 16 .5 .5 .014 #AA4EDCE2 .35 .28 12\nellipse .5 .5 .18 .12 #88648CF5 .05 0 8 triangle"
     private val spaces=Regex("[ \\t]+")

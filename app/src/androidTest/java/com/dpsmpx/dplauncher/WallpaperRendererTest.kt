@@ -10,6 +10,23 @@ import org.junit.Test
 import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class WallpaperRendererTest{
+    @Test fun videoOverlayKeepsUnderlyingPixelsAndDrawsScript(){
+        val bitmap=Bitmap.createBitmap(120,200,Bitmap.Config.ARGB_8888)
+        val base=android.graphics.Color.rgb(200,20,30)
+        try{
+            val renderer=DpWallpaperRenderer()
+            val scene=WallpaperDsl.parse("DPW 1\nbackground #000000 #000000\nrect .5 .5 .2 .2 #ffffff")
+            bitmap.eraseColor(base)
+            renderer.draw(Canvas(bitmap),WallpaperConfig(intensity=100),0L,scene,overlay=true)
+            assertEquals(base,bitmap.getPixel(0,0))
+            assertEquals(android.graphics.Color.WHITE,bitmap.getPixel(60,100))
+            bitmap.eraseColor(base)
+            renderer.draw(Canvas(bitmap),WallpaperConfig(intensity=0),0L,WallpaperDsl.parse(WallpaperDsl.MATRIX_EXAMPLE),overlay=true)
+            assertEquals(base,bitmap.getPixel(0,0))
+            renderer.draw(Canvas(bitmap),WallpaperConfig(intensity=0),0L,WallpaperDsl.parse(WallpaperDsl.MATRIX_EXAMPLE))
+            assertEquals(android.graphics.Color.BLACK,bitmap.getPixel(0,0))
+        }finally{bitmap.recycle()}
+    }
     @Test fun wallpaperPreferenceSignalsCoalesceAndStopCleanly(){
         val inst=InstrumentationRegistry.getInstrumentation()
         val context=inst.targetContext

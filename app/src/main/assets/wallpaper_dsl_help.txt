@@ -11,7 +11,7 @@ image slot x y w h opacity [dx dy period [wave]] (slot 1..4 locally imported, op
 particles count x y radius color dx dy period [wave] (1..32 circles).
 Radius relative to shorter side; width relative to width, height to height. dx/dy -1..1, period 1..120 seconds, default wave sin; cos, triangle, saw; expr(expression) alternative waveform. calc(expression) numeric argument (not count/slot/grid/rows/color). Arithmetic + - * /, unary +/- parentheses, sin(x), cos(x) cycles, abs(x), min(x,y), max(x,y), clamp(x); p phase only expr. No spaces inside expression. 128 chars, 32 nodes, depth 8, bounded intermediates, near-zero division zero.
 value SOURCE x y w h color [rows] [key=value ...]
-SOURCE: time (HH:mm), time_seconds (HH:mm:ss), date (yyyy-MM-dd), battery (75%), charging (localized label), notification_count, notifications (app/title list), text (static literal; template required). Rectangle must stay within screen after snap. Rows 1..8 only notifications, default 4; other sources one row.
+SOURCE: time (HH:mm), time_seconds (HH:mm:ss), date (yyyy-MM-dd), battery (75%), charging (localized label), notification_count, notifications (app/title list), next_alarm (next scheduled system alarm or no alarm; clock opt-in), text (static literal; template required). Rectangle must stay within screen after snap. Rows 1..8 only notifications, default 4; other sources one row.
 Options (each at most once, any order after rows):
 size=.005..0.5 (fraction of short screen side; default auto from row height)
 align=left|center|right; valign=top|center|bottom
@@ -29,3 +29,5 @@ snap value date .083333 .25 .833333 .07 #90FFB0 size=.038 align=center format="E
 value battery .75 .02 .23 .07 #FFFFFF size=.04 align=right format=number template="BAT {value}%" overflow=shrink
 when has_notifications value notifications .05 .45 .9 .3 #E0FFE8 5 size=.035 spacing=1.3 template="{index}. {value}" valign=top
 value text .05 .9 .9 .08 #90FFB0 size=.035 align=center template="DP Launcher"
+
+Layering: on internal HOME, selected video is the base, video color filter is above it (0% by default), DPW shapes/matrix/text are above the filter, launcher icons remain on top. The DPW background gradient and Matrix black clear are omitted over video; shapes retain their authored alpha and intensity. A DPW scene alone still has an opaque background. System video wallpaper displays the DPW overlay only inside DP Launcher; it does not draw the DPW overlay over other apps or the lock screen. Matrix + data is a built-in editable preset; clock/battery enabled by selecting it, notification opt-in stays explicit.

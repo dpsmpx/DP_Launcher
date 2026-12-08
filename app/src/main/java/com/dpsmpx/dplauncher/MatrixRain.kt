@@ -55,8 +55,8 @@ internal class MatrixRain{
         baseline=-(finalTop+finalBottom)/2f
         return MatrixFrame(g).also{frame=it}
     }
-    fun draw(canvas:Canvas,config:WallpaperConfig,elapsed:Long,custom:com.dpsmpx.dplauncher.core.SceneGrid?=null){
-        canvas.drawColor(Color.BLACK)
+    fun draw(canvas:Canvas,config:WallpaperConfig,elapsed:Long,custom:com.dpsmpx.dplauncher.core.SceneGrid?=null,overlay:Boolean=false){
+        if(!overlay)canvas.drawColor(Color.BLACK)
         if(config.intensity<=0||canvas.width<=0||canvas.height<=0)return
         val data=prepare(canvas.width,canvas.height,custom)
         val g=data.grid
@@ -66,6 +66,9 @@ internal class MatrixRain{
             for(row in 0 until g.rows){
                 val i=col*g.rows+row
                 paint.color=data.colors[i]
+                // On video use luminance as opacity instead of drawing dark
+                // opaque glyphs over the underlying image.
+                if(overlay)paint.alpha=(data.colors[i] ushr 8 and 255)
                 canvas.drawText(data.glyphs,i,1,x,data.y[row]+baseline,paint)
             }
         }

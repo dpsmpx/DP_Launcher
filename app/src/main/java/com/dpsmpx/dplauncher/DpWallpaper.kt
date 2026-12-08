@@ -34,9 +34,18 @@ internal object DpWallpaperSettings{
         }.getOrDefault(WallpaperConfig())
     }
     fun solid(context:Context):Int?=runCatching{prefs(context).getString("dpWallpaperSolid",null)?.let(SolidWallpaper::parse)}.getOrNull()
+    private val matrixData by lazy{WallpaperDsl.parse(WallpaperDsl.MATRIX_DATA_EXAMPLE)}
     fun scene(context:Context):WallpaperScene?=runCatching{
         prefs(context).getString("dpWallpaperDsl",null)?.let(WallpaperDsl::parse)
+            ?: if(read(context).preset==WallpaperPreset.MATRIX_DATA)matrixData else null
     }.getOrNull()
+    fun videoTint(context:Context):Int{
+        val p=prefs(context)
+        val rgb=when(p.getString("workspaceTint","SLATE")){
+            "BLACK"->0x000000;"BLUE"->0x142C48;"GREEN"->0x15382C;else->0x202A34
+        }
+        return WallpaperPolicy.tintColor(rgb,p.getInt("dpWallpaperVideoTint",0))
+    }
     fun relevant(key:String?)=key==null||key.startsWith("dpWallpaper")
 }
 
@@ -69,13 +78,13 @@ internal class DpWallpaperRenderer{
     private var sceneHeight=0
     private var sceneStart=0
     private var sceneEnd=0
-    private fun drawScene(canvas:Canvas,scene:WallpaperScene,config:WallpaperConfig,elapsedMs:Long,images:Map<Int,android.graphics.Bitmap>,data:Map<SceneValueSource,List<String>>,conditions:Set<SceneCondition>){
+    private fun drawScene(canvas:Canvas,scene:WallpaperScene,config:WallpaperConfig,elapsedMs:Long,images:Map<Int,android.graphics.Bitmap>,data:Map<SceneValueSource,List<String>>,conditions:Set<SceneCondition>,overlay:Boolean){
         val w=canvas.width;val h=canvas.height
-        if(sceneGradient==null||sceneWidth!=w||sceneHeight!=h||sceneStart!=scene.startColor||sceneEnd!=scene.endColor){
+        if(!overlay&&(sceneGradient==null||sceneWidth!=w||sceneHeight!=h||sceneStart!=scene.startColor||sceneEnd!=scene.endColor)){
             sceneWidth=w;sceneHeight=h;sceneStart=scene.startColor;sceneEnd=scene.endColor
             sceneGradient=LinearGradient(0f,0f,w.toFloat(),h.toFloat(),sceneStart,sceneEnd,Shader.TileMode.CLAMP)
         }
-        if(scene.matrix)rain.draw(canvas,config,elapsedMs,scene.matrixGrid) else{
+        if(scene.matrix)rain.draw(canvas,config,elapsedMs,scene.matrixGrid,overlay) else if(!overlay){
             paint.style=Paint.Style.FILL;paint.alpha=255;paint.shader=sceneGradient
             canvas.drawRect(0f,0f,w.toFloat(),h.toFloat(),paint)
             paint.shader=null
@@ -146,12 +155,13 @@ internal class DpWallpaperRenderer{
             canvas.restore()
         }
     }
-    fun draw(canvas:Canvas,config:WallpaperConfig,elapsedMs:Long,scene:WallpaperScene?=null,images:Map<Int,android.graphics.Bitmap> = emptyMap(),data:Map<SceneValueSource,List<String>> = emptyMap(),conditions:Set<SceneCondition> = emptySet()){
+    fun draw(canvas:Canvas,config:WallpaperConfig,elapsedMs:Long,scene:WallpaperScene?=null,images:Map<Int,android.graphics.Bitmap> = emptyMap(),data:Map<SceneValueSource,List<String>> = emptyMap(),conditions:Set<SceneCondition> = emptySet(),overlay:Boolean=false){
         val w=canvas.width;val h=canvas.height
         if(w<=0||h<=0)return
-        if(config.solidColor!=null){canvas.drawColor(config.solidColor);return}
-        if(scene!=null){drawScene(canvas,scene,config.bounded(),elapsedMs,images,data,conditions);return}
-        if(config.preset==WallpaperPreset.MATRIX){rain.draw(canvas,config.bounded(),elapsedMs);return}
+        if(config.solidColor!=null&&!overlay){canvas.drawColor(config.solidColor);return}
+        if(scene!=null){drawScene(canvas,scene,config.bounded(),elapsedMs,images,data,conditions,overlay);return}
+        if(overlay)return
+        if(config.preset==WallpaperPreset.MATRIX||config.preset==WallpaperPreset.MATRIX_DATA){rain.draw(canvas,config.bounded(),elapsedMs);return}
         prepare(w,h,config.palette)
         paint.style=Paint.Style.FILL;paint.alpha=255;paint.shader=gradient
         canvas.drawRect(0f,0f,w.toFloat(),h.toFloat(),paint)
@@ -166,7 +176,7 @@ internal class DpWallpaperRenderer{
             paint.color=if(i%2==0)accent else secondary
             paint.alpha=(18+config.intensity*0.55).toInt().coerceIn(0,90)
             when(config.preset){
-                WallpaperPreset.MATRIX->Unit
+                WallpaperPreset.MATRIX,WallpaperPreset.MATRIX_DATA->Unit
                 WallpaperPreset.AURORA->{
                     val x=(w*(p*1.35-0.18+0.07*sin(t+p*7))).toFloat()
                     val y=(h*(0.43+0.2*wave)).toFloat()
@@ -231,13 +241,13 @@ internal class WallpaperSignals(private val context:Context,private val changed:
     }
 }
 
-internal class DpWallpaperView(context:Context,private val previewScene:WallpaperScene?=null,private val privateHome:Boolean=false):View(context){
+internal class DpWallpaperView(context:Context,private val previewScene:WallpaperScene?=null,private val privateHome:Boolean=false,private val videoOverlay:Boolean=false):View(context){
     private val renderer=DpWallpaperRenderer()
     private val liveData=WallpaperLiveData(context.applicationContext)
     private val dataSignals=WallpaperDataSignals(context.applicationContext){liveData.clear();invalidate()}
     private val nextFrame=Runnable{invalidate()}
     private val power=context.getSystemService(PowerManager::class.java)
-    private fun readConfig()=DpWallpaperSettings.read(context).let{if(previewScene!=null)it.copy(solidColor=null) else if(VideoWallpaperStore.selected(context)!=null)it.copy(still=true) else it}
+    private fun readConfig()=DpWallpaperSettings.read(context).let{if(previewScene!=null||videoOverlay)it.copy(solidColor=null) else it}
     private val gif=GifPlayback(context.applicationContext){refreshGif();if(active())invalidate()}
     private val assets=DslImagePlayback(context.applicationContext){invalidate()}
     private var config=readConfig()
@@ -249,7 +259,7 @@ internal class DpWallpaperView(context:Context,private val previewScene:Wallpape
     private fun refreshGif(){
         if(!active()){suspendFrames();return}
         val media=WallpaperPolicy.mediaActive(config,true,true,true)
-        gif.select(if(media&&previewScene==null)GifWallpaperStore.selected(context) else null)
+        gif.select(if(media&&previewScene==null&&!videoOverlay)GifWallpaperStore.selected(context) else null)
         assets.select(if(WallpaperPolicy.sceneMediaActive(media,gif.loading,gif.frame!=null))scene?.imageSlots.orEmpty() else emptySet())
     }
     private val signals=WallpaperSignals(context){
@@ -269,13 +279,13 @@ internal class DpWallpaperView(context:Context,private val previewScene:Wallpape
         if(!shown){suspendFrames();return}
         val movie=gif.frame
         val savePower=power.isPowerSaveMode
-        val animate=WallpaperPolicy.renderAnimated(config,shown,savePower,gif.loading,movie?.animated,scene?.animated)
+        val animate=(!videoOverlay||scene!=null)&&WallpaperPolicy.renderAnimated(config,shown,savePower,gif.loading,movie?.animated,scene?.animated)
         val elapsed=if(animate)SystemClock.elapsedRealtime() else 0L
         val privateVisible=privateHome&&shown&&hasWindowFocus()
         val sources=if(config.solidColor==null&&movie==null&&shown&&!gif.loading)scene?.dataSources.orEmpty() else emptySet()
         dataSignals.select(sources,privateVisible,shown)
         val snapshot=liveData.read(sources,privateVisible)
-        if(movie!=null)movie.draw(canvas,config,elapsed) else renderer.draw(canvas,config,elapsed,scene,assets.images,snapshot.values,snapshot.conditions)
+        if(movie!=null)movie.draw(canvas,config,elapsed) else renderer.draw(canvas,config,elapsed,scene,assets.images,snapshot.values,snapshot.conditions,videoOverlay)
         if(animate)postDelayed(nextFrame,WallpaperPolicy.frameDelay(config))
         else if(shown&&liveData.enabled(sources,privateVisible))postDelayed(nextFrame,WallpaperDataPolicy.refreshDelay(sources,privateVisible,savePower,System.currentTimeMillis()))
     }

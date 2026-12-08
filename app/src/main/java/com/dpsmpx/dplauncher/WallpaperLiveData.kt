@@ -46,7 +46,7 @@ internal class WallpaperLiveData(private val context:Context){
     fun clear(){last=-1000L;sources=emptySet();cached=SceneDataSnapshot();privateWas=false;notificationSnapshot=null}
     fun enabled(s:Set<SceneValueSource>,privateHome:Boolean):Boolean=s.any{source->
         when(source){
-            SceneValueSource.TIME,SceneValueSource.TIME_SECONDS,SceneValueSource.DATE->prefs.getBoolean(CLOCK,false)
+            SceneValueSource.TIME,SceneValueSource.TIME_SECONDS,SceneValueSource.DATE,SceneValueSource.NEXT_ALARM->prefs.getBoolean(CLOCK,false)
             SceneValueSource.BATTERY,SceneValueSource.CHARGING->prefs.getBoolean(BATTERY,false)
             SceneValueSource.NOTIFICATION_COUNT,SceneValueSource.NOTIFICATIONS->privateHome&&prefs.getBoolean(WallpaperNotificationData.KEY,false)
             SceneValueSource.TEXT->false
@@ -69,6 +69,15 @@ internal class WallpaperLiveData(private val context:Context){
             if(SceneValueSource.TIME in s)next[SceneValueSource.TIME]=listOf(dt.format(time))
             if(SceneValueSource.TIME_SECONDS in s)next[SceneValueSource.TIME_SECONDS]=listOf(dt.format(seconds))
             if(SceneValueSource.DATE in s)next[SceneValueSource.DATE]=listOf(dt.format(date))
+        }
+        if(prefs.getBoolean(CLOCK,false)&&SceneValueSource.NEXT_ALARM in s){
+            val alarm=runCatching{context.getSystemService(android.app.AlarmManager::class.java).nextAlarmClock}.getOrNull()
+            val label=if(alarm!=null&&alarm.triggerTime>System.currentTimeMillis()){
+                val whenText=java.time.Instant.ofEpochMilli(alarm.triggerTime).atZone(java.time.ZoneId.systemDefault())
+                    .format(DateTimeFormatter.ofPattern("EEE, dd MMM HH:mm",Locale.getDefault()))
+                context.getString(R.string.wallpaper_next_alarm,whenText)
+            }else context.getString(R.string.wallpaper_no_alarm)
+            next[SceneValueSource.NEXT_ALARM]=listOf(label)
         }
         if(prefs.getBoolean(BATTERY,false)&&(SceneValueSource.BATTERY in s||SceneValueSource.CHARGING in s)){
             val battery=runCatching{context.registerReceiver(null,IntentFilter(Intent.ACTION_BATTERY_CHANGED))}.getOrNull()

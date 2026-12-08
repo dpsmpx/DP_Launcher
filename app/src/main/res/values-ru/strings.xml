@@ -367,4 +367,8 @@
     <string name="widget_shorter">Уменьшить высоту</string>
     <string name="widget_taller">Увеличить высоту</string>
     <string name="widget_keyboard_hint">Стрелки перемещают, Shift со стрелками меняет размер. Tab выбирает элементы управления.</string>
+    <string name="wallpaper_video_tint">Цветовой фильтр видео (0% — оригинал)</string>
+    <string name="wallpaper_matrix_data">Матрица + данные</string>
+    <string name="wallpaper_next_alarm">Будильник: %1$s</string>
+    <string name="wallpaper_no_alarm">Нет ближайшего будильника</string>
 </resources>

@@ -367,4 +367,8 @@
     <string name="widget_shorter">Reduce height</string>
     <string name="widget_taller">Increase height</string>
     <string name="widget_keyboard_hint">Arrow keys move; Shift plus arrow keys resize. Tab selects controls.</string>
+    <string name="wallpaper_video_tint">Video color filter (0% = original)</string>
+    <string name="wallpaper_matrix_data">Matrix + data</string>
+    <string name="wallpaper_next_alarm">Next alarm: %1$s</string>
+    <string name="wallpaper_no_alarm">No upcoming alarm</string>
 </resources>

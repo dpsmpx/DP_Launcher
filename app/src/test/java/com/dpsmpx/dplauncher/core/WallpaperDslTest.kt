@@ -3,6 +3,22 @@ package com.dpsmpx.dplauncher.core
 import org.junit.Assert.*
 import org.junit.Test
 class WallpaperDslTest{
+    @Test fun matrixDataPresetHasOrderedClockDateNotificationsAndAlarm(){
+        val scene=WallpaperDsl.parse(WallpaperDsl.MATRIX_DATA_EXAMPLE)
+        assertTrue(scene.matrix)
+        val fields=scene.values.associateBy{it.source}
+        assertEquals(7,fields.size)
+        val clock=fields.getValue(SceneValueSource.TIME_SECONDS)
+        val date=fields.getValue(SceneValueSource.DATE)
+        val notifications=fields.getValue(SceneValueSource.NOTIFICATIONS)
+        val alarm=fields.getValue(SceneValueSource.NEXT_ALARM)
+        assertTrue(clock.y<date.y&&date.y<notifications.y&&notifications.y<alarm.y)
+        assertTrue(clock.style.size!!>date.style.size!!)
+        assertTrue(fields.getValue(SceneValueSource.BATTERY).y<clock.y)
+        assertEquals(6,notifications.rows)
+        assertEquals(0,WallpaperPolicy.tintColor(0x202a34,0) ushr 24)
+        assertEquals(255,WallpaperPolicy.tintColor(0x202a34,100) ushr 24)
+    }
     @Test fun exampleParsesAndAnimates(){
         val scene=WallpaperDsl.parse(WallpaperDsl.EXAMPLE)
         assertEquals(2,scene.shapes.size);assertTrue(scene.animated)

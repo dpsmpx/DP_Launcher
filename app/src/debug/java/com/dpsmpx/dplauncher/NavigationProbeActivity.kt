@@ -17,7 +17,7 @@ class NavigationProbeActivity:Activity(){
         setContentView(LinearLayout(this).apply{
             orientation=LinearLayout.VERTICAL
             addView(TextView(this@NavigationProbeActivity).apply{text="DP navigation probe"})
-            editor=EditText(this@NavigationProbeActivity).apply{hint="Keyboard probe";isSingleLine=true}
+            editor=EditText(this@NavigationProbeActivity).apply{hint="Keyboard probe";isSingleLine=true;imeOptions=android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI}
             addView(editor)
             isFocusableInTouchMode=true
             requestFocus()

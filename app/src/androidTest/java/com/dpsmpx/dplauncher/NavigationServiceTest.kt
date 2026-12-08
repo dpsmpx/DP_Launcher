@@ -171,14 +171,14 @@ class NavigationServiceTest{
             }&&left.centerX()<size.x/2&&right.centerX()>size.x/2&&
                 bottom.centerY()>size.y/2&&bottom.left<size.x/2&&bottom.right>size.x/2
         }
-        fun swipe(edge:NavEdge,hold:Boolean=false,tap:Boolean=false,cancel:Boolean=false){
+        fun swipe(edge:NavEdge,hold:Boolean=false,tap:Boolean=false,cancel:Boolean=false,aboveIme:Boolean=false){
             var bounds:Rect?=null
             waitFor("Touch zone must have a laid-out screen rectangle"){
                 bounds=NavigationGestureService.zoneBounds[edge]?.let{Rect(it)}
                 bounds!=null
             }
             val b=requireNotNull(bounds)
-            val x=b.exactCenterX();val y=b.exactCenterY()
+            val x=b.exactCenterX();val y=if(aboveIme&&edge!=NavEdge.BOTTOM)b.top+b.height()*.15f else b.exactCenterY()
             val distance=100f*context.resources.displayMetrics.density
             val dx=if(tap)0f else when(edge){NavEdge.LEFT->distance;NavEdge.RIGHT->-distance;NavEdge.BOTTOM->0f}
             val dy=if(!tap&&edge==NavEdge.BOTTOM)-distance else 0f
@@ -301,7 +301,7 @@ class NavigationServiceTest{
             fun rotatedBack(){
                 var before=0L
                 inst.runOnMainSync{before=NavigationGestureService.actionSequence}
-                swipe(NavEdge.RIGHT)
+                swipe(NavEdge.RIGHT,aboveIme=true)
                 waitFor("Rotated right-edge swipe must dispatch accepted BACK"){
                     NavigationGestureService.actionSequence>before&&
                         NavigationGestureService.lastAction==NavAction.BACK&&NavigationGestureService.lastActionAccepted

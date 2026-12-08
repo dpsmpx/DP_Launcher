@@ -22,7 +22,7 @@ internal class WallpaperDataSignals(private val context:Context,private val chan
         val prefs=DpWallpaperSettings.prefs(context)
         var next=0
         if(visible){
-            if(prefs.getBoolean(WallpaperLiveData.CLOCK,false)&&sources.any{it==SceneValueSource.TIME||it==SceneValueSource.TIME_SECONDS||it==SceneValueSource.DATE})next=next or 1
+            if(prefs.getBoolean(WallpaperLiveData.CLOCK,false)&&sources.any{it==SceneValueSource.TIME||it==SceneValueSource.TIME_SECONDS||it==SceneValueSource.DATE||it==SceneValueSource.NEXT_ALARM})next=next or 1
             if(prefs.getBoolean(WallpaperLiveData.BATTERY,false)&&sources.any{it==SceneValueSource.BATTERY||it==SceneValueSource.CHARGING})next=next or 2
             if(privateHome&&prefs.getBoolean(WallpaperNotificationData.KEY,false)&&sources.any{it==SceneValueSource.NOTIFICATIONS||it==SceneValueSource.NOTIFICATION_COUNT})next=next or 4
         }
@@ -30,7 +30,7 @@ internal class WallpaperDataSignals(private val context:Context,private val chan
         stop();key=next
         if(next and 4!=0)WallpaperNotificationData.observe(notification)
         val filter=IntentFilter()
-        if(next and 1!=0){filter.addAction(Intent.ACTION_TIME_CHANGED);filter.addAction(Intent.ACTION_TIMEZONE_CHANGED);filter.addAction(Intent.ACTION_DATE_CHANGED)}
+        if(next and 1!=0){filter.addAction(Intent.ACTION_TIME_CHANGED);filter.addAction(Intent.ACTION_TIMEZONE_CHANGED);filter.addAction(Intent.ACTION_DATE_CHANGED);filter.addAction(android.app.AlarmManager.ACTION_NEXT_ALARM_CLOCK_CHANGED)}
         if(next and 2!=0){filter.addAction(Intent.ACTION_BATTERY_CHANGED);filter.addAction(Intent.ACTION_POWER_CONNECTED);filter.addAction(Intent.ACTION_POWER_DISCONNECTED)}
         if(filter.countActions()>0)registered=runCatching{
             if(Build.VERSION.SDK_INT>=33)context.registerReceiver(receiver,filter,Context.RECEIVER_NOT_EXPORTED)

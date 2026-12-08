@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dplauncher.core
 
-enum class WallpaperPreset{MATRIX,AURORA,ORBITS,WAVES}
+enum class WallpaperPreset{MATRIX,AURORA,ORBITS,WAVES,MATRIX_DATA}
 enum class WallpaperPalette{OCEAN,FOREST,DUSK,MONO}
 data class WallpaperConfig(val preset:WallpaperPreset=WallpaperPreset.AURORA,val palette:WallpaperPalette=WallpaperPalette.OCEAN,
                            val fps:Int=15,val speed:Int=100,val intensity:Int=50,val still:Boolean=false,val solidColor:Int?=null){
@@ -27,6 +27,8 @@ object WallpaperPolicy{
         !gifLoading&&animate(config,active,active,active,powerSave)&&(gifAnimated ?: (sceneAnimated!=false))
     // Bounded recovery after transient Surface lock failures; no busy loop.
     fun surfaceRetryDelay(failures:Int):Long?=when(failures){1->100L;2->250L;3->500L;else->null}
+    /** Video filtering is deliberately independent of the legacy desktop tint. */
+    fun tintColor(rgb:Int,percent:Int):Int=(percent.coerceIn(0,100)*255/100 shl 24) or (rgb and 0xffffff)
     fun primitives(config:WallpaperConfig)= (config.bounded().intensity*24/100)
     fun phase(elapsedMs:Long,config:WallpaperConfig):Double{
         if(config.still||config.speed<=0)return 0.0

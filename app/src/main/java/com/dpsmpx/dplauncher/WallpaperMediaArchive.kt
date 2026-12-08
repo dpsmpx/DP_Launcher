@@ -18,7 +18,7 @@ internal class WallpaperMediaArchive(private val context:Context){
     private val journal=WallpaperImportJournal(context)
     data class Staged(val settings:Map<String,Any>,val generation:String,val slots:Int,val gif:String?,val video:String?)
     companion object{
-        val keys=setOf("dpWallpaperInside","dpWallpaperStill","dpWallpaperFps","dpWallpaperSpeed","dpWallpaperIntensity",
+        val keys=setOf("dpWallpaperInside","dpWallpaperStill","dpWallpaperFps","dpWallpaperSpeed","dpWallpaperIntensity","dpWallpaperVideoTint",
             "dpWallpaperPreset","dpWallpaperPalette","dpWallpaperDsl","dpWallpaperSolid")
         private val localKeys=setOf(GifWallpaperStore.KEY,VideoWallpaperStore.KEY,DslImageStore.GENERATION,DslImageStore.REVISION)
         const val MAX_ARCHIVE_BYTES=266L*1024*1024
