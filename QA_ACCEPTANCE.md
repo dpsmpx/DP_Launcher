@@ -2,10 +2,10 @@
 
 ## Последний подтверждённый baseline
 
-Коммит [40c0016](https://github.com/dpsmpx/DP_Launcher/commit/40c0016e7fcaf5a380fccc55b8593eb941e3c801), версия 0.1.1:
-[Android CI №103](https://github.com/dpsmpx/DP_Launcher/actions/runs/48159166058) — success;
-[Device QA №85](https://github.com/dpsmpx/DP_Launcher/actions/runs/48159165939) — success;
-[Signed Android release №99](https://github.com/dpsmpx/DP_Launcher/actions/runs/48160251566) — signed и production_upgrade API26/35 success; publish skipped.
+Коммит [6ac2253](https://github.com/dpsmpx/DP_Launcher/commit/6ac225386138862b76e48b31b6bc4a7170d35cfc), версия 0.1.1:
+[Android CI №104](https://github.com/dpsmpx/DP_Launcher/actions/runs/48163142918) — success;
+[Device QA №86](https://github.com/dpsmpx/DP_Launcher/actions/runs/48163143000) — success;
+[Signed Android release №101](https://github.com/dpsmpx/DP_Launcher/actions/runs/48164746774) — signed и production_upgrade API26/35 success; publish skipped.
 Это подтверждённый baseline, не физическая приёмка и не подтверждение следующих изменений.
 
 ## Матрица остаточной приёмки
@@ -192,3 +192,7 @@ CI №102 / QA №84 success. Предыдущий публичный stable —
 ## Подтверждённый производственный кандидат
 
 [Android CI №103](https://github.com/dpsmpx/DP_Launcher/actions/runs/48159166058), [Device QA №85](https://github.com/dpsmpx/DP_Launcher/actions/runs/48159165939), [Signed Android release №99](https://github.com/dpsmpx/DP_Launcher/actions/runs/48160251566) — success для `40c0016`. Проверено по журналам: versionCode 52→53, matching signing certificates, real package replacement и ready HOME на API26/35. [Подписанный артефакт](https://github.com/dpsmpx/DP_Launcher/actions/runs/48160251566/artifacts/16216060650) доступен. Публикация skipped. Следующий блок добавляет evidence.json после успешного upgrade и проверку обеих записей перед публикацией по SHA APK, versionCode, размеру, baseline, source SHA, run ID и API. Latest stable повторно скачивается; изменившийся baseline блокирует publish. Python negative tests проверяют stale SHA/run, смену baseline, tampered APK и отсутствие/перестановку API. Новый CI ожидается. [Физическая приёмка](docs/PHYSICAL_QA.md) пока не выполнена; сохранность конкретных production user fixtures остаётся отдельной проверкой.
+
+## Подготовка prerelease v0.1.1
+
+По запросу владельца добавлен явный автоматический режим publish-prerelease. CI №104, QA №86 и signed №101 подтверждены, обе production upgrade задачи success. Новый запуск должен повторно пройти проверки точного коммита и APK; publication должна выставить isPrerelease=true и не менять latest stable. Конфликт stable/prerelease markers блокирует публикацию. Физическая приёмка не завершена. Новый CI и публикация ожидаются.
