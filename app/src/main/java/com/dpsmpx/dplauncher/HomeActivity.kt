@@ -388,17 +388,19 @@ class HomeActivity : Activity() {
                     catalog=next
                     catalogMetadata=metadata
                     usageSnapshot=if(prefs.getBoolean("systemUsage",false)&&systemUsage.allowed())usage else emptyMap()
-                    recordObserved(next.keys+workspace.snapshot().filter{it.kind==Kind.APP&&it.id !in next&&(!ProfileIdentity.removable(it.id,scanScopes,temporarilyUnavailable))}.map{it.id})
                     val before=workspace.snapshot(); val wasInitialized=workspace.initialized
+                    recordObserved(next.keys+before.filter{it.kind==Kind.APP&&it.id !in next&&(!ProfileIdentity.removable(it.id,scanScopes,temporarilyUnavailable))}.map{it.id})
                     val beforeRemoved=workspace.removedSnapshot()
                     val changed=workspace.reconcile(metadata,rootCapacity=if(fixedRequested())geometry().second else Int.MAX_VALUE,orientation=orientation(),authoritativeScopes=scanScopes,preserveIds=temporarilyUnavailable)
-                    if(changed && (before!=workspace.snapshot()||!wasInitialized||beforeRemoved!=workspace.removedSnapshot()) && !persist()){
+                    var layoutChanged=changed&&before!=workspace.snapshot()
+                    if(changed && (layoutChanged||!wasInitialized||beforeRemoved!=workspace.removedSnapshot()) && !persist()){
                         workspace.restore(before,wasInitialized);workspace.restoreRemoved(beforeRemoved)
+                        layoutChanged=false
                     }
                     ready=true
                     if(workspace.get(currentFolder)==null && currentFolder!=Workspace.ROOT) currentFolder=Workspace.ROOT
-                    if(!searching&&!settings&&(!wasReady||forced||oldVisible!=workspace.visibleProfileApps||before!=workspace.snapshot()||oldUsage!=usageSnapshot&&dockEnabled()&&dockMode()!=DockMode.MANUAL))render()
-                    else if(searching&&(!wasReady||forced||oldVisible!=workspace.visibleProfileApps||before!=workspace.snapshot()||oldUsage!=usageSnapshot))searchRefresh?.invoke()
+                    if(!searching&&!settings&&(!wasReady||forced||oldVisible!=workspace.visibleProfileApps||layoutChanged||oldUsage!=usageSnapshot&&dockEnabled()&&dockMode()!=DockMode.MANUAL))render()
+                    else if(searching&&(!wasReady||forced||oldVisible!=workspace.visibleProfileApps||layoutChanged||oldUsage!=usageSnapshot))searchRefresh?.invoke()
                 }.onFailure { catalogDirty=true;Toast.makeText(this,R.string.launch_error,Toast.LENGTH_SHORT).show() }
                 if(pending){pending=false;refresh()}
             }
@@ -776,9 +778,10 @@ class HomeActivity : Activity() {
         return data.keys().asSequence().associateWith{data.optLong(it)}
     }
     private fun recordObserved(ids:Set<String>){
-        val old=observed();val now=System.currentTimeMillis()
+        val old=observed()
+        if(old.keys==ids)return
+        val now=System.currentTimeMillis()
         val next=ids.associateWith{old[it] ?: now}
-        if(next==old)return
         val data=JSONObject();next.forEach{(id,t)->data.put(id,t)}
         prefs.edit().putString("observed",data.toString()).apply()
     }

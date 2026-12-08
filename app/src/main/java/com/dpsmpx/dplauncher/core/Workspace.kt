@@ -108,12 +108,22 @@ class Workspace {
     }
     // A snapshot must be authoritative for the scanned profile. No automatic reordering.
     fun reconcile(catalog: List<CatalogItem>, authoritative: Boolean = true, rootCapacity: Int = Int.MAX_VALUE, orientation: Orientation = Orientation.PORTRAIT, authoritativeScopes:Set<String>?=null, preserveIds:Set<String> = emptySet()): Boolean {
-        if (!authoritative || catalog.map { it.id }.toSet().size != catalog.size) return false
+        if (!authoritative) return false
+        val ids = catalog.mapTo(hashSetOf()) { it.id }
+        if(ids.size!=catalog.size)return false
+        fun shouldRemove(e:Entry)=e.kind==Kind.APP&&e.id !in ids&&e.id !in preserveIds&&
+            (authoritativeScopes==null||ProfileIdentity.removable(e.id,authoritativeScopes,preserveIds))
+        // Repeated HOME resumes usually report the same installed applications.
+        // Entries are already validated; a no-op scan need not copy, sort, allocate
+        // slots, validate the entire hierarchy or invalidate the prepared search.
+        // Initial reconciliation and changes in authoritative scope still follow
+        // the transaction path whenever an entry actually needs to change.
+        if(initialized&&catalog.all{app->entries[app.id]?.let{it.kind==Kind.APP&&it.label==app.label}==true}&&
+            entries.values.none(::shouldRemove))return true
         val first = !initialized
         val remembered=LinkedHashMap(removed)
         val ok = transaction { map ->
-            val ids = catalog.mapTo(hashSetOf()) { it.id }
-            map.values.filter { it.kind == Kind.APP && it.id !in ids && it.id !in preserveIds && (authoritativeScopes==null||ProfileIdentity.removable(it.id,authoritativeScopes,preserveIds)) }.forEach { remembered[it.id]=it; map.remove(it.id) }
+            map.values.filter(::shouldRemove).forEach { remembered[it.id]=it; map.remove(it.id) }
             // Allocate slots from per-parent sets; avoid rescanning the entire catalog for each app.
             val occupied=mutableMapOf<Pair<String,Orientation>,MutableSet<Int>>()
             val cursors=mutableMapOf<Pair<String,Orientation>,Int>()
@@ -137,7 +147,7 @@ class Workspace {
             }
             for (app in catalog.sortedWith(compareBy({ it.label.lowercase(java.util.Locale.ROOT) }, { it.id }))) {
                 val old = map[app.id]
-                if (old != null) { if (old.kind != Kind.APP) return@transaction false; map[app.id] = old.copy(label=app.label); continue }
+                if (old != null) { if (old.kind != Kind.APP) return@transaction false; if(old.label!=app.label)map[app.id] = old.copy(label=app.label); continue }
                 val prior=remembered.remove(app.id)
                 if(restoreReinstalled && prior!=null && (prior.parent==ROOT||map[prior.parent]?.kind==Kind.FOLDER) &&
                     (prior.parent!=ROOT||prior.slot(orientation)<rootCapacity) &&

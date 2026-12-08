@@ -5,11 +5,13 @@ out=app/build/reports/emulator-benchmark
 mkdir -p "$out"
 adb logcat -d -s DPLauncherScale:I '*:S' > "$out/ui-scale.txt"
 if grep -q 'entries=2000 query_samples=' "$out/ui-scale.txt"; then
+    matches="$(grep 'entries=2000 query_samples=' "$out/ui-scale.txt")"
+    printf '%s\n' "$matches"
     {
         echo '### Synthetic Android UI scale (not frame latency)'
         echo
         echo '~~~text'
-        grep 'entries=2000 query_samples=' "$out/ui-scale.txt" | tee /dev/stderr
+        printf '%s\n' "$matches"
         echo '~~~'
     } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
 else

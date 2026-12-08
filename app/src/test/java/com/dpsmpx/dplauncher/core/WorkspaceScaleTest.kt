@@ -8,8 +8,11 @@ class WorkspaceScaleTest{
         val apps=(0 until 2000).map{CatalogItem("app:"+it,"App "+it,null)}
         assertTrue(w.reconcile(apps))
         val before=w.snapshot()
+        val prepared=w.searchEntries(true)
         assertTrue(w.reconcile(apps.reversed()))
         assertEquals(before,w.snapshot())
+        assertSame("Unchanged catalog must retain search projection",prepared,w.searchEntries(true))
+        assertSame(before.last(),w.get(before.last().id))
         val slots=w.children(Workspace.NEW,Orientation.PORTRAIT).map{it.portrait}
         assertEquals((0 until 2000).toList(),slots)
         assertTrue(w.reconcile(apps.drop(1)))
@@ -67,6 +70,30 @@ class WorkspaceScaleTest{
         assertEquals(existing,existing.map{w.get(it.id)})
         assertNotSame(old,w.searchEntries(true))
         assertNull(w.get(folder.id))
+    }
+    @Test fun noOpReconcileRespectsScopesLabelsAndPreservedIds(){
+        val w=Workspace()
+        val personal=CatalogItem("app:personal","Personal",null)
+        val work=CatalogItem("profile:fixture:10:work","Work",null)
+        assertTrue(w.reconcile(listOf(personal,work)))
+        w.visibleProfileApps=setOf(work.id)
+        val first=w.searchEntries(true)
+        assertTrue(w.reconcile(listOf(personal),authoritativeScopes=setOf("app:")))
+        assertSame(first,w.searchEntries(true))
+        assertTrue(w.reconcile(listOf(personal),preserveIds=setOf(work.id)))
+        assertSame(first,w.searchEntries(true))
+        assertFalse(w.reconcile(listOf(personal,personal)))
+        assertFalse(w.reconcile(listOf(personal),authoritative=false))
+        assertSame(first,w.searchEntries(true))
+        assertTrue(w.reconcile(listOf(personal.copy(label="Renamed"),work)))
+        val renamed=w.searchEntries(true)
+        assertNotSame(first,renamed)
+        assertEquals("Renamed",w.get(personal.id)?.label)
+        assertTrue(w.reconcile(listOf(personal.copy(label="Renamed"))))
+        assertNull(w.get(work.id))
+        assertNotSame(renamed,w.searchEntries(true))
+        assertTrue(w.reconcile(listOf(personal.copy(label="Renamed"),work)))
+        assertNotNull(w.get(work.id))
     }
     @Test fun rejectsHugeSlot(){
         val w=Workspace();w.reconcile(listOf(CatalogItem("app:a","A",null)))
