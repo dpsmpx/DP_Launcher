@@ -326,7 +326,7 @@
     <string name="video_compatible_message">Convert the same clip in compatibility mode at %1$d × %2$d, up to %3$d FPS, %4$d kbps? This may take several minutes; your source stays unchanged.</string>
     <string name="video_compatible_too_long">The main converter failed. The CPU compatibility mode supports up to 60 seconds. Select a shorter loop or use a compatible original H.264 MP4.</string>
     <string name="search_contacts">Search contacts</string>
-    <string name="search_web">Google search and direct links</string>
+    <string name="search_web">Include web in full/</string>
     <string name="search_enable_contacts">Allow contacts search</string>
     <string name="search_call">Call</string>
     <string name="search_dial">Open dialer</string>
@@ -335,4 +335,13 @@
     <string name="search_call_permission_notice">Direct calls need the Phone permission. After granting it, tap Call again. You can also open the dialer without this permission.</string>
     <string name="search_google">Search Google: %1$s</string>
     <string name="search_open_url">Open page: %1$s</string>
+    <string name="search_mode_description">Search mode %1$s. Tap to change</string>
+    <string name="search_mode_full">All sources</string>
+    <string name="search_mode_apps">Apps</string>
+    <string name="search_mode_contacts">Contacts</string>
+    <string name="search_mode_web">Web</string>
+    <string name="search_mode_folders">Folders</string>
+    <string name="search_mode_shortcuts">Shortcuts</string>
+    <string name="search_contacts_loading">Searching contacts…</string>
+    <string name="search_contacts_unavailable">Contacts unavailable. Choose a web result explicitly if needed.</string>
 </resources>

@@ -338,8 +338,9 @@ class Workspace {
         while(p!=ROOT) { if(p==id) return false; p=get(p)?.parent ?: return false }
         return true
     }
-    fun searchEntries():List<Entry>{
-        if(includeHidden)return entries.values.filter{visible(it)&&it.kind!=Kind.FOLDER}
+    fun searchEntries(includeFolders:Boolean=false):List<Entry>{
+        fun eligible(e:Entry)=visible(e)&&(e.kind!=Kind.FOLDER||(includeFolders&&e.id!=NEW&&e.id!=ARCHIVE))
+        if(includeHidden)return entries.values.filter(::eligible)
         // Compute archived descendants once, avoiding an ancestry traversal per query candidate.
         val children=entries.values.groupBy{it.parent}
         val archived=hashSetOf<String>()
@@ -349,7 +350,7 @@ class Workspace {
             val parent=pending.removeFirst()
             children[parent].orEmpty().forEach{if(archived.add(it.id)&&it.kind==Kind.FOLDER)pending.add(it.id)}
         }
-        return entries.values.filter{visible(it)&&it.kind!=Kind.FOLDER&&it.id !in archived}
+        return entries.values.filter{eligible(it)&&it.id !in archived}
     }
     fun search(query:String,aliases:Map<String,List<String>> = emptyMap(),extended:Boolean=true):List<Entry> =
         SearchMatcher.search(query,searchEntries(),aliases,extended)

@@ -792,7 +792,7 @@ class HomeActivity : Activity() {
         }.setNegativeButton(android.R.string.cancel,null).show()
     }
     private fun matches(q:String):List<Entry>{
-        val entries=workspace.searchEntries()
+        val entries=workspace.searchEntries(includeFolders=true)
         val raw=prefs.getString("aliases","{}").orEmpty()
         val extended=prefs.getBoolean("extendedSearch",true)
         if(searchIndex==null||entries!=searchIndexEntries||raw!=searchIndexAliases||extended!=searchIndexExtended){
@@ -830,6 +830,8 @@ class HomeActivity : Activity() {
         data class Contact(val hit:PhoneHit):SearchRow
         data class Web(val url:String,val direct:Boolean):SearchRow
         object ContactPermission:SearchRow
+        object ContactLoading:SearchRow
+        object ContactUnavailable:SearchRow
     }
     private fun openSearchIntent(intent:Intent){
         try{
@@ -868,7 +870,24 @@ class HomeActivity : Activity() {
     private fun search(){
         searching=true;settings=false;resetRoot()
         val field=EditText(this).apply {hint=getString(R.string.search_hint);isSingleLine=true;setTextColor(uiTextColor())}
-        root.addView(field,LinearLayout.LayoutParams(-1,-2))
+        var mode=SearchMode.fromStored(contactPrefs.getString("mode",null))
+        val prefix=Button(this).apply{
+            text=mode.prefix
+            isAllCaps=false
+            typeface=android.graphics.Typeface.MONOSPACE
+            textSize=16f
+            minWidth=0;minimumWidth=0
+            minHeight=dp(48);minimumHeight=dp(48)
+            setPadding(dp(8),0,dp(8),0)
+            contentDescription=getString(R.string.search_mode_description,mode.prefix)
+        }
+        field.typeface=android.graphics.Typeface.MONOSPACE
+        val commandLine=LinearLayout(this).apply{
+            orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL
+            addView(prefix,LinearLayout.LayoutParams(-2,-2))
+            addView(field,LinearLayout.LayoutParams(0,-2,1f))
+        }
+        root.addView(commandLine,LinearLayout.LayoutParams(-1,-2))
         val results=ListView(this)
         root.addView(results,LinearLayout.LayoutParams(-1,0,1f))
         var localRows=emptyList<SearchRow>()
@@ -876,10 +895,14 @@ class HomeActivity : Activity() {
         var webRows=emptyList<SearchRow>()
         var rows=emptyList<SearchRow>()
         var contactsLoading=false
+        var contactsUnavailable=false
+        var pendingEnter=false
         val adapter=object:BaseAdapter(){
             override fun getCount()=rows.size
             override fun getItem(position:Int):SearchRow=rows[position]
             override fun getItemId(position:Int)=position.toLong()
+            override fun areAllItemsEnabled()=false
+            override fun isEnabled(position:Int)=rows[position]!==SearchRow.ContactLoading&&rows[position]!==SearchRow.ContactUnavailable
             override fun getViewTypeCount()=3
             override fun getItemViewType(position:Int)=when(rows[position]){
                 is SearchRow.App->1
@@ -921,6 +944,8 @@ class HomeActivity : Activity() {
                             is SearchRow.History->item.query
                             is SearchRow.Web->getString(if(item.direct)R.string.search_open_url else R.string.search_google,field.text.toString().trim())
                             SearchRow.ContactPermission->getString(R.string.search_enable_contacts)
+                            SearchRow.ContactLoading->getString(R.string.search_contacts_loading)
+                            SearchRow.ContactUnavailable->getString(R.string.search_contacts_unavailable)
                             else->""
                         }
                     }
@@ -928,58 +953,90 @@ class HomeActivity : Activity() {
             }
         }
         fun publish(reset:Boolean=false){
-            // Keep existing web rows at fixed indices while async contact results arrive.
-            rows=localRows+webRows+contactRows
+            // No actionable web row is inserted above an unfinished contact query.
+            rows=localRows+contactRows+(if(contactsLoading)emptyList() else webRows)
             adapter.notifyDataSetChanged()
             if(reset)results.setSelection(0)
         }
         results.adapter=adapter
         fun openRow(item:SearchRow){
+            pendingEnter=false
             when(item){
                 is SearchRow.History->{field.setText(item.query);field.setSelection(item.query.length)}
                 is SearchRow.App->{remember(field.text.toString().trim());open(item.entry)}
                 is SearchRow.Contact->dialContact(item.hit,false)
                 is SearchRow.Web->openSearchIntent(Intent(Intent.ACTION_VIEW,Uri.parse(item.url)).addCategory(Intent.CATEGORY_BROWSABLE))
                 SearchRow.ContactPermission->enableContactSearch()
+                SearchRow.ContactLoading,SearchRow.ContactUnavailable->Unit
             }
         }
         results.onItemClickListener=AdapterView.OnItemClickListener{_,_,i,_->rows.getOrNull(i)?.let(::openRow)}
         results.onItemLongClickListener=AdapterView.OnItemLongClickListener{_,_,i,_->
             (rows.getOrNull(i) as? SearchRow.App)?.let{editAliases(it.entry);true} ?: false
         }
+        fun submit():Boolean{
+            if(field.text.toString().isBlank())return false
+            val firstLocal=localRows.firstOrNull{it is SearchRow.App}
+            val firstContact=contactRows.firstOrNull{it is SearchRow.Contact}
+            val firstWeb=webRows.firstOrNull()
+            when(SearchSubmission.target(firstLocal!=null,firstContact!=null,firstWeb!=null,contactsLoading,contactsUnavailable)){
+                SearchTarget.LOCAL->openRow(requireNotNull(firstLocal))
+                SearchTarget.CONTACT->openRow(requireNotNull(firstContact))
+                SearchTarget.WEB->openRow(requireNotNull(firstWeb))
+                SearchTarget.WAIT->{pendingEnter=true;return true}
+                SearchTarget.NONE->return true
+            }
+            pendingEnter=false
+            return true
+        }
         fun update(q:String){
             val started=SystemClock.elapsedRealtime()
             cancelContactSearch()
-            localRows=emptyList();contactRows=emptyList();webRows=emptyList();contactsLoading=false
+            localRows=emptyList();contactRows=emptyList();webRows=emptyList();contactsLoading=false;contactsUnavailable=false;pendingEnter=false
             if(q.isBlank()){
-                val mode=runCatching{EmptySearch.valueOf(prefs.getString("emptySearch","HISTORY") ?: "HISTORY")}.getOrDefault(EmptySearch.HISTORY)
-                if(mode==EmptySearch.HISTORY)localRows=history().map{SearchRow.History(it)}
-                else localRows=UsageRanking.rank(workspace.snapshot().filter{workspace.visible(it)&&(workspace.includeHidden||!workspace.isArchived(it.id))},stats(),mode==EmptySearch.FREQUENT,30).map{SearchRow.App(it)}
+                val emptyMode=runCatching{EmptySearch.valueOf(prefs.getString("emptySearch","HISTORY") ?: "HISTORY")}.getOrDefault(EmptySearch.HISTORY)
+                if(mode==SearchMode.FULL&&emptyMode==EmptySearch.HISTORY)localRows=history().map{SearchRow.History(it)}
+                else if(mode!=SearchMode.CONTACTS&&mode!=SearchMode.WEB){
+                    val entries=workspace.searchEntries(includeFolders=true).filter{mode.allows(it.kind)}
+                    localRows=if(emptyMode==EmptySearch.HISTORY)
+                        entries.sortedBy{SearchMatcher.normalize(it.label)}.take(30).map{SearchRow.App(it)}
+                    else UsageRanking.rank(entries,stats(),emptyMode==EmptySearch.FREQUENT,30).map{SearchRow.App(it)}
+                }
+                if(mode==SearchMode.CONTACTS&&(!contactsEnabled()||!ContactSearch.allowed(this))){
+                    contactRows=listOf(SearchRow.ContactPermission)
+                }
             }else{
-                localRows=matches(q).map{SearchRow.App(it)}
-                if(webSearchEnabled()){
+                if(mode!=SearchMode.CONTACTS)localRows=matches(q).filter{mode.allows(it.kind)}.map{SearchRow.App(it)}
+                if(mode.web(webSearchEnabled())){
                     webRows=listOfNotNull(SearchSources.direct(q)?.let{SearchRow.Web(it,true)},SearchSources.google(q)?.let{SearchRow.Web(it,false)})
                 }
-                if(contactsEnabled()&&ContactSearch.allowed(this)&&q.trim().length>=2){
+                if(mode.contacts(contactsEnabled())&&contactsEnabled()&&ContactSearch.allowed(this)&&q.trim().length>=2){
                     val signal=android.os.CancellationSignal()
                     contactsLoading=true
+                    contactRows=listOf(SearchRow.ContactLoading)
                     contactSignal=signal
                     val job=Runnable{
                         contactPending=null
                         if(signal.isCanceled||isDestroyed)return@Runnable
                         contactWorker.execute{
-                            val found=runCatching{ContactSearch.find(applicationContext,q,signal)}.getOrDefault(emptyList())
+                            val found=runCatching{ContactSearch.find(applicationContext,q,signal)}
                             handler.post{
-                                if(!signal.isCanceled&&contactSignal===signal&&searching&&field.isAttachedToWindow&&
-                                    field.text.toString()==q&&contactsEnabled()&&ContactSearch.allowed(this)){
+                                if(!signal.isCanceled&&contactSignal===signal&&searching&&updateResumed&&field.isAttachedToWindow&&
+                                    field.text.toString()==q&&mode.contacts(contactsEnabled())&&contactsEnabled()&&ContactSearch.allowed(this)){
                                     contactsLoading=false
-                                    contactRows=found.map{SearchRow.Contact(it)};publish()
+                                    contactsUnavailable=found.isFailure
+                                    contactRows=found.fold(
+                                        onSuccess={hits->hits.map{SearchRow.Contact(it)}},
+                                        onFailure={listOf(SearchRow.ContactUnavailable)})
+                                    publish()
+                                    if(pendingEnter){pendingEnter=false;submit()}
                                 }
                             }
                         }
                     }
                     contactPending=job;handler.postDelayed(job,180)
-                }else if(contactsEnabled()&&!ContactSearch.allowed(this)){
+                }else if(mode.contacts(contactsEnabled())&&(!contactsEnabled()||!ContactSearch.allowed(this))){
+                    contactsUnavailable=true
                     contactRows=listOf(SearchRow.ContactPermission)
                 }
             }
@@ -989,18 +1046,31 @@ class HomeActivity : Activity() {
         field.imeOptions=android.view.inputmethod.EditorInfo.IME_ACTION_GO
         field.setOnEditorActionListener{_,action,event->
             val enter=event?.keyCode==KeyEvent.KEYCODE_ENTER&&event.action==KeyEvent.ACTION_UP
-            if(action==android.view.inputmethod.EditorInfo.IME_ACTION_GO||enter){
-                val target=localRows.firstOrNull{it is SearchRow.App} ?: contactRows.firstOrNull{it is SearchRow.Contact}
-                // Do not turn a potentially private name or phone query into a web request
-                // just because the asynchronous provider has not returned yet.
-                if(target!=null){openRow(target);true}
-                else if(contactsLoading)true
-                else if(contactsEnabled()){
-                    // With contacts enabled, only a deliberate web-row tap sends the query.
-                    // Explicit typed URLs can still be opened directly.
-                    webRows.filterIsInstance<SearchRow.Web>().firstOrNull{it.direct}?.let{openRow(it);true} ?: true
-                }else webRows.firstOrNull()?.let{openRow(it);true} ?: false
-            }else false
+            if(action==android.view.inputmethod.EditorInfo.IME_ACTION_GO||enter)submit() else false
+        }
+        prefix.setOnClickListener{
+            val popup=PopupMenu(this,prefix)
+            SearchMode.entries.forEachIndexed{i,item->
+                popup.menu.add(0,i,i,item.prefix+"  "+getString(when(item){
+                    SearchMode.FULL->R.string.search_mode_full
+                    SearchMode.APPS->R.string.search_mode_apps
+                    SearchMode.CONTACTS->R.string.search_mode_contacts
+                    SearchMode.WEB->R.string.search_mode_web
+                    SearchMode.FOLDERS->R.string.search_mode_folders
+                    SearchMode.SHORTCUTS->R.string.search_mode_shortcuts
+                })).apply{isCheckable=true;isChecked=item==mode}
+            }
+            popup.setOnMenuItemClickListener{selected->
+                val next=SearchMode.entries.getOrNull(selected.itemId) ?: return@setOnMenuItemClickListener false
+                mode=next
+                contactPrefs.edit().putString("mode",mode.name).apply()
+                prefix.text=mode.prefix
+                prefix.contentDescription=getString(R.string.search_mode_description,mode.prefix)
+                field.requestFocus()
+                update(field.text.toString())
+                true
+            }
+            popup.show()
         }
         field.addTextChangedListener(object:TextWatcher{
             override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int){}
