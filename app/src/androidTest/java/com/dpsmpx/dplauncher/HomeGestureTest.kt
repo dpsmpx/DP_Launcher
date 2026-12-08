@@ -2,6 +2,13 @@
 package com.dpsmpx.dplauncher
 
 import android.content.Intent
+import android.app.UiAutomation
+import android.os.Build
+import android.view.accessibility.AccessibilityNodeInfo
+import android.view.inputmethod.EditorInfo
+import android.widget.Button
+import android.widget.ListView
+import com.dpsmpx.dplauncher.core.Workspace
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
@@ -115,7 +122,7 @@ class HomeGestureTest{
     }
     @Test fun searchFromEmptyCell(){exercise(false)}
     @Test fun settingsCategoriesFromRightSwipe(){exercise(true)}
-    private fun exercise(settingsSwipe:Boolean){
+    private fun exercise(settingsSwipe:Boolean,afterSearch:((HomeActivity)->Unit)?=null){
         val inst=InstrumentationRegistry.getInstrumentation()
         val ctx=inst.targetContext
         val activity=inst.startActivitySync(Intent(ctx,HomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -163,7 +170,99 @@ class HomeGestureTest{
                     assertNotNull(findText(activity.window.decorView,ctx.getString(R.string.settings_workspace)))
                 }else assertNotNull("Downward swipe must open search",find(activity.window.decorView,EditText::class.java))
             }
-        }finally{inst.runOnMainSync{activity.finish()}}
+            if(!settingsSwipe)afterSearch?.invoke(activity as HomeActivity)
+        }finally{inst.runOnMainSync{activity.finish()};inst.waitForIdleSync()}
+    }
+    /** Exercises real prefix PopupMenu, query filtering, and the IME Go path.
+     * Synthetic folder is confined to the disposable emulator and removed in finally.
+     */
+    @Test fun commandSearchSwitchesModeAndEnterOpensFirstFolder(){
+        org.junit.Assume.assumeTrue(InstrumentationRegistry.getArguments().getString("dpDisposable")=="true")
+        assertTrue("Fixture must never change physical-device workspace",
+            Build.HARDWARE in listOf("ranchu","goldfish")||Build.FINGERPRINT.startsWith("generic"))
+        val inst=InstrumentationRegistry.getInstrumentation()
+        val ctx=inst.targetContext
+        val automation=inst.getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES)
+        val prefs=ctx.getSharedPreferences("contact_search",android.content.Context.MODE_PRIVATE)
+        val oldMode=prefs.getString("mode",null)
+        val ui=ctx.getSharedPreferences("ui",android.content.Context.MODE_PRIVATE)
+        val oldHistory=ui.getString("history",null)
+        val store=WorkspaceStore(ctx)
+        val original=store.load()
+        val fixture=store.decodeWorkspace(store.encodeWorkspace(original))
+        val name="DpSearchFolder"+java.util.UUID.randomUUID().toString().take(8)
+        val id=Workspace.newFolderId()
+        assertTrue(fixture.createFolder(id,name,Workspace.ROOT))
+        fun await(label:String,condition:()->Boolean){
+            val deadline=SystemClock.uptimeMillis()+10000
+            do{
+                var met=false
+                inst.runOnMainSync{met=condition()}
+                if(met)return
+                SystemClock.sleep(80)
+            }while(SystemClock.uptimeMillis()<deadline)
+            fail(label)
+        }
+        fun chooseFolderMode(){
+            val deadline=SystemClock.uptimeMillis()+10000
+            do{
+                val root=automation.rootInActiveWindow
+                val nodes=root?.findAccessibilityNodeInfosByText("folders/").orEmpty()
+                try{
+                    for(node in nodes){
+                        var current:AccessibilityNodeInfo?=node
+                        while(current!=null){
+                            if(current.isClickable&&current.performAction(AccessibilityNodeInfo.ACTION_CLICK))return
+                            current=current.parent
+                        }
+                    }
+                }finally{
+                    for(node in nodes)node.recycle()
+                    root?.recycle()
+                }
+                SystemClock.sleep(100)
+            }while(SystemClock.uptimeMillis()<deadline)
+            fail("Could not select folders/ from the real popup")
+        }
+        try{
+            store.save(fixture)
+            prefs.edit().putString("mode","APPS").commit()
+            exercise(false){activity->
+                inst.runOnMainSync{
+                    val prefix=activity.findViewById<Button>(R.id.search_mode)
+                    val field=activity.findViewById<EditText>(R.id.search_query)
+                    assertEquals("apps/",prefix.text.toString())
+                    field.setText(name)
+                    assertEquals("Apps mode excludes folders",0,activity.findViewById<ListView>(R.id.search_results).adapter.count)
+                    prefix.performClick()
+                }
+                chooseFolderMode()
+                await("Folder mode must preserve query and show one matching folder"){
+                    activity.findViewById<Button>(R.id.search_mode)?.text.toString()=="folders/"&&
+                        activity.findViewById<EditText>(R.id.search_query)?.text.toString()==name&&
+                        activity.findViewById<ListView>(R.id.search_results)?.adapter?.count==1
+                }
+                inst.runOnMainSync{
+                    val field=activity.findViewById<EditText>(R.id.search_query)
+                    assertEquals(ctx.getString(R.string.search_hint_folders),field.hint.toString())
+                    assertEquals("FOLDERS",prefs.getString("mode",null))
+                    field.onEditorAction(EditorInfo.IME_ACTION_GO)
+                }
+                await("IME Go must open the first folder rather than merely close the keyboard"){
+                    activity.findViewById<EditText>(R.id.search_query)==null&&
+                        findText(activity.window.decorView,name)!=null
+                }
+            }
+            exercise(false){activity->
+                inst.runOnMainSync{
+                    assertEquals("folders/",activity.findViewById<Button>(R.id.search_mode).text.toString())
+                }
+            }
+        }finally{
+            store.save(original)
+            if(oldMode==null)prefs.edit().remove("mode").commit() else prefs.edit().putString("mode",oldMode).commit()
+            if(oldHistory==null)ui.edit().remove("history").commit() else ui.edit().putString("history",oldHistory).commit()
+        }
     }
     @Test fun cancelledLongPressDragKeepsLayout(){
         val inst=InstrumentationRegistry.getInstrumentation()

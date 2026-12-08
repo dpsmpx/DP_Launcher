@@ -91,6 +91,7 @@ class HomeActivity : Activity() {
     }
     private var currentFolder=Workspace.ROOT
     private var searching=false
+    private var searchField:EditText?=null
     private var settings=false
     private var ready=false
     private var startedExternal=false
@@ -285,7 +286,7 @@ class HomeActivity : Activity() {
         }
         widgetShelf.recover(state?.getInt("pendingWidgetId",-1) ?: -1)
         applyOrientation()
-        render()
+        if(state?.getBoolean("searchOpen")==true)search(state.getString("searchQuery").orEmpty()) else render()
         launcher.registerCallback(callback)
         prefs.registerOnSharedPreferenceChangeListener(backupSettingsListener)
         callbackRegistered=true
@@ -408,6 +409,7 @@ class HomeActivity : Activity() {
     private fun resetRoot(){
         systemVideoWasActive=systemVideoActive()
         searchRefresh=null
+        searchField=null
         cancelContactSearch()
         val desktop=!searching&&!settings
         root=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setBackgroundColor(if(desktop)if(activeSolid()!=null)Color.TRANSPARENT else backgroundTint() else if(lightUi())0xfff5f7fa.toInt() else 0xff202A34.toInt())
@@ -719,7 +721,10 @@ class HomeActivity : Activity() {
         d.show()
     }
     private fun open(e:Entry){
-        if(e.kind==Kind.FOLDER){normalFolderOverride=null;currentFolder=e.id;render();return}
+        if(e.kind==Kind.FOLDER){
+            if(searching)(getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(root.windowToken,0)
+            normalFolderOverride=null;currentFolder=e.id;render();return
+        }
         if(e.kind==Kind.WEB||e.kind==Kind.PINNED){
             try{
                 (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(root.windowToken,0)
@@ -867,11 +872,23 @@ class HomeActivity : Activity() {
         }
         // Never initiate a phone call after granting permission: require a fresh explicit tap.
     }
-    private fun search(){
+    private fun search(initialQuery:String=""){
         searching=true;settings=false;resetRoot()
-        val field=EditText(this).apply {hint=getString(R.string.search_hint);isSingleLine=true;setTextColor(uiTextColor())}
         var mode=SearchMode.fromStored(contactPrefs.getString("mode",null))
+        fun modeHint()=getString(when(mode){
+            SearchMode.FULL->R.string.search_hint
+            SearchMode.APPS->R.string.search_hint_apps
+            SearchMode.CONTACTS->R.string.search_hint_contacts
+            SearchMode.WEB->R.string.search_hint_web
+            SearchMode.FOLDERS->R.string.search_hint_folders
+            SearchMode.SHORTCUTS->R.string.search_hint_shortcuts
+        })
+        val field=EditText(this).apply {
+            id=R.id.search_query;isSaveEnabled=false;hint=modeHint();isSingleLine=true;setTextColor(uiTextColor())
+        }
+        searchField=field
         val prefix=Button(this).apply{
+            id=R.id.search_mode
             text=mode.prefix
             isAllCaps=false
             typeface=android.graphics.Typeface.MONOSPACE
@@ -888,7 +905,7 @@ class HomeActivity : Activity() {
             addView(field,LinearLayout.LayoutParams(0,-2,1f))
         }
         root.addView(commandLine,LinearLayout.LayoutParams(-1,-2))
-        val results=ListView(this)
+        val results=ListView(this).apply{id=R.id.search_results}
         root.addView(results,LinearLayout.LayoutParams(-1,0,1f))
         var localRows=emptyList<SearchRow>()
         var contactRows=emptyList<SearchRow>()
@@ -1065,6 +1082,7 @@ class HomeActivity : Activity() {
                 mode=next
                 contactPrefs.edit().putString("mode",mode.name).apply()
                 prefix.text=mode.prefix
+                field.hint=modeHint()
                 prefix.contentDescription=getString(R.string.search_mode_description,mode.prefix)
                 field.requestFocus()
                 update(field.text.toString())
@@ -1078,7 +1096,11 @@ class HomeActivity : Activity() {
             override fun afterTextChanged(s:Editable?){}
         })
         searchRefresh={update(field.text.toString())}
-        update("");field.requestFocus();field.post{(getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(field,InputMethodManager.SHOW_IMPLICIT)}
+        if(initialQuery.isNotEmpty()){field.setText(initialQuery);field.setSelection(field.length())}else update("")
+        field.requestFocus();field.post{
+            if(searching&&searchField===field&&field.isAttachedToWindow&&!isFinishing)
+                (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(field,InputMethodManager.SHOW_IMPLICIT)
+        }
     }
     private fun button(label:Int,action:()->Unit){(settingsBody?:root).addView(Button(this).apply{text=getString(label);minHeight=dp(48);isAllCaps=false;setOnClickListener{action()}})}
     private fun toggle(label:Int,checked:Boolean,action:(Boolean)->Unit){(settingsBody?:root).addView(Switch(this).apply{text=getString(label);minHeight=dp(48);setPadding(dp(8),dp(6),dp(8),dp(6));isChecked=checked;setOnCheckedChangeListener{_,v->action(v)}})}
@@ -1638,6 +1660,10 @@ class HomeActivity : Activity() {
         runCatching{startActivityForResult(intent,code)}.onFailure{documentMessage(R.string.backup_failed)}
     }
     override fun onSaveInstanceState(outState:Bundle){
+        if(searching&&!startedExternal){
+            outState.putBoolean("searchOpen",true)
+            outState.putString("searchQuery",searchField?.text?.toString()?.take(4096).orEmpty())
+        }
         outState.putString("inventoryFormat",pendingFormat.name)
         outState.putInt("pendingWidgetId",widgetShelf.pendingId())
         super.onSaveInstanceState(outState)

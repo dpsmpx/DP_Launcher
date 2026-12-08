@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <item type="id" name="gesture_overlay"/>
+    <item type="id" name="search_query"/>
+    <item type="id" name="search_mode"/>
+    <item type="id" name="search_results"/>
 </resources>

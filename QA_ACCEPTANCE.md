@@ -2,9 +2,9 @@
 
 ## Последний подтверждённый baseline
 
-Коммит [1c4e9eb](https://github.com/dpsmpx/DP_Launcher/commit/1c4e9eb2d7fd0c0bfadfe59dc7965d92fd154414), версия 0.1.1:
-[Android CI №69](https://github.com/dpsmpx/DP_Launcher/actions/runs/48010527721) — success;
-[Device QA №51](https://github.com/dpsmpx/DP_Launcher/actions/runs/48010527553) — success на API 26 и 35.
+Коммит [6311eab](https://github.com/dpsmpx/DP_Launcher/commit/6311eab78deb1269e799d03066c36da121b9f955), версия 0.1.1:
+[Android CI №70](https://github.com/dpsmpx/DP_Launcher/actions/runs/48012626473) — success;
+[Device QA №52](https://github.com/dpsmpx/DP_Launcher/actions/runs/48012626500) — success на API 26 и 35.
 Это подтверждённый baseline, не физическая приёмка и не подтверждение следующих изменений.
 
 ## Матрица остаточной приёмки
@@ -55,3 +55,7 @@ Device QA №49: Android CI №67 success, API 26/35 по одному сбою 
 ## Командные режимы поиска
 
 JVM: фильтрация всех шести режимов, восстановление сохранённого режима, Enter по первому результату, ожидание ContactsProvider и отсутствие автоматического веб-перехода при его ошибке, папки с учётом архива. Ручная приёмка: выбор префикса, сохранение запроса и выбранного режима, клавиатура и Enter, переключение при незавершённом запросе. CI нового инкремента ожидается.
+
+## Интерфейс командного поиска
+
+CI №70/QA №52 зелёные. Добавлен Android-тест на disposable emulator: настоящий свайп HOME, выбор folders/ через PopupMenu, исключение папок из apps/, сохранение введённого запроса и выбранного режима, IME Go с открытием папки, повторное открытие поиска. Фикстура восстанавливает исходное состояние. Добавлено восстановление поиска и запроса из временного Bundle после пересоздания Activity; отдельная проверка поворота/IME с глобальными жестами остаётся. Новый CI ожидается.
