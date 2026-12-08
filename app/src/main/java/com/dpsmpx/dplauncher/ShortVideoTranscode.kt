@@ -21,7 +21,7 @@ import kotlin.math.*
 
 /** Bounded, silent, local fallback after a surface-based exporter stalls.
  * Decode real frames through the platform retriever; encode CPU YUV buffers, without a GL surface.
- * Intended only for short SDR loops. No invented frames or changed output settings.
+ * Supports bounded SDR loops up to one minute. No invented frames or changed output settings.
  */
 internal object ShortVideoTranscode{
     private const val MIME="video/avc"
@@ -112,8 +112,8 @@ internal object ShortVideoTranscode{
         var success=false
         try{
             retriever.setDataSource(source.absolutePath)
-            val deadline=SystemClock.elapsedRealtime()+90_000L
-            if(android.os.Build.VERSION.SDK_INT<28)sequential=SequentialVideoFrames(source,times.first(),deadline)
+            val deadline=SystemClock.elapsedRealtime()+ShortVideoPolicy.timeoutMs(clip)
+            if(android.os.Build.VERSION.SDK_INT<28||clip.durationMs>10_000L)sequential=SequentialVideoFrames(source,times.first(),deadline)
             val target=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);bitmap=target
             val canvas=Canvas(target);val paint=Paint(Paint.FILTER_BITMAP_FLAG)
             val pixels=IntArray(w*h);val yuv=ByteArray(w*h*3/2)

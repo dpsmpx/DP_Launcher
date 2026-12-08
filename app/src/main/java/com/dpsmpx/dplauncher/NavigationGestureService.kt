@@ -176,7 +176,7 @@ class NavigationGestureTile:TileService(){
     private fun updateTile(){
         qsTile?.apply{
             state=if(!NavigationGestureService.connected)Tile.STATE_UNAVAILABLE
-                else if(NavigationPrefs.enabled(this))Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
+                else if(NavigationPrefs.enabled(this@NavigationGestureTile))Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
             label=getString(R.string.nav_title)
             updateTile()
         }

@@ -141,6 +141,59 @@ class VideoWallpaperTest{
             assertArrayEquals(bytes,source.readBytes())
         }finally{dir.deleteRecursively()}
     }
+    @Test fun minuteAvcSourceCanBeStagedAndConverted(){
+        val context=InstrumentationRegistry.getInstrumentation().targetContext
+        val dir=java.io.File(context.cacheDir,"video-minute-"+java.util.UUID.randomUUID())
+        assertTrue(dir.mkdirs())
+        val fixtureFile=java.io.File(dir,"fixture.mp4").apply{writeBytes(fixture())}
+        val source=java.io.File(dir,"minute.mp4")
+        val output=java.io.File(dir,"converted.mp4")
+        var staged:String?=null
+        try{
+            // Repeat a genuine independently decodable AVC sync sample, with a new PTS each time.
+            // No huge bitmap list and no mock MediaCodec; both native muxer and decoder run.
+            val extractor=android.media.MediaExtractor()
+            try{
+                extractor.setDataSource(fixtureFile.absolutePath)
+                val format=extractor.getTrackFormat(0)
+                extractor.selectTrack(0)
+                extractor.seekTo(0,android.media.MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+                assertTrue(extractor.sampleFlags and android.media.MediaExtractor.SAMPLE_FLAG_SYNC!=0)
+                val buffer=java.nio.ByteBuffer.allocate(65536)
+                val n=extractor.readSampleData(buffer,0)
+                assertTrue(n>0)
+                val mux=android.media.MediaMuxer(source.absolutePath,android.media.MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+                try{
+                    val track=mux.addTrack(format);mux.start()
+                    val info=android.media.MediaCodec.BufferInfo()
+                    repeat(600){index->
+                        buffer.position(0);buffer.limit(n)
+                        info.set(0,n,index*100_000L,android.media.MediaCodec.BUFFER_FLAG_KEY_FRAME)
+                        mux.writeSampleData(track,buffer,info)
+                    }
+                    info.set(0,0,60_000_000L,android.media.MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                    mux.writeSampleData(track,java.nio.ByteBuffer.allocate(0),info)
+                    mux.stop()
+                }finally{mux.release()}
+            }finally{extractor.release()}
+            val before=source.readBytes()
+            val original=source.inputStream().use{VideoWallpaperStore.stage(context,it)}
+            staged=original.first
+            assertEquals(600,original.second.samples)
+            assertTrue(original.second.durationUs in 59_750_000L..60_250_000L)
+            val options=VideoConversionOptions(fps=10,bitrateKbps=500)
+            val clip=VideoClip(0,60_000)
+            val size=64 to 64
+            ShortVideoTranscode.export(source,output,options,size,clip)
+            val converted=VideoTranscode.verify(output,size,clip,options)
+            assertEquals(600,converted.samples)
+            assertTrue(converted.durationUs in 59_750_000L..60_250_000L)
+            assertArrayEquals(before,source.readBytes())
+        }finally{
+            staged?.let{VideoWallpaperStore.delete(context,it)}
+            dir.deleteRecursively()
+        }
+    }
     @Test fun sequentialDecoderReadsNonSyncFramesFromOriginalFixture(){
         val context=InstrumentationRegistry.getInstrumentation().targetContext
         val source=java.io.File.createTempFile("video-sequential-",".mp4",context.cacheDir)

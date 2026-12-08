@@ -318,4 +318,11 @@
     <string name="nav_haptic">Haptic feedback</string>
     <string name="nav_pause_hint">Add the DP navigation tile to Quick Settings to pause gestures. You can also switch them off here or revoke the Android accessibility service. Edge taps starting within the gesture zones are intercepted; use narrower zones if needed. Avoid enabling DP gestures if native gestures already work.</string>
     <string name="nav_service_description">Optional Back, Home and Recents from user swipes. Does not read screen content, listen to typing, or inject touches. Does not modify system navigation settings.</string>
+    <string name="video_use_original">Use original H.264 without conversion</string>
+    <string name="video_original_notice">Use the complete original video without applying trim, resolution or FPS settings. Only supported local AVC/MP4 files within wallpaper limits can be used. Playback is muted; verify the preview before applying.</string>
+    <string name="video_original_failed">Original video is not a supported H.264 MP4 or exceeds wallpaper limits. Try conversion.</string>
+    <string name="video_source_failed">Could not read the selected video or source exceeds the 1 GiB / 2 hour limit.</string>
+    <string name="video_compatible_title">Try compatible video profile</string>
+    <string name="video_compatible_message">Convert the same clip in compatibility mode at %1$d × %2$d, up to %3$d FPS, %4$d kbps? This may take several minutes; your source stays unchanged.</string>
+    <string name="video_compatible_too_long">The main converter failed. The CPU compatibility mode supports up to 60 seconds. Select a shorter loop or use a compatible original H.264 MP4.</string>
 </resources>

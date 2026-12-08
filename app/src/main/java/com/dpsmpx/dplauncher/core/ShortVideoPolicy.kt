@@ -3,14 +3,24 @@ package com.dpsmpx.dplauncher.core
 
 /** A deliberately bounded CPU fallback, not an unrestricted second transcoder. */
 internal object ShortVideoPolicy{
-    const val MAX_MS=10_000L
+    const val MAX_MS=60_000L
     const val MAX_PIXELS=1280*720
     const val MAX_INPUT_PIXELS=3840*2160
-    const val MAX_FRAMES=300
-    const val MAX_SOURCE_SAMPLES=2400
+    const val MAX_FRAMES=1800
+    const val MAX_SOURCE_SAMPLES=16_384
     fun eligible(size:Pair<Int,Int>,clip:VideoClip,fps:Int):Boolean=
         VideoConversionOptions.validDimensions(size)&&size.first.toLong()*size.second<=MAX_PIXELS&&
             clip.startMs>=0&&clip.durationMs in 1..MAX_MS&&fps in 1..30
+    /** A disclosed compatibility retry preserves the clip, fit and orientation, not exact quality. */
+    fun compatible(size:Pair<Int,Int>,options:VideoConversionOptions):Pair<Pair<Int,Int>,VideoConversionOptions>{
+        require(VideoConversionOptions.validDimensions(size))
+        val scale=minOf(1.0,kotlin.math.sqrt(MAX_PIXELS.toDouble()/(size.first.toLong()*size.second)))
+        fun aligned(n:Int):Int{val scaled=(n*scale).toInt();return if(scaled>=16)scaled/16*16 else (scaled/2*2).coerceAtLeast(2)}
+        val w=aligned(size.first)
+        val h=aligned(size.second)
+        return (w to h) to options.copy(fps=minOf(options.fps,20),bitrateKbps=minOf(options.bitrateKbps,2000))
+    }
+    fun timeoutMs(clip:VideoClip)=maxOf(90_000L,clip.durationMs*15).coerceAtMost(900_000L)
     /** Sort presentation timestamps (including B frames), never fabricate/interpolate a frame.
      * Grid bins select at most one existing source sample; output starts at the first chosen frame.
      */

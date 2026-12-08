@@ -25,7 +25,7 @@ class VideoConversionPolicyTest{
         val clip=VideoClip(100,400)
         assertTrue(ShortVideoPolicy.eligible(128 to 192,clip,10))
         assertFalse(ShortVideoPolicy.eligible(1080 to 2400,clip,10))
-        assertFalse(ShortVideoPolicy.eligible(128 to 192,VideoClip(0,10001),10))
+        assertFalse(ShortVideoPolicy.eligible(128 to 192,VideoClip(0,60001),10))
         assertFalse(ShortVideoPolicy.eligible(128 to 192,clip,60))
         assertEquals(listOf(100_000L,200_000L,300_000L),ShortVideoPolicy.select(listOf(0L,400_000L,200_000L,100_000L,300_000L,100_000L),clip,10))
         val data=ByteArray(6)
@@ -35,6 +35,15 @@ class VideoConversionPolicyTest{
         ShortVideoPolicy.rgbToI420(IntArray(4){0xff000000.toInt()},2,2,data)
         assertTrue(data.take(4).all{(it.toInt() and 255)==16})
         assertEquals(128,data[4].toInt() and 255);assertEquals(128,data[5].toInt() and 255)
+    }
+    @Test fun minuteFallbackAndCompatibility(){
+        val clip=VideoClip(0,60_000)
+        assertTrue(ShortVideoPolicy.eligible(540 to 1200,clip,30))
+        assertEquals(1800,ShortVideoPolicy.select((0 until 3600).map{it*16667L},clip,30).size)
+        val (size,options)=ShortVideoPolicy.compatible(1080 to 2400,VideoConversionOptions(fps=60,bitrateKbps=12000,crop=false))
+        assertTrue(ShortVideoPolicy.eligible(size,clip,options.fps))
+        assertEquals(20,options.fps);assertEquals(2000,options.bitrateKbps);assertFalse(options.crop)
+        assertEquals(900_000L,ShortVideoPolicy.timeoutMs(clip))
     }
     @Test fun outputMustMatchLoopAndFrameBudget(){
         val clip=VideoClip(1000,5000)

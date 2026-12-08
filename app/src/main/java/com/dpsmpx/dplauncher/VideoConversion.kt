@@ -33,19 +33,33 @@ internal class VideoConversion(
     @Volatile private var closed=false
     private var duration=0L
     private var exportStarted=0L
+    private var currentClip:VideoClip?=null
+    private var currentSoftware=false
+    private var lastProgress=-1
+    private var lastAdvance=0L
+    private var lastOutputBytes=0L
+    private var exportGeneration=0
+    private var compatibilityPrompt:AlertDialog?=null
     private var progressView:ProgressBar?=null
     private var progressLabel:TextView?=null
     private val poll=object:Runnable{
         override fun run(){
             val current=transformer ?: return
             if(closed)return
-            if(output.length()>VideoPolicy.MAX_BYTES||android.os.SystemClock.elapsedRealtime()-exportStarted>3_600_000L){
-                fail();return
+            val now=android.os.SystemClock.elapsedRealtime()
+            if(output.length()>VideoPolicy.MAX_BYTES){exportGeneration++;transformer=null;current.cancel();retryExport();return}
+            if(now-exportStarted>3_600_000L||now-lastAdvance>90_000L){
+                transformer=null;current.cancel();retryExport();return
             }
             val progress=ProgressHolder()
             val state=current.getProgress(progress)
             val determinate=state==Transformer.PROGRESS_STATE_AVAILABLE
             progressView?.isIndeterminate=!determinate
+            val bytes=output.length()
+            if((determinate&&progress.progress>lastProgress)||bytes>lastOutputBytes){
+                lastProgress=if(determinate)progress.progress else lastProgress
+                lastOutputBytes=bytes;lastAdvance=now
+            }
             if(determinate){
                 progressView?.progress=progress.progress
                 progressLabel?.text="${progress.progress}%"
@@ -78,7 +92,7 @@ internal class VideoConversion(
             main.post{
                 if(closed){directory.deleteRecursively();return@post}
                 waiting.dismiss();dialog=null
-                result.onFailure{fail()}.onSuccess{duration=it;trimDialog()}
+                result.onFailure{android.util.Log.w("DPLauncher","Video source rejected",it);fail(R.string.video_source_failed)}.onSuccess{duration=it;trimDialog()}
             }
         }
     }
@@ -128,6 +142,10 @@ internal class VideoConversion(
         content.addView(buttons)
         val play=Button(activity).apply{setText(R.string.video_conversion_play)}
         content.addView(play)
+        val original=Button(activity).apply{setText(R.string.video_use_original)}
+        content.addView(original)
+        val compatible=Button(activity).apply{setText(R.string.video_compatible_title)}
+        content.addView(compatible)
         video.setVideoURI(Uri.fromFile(source))
         video.setOnPreparedListener{mp->mp.setVolume(0f,0f);video.seekTo(0)}
         video.setOnErrorListener{_,_,_->playing=null;true} // conversion may still support a source preview cannot decode
@@ -153,6 +171,19 @@ internal class VideoConversion(
         editor.setOnCancelListener{close()}
         editor.setOnDismissListener{main.removeCallbacks(tick);video.stopPlayback();preview=null}
         dialog=editor
+        compatible.setOnClickListener{
+            val c=clip()
+            if(c==null){update();return@setOnClickListener}
+            if(c.durationMs>ShortVideoPolicy.MAX_MS){Toast.makeText(activity,R.string.video_compatible_too_long,Toast.LENGTH_LONG).show();return@setOnClickListener}
+            editor.dismiss();dialog=null;export(c,compatibleOnly=true)
+        }
+        original.setOnClickListener{
+            // Original mode deliberately ignores output size/FPS and trim, but never changes the source file.
+            AlertDialog.Builder(activity).setTitle(R.string.video_use_original)
+                .setMessage(R.string.video_original_notice)
+                .setNegativeButton(android.R.string.cancel,null)
+                .setPositiveButton(android.R.string.ok){_,_->editor.dismiss();dialog=null;useOriginal()}.show()
+        }
         editor.setOnShowListener{
             editor.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
                 val c=clip()
@@ -162,23 +193,38 @@ internal class VideoConversion(
         }
         editor.show()
     }
-    private fun export(clip:VideoClip){
+    private fun useOriginal(){
+        val waiting=AlertDialog.Builder(activity).setTitle(R.string.video_conversion_reading)
+            .setView(ProgressBar(activity)).setNegativeButton(android.R.string.cancel){_,_->close()}.create()
+        waiting.setOnCancelListener{close()};dialog=waiting;waiting.show()
+        worker.execute{
+            val result=runCatching{source.inputStream().use{VideoWallpaperStore.stage(activity.applicationContext,it).first}}
+            main.post{
+                if(closed){result.getOrNull()?.let{VideoWallpaperStore.delete(activity,it)};return@post}
+                result.onFailure{android.util.Log.w("DPLauncher","Original video incompatible",it);fail(R.string.video_original_failed)}
+                    .onSuccess{complete(it)}
+            }
+        }
+    }
+    private fun export(clip:VideoClip,compatibleOnly:Boolean=false){
         val content=layout()
         progressView=ProgressBar(activity,null,android.R.attr.progressBarStyleHorizontal).apply{max=100;isIndeterminate=true;content.addView(this)}
         progressLabel=label(activity.getString(R.string.video_conversion_export));content.addView(progressLabel)
         val progressDialog=AlertDialog.Builder(activity).setTitle(R.string.video_conversion_export).setView(content)
             .setNegativeButton(android.R.string.cancel){_,_->close()}.create()
         progressDialog.setOnCancelListener{close()};dialog=progressDialog;progressDialog.show()
-        startExport(clip,false)
+        if(compatibleOnly)startShortFallback(clip,forceProfile=true) else startExport(clip,false)
     }
     private fun startExport(clip:VideoClip,software:Boolean){
         if(closed)return
+        currentClip=clip;currentSoftware=software
+        val generation=++exportGeneration
         try{
             if(output.exists())check(output.delete())
             val edited=VideoTranscode.item(source,options,size,clip)
             val instance=VideoTranscode.create(activity.applicationContext,options,object:Transformer.Listener{
                     override fun onCompleted(composition:Composition,exportResult:ExportResult){
-                        if(closed)return
+                        if(closed||generation!=exportGeneration||transformer==null)return
                         transformer=null;main.removeCallbacks(poll)
                         worker.execute{
                             val result=runCatching{
@@ -187,51 +233,74 @@ internal class VideoConversion(
                             }
                             main.post{
                                 if(closed){result.getOrNull()?.let{VideoWallpaperStore.delete(activity,it)};directory.deleteRecursively();return@post}
-                                result.onFailure{fail()}.onSuccess{complete(it)}
+                                result.onFailure{android.util.Log.w("DPLauncher","Export verification failed",it);retryExport()}.onSuccess{complete(it)}
                             }
                         }
                     }
                     override fun onError(composition:Composition,exportResult:ExportResult,exportException:ExportException){
-                        if(closed)return
+                        if(closed||generation!=exportGeneration||transformer==null)return
                         transformer=null;main.removeCallbacks(poll)
                         android.util.Log.w("DPLauncher","Video export failed (software=$software, code="+exportException.errorCode+")",exportException)
-                        if(!software){
-                            progressView?.isIndeterminate=true
-                            progressLabel?.setText(R.string.video_conversion_retry)
-                            main.post{startExport(clip,true)}
-                        }else startShortFallback(clip)
+                        retryExport()
                     }
                 },software)
             transformer=instance;exportStarted=android.os.SystemClock.elapsedRealtime()
+            lastAdvance=exportStarted;lastProgress=-1;lastOutputBytes=0
             instance.start(edited,output.absolutePath);main.post(poll)
         }catch(e:Exception){
             android.util.Log.w("DPLauncher","Video exporter setup failed",e)
-            transformer=null;main.removeCallbacks(poll)
-            if(!software)main.post{startExport(clip,true)} else startShortFallback(clip)
+            val failed=transformer;transformer=null;exportGeneration++;main.removeCallbacks(poll)
+            runCatching{failed?.cancel()};retryExport()
         }
     }
-    private fun startShortFallback(clip:VideoClip){
+    private fun retryExport(){
         if(closed)return
-        if(!ShortVideoPolicy.eligible(size,clip,options.fps)){fail();return}
+        val clip=currentClip ?: return fail()
+        main.removeCallbacks(poll)
+        if(!currentSoftware){
+            progressView?.isIndeterminate=true
+            progressLabel?.setText(R.string.video_conversion_retry)
+            main.post{startExport(clip,true)}
+        }else startShortFallback(clip)
+    }
+    private fun startShortFallback(clip:VideoClip,forceProfile:Boolean=false){
+        if(closed)return
+        if(clip.durationMs>ShortVideoPolicy.MAX_MS){fail(R.string.video_compatible_too_long);return}
+        if(!forceProfile&&ShortVideoPolicy.eligible(size,clip,options.fps)){runCpu(clip,size,options);return}
+        val (compatibleSize,compatibleOptions)=ShortVideoPolicy.compatible(size,options)
+        val prompt=AlertDialog.Builder(activity).setTitle(R.string.video_compatible_title)
+            .setMessage(activity.getString(R.string.video_compatible_message,compatibleSize.first,compatibleSize.second,compatibleOptions.fps,compatibleOptions.bitrateKbps))
+            .setNegativeButton(android.R.string.cancel){_,_->close()}
+            .setPositiveButton(android.R.string.ok){_,_->runCpu(clip,compatibleSize,compatibleOptions)}.create()
+        compatibilityPrompt=prompt
+        prompt.setOnDismissListener{if(compatibilityPrompt===prompt)compatibilityPrompt=null}
+        prompt.setOnCancelListener{close()};prompt.show()
+    }
+    private fun runCpu(clip:VideoClip,actualSize:Pair<Int,Int>,actualOptions:VideoConversionOptions){
+        if(closed)return
         progressLabel?.setText(R.string.video_conversion_cpu)
         progressView?.isIndeterminate=false
         progressView?.progress=0
         worker.execute{
             val result=runCatching{
-                ShortVideoTranscode.export(source,output,options,size,clip){value->
+                ShortVideoTranscode.export(source,output,actualOptions,actualSize,clip){value->
                     if(!closed)main.post{if(!closed)progressView?.progress=value}
                 }
-                VideoTranscode.verify(output,size,clip,options)
+                VideoTranscode.verify(output,actualSize,clip,actualOptions)
                 output.inputStream().use{VideoWallpaperStore.stage(activity.applicationContext,it).first}
             }
             main.post{
                 if(closed){result.getOrNull()?.let{VideoWallpaperStore.delete(activity,it)};directory.deleteRecursively();return@post}
-                result.onFailure{android.util.Log.w("DPLauncher","Bounded CPU video fallback failed",it);fail()}.onSuccess{complete(it)}
+                result.onFailure{
+                    android.util.Log.w("DPLauncher","Bounded CPU video fallback failed",it)
+                    val (nextSize,nextOptions)=ShortVideoPolicy.compatible(size,options)
+                    if(actualSize!=nextSize||actualOptions!=nextOptions)startShortFallback(clip,forceProfile=true) else fail()
+                }.onSuccess{complete(it)}
             }
         }
     }
-    private fun fail(){
-        if(!closed&&!activity.isFinishing&&!activity.isDestroyed)Toast.makeText(activity,R.string.video_conversion_failed,Toast.LENGTH_LONG).show()
+    private fun fail(message:Int=R.string.video_conversion_failed){
+        if(!closed&&!activity.isFinishing&&!activity.isDestroyed)Toast.makeText(activity,message,Toast.LENGTH_LONG).show()
         complete(null)
     }
     fun close(){complete(null)}
@@ -240,6 +309,7 @@ internal class VideoConversion(
         closed=true;main.removeCallbacksAndMessages(null)
         runCatching{transformer?.cancel()};transformer=null
         preview?.stopPlayback();preview=null
+        compatibilityPrompt?.dismiss();compatibilityPrompt=null
         dialog?.dismiss();dialog=null
         worker.shutdownNow()
         directory.deleteRecursively()
