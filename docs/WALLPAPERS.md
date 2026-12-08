@@ -24,3 +24,5 @@
 
 ### Local wallpaper library
 Prepared MP4 files remain after preview cancellation, selection changes and archive activation. Disable detaches the active video; explicit deletion removes the file. Saved videos offer preview/apply, rename, and non-destructive re-editing of the saved MP4 (trim, resolution, FPS, bitrate, fit). Named scripts offer save, edit, apply and delete; the legacy active source is captured before replacement. Editing an active script updates the displayed script. Library metadata and files survive workspace preference replacement; the existing portable wallpaper archive still exports only the active scene/media (not the whole library). DSL image slots remain shared. System-video composition is HOME-only.
+
+Saved videos display individual and total file sizes and support persistent recent/name/size ordering. Script duplication creates a new named entry with the same source; edits do not mutate the original entry.

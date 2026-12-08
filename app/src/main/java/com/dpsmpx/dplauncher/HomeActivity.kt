@@ -1069,7 +1069,7 @@ class HomeActivity : Activity() {
             addView(field,if(largeText)LinearLayout.LayoutParams(-1,-2) else LinearLayout.LayoutParams(0,-2,1f))
         }
         root.addView(commandLine,LinearLayout.LayoutParams(-1,-2))
-        val results=ListView(this).apply{id=R.id.search_results}
+        val results=SearchResultList(this).apply{id=R.id.search_results}
         root.addView(results,LinearLayout.LayoutParams(-1,0,1f))
         var localRows=emptyList<SearchRow>()
         var contactRows=emptyList<SearchRow>()
@@ -1145,6 +1145,7 @@ class HomeActivity : Activity() {
             // Preserve a visible row and its offset during background catalog/contact updates.
             // New queries and explicit mode changes intentionally start at the top.
             val first=results.firstVisiblePosition
+            val endAnchor=if(!reset&&results.reachedEnd())rows.lastOrNull()else null
             val anchor=if(!reset&&results.childCount>0)rows.getOrNull(first)else null
             val offset=results.getChildAt(0)?.top ?: 0
             // No actionable web row is inserted above an unfinished contact query.
@@ -1152,10 +1153,13 @@ class HomeActivity : Activity() {
             // Do not trigger AbsListView's data-change layout for an identical
             // projection. Explicit queries still rebind their query-dependent labels.
             if(!reset&&rows==next)return
+            if(reset)results.resetForQuery()
             rows=next
             adapter.notifyDataSetChanged()
             if(reset)results.setSelection(0)
-            else if(anchor!=null&&rows.isNotEmpty()){
+            else if(endAnchor!=null&&rows.lastOrNull()==endAnchor){
+                results.setSelectionFromTop(rows.lastIndex,0)
+            }else if(anchor!=null&&rows.isNotEmpty()){
                 val index=rows.indexOf(anchor).takeIf{it>=0} ?: first.coerceIn(0,rows.lastIndex)
                 results.setSelectionFromTop(index,offset-results.paddingTop)
             }
@@ -2501,10 +2505,11 @@ class HomeActivity : Activity() {
     private fun savedVideoMenu(){
         if(workspace.locked||documentBusy)return
         val library=WallpaperLibrary(this)
-        val ids=runCatching{VideoWallpaperStore.saved(this)}.getOrElse{documentMessage(R.string.backup_failed);return}
+        val ids=runCatching{library.videos()}.getOrElse{documentMessage(R.string.backup_failed);return}
         val active=VideoWallpaperStore.selected(this)
-        val labels=ids.map{(if(it==active)"✓ " else "")+library.videoName(it)}
-        AlertDialog.Builder(this).setTitle(R.string.wallpaper_library_videos)
+        val labels=ids.map{(if(it==active)"✓ " else "")+library.videoName(it)+" — "+android.text.format.Formatter.formatFileSize(this,VideoWallpaperStore.file(this,it).length())}
+        val summary=getString(R.string.wallpaper_library_storage,ids.size,android.text.format.Formatter.formatFileSize(this,library.videoBytes(ids)))
+        AlertDialog.Builder(this).setTitle(getString(R.string.wallpaper_library_videos)+" · "+summary)
             .setItems(labels.toTypedArray()){_,index->
                 if(workspace.locked||documentBusy)return@setItems
                 val id=ids[index]
@@ -2540,6 +2545,16 @@ class HomeActivity : Activity() {
                     }
                 }.setNegativeButton(android.R.string.cancel,null).show()
             }.setNegativeButton(android.R.string.cancel,null)
+            .setNeutralButton(R.string.wallpaper_library_sort){_,_->
+                val modes=WallpaperLibrary.Sort.values()
+                AlertDialog.Builder(this).setTitle(R.string.wallpaper_library_sort)
+                    .setSingleChoiceItems(arrayOf(getString(R.string.wallpaper_library_recent),getString(R.string.wallpaper_library_name),getString(R.string.wallpaper_library_size)),library.videoSort.ordinal){d,i->
+                        if(!workspace.locked&&!documentBusy){
+                            runCatching{library.videoSort=modes[i]}.onFailure{documentMessage(R.string.backup_failed)}
+                            d.dismiss();savedVideoMenu()
+                        }
+                    }.setNegativeButton(android.R.string.cancel,null).show()
+            }
             .setPositiveButton(R.string.wallpaper_video_choose){_,_->
                 if(!workspace.locked&&!documentBusy)VideoConversion.choose(this){_,_->pickDocument(false,817,"video/*","")}
             }.show()
@@ -2930,12 +2945,15 @@ class HomeActivity : Activity() {
                 if(workspace.locked)return@setItems
                 val script=scripts[index]
                 AlertDialog.Builder(this).setTitle(script.name).setItems(arrayOf(
-                    getString(R.string.wallpaper_dsl_apply),getString(R.string.wallpaper_library_edit),getString(R.string.wallpaper_library_delete)
+                    getString(R.string.wallpaper_dsl_apply),getString(R.string.wallpaper_library_edit),getString(R.string.wallpaper_library_delete),getString(R.string.wallpaper_library_duplicate)
                 )){_,action->
                     if(workspace.locked)return@setItems
                     when(action){
                         0->if(applySavedScript(script.source))savedScriptMenu()
                         1->editWallpaperDsl(script)
+                        3->wallpaperLibraryName(script.name+" "+getString(R.string.wallpaper_library_copy_suffix)){name->
+                            library.duplicateScript(script.id,name);savedScriptMenu()
+                        }
                         2->AlertDialog.Builder(this).setTitle(R.string.wallpaper_library_delete).setMessage(script.name)
                             .setNegativeButton(android.R.string.cancel,null).setPositiveButton(android.R.string.ok){_,_->
                                 if(workspace.locked)return@setPositiveButton

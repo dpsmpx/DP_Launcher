@@ -115,3 +115,5 @@ CI №108 success / Device QA №90 failure: на API26/35 единственн�
 - Retain prepared video files independently of active selection; list, preview/apply, rename, explicitly delete and prepare another version.
 - Named DPW scripts with legacy migration, save-only, edit/apply and confirmed deletion; video layer retained for scripts.
 - Next: full library portable backup/restore, per-script image ownership, on-device UI/codec verification. New CI pending.
+
+CI b14d931: Android CI success; Device QA API26 success, API35 failed largeFolderSearchAndGridRemainVirtualized after memory-pressure refresh. Preserve end anchor across background data changes and viewport resizing, reset explicitly on new query, retain original assertion and add diagnostics. Library: persistent video sorting by recency/name/size, per-file and total size, script duplication with independent ID and test. Full library archive remains a separate transactional task. New CI pending.

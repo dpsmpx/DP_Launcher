@@ -39,6 +39,23 @@ internal class WallpaperLibrary(context:Context){
         obj.remove(id)
         prefs.edit().putString("scripts",obj.toString()).commit()
     }
+    enum class Sort{RECENT,NAME,SIZE}
+    var videoSort:Sort
+        get()=runCatching{Sort.valueOf(prefs.getString("videoSort","RECENT") ?: "RECENT")}.getOrDefault(Sort.RECENT)
+        set(value){check(prefs.edit().putString("videoSort",value.name).commit())}
+    fun videos():List<String>{
+        val ids=VideoWallpaperStore.saved(app)
+        return when(videoSort){
+            Sort.RECENT->ids
+            Sort.NAME->ids.sortedWith(compareBy<String>{videoName(it).lowercase(java.util.Locale.ROOT)}.thenBy{it})
+            Sort.SIZE->ids.sortedWith(compareByDescending<String>{VideoWallpaperStore.file(app,it).length()}.thenBy{it})
+        }
+    }
+    fun videoBytes(ids:List<String>):Long=ids.sumOf{VideoWallpaperStore.file(app,it).length()}
+    fun duplicateScript(id:String,name:String):Script=synchronized(LOCK){
+        val original=scripts().single{it.id==id}
+        saveScript(null,name,original.source)
+    }
     fun videoName(id:String):String=prefs.getString("video."+id,null) ?: app.getString(R.string.wallpaper_library_video_name,id.take(8))
     fun renameVideo(id:String,name:String):Boolean{
         require(VideoWallpaperStore.file(app,id).isFile&&name.isNotBlank()&&name.length<=120)

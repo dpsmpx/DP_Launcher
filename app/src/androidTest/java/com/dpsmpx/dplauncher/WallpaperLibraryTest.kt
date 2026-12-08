@@ -25,6 +25,12 @@ class WallpaperLibraryTest{
             assertEquals(second,library.scripts().single{it.id==second.id})
             assertTrue(runCatching{reopened.saveScript(first.id,"QA invalid","invalid")}.isFailure)
             assertEquals(edited,library.scripts().single{it.id==first.id})
+            val duplicate=reopened.duplicateScript(first.id,"QA copy")
+            try{
+                assertNotEquals(first.id,duplicate.id)
+                assertEquals(edited.source,duplicate.source)
+                assertEquals("QA copy",duplicate.name)
+            }finally{library.deleteScript(duplicate.id)}
         }finally{
             library.deleteScript(first.id);library.deleteScript(second.id)
         }
