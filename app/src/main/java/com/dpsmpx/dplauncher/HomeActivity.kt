@@ -286,7 +286,11 @@ class HomeActivity : Activity() {
         }
         widgetShelf.recover(state?.getInt("pendingWidgetId",-1) ?: -1)
         applyOrientation()
-        if(state?.getBoolean("searchOpen")==true)search(state.getString("searchQuery").orEmpty()) else render()
+        if(state?.getBoolean("searchOpen")==true)search(
+            state.getString("searchQuery").orEmpty(),
+            state.getInt("searchSelectionStart",-1),
+            state.getInt("searchSelectionEnd",-1)
+        ) else render()
         launcher.registerCallback(callback)
         prefs.registerOnSharedPreferenceChangeListener(backupSettingsListener)
         callbackRegistered=true
@@ -872,7 +876,7 @@ class HomeActivity : Activity() {
         }
         // Never initiate a phone call after granting permission: require a fresh explicit tap.
     }
-    private fun search(initialQuery:String=""){
+    private fun search(initialQuery:String="",selectionStart:Int=-1,selectionEnd:Int=-1){
         searching=true;settings=false;resetRoot()
         var mode=SearchMode.fromStored(contactPrefs.getString("mode",null))
         fun modeHint()=getString(when(mode){
@@ -1096,8 +1100,13 @@ class HomeActivity : Activity() {
             override fun afterTextChanged(s:Editable?){}
         })
         searchRefresh={update(field.text.toString())}
-        if(initialQuery.isNotEmpty()){field.setText(initialQuery);field.setSelection(field.length())}else update("")
-        field.requestFocus();field.post{
+        if(initialQuery.isNotEmpty())field.setText(initialQuery) else update("")
+        field.requestFocus()
+        val end=field.length()
+        val start=if(selectionStart<0)end else selectionStart.coerceIn(0,end)
+        val finish=if(selectionEnd<0)start else selectionEnd.coerceIn(0,end)
+        field.setSelection(start,finish)
+        field.post{
             if(searching&&searchField===field&&field.isAttachedToWindow&&!isFinishing)
                 (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(field,InputMethodManager.SHOW_IMPLICIT)
         }
@@ -1663,6 +1672,8 @@ class HomeActivity : Activity() {
         if(searching&&!startedExternal){
             outState.putBoolean("searchOpen",true)
             outState.putString("searchQuery",searchField?.text?.toString()?.take(4096).orEmpty())
+            outState.putInt("searchSelectionStart",searchField?.selectionStart ?: -1)
+            outState.putInt("searchSelectionEnd",searchField?.selectionEnd ?: -1)
         }
         outState.putString("inventoryFormat",pendingFormat.name)
         outState.putInt("pendingWidgetId",widgetShelf.pendingId())

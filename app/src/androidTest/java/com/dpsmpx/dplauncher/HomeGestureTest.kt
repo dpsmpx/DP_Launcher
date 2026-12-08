@@ -17,6 +17,8 @@ import android.widget.EditText
 import android.widget.GridView
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+import androidx.test.runner.lifecycle.Stage
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -176,7 +178,7 @@ class HomeGestureTest{
     /** Exercises real prefix PopupMenu, query filtering, and the IME Go path.
      * Synthetic folder is confined to the disposable emulator and removed in finally.
      */
-    @Test fun commandSearchSwitchesModeAndEnterOpensFirstFolder(){
+    @Test fun commandSearchSwitchesModeRecreatesAndEnterOpensFirstFolder(){
         org.junit.Assume.assumeTrue(InstrumentationRegistry.getArguments().getString("dpDisposable")=="true")
         assertTrue("Fixture must never change physical-device workspace",
             Build.HARDWARE in listOf("ranchu","goldfish")||Build.FINGERPRINT.startsWith("generic"))
@@ -242,15 +244,42 @@ class HomeGestureTest{
                         activity.findViewById<EditText>(R.id.search_query)?.text.toString()==name&&
                         activity.findViewById<ListView>(R.id.search_results)?.adapter?.count==1
                 }
-                inst.runOnMainSync{
-                    val field=activity.findViewById<EditText>(R.id.search_query)
-                    assertEquals(ctx.getString(R.string.search_hint_folders),field.hint.toString())
-                    assertEquals("FOLDERS",prefs.getString("mode",null))
-                    field.onEditorAction(EditorInfo.IME_ACTION_GO)
-                }
-                await("IME Go must open the first folder rather than merely close the keyboard"){
-                    activity.findViewById<EditText>(R.id.search_query)==null&&
-                        findText(activity.window.decorView,name)!=null
+                var recreated:HomeActivity?=null
+                try{
+                    inst.runOnMainSync{
+                        val field=activity.findViewById<EditText>(R.id.search_query)
+                        assertEquals(ctx.getString(R.string.search_hint_folders),field.hint.toString())
+                        assertEquals("FOLDERS",prefs.getString("mode",null))
+                        field.requestFocus()
+                        field.setSelection(2,6)
+                        activity.recreate()
+                    }
+                    await("A distinct resumed HOME Activity must restore search"){
+                        recreated=ActivityLifecycleMonitorRegistry.getInstance()
+                            .getActivitiesInStage(Stage.RESUMED)
+                            .filterIsInstance<HomeActivity>().firstOrNull{it!==activity}
+                        val restored=recreated
+                        restored!=null&&restored.findViewById<EditText>(R.id.search_query)!=null&&
+                            restored.findViewById<ListView>(R.id.search_results)?.adapter?.count==1
+                    }
+                    val restored=requireNotNull(recreated)
+                    inst.runOnMainSync{
+                        val field=restored.findViewById<EditText>(R.id.search_query)
+                        assertEquals(name,field.text.toString())
+                        assertEquals("folders/",restored.findViewById<Button>(R.id.search_mode).text.toString())
+                        assertEquals(ctx.getString(R.string.search_hint_folders),field.hint.toString())
+                        assertEquals(2,field.selectionStart)
+                        assertEquals(6,field.selectionEnd)
+                        assertTrue("Restored input receives focus",field.hasFocus())
+                        field.onEditorAction(EditorInfo.IME_ACTION_GO)
+                    }
+                    await("IME Go after recreation must open the first folder"){
+                        restored.findViewById<EditText>(R.id.search_query)==null&&
+                            findText(restored.window.decorView,name)!=null
+                    }
+                }finally{
+                    inst.runOnMainSync{recreated?.finish()}
+                    inst.waitForIdleSync()
                 }
             }
             exercise(false){activity->
