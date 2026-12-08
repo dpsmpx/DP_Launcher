@@ -1,0 +1,117 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package com.dpsmpx.dplauncher
+
+import android.appwidget.AppWidgetHost
+import android.appwidget.AppWidgetHostView
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import android.os.SystemClock
+import android.view.View
+import android.view.ViewGroup
+import android.widget.GridLayout
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.dpsmpx.dplauncher.core.*
+import org.junit.Assert.*
+import org.junit.Assume.assumeTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class WidgetGridHostTest{
+    @Test fun boundWidgetMovesBetweenShelfAndFixedGridWithoutMovingApps(){
+        val inst=InstrumentationRegistry.getInstrumentation()
+        assumeTrue(InstrumentationRegistry.getArguments().getString("dpDisposable")=="true")
+        assertTrue(Build.HARDWARE in listOf("ranchu","goldfish")||Build.FINGERPRINT.startsWith("generic"))
+        val ctx=inst.targetContext
+        val ui=ctx.getSharedPreferences("ui",Context.MODE_PRIVATE)
+        val statePrefs=ctx.getSharedPreferences("widget_host",Context.MODE_PRIVATE)
+        val state=WidgetBindingState(statePrefs)
+        assertTrue("Fresh emulator must not have user widget bindings",state.records().isEmpty()&&state.pending()<=0)
+        val oldState=statePrefs.all
+        val oldUi=ui.all
+        val store=WorkspaceStore(ctx)
+        val original=store.load()
+        val manager=AppWidgetManager.getInstance(ctx)
+        val component=ComponentName(ctx.packageName,ctx.packageName+".QaWidgetProvider")
+        val host=AppWidgetHost(ctx,0x445057)
+        var id=-1
+        var activity:HomeActivity?=null
+        fun shell(command:String)=inst.uiAutomation.executeShellCommand(command).use{fd->
+            android.os.ParcelFileDescriptor.AutoCloseInputStream(fd).bufferedReader().use{it.readText()}
+        }
+        fun find(v:View):AppWidgetHostView?{
+            if(v is AppWidgetHostView&&v.appWidgetId==id)return v
+            if(v is ViewGroup)for(i in 0 until v.childCount)find(v.getChildAt(i))?.let{return it}
+            return null
+        }
+        fun await(label:String,condition:()->Boolean){
+            val deadline=SystemClock.uptimeMillis()+15000
+            do{
+                inst.waitForIdleSync()
+                var ok=false;inst.runOnMainSync{ok=condition()}
+                if(ok)return
+                SystemClock.sleep(80)
+            }while(SystemClock.uptimeMillis()<deadline)
+            fail(label)
+        }
+        try{
+            val fixture=Workspace().apply{check(reconcile(emptyList()))}
+            store.save(fixture)
+            check(ui.edit().putBoolean("fixedDesktop",true).putBoolean("dockEnabled",false)
+                .putBoolean("independentLayout",true).putInt("cellDp",48).putString("orientationMode","PORTRAIT").commit())
+            val grant=shell("appwidget grantbind --package "+ctx.packageName+" --user 0")
+            id=host.allocateAppWidgetId()
+            assertTrue("System binding failed: $grant",manager.bindAppWidgetIdIfAllowed(id,component))
+            assertTrue(state.begin(id,component,true));assertTrue(state.complete())
+            assertTrue(state.update(WidgetRecord(id,96,true)))
+            val home=inst.startActivitySync(Intent(ctx,HomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as HomeActivity
+            activity=home
+            await("Real bound widget appears in shelf"){
+                val view=find(home.window.decorView)
+                view!=null&&view.isShown&&view.width>0&&view.height>0&&view.parent !is GridLayout
+            }
+            val before=store.load().children(Workspace.ROOT,Orientation.PORTRAIT,false)
+            inst.runOnMainSync{
+                assertFalse("New folder occupies slot zero",home.placeWidgetInGrid(id,0))
+                assertNull(state.records().single().portraitSlot)
+                assertTrue("Free rectangle at slot one",home.placeWidgetInGrid(id,1))
+            }
+            await("Real host view appears in fixed grid"){
+                val view=find(home.window.decorView)
+                view!=null&&view.isShown&&view.width>0&&view.height>0&&view.parent is GridLayout
+            }
+            assertEquals(1,state.records().single().portraitSlot)
+            assertEquals(before,store.load().children(Workspace.ROOT,Orientation.PORTRAIT,false))
+            assertEquals(component,manager.getAppWidgetInfo(id)?.provider)
+            await("Widget options reflect actual host dimensions"){
+                val options=manager.getAppWidgetOptions(id)
+                options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)>0&&
+                    options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT)>0
+            }
+        }finally{
+            inst.runOnMainSync{activity?.finish()}
+            inst.waitForIdleSync()
+            if(id>0)host.deleteAppWidgetId(id)
+            shell("appwidget revokebind --package "+ctx.packageName+" --user 0")
+            fun restore(prefs:android.content.SharedPreferences,old:Map<String,*>){
+                val editor=prefs.edit().clear()
+                for((key,value) in old)when(value){
+                    is Boolean->editor.putBoolean(key,value)
+                    is Int->editor.putInt(key,value)
+                    is Long->editor.putLong(key,value)
+                    is Float->editor.putFloat(key,value)
+                    is String->editor.putString(key,value)
+                    is Set<*>->editor.putStringSet(key,value.filterIsInstance<String>().toSet())
+                }
+                check(editor.commit())
+            }
+            restore(statePrefs,oldState)
+            restore(ui,oldUi)
+            store.save(original)
+        }
+    }
+}

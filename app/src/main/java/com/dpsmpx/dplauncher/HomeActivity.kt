@@ -664,6 +664,7 @@ class HomeActivity : Activity() {
                     val lp=GridLayout.LayoutParams(GridLayout.spec(i/cols,widget.rows),
                         GridLayout.spec(i%cols,widget.columns,widget.columns.toFloat())).apply{
                         width=0;height=(0 until widget.rows).sumOf{metrics.heightAt(i+it*cols)}
+                        setGravity(Gravity.FILL)
                     }
                     grid.addView(child,lp)
                     inlineWidgetViews.add(child)
@@ -1041,7 +1042,11 @@ class HomeActivity : Activity() {
             val anchor=if(!reset&&results.childCount>0)rows.getOrNull(first)else null
             val offset=results.getChildAt(0)?.top ?: 0
             // No actionable web row is inserted above an unfinished contact query.
-            rows=localRows+contactRows+(if(contactsLoading)emptyList() else webRows)
+            val next=localRows+contactRows+(if(contactsLoading)emptyList() else webRows)
+            // Do not trigger AbsListView's data-change layout for an identical
+            // projection. Explicit queries still rebind their query-dependent labels.
+            if(!reset&&rows==next)return
+            rows=next
             adapter.notifyDataSetChanged()
             if(reset)results.setSelection(0)
             else if(anchor!=null&&rows.isNotEmpty()){
@@ -1563,6 +1568,19 @@ class HomeActivity : Activity() {
             .setItems(choices.map{getString(it.first)}.toTypedArray()){_,i->if(!workspace.locked)choices[i].second()}
             .setNegativeButton(android.R.string.cancel,null).show()
     }
+    internal fun placeWidgetInGrid(id:Int,slot:Int):Boolean{
+        if(workspace.locked||!fixedRequested())return false
+        val records=widgetShelf.records()
+        val record=records.firstOrNull{it.id==id} ?: return false
+        val tiles=widgetTiles(records,cellDp())
+        val (w,h)=workspaceArea(cellDp())
+        val plan=widgetDesktop(w,h,cellDp(),tiles.map{if(it.id==id)it.copy(anchor=slot)else it})
+        if(plan.grid.none{it.id==id}||plan.ids()!=tiles.map{it.id}.toSet())return false
+        if(!widgetShelf.update(record.at(orientation(),slot)))return false
+        currentFolder=Workspace.ROOT
+        render()
+        return true
+    }
     private fun chooseWidgetPosition(id:Int){
         if(workspace.locked||!fixedRequested())return
         val records=widgetShelf.records()
@@ -1582,30 +1600,40 @@ class HomeActivity : Activity() {
         AlertDialog.Builder(this).setTitle(R.string.widget_grid_place)
             .setSingleChoiceItems(choices.map{it.second}.toTypedArray(),choices.indexOfFirst{it.first==record.slot(o)}){d,n->
                 if(!workspace.locked&&fixedRequested()&&orientation()==o){
-                    val current=widgetShelf.records()
-                    val currentTiles=widgetTiles(current,cellDp())
-                    val (nowW,nowH)=workspaceArea(cellDp())
-                    val chosen=choices[n].first
-                    val plan=widgetDesktop(nowW,nowH,cellDp(),currentTiles.map{if(it.id==id)it.copy(anchor=chosen)else it})
-                    val existing=current.firstOrNull{it.id==id}
-                    if(existing==null||plan.grid.none{it.id==id}||plan.ids()!=currentTiles.map{it.id}.toSet()){
-                        documentMessage(R.string.widget_no_space)
-                    }else if(!widgetShelf.update(existing.at(o,chosen)))documentMessage(R.string.widget_failed)
-                    render()
+                    if(!placeWidgetInGrid(id,choices[n].first))documentMessage(R.string.widget_no_space)
                 }
                 d.dismiss()
             }.setNegativeButton(android.R.string.cancel,null).show()
+    }
+    private fun widgetEditFits(before:List<WidgetRecord>,after:List<WidgetRecord>):Boolean{
+        val (w,h)=workspaceArea(cellDp())
+        val oldPlan=widgetDesktop(w,h,cellDp(),widgetTiles(before,cellDp()))
+        val tiles=widgetTiles(after,cellDp())
+        val plan=widgetDesktop(w,h,cellDp(),tiles)
+        // Explicit edits cannot silently displace an already visible grid widget
+        // or hide a bound provider. Passive screen changes may still use fallback.
+        return plan.ids()==tiles.map{it.id}.toSet()&&
+            plan.grid.map{it.id}.containsAll(oldPlan.grid.map{it.id})
     }
     private fun changeWidget(record:WidgetRecord){
         if(workspace.locked)return
         val records=widgetShelf.records()
         if(records.none{it.id==record.id})return
-        if(!widgetFits(records.map{if(it.id==record.id)record else it})){documentMessage(R.string.widget_no_space);return}
+        if(!widgetEditFits(records,records.map{if(it.id==record.id)record else it})){
+            documentMessage(R.string.widget_no_space);return
+        }
         if(!widgetShelf.update(record))documentMessage(R.string.widget_failed)
         render()
     }
     private fun moveWidget(id:Int,delta:Int){
         if(workspace.locked)return
+        val before=widgetShelf.records()
+        val from=before.indexOfFirst{it.id==id}
+        val to=from+delta
+        if(delta !in listOf(-1,1)||from<0||to !in before.indices)return
+        val after=before.toMutableList()
+        java.util.Collections.swap(after,from,to)
+        if(!widgetEditFits(before,after)){documentMessage(R.string.widget_no_space);return}
         if(!widgetShelf.move(id,delta))documentMessage(R.string.widget_failed)
         render()
     }
