@@ -48,6 +48,11 @@ class WidgetGridHostTest{
             if(v is ViewGroup)for(i in 0 until v.childCount)find(v.getChildAt(i))?.let{return it}
             return null
         }
+        fun findScroll(v:View):WidgetScrollGrid?{
+            if(v is WidgetScrollGrid)return v
+            if(v is ViewGroup)for(i in 0 until v.childCount)findScroll(v.getChildAt(i))?.let{return it}
+            return null
+        }
         fun await(label:String,condition:()->Boolean){
             val deadline=SystemClock.uptimeMillis()+15000
             do{
@@ -92,6 +97,37 @@ class WidgetGridHostTest{
                 options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)>0&&
                     options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT)>0
             }
+            // Switch the same binding to scroll mode and create a distant folder.
+            inst.runOnMainSync{home.finish()}
+            inst.waitForIdleSync()
+            activity=null
+            val large=store.load()
+            val far="folder:qa-widget-scroll"
+            assertTrue(large.createFolder(far,"Far scroll QA",Workspace.ROOT))
+            assertTrue(large.place(far,Workspace.ROOT,1999,Orientation.PORTRAIT))
+            store.save(large)
+            check(ui.edit().putBoolean("fixedDesktop",false).commit())
+            val scrollHome=inst.startActivitySync(Intent(ctx,HomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as HomeActivity
+            activity=scrollHome
+            await("Real widget retained in virtualized scroll grid"){
+                val grid=findScroll(scrollHome.window.decorView)
+                val view=find(scrollHome.window.decorView)
+                grid!=null&&view!=null&&view.width>0&&grid.visibleCells().isNotEmpty()&&grid.cell(1999)==null
+            }
+            inst.runOnMainSync{
+                val grid=requireNotNull(findScroll(scrollHome.window.decorView))
+                assertTrue(grid.visibleCells().size<300)
+                grid.fullScroll(View.FOCUS_DOWN)
+                grid.scrollTo(0,grid.getChildAt(0).height)
+            }
+            await("Distant real slot attached without materializing the full grid"){
+                val grid=findScroll(scrollHome.window.decorView)
+                grid!=null&&grid.cell(1999)?.let{it.width>0&&it.height>0}==true&&
+                    grid.visibleCells().size<300&&grid.cell(0)==null
+            }
+            assertEquals(1,state.records().single().portraitSlot)
+            assertEquals(1999,store.load().get(far)?.portrait)
+            assertEquals(component,manager.getAppWidgetInfo(id)?.provider)
         }finally{
             inst.runOnMainSync{activity?.finish()}
             inst.waitForIdleSync()

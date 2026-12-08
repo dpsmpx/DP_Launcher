@@ -139,3 +139,7 @@ CI №79 success; QA №61: на API 26/35 по 61 тесту успешно, т
 ## Интерактивный редактор виджетов
 
 [CI №90](https://github.com/dpsmpx/DP_Launcher/actions/runs/48129001321) / [QA №72](https://github.com/dpsmpx/DP_Launcher/actions/runs/48129001259) success. Режим редактирования уже размещённого виджета в фиксированной сетке: временная модель move/resize, ограничение границ, запрет неподдерживаемых осей, проверка полного плана перед подтверждением, invalid preview, cancel без записи, повторная проверка текущего состояния. Width span nullable и независим для ориентаций; heightDp пока общая. JVM: bounds/axes/collisions/height; Android: roundtrip spans и реальные MotionEvent move/resize/cancel на preview View. Не является тестом полного диалога на физическом устройстве. Новый CI ожидается; прокручиваемая сетка и непосредственный drag RemoteViews остаются открытыми.
+
+## Прокручиваемая сетка виджетов
+
+[CI №91](https://github.com/dpsmpx/DP_Launcher/actions/runs/48132784711) / [QA №73](https://github.com/dpsmpx/DP_Launcher/actions/runs/48132784895) success. WidgetScrollGrid сохраняет ограниченное число host views, материализует только viewport + overscan, проверяет прямоугольники по логической сетке, учитывает widget extent при расчёте числа строк. JVM tests: 2000 slots, viewport windows, far anchor and bounds. Реальный host test расширен: fixed→scroll, folder slot 1999, bounded attached cells, binding сохранён. Новый CI ожидается. Физические жесты, TalkBack, производительность scroll-grid, дальний editor и direct drag требуют дальнейшей приёмки.

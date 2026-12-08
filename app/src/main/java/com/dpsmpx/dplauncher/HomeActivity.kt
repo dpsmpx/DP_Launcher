@@ -106,6 +106,7 @@ class HomeActivity : Activity() {
     private val cells=linkedMapOf<Int,View>()
     private var cellEntries=emptyMap<Int,Entry>()
     private var gridScroll: ScrollView?=null
+    private var widgetScrollGrid:WidgetScrollGrid?=null
     private var recycledGrid:GridView?=null
     private var catalogDirty=true
     private val renderSamples=PerfSamples()
@@ -148,12 +149,19 @@ class HomeActivity : Activity() {
         val size=dp(cell)
         fun withShelf(rows:List<WidgetRow>)=WorkspaceGeometry.measure(w,h-rows.sumOf{it.height},size)
         val anchored=tiles.filter{it.anchor!=null}
-        if(fixedRequested()&&anchored.isNotEmpty()){
+        if(anchored.isNotEmpty()){
             val shelf=widgetPlan(w,h,cell,tiles.filter{it.anchor==null})
             val metrics=withShelf(shelf)
-            if(workspace.fitsRoot(orientation(),metrics.capacity)){
-                val occupied=workspace.children(Workspace.ROOT,orientation(),visibleOnly=false).mapTo(hashSetOf()){it.slot(orientation())}
+            val occupied=workspace.children(Workspace.ROOT,orientation(),visibleOnly=false).mapTo(hashSetOf()){it.slot(orientation())}
+            if(fixedRequested()&&workspace.fitsRoot(orientation(),metrics.capacity)){
                 val grid=WidgetGridLayout.plan(w,metrics,dp(96),dp(320),occupied,anchored)
+                if(grid!=null)return WidgetDesktopLayout(shelf,grid,metrics)
+            }else if(!fixedRequested()){
+                // Validate against the bounded logical scroll workspace; the returned
+                // metrics describe only the viewport, not thousands of physical rows.
+                val logicalRows=(Workspace.MAX_SLOT+metrics.columns)/metrics.columns
+                val logical=metrics.copy(rows=logicalRows,remainder=0)
+                val grid=WidgetGridLayout.plan(w,logical,dp(96),dp(320),occupied,anchored)
                 if(grid!=null)return WidgetDesktopLayout(shelf,grid,metrics)
             }
         }
@@ -470,7 +478,7 @@ class HomeActivity : Activity() {
             }
             addView(root,FrameLayout.LayoutParams(-1,-1))
         }
-        cells.clear();cellEntries=emptyMap();gridScroll=null;recycledGrid=null;settingsBody=null;dockView=null;widgetView=null;inlineWidgetViews.clear()
+        cells.clear();cellEntries=emptyMap();gridScroll=null;widgetScrollGrid=null;recycledGrid=null;settingsBody=null;dockView=null;widgetView=null;inlineWidgetViews.clear()
         setContentView(surface)
         val currentRoot=root
         fun applyStatusBar(){
@@ -677,6 +685,25 @@ class HomeActivity : Activity() {
                 if(e!=null)child.setOnClickListener{open(e)}else child.setOnLongClickListener{emptyMenu();true}
             }
             grid.setOnLongClickListener{emptyMenu();true}
+            root.addView(grid,LinearLayout.LayoutParams(-1,0,1f))
+        }else if(desktop&&widgetLayout.grid.isNotEmpty()){
+            val lastWidget=widgetLayout.grid.maxOf{it.slots(cols).last()}+1
+            val rows=WidgetScrollWindow.rows(cols,metrics.rows,maxOf(last,lastWidget))
+            val widgets=widgetLayout.grid.map{rect->
+                val child=widgetShelf.view(rect.id) ?: text(getString(R.string.widget_unavailable))
+                inlineWidgetViews.add(child)
+                rect to child
+            }
+            val grid=WidgetScrollGrid(this,cols,rows,metrics.rowHeight,widgets,makeCell={slot->
+                val entry=bySlot[slot]
+                createdCells++
+                if(entry==null)View(this).apply{
+                    contentDescription=getString(R.string.empty_cell)
+                    setOnLongClickListener{emptyMenu();true}
+                }else icon(entry).apply{setOnClickListener{open(entry)}}
+            },beforeRecycle={clearHighlight()})
+            widgetScrollGrid=grid
+            gridScroll=grid
             root.addView(grid,LinearLayout.LayoutParams(-1,0,1f))
         }else{
             val grid=GridView(this).apply{
@@ -1554,7 +1581,7 @@ class HomeActivity : Activity() {
                 })
             }
         }
-        if(info!=null&&fixedRequested()){
+        if(info!=null){
             choices.add(R.string.widget_grid_place to {chooseWidgetPosition(id)})
             if(record.slot(orientation())!=null)choices.add(R.string.widget_grid_edit to {editWidgetGrid(id)})
         }
@@ -1572,7 +1599,7 @@ class HomeActivity : Activity() {
             .setNegativeButton(android.R.string.cancel,null).show()
     }
     internal fun placeWidgetInGrid(id:Int,slot:Int):Boolean{
-        if(workspace.locked||!fixedRequested())return false
+        if(workspace.locked)return false
         val records=widgetShelf.records()
         val record=records.firstOrNull{it.id==id} ?: return false
         val tiles=widgetTiles(records,cellDp())
@@ -1585,7 +1612,8 @@ class HomeActivity : Activity() {
         return true
     }
     private fun editWidgetGrid(id:Int){
-        if(workspace.locked||!fixedRequested())return
+        if(workspace.locked)return
+        val fixed=fixedRequested()
         val records=widgetShelf.records()
         val record=records.firstOrNull{it.id==id} ?: return
         val info=widgetShelf.info(id) ?: return
@@ -1595,6 +1623,13 @@ class HomeActivity : Activity() {
         val tiles=widgetTiles(records,cell)
         val layout=widgetDesktop(w,h,cell,tiles)
         val initial=layout.grid.firstOrNull{it.id==id} ?: run{
+            documentMessage(R.string.widget_no_space);return
+        }
+        // For scroll mode, show a bounded page that contains the existing rectangle.
+        val previewMetrics=if(fixed)layout.metrics else layout.metrics.copy(
+            rows=maxOf(layout.metrics.rows,initial.anchor/layout.metrics.columns+initial.rows+1)
+                .coerceAtMost(40),remainder=0)
+        if(initial.slots(previewMetrics.columns).last()>=previewMetrics.capacity){
             documentMessage(R.string.widget_no_space);return
         }
         val horizontal=info.resizeMode and android.appwidget.AppWidgetProviderInfo.RESIZE_HORIZONTAL!=0
@@ -1616,7 +1651,7 @@ class HomeActivity : Activity() {
         val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(16),dp(8),dp(16),dp(8))}
         box.addView(text(getString(R.string.widget_grid_edit_hint)))
         val status=text("").apply{gravity=Gravity.CENTER}
-        val editor=WidgetGridEditorView(this,layout.metrics,occupied,initial,horizontal,vertical){rect->
+        val editor=WidgetGridEditorView(this,previewMetrics,occupied,initial,horizontal,vertical){rect->
             draft=rect;valid=proposed(rect)!=null
             status.text=if(valid)getString(R.string.widget_grid_coordinates,rect.anchor/layout.metrics.columns+1,
                 rect.anchor%layout.metrics.columns+1,rect.columns,rect.rows) else getString(R.string.widget_no_space)
@@ -1632,7 +1667,7 @@ class HomeActivity : Activity() {
                 // Recheck the live provider, layout and records before committing a draft.
                 val (nowW,nowH)=workspaceArea(cellDp())
                 val current=widgetShelf.records()
-                val candidate=if(valid&&!workspace.locked&&fixedRequested()&&orientation()==o&&cellDp()==cell&&
+                val candidate=if(valid&&!workspace.locked&&fixedRequested()==fixed&&orientation()==o&&cellDp()==cell&&
                     nowW==w&&nowH==h&&current==records)proposed(draft)else null
                 val currentInfo=widgetShelf.info(id)
                 val live=if(candidate!=null&&currentInfo!=null){
@@ -1648,7 +1683,8 @@ class HomeActivity : Activity() {
         dialog.show()
     }
     private fun chooseWidgetPosition(id:Int){
-        if(workspace.locked||!fixedRequested())return
+        if(workspace.locked)return
+        val fixed=fixedRequested()
         val records=widgetShelf.records()
         val record=records.firstOrNull{it.id==id} ?: return
         val o=orientation()
@@ -1665,7 +1701,7 @@ class HomeActivity : Activity() {
         if(choices.isEmpty()){documentMessage(R.string.widget_no_space);return}
         AlertDialog.Builder(this).setTitle(R.string.widget_grid_place)
             .setSingleChoiceItems(choices.map{it.second}.toTypedArray(),choices.indexOfFirst{it.first==record.slot(o)}){d,n->
-                if(!workspace.locked&&fixedRequested()&&orientation()==o){
+                if(!workspace.locked&&fixedRequested()==fixed&&orientation()==o){
                     if(!placeWidgetInGrid(id,choices[n].first))documentMessage(R.string.widget_no_space)
                 }
                 d.dismiss()
@@ -2633,6 +2669,10 @@ class HomeActivity : Activity() {
     private fun visibleAt(v:View,x:Float,y:Float):Boolean=
         WindowHitBounds.visible(window.decorView,v)?.contains(x,y)==true
     private fun cellAt(x:Float,y:Float):Int?{
+        widgetScrollGrid?.let{grid->
+            if(!visibleAt(grid,x,y))return null
+            return grid.visibleCells().entries.firstOrNull{visibleAt(it.value,x,y)}?.key
+        }
         val grid=recycledGrid
         if(grid!=null){
             if(!visibleAt(grid,x,y))return null
@@ -2650,6 +2690,7 @@ class HomeActivity : Activity() {
         return cells.entries.firstOrNull{visibleAt(it.value,x,y)}?.key
     }
     private fun cellView(slot:Int):View?{
+        widgetScrollGrid?.let{return it.cell(slot)}
         val grid=recycledGrid ?: return cells[slot]
         val index=GridSlots.visibleChildIndex(slot,grid.firstVisiblePosition,grid.childCount) ?: return null
         return grid.getChildAt(index)
