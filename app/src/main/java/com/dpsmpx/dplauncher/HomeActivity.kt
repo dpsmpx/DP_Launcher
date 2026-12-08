@@ -2209,7 +2209,7 @@ class HomeActivity : Activity() {
             if(resultCode==RESULT_OK&&!loadFailed)data?.data?.let{uri->
                 if(requestCode==825)documentTask({WallpaperLibraryArchive(applicationContext).export(uri)}){documentMessage(R.string.backup_saved)}
                 else if(!workspace.locked)documentTask({WallpaperLibraryArchive(applicationContext).importFrom(uri)}){imported->
-                    documentMessage(getString(R.string.wallpaper_library_imported,imported.scripts.size,imported.videos.size))
+                    Toast.makeText(this,getString(R.string.wallpaper_library_imported,imported.scripts.size,imported.videos.size),Toast.LENGTH_LONG).show()
                 }
             }
             return
