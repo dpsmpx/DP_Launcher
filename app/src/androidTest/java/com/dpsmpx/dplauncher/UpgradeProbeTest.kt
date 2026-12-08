@@ -54,6 +54,11 @@ class UpgradeProbeTest {
             collision=Collision.SHIFT
             locked=true
         }
+        // A cached APK must be verifiable without any release-server request.
+        // Fail the process on network IO from the instrumentation thread.
+        val previousPolicy=android.os.StrictMode.getThreadPolicy()
+        android.os.StrictMode.setThreadPolicy(android.os.StrictMode.ThreadPolicy.Builder(previousPolicy)
+            .detectNetwork().penaltyDeathOnNetwork().build())
         try{
             when(phase){
                 "prepare"->{
@@ -108,6 +113,9 @@ class UpgradeProbeTest {
                 }
                 else->error("Unknown upgrade phase")
             }
-        }finally{password.fill(0.toChar())}
+        }finally{
+            android.os.StrictMode.setThreadPolicy(previousPolicy)
+            password.fill(0.toChar())
+        }
     }
 }

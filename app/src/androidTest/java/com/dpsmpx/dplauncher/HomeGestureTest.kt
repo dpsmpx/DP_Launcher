@@ -375,6 +375,15 @@ class HomeGestureTest{
                 }finally{
                     android.util.Log.i("DPLauncherScale","list_state $listState")
                 }
+                // The same callback used by catalog/profile refresh must not jump to the top.
+                inst.runOnMainSync{activity.refreshSearchResults()}
+                await("Background refresh preserves the final visible search row"){
+                    val list=activity.findViewById<ListView>(R.id.search_results)
+                    val index=1999-list.firstVisiblePosition
+                    val last=if(index in 0 until list.childCount)list.getChildAt(index)else null
+                    list.lastVisiblePosition==1999&&list.childCount in 1 until 2000&&
+                        last!=null&&findText(last,name(1999))!=null
+                }
                 inst.runOnMainSync{
                     val field=activity.findViewById<EditText>(R.id.search_query)
                     val list=activity.findViewById<ListView>(R.id.search_results)

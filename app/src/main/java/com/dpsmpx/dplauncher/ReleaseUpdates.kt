@@ -41,7 +41,7 @@ class ReleaseUpdates(private val context:Context){
         error("Too many redirects")
     }
     private fun body(c:HttpURLConnection,limit:Int):String{
-        require(c.responseCode==200)
+        require(c.responseCode==200){"Release server HTTP "+c.responseCode}
         return c.inputStream.use{String(PrivateStorage.readBounded(it,limit),Charsets.UTF_8)}
     }
     private fun parseReleases(raw:String,pre:Boolean):List<JSONObject> =
@@ -77,7 +77,7 @@ class ReleaseUpdates(private val context:Context){
             }
         }
     }
-    fun check(pre:Boolean):Candidate?{
+    fun findUpdate(pre:Boolean):Candidate?{
         val code=PlatformPackage.versionCode(installed())
         val candidates=mutableListOf<Candidate>()
         for(r in releases(pre)){
@@ -113,7 +113,9 @@ class ReleaseUpdates(private val context:Context){
         require(archive.packageName==actual.packageName&&PlatformPackage.versionCode(archive)==candidate.code&&archive.versionName==candidate.version&&
             UpdatePolicy.newer(PlatformPackage.versionCode(archive),PlatformPackage.versionCode(actual))&&UpdatePolicy.sameSigners(signers(actual),signers(archive))){"APK identity or certificate mismatch"}
     }
-    private fun directory()=File(context.cacheDir,"verified-updates").apply{check(isDirectory||mkdirs())}
+    private fun directory()=File(context.cacheDir,"verified-updates").apply{
+        kotlin.check(isDirectory||mkdirs()){"Cannot create update cache"}
+    }
     private fun destination(candidate:Candidate)=File(directory(),UpdatePolicy.fileName(candidate.digest))
     fun verified(candidate:Candidate):File=synchronized(LOCK){
         destination(candidate).also{verify(candidate,it)}
@@ -143,7 +145,7 @@ class ReleaseUpdates(private val context:Context){
             }
             require(count==candidate.size&&hex(digest.digest())==candidate.digest)
             verify(candidate,tmp)
-            check(tmp.renameTo(dest))
+            kotlin.check(tmp.renameTo(dest)){"Cannot publish verified APK"}
             // Never replace another digest under a URI already granted to the installer.
             // Keep at most two other verified files; abandoned temporary downloads are disposable.
             dir.listFiles()?.filter{it!=dest&&UpdatePolicy.fileDigest(it.name)!=null}

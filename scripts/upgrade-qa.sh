@@ -7,6 +7,8 @@ runner="$pkg.test/androidx.test.runner.AndroidJUnitRunner"
 probe="$pkg.UpgradeProbeTest#signedReplacementPreservesData"
 out=app/build/reports/emulator-benchmark/upgrade
 mkdir -p "$out"
+# Do not include transient APKs in the artifact even if a probe fails.
+trap 'rm -f "$out/base.apk" "$out/test.apk" "$out/upgrade.apk"' EXIT
 sdk="${ANDROID_SDK_ROOT:-${ANDROID_HOME:?Android SDK missing}}"
 tools="$sdk/build-tools/36.0.0"
 apk=app/build/outputs/apk/debug/app-debug.apk

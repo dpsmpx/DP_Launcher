@@ -58,6 +58,7 @@ class HomeActivity : Activity() {
     private var catalog=emptyMap<String,List<LauncherActivityInfo>>()
     private var catalogMetadata=emptyList<CatalogItem>()
     private var searchRefresh:(()->Unit)?=null
+    internal fun refreshSearchResults(){searchRefresh?.invoke()}
     private val contactWorker=Executors.newSingleThreadExecutor()
     private var contactSignal:android.os.CancellationSignal?=null
     private var contactPending:Runnable?=null
@@ -85,7 +86,7 @@ class HomeActivity : Activity() {
         workspace.visibleProfileApps=emptySet()
         catalog=catalog.filterKeys{!ProfileIdentity.secondary(it)}
         catalogMetadata=catalogMetadata.filterNot{ProfileIdentity.secondary(it.id)}
-        searchRefresh?.invoke()
+        refreshSearchResults()
         iconCache.evictAll()
         if(ready&&!settings){finishGesture();render()}
     }
@@ -321,7 +322,7 @@ class HomeActivity : Activity() {
         if(::surface.isInitialized)invalidateIcons(surface)
         if(systemVideoWasActive!=systemVideoActive()&&!settings&&!searching)render()
         if(startedExternal){startedExternal=false; currentFolder=Workspace.ROOT; searching=false; settings=false; render()}
-        if(searching)searchRefresh?.invoke()
+        if(searching)refreshSearchResults()
         if(ready){if(prefs.getBoolean("otherProfiles",false)){catalogDirty=true;hideSecondaryUntilScan()};refresh()}
     } }
     override fun onNewIntent(intent:Intent){super.onNewIntent(intent); if(!loadFailed){clearGesture(); currentFolder=Workspace.ROOT; searching=false; settings=false; render();receivePin(intent) }}
@@ -420,7 +421,7 @@ class HomeActivity : Activity() {
                     ready=true
                     if(workspace.get(currentFolder)==null && currentFolder!=Workspace.ROOT) currentFolder=Workspace.ROOT
                     if(!searching&&!settings&&(!wasReady||forced||oldVisible!=workspace.visibleProfileApps||layoutChanged||oldUsage!=usageSnapshot&&dockEnabled()&&dockMode()!=DockMode.MANUAL))render()
-                    else if(searching&&(!wasReady||forced||oldVisible!=workspace.visibleProfileApps||layoutChanged||oldUsage!=usageSnapshot))searchRefresh?.invoke()
+                    else if(searching&&(!wasReady||forced||oldVisible!=workspace.visibleProfileApps||layoutChanged||oldUsage!=usageSnapshot))refreshSearchResults()
                 }.onFailure { catalogDirty=true;Toast.makeText(this,R.string.launch_error,Toast.LENGTH_SHORT).show() }
                 if(pending){pending=false;refresh()}
             }
@@ -820,7 +821,7 @@ class HomeActivity : Activity() {
             if(values.isEmpty())map.remove(e.id)else map[e.id]=values
             val data=JSONObject();map.forEach{(id,a)->data.put(id,JSONArray(a))}
             prefs.edit().putString("aliases",data.toString()).apply()
-            searchRefresh?.invoke()
+            refreshSearchResults()
         }.setNegativeButton(android.R.string.cancel,null).show()
     }
     private fun matches(q:String,mode:SearchMode):List<Entry>{
@@ -892,13 +893,13 @@ class HomeActivity : Activity() {
     private fun enableContactSearch(){
         contactPrefs.edit().putBoolean("enabled",true).apply()
         if(!ContactSearch.allowed(this))requestPermissions(arrayOf(android.Manifest.permission.READ_CONTACTS),820)
-        else searchRefresh?.invoke()
+        else refreshSearchResults()
     }
     override fun onRequestPermissionsResult(requestCode:Int,permissions:Array<out String>,grantResults:IntArray){
         super.onRequestPermissionsResult(requestCode,permissions,grantResults)
         if(requestCode==820){
             if(!ContactSearch.allowed(this))contactPrefs.edit().putBoolean("enabled",false).apply()
-            if(searching)searchRefresh?.invoke()
+            if(searching)refreshSearchResults()
             else if(settings&&settingsPage==SettingsPage.SEARCH)showSettings()
         }
         // Never initiate a phone call after granting permission: require a fresh explicit tap.
@@ -1001,10 +1002,19 @@ class HomeActivity : Activity() {
             }
         }
         fun publish(reset:Boolean=false){
+            // Preserve a visible row and its offset during background catalog/contact updates.
+            // New queries and explicit mode changes intentionally start at the top.
+            val first=results.firstVisiblePosition
+            val anchor=if(!reset&&results.childCount>0)rows.getOrNull(first)else null
+            val offset=results.getChildAt(0)?.top ?: 0
             // No actionable web row is inserted above an unfinished contact query.
             rows=localRows+contactRows+(if(contactsLoading)emptyList() else webRows)
             adapter.notifyDataSetChanged()
             if(reset)results.setSelection(0)
+            else if(anchor!=null&&rows.isNotEmpty()){
+                val index=rows.indexOf(anchor).takeIf{it>=0} ?: first.coerceIn(0,rows.lastIndex)
+                results.setSelectionFromTop(index,offset-results.paddingTop)
+            }
         }
         results.adapter=adapter
         fun openRow(item:SearchRow){
@@ -1037,7 +1047,7 @@ class HomeActivity : Activity() {
             pendingEnter=false
             return true
         }
-        fun update(q:String){
+        fun update(q:String,reset:Boolean=true){
             val started=SystemClock.elapsedRealtime()
             cancelContactSearch()
             localRows=emptyList();contactRows=emptyList();webRows=emptyList();contactsLoading=false;contactsUnavailable=false;pendingEnter=false
@@ -1088,7 +1098,7 @@ class HomeActivity : Activity() {
                     contactRows=listOf(SearchRow.ContactPermission)
                 }
             }
-            publish(true)
+            publish(reset)
             searchSamples.add(SystemClock.elapsedRealtime()-started)
         }
         field.imeOptions=android.view.inputmethod.EditorInfo.IME_ACTION_GO
@@ -1126,7 +1136,7 @@ class HomeActivity : Activity() {
             override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int){update(s.toString())}
             override fun afterTextChanged(s:Editable?){}
         })
-        searchRefresh={update(field.text.toString())}
+        searchRefresh={update(field.text.toString(),reset=false)}
         if(initialQuery.isNotEmpty())field.setText(initialQuery) else update("")
         field.requestFocus()
         val end=field.length()
@@ -1378,7 +1388,7 @@ class HomeActivity : Activity() {
         val pre=updatePrefs.getBoolean("pre",false)
         if(manual)documentMessage(R.string.update_busy)
         updateWorker.execute{
-            val result=runCatching{updates.check(pre)}
+            val result=runCatching{updates.findUpdate(pre)}
             runOnUiThread{
                 updateBusy=false
                 if(isDestroyed||isFinishing||!updateResumed)return@runOnUiThread
