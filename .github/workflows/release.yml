@@ -131,9 +131,69 @@ jobs:
           name: dp-launcher-signed
           path: dist/
           if-no-files-found: error
+  production_upgrade:
+    needs: signed
+    if: needs.signed.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [26, 35]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: dp-launcher-signed
+          path: candidate
+      - name: Fetch previous public stable release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)"
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          mkdir -p previous
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir previous --pattern dp-launcher.apk --pattern dp-launcher.apk.sha256 --pattern update.json
+          printf '%s\n' "$tag" > previous/tag.txt
+      - name: Prepare Build Tools and KVM
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_SDK_ROOT:-${ANDROID_HOME:?SDK missing}}"
+          manager="$sdk/cmdline-tools/latest/bin/sdkmanager"
+          if [[ ! -x "$manager" ]]; then manager="$(find "$sdk/cmdline-tools" -type f -path "*/bin/sdkmanager" | sort -V | tail -n 1)"; fi
+          test -x "$manager"
+          set +o pipefail
+          yes | "$manager" --sdk_root="$sdk" --licenses
+          set -o pipefail
+          "$manager" --sdk_root="$sdk" "build-tools;36.0.0"
+          bash -n scripts/production-upgrade-qa.sh
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Real production-signed upgrade on API ${{ matrix.api }}
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: DP_DISPOSABLE_EMULATOR=true bash scripts/production-upgrade-qa.sh previous candidate
+      - name: Upload production upgrade diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dp-launcher-production-upgrade-api${{ matrix.api }}
+          path: app/build/reports/production-upgrade/
+          if-no-files-found: warn
   publish:
-    needs: [candidate_gate, signed]
-    if: always() && needs.signed.result == 'success' && ((github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main') || (needs.candidate_gate.outputs.approved == 'true' && contains(github.event.workflow_run.head_commit.message, '[publish-stable]')))
+    needs: [candidate_gate, signed, production_upgrade]
+    if: always() && needs.signed.result == 'success' && needs.production_upgrade.result == 'success' && ((github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main') || (needs.candidate_gate.outputs.approved == 'true' && contains(github.event.workflow_run.head_commit.message, '[publish-stable]')))
     runs-on: ubuntu-latest
     permissions:
       contents: write
