@@ -22,13 +22,30 @@ class Workspace {
     private var entries = linkedMapOf<String, Entry>()
     private var removed = linkedMapOf<String, Entry>()
     var restoreReinstalled = true
+    // Workspace mutations are confined to the owning thread. Cached immutable
+    // projections share Entry instances; invalidate only after a committed mutation
+    // or a visibility change, not for each character typed in search.
+    private var searchWithFolders:List<Entry>?=null
+    private var searchWithoutFolders:List<Entry>?=null
+    private fun invalidateSearch(){
+        searchWithFolders=null
+        searchWithoutFolders=null
+    }
     var visibleProfileApps:Set<String> = emptySet()
+        set(value){
+            if(field==value)return
+            field=java.util.Collections.unmodifiableSet(HashSet(value))
+            invalidateSearch()
+        }
     fun visible(e:Entry)=e.kind!=Kind.APP||!ProfileIdentity.secondary(e.id)||e.id in visibleProfileApps
     fun removedSnapshot()=removed.values.toList()
     fun restoreRemoved(data:List<Entry>){removed=LinkedHashMap(data.filter{it.kind==Kind.APP&&it.id !in entries&&it.portrait>=0&&it.landscape>=0}.takeLast(4000).associateBy{it.id})}
     var showNew = true
     var locked = false
     var includeHidden = false
+        set(value){
+            if(field!=value){field=value;invalidateSearch()}
+        }
     var collision = Collision.SWAP
     var initialized = false
         private set
@@ -54,7 +71,7 @@ class Workspace {
         val next = LinkedHashMap(data.associateBy { it.id })
         next[ARCHIVE]?.let { next[ARCHIVE] = it.copy(portrait=Int.MAX_VALUE-1,landscape=Int.MAX_VALUE-1) }
         if (next.size != data.size || !valid(next)) return false
-        entries = next; initialized = ready; return true
+        entries = next; initialized = ready; invalidateSearch(); return true
     }
     private fun valid(map: Map<String, Entry>): Boolean {
         if (map[NEW]?.let { it.kind == Kind.FOLDER && it.parent == ROOT } != true ||
@@ -78,7 +95,7 @@ class Workspace {
     private fun transaction(block: (LinkedHashMap<String, Entry>) -> Boolean): Boolean {
         val next = LinkedHashMap(entries)
         if (!block(next) || !valid(next)) return false
-        entries = next; return true
+        entries = next; invalidateSearch(); return true
     }
     private fun firstFree(map: Map<String, Entry>, parent: String, o: Orientation): Int {
         val used = map.values.filter { it.parent == parent }.mapTo(hashSetOf()) { it.slot(o) }
@@ -251,8 +268,20 @@ class Workspace {
             if (map[id]?.kind != Kind.FOLDER) return@transaction false
             val kids=map.values.filter { it.parent==id }.sortedBy { it.portrait }
             map.remove(id)
-            for (e in kids) { map.remove(e.id); map[e.id]=e.copy(parent=NEW,
-                portrait=firstFree(map,NEW,Orientation.PORTRAIT),landscape=firstFree(map,NEW,Orientation.LANDSCAPE)) }; true
+            // All children move to NEW; reserve existing slots in both orientations,
+            // then fill holes in the same portrait order as the former firstFree loop.
+            val occupied=map.values.filter{it.parent==NEW}
+            val portrait=occupied.mapTo(hashSetOf()){it.portrait}
+            val landscape=occupied.mapTo(hashSetOf()){it.landscape}
+            var p=0;var l=0
+            for(e in kids){
+                while(p in portrait)p++
+                while(l in landscape)l++
+                map.remove(e.id)
+                map[e.id]=e.copy(parent=NEW,portrait=p,landscape=l)
+                portrait.add(p++);landscape.add(l++)
+            }
+            true
         }
     }
     fun moveInto(id: String, parent: String, orientation: Orientation = Orientation.PORTRAIT, capacity: Int = Int.MAX_VALUE): Boolean {
@@ -339,18 +368,26 @@ class Workspace {
         return true
     }
     fun searchEntries(includeFolders:Boolean=false):List<Entry>{
-        fun eligible(e:Entry)=visible(e)&&(e.kind!=Kind.FOLDER||(includeFolders&&e.id!=NEW&&e.id!=ARCHIVE))
-        if(includeHidden)return entries.values.filter(::eligible)
-        // Compute archived descendants once, avoiding an ancestry traversal per query candidate.
-        val children=entries.values.groupBy{it.parent}
-        val archived=hashSetOf<String>()
-        val pending=ArrayDeque<String>()
-        pending.add(ARCHIVE)
-        while(pending.isNotEmpty()){
-            val parent=pending.removeFirst()
-            children[parent].orEmpty().forEach{if(archived.add(it.id)&&it.kind==Kind.FOLDER)pending.add(it.id)}
+        val all=searchWithFolders ?: run{
+            val archived=hashSetOf<String>()
+            if(!includeHidden){
+                // Compute archived descendants once per committed catalog snapshot.
+                val children=entries.values.groupBy{it.parent}
+                val pending=ArrayDeque<String>()
+                pending.add(ARCHIVE)
+                while(pending.isNotEmpty()){
+                    val parent=pending.removeFirst()
+                    children[parent].orEmpty().forEach{if(archived.add(it.id)&&it.kind==Kind.FOLDER)pending.add(it.id)}
+                }
+            }
+            java.util.Collections.unmodifiableList(entries.values.filter{
+                visible(it)&&it.id!=NEW&&it.id!=ARCHIVE&&it.id !in archived
+            }).also{searchWithFolders=it}
         }
-        return entries.values.filter{eligible(it)&&it.id !in archived}
+        if(includeFolders)return all
+        return searchWithoutFolders ?: java.util.Collections.unmodifiableList(
+            all.filter{it.kind!=Kind.FOLDER}
+        ).also{searchWithoutFolders=it}
     }
     fun search(query:String,aliases:Map<String,List<String>> = emptyMap(),extended:Boolean=true):List<Entry> =
         SearchMatcher.search(query,searchEntries(),aliases,extended)

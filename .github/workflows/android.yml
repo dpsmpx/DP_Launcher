@@ -37,6 +37,23 @@ jobs:
           set -o pipefail
           "$manager" --sdk_root="$sdk" "platforms;android-36" "build-tools;36.0.0"
       - run: gradle --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Search scale timing report
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import os, pathlib, xml.etree.ElementTree as ET
+          lines = []
+          for path in pathlib.Path("app/build/test-results/testDebugUnitTest").glob("*SearchScaleTest.xml"):
+              root = ET.parse(path).getroot()
+              for node in root.iter("system-out"):
+                  lines.extend(line.strip() for line in (node.text or "").splitlines()
+                               if line.strip().startswith("DP_SEARCH_SCALE "))
+          report = "### JVM search scale (not Android UI latency)\n\n"
+          report += "\n".join("- `" + line + "`" for line in lines) if lines else "No timing samples found in test XML."
+          print(report)
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+              summary.write(report + "\n")
+          PY
       - name: APK size report
         shell: bash
         run: |

@@ -16,6 +16,58 @@ class WorkspaceScaleTest{
         assertTrue(w.reconcile(apps))
         assertEquals(2000,w.children(Workspace.NEW,Orientation.PORTRAIT).size)
     }
+    @Test fun cachedSearchProjectionInvalidatesForVisibilityAndCommittedMutations(){
+        val w=Workspace()
+        val work="profile:fixture:10:com.example"
+        val folder=Entry("folder:fixture",Kind.FOLDER,"Tools",Workspace.ROOT,1,1)
+        val personal=Entry("app:personal",Kind.APP,"Personal",folder.id,0,0)
+        val secondary=Entry(work,Kind.APP,"Work",folder.id,1,1)
+        assertTrue(w.restore(w.snapshot()+listOf(folder,personal,secondary),true))
+        val first=w.searchEntries(true)
+        assertSame(first,w.searchEntries(true))
+        val apps=w.searchEntries()
+        assertSame(apps,w.searchEntries())
+        assertEquals(listOf(personal),apps)
+        assertTrue(first.contains(folder))
+        assertFalse(w.moveInto(folder.id,folder.id))
+        assertSame(first,w.searchEntries(true))
+        val profiles=mutableSetOf(work)
+        w.visibleProfileApps=profiles
+        profiles.clear() // caller-owned mutable set must not silently invalidate cache
+        val withWork=w.searchEntries(true)
+        assertNotSame(first,withWork)
+        assertTrue(withWork.contains(secondary))
+        assertTrue(w.rename(folder.id,"Utilities"))
+        val renamed=w.searchEntries(true)
+        assertEquals("Utilities",renamed.single{it.id==folder.id}.label)
+        assertEquals("Tools",first.single{it.id==folder.id}.label)
+        assertTrue(w.moveInto(folder.id,Workspace.ARCHIVE))
+        assertTrue(w.searchEntries(true).isEmpty())
+        w.includeHidden=true
+        assertEquals(3,w.searchEntries(true).size)
+        w.visibleProfileApps=emptySet()
+        assertEquals(listOf(personal),w.searchEntries())
+        assertTrue(w.restore(w.snapshot().filter{it.id!=personal.id},true))
+        assertTrue(w.searchEntries().isEmpty())
+    }
+    @Test fun deleteLargeFolderFillsHolesInBothOrientations(){
+        val w=Workspace()
+        val folder=Entry("folder:bulk",Kind.FOLDER,"Bulk",Workspace.ROOT,1,1)
+        val existing=listOf(Entry("app:keep1",Kind.APP,"Keep1",Workspace.NEW,0,2),
+            Entry("app:keep2",Kind.APP,"Keep2",Workspace.NEW,2,0))
+        val kids=(0 until 2000).map{i->Entry("app:bulk$i",Kind.APP,"Bulk $i",folder.id,i,1999-i)}
+        assertTrue(w.restore(w.snapshot()+listOf(folder)+existing+kids,true))
+        val old=w.searchEntries(true)
+        assertTrue(w.deleteFolder(folder.id))
+        val expected=(0..2001).filter{it!=0&&it!=2}
+        val moved=w.children(Workspace.NEW,Orientation.PORTRAIT).filter{it.id.startsWith("app:bulk")}
+        assertEquals(kids.map{it.id},moved.map{it.id})
+        assertEquals(expected,moved.map{it.portrait})
+        assertEquals(expected,moved.map{it.landscape})
+        assertEquals(existing,existing.map{w.get(it.id)})
+        assertNotSame(old,w.searchEntries(true))
+        assertNull(w.get(folder.id))
+    }
     @Test fun rejectsHugeSlot(){
         val w=Workspace();w.reconcile(listOf(CatalogItem("app:a","A",null)))
         val old=w.snapshot();assertFalse(w.place("app:a",Workspace.NEW,Int.MAX_VALUE-2,Orientation.PORTRAIT));assertEquals(old,w.snapshot())

@@ -804,10 +804,14 @@ class HomeActivity : Activity() {
         val entries=workspace.searchEntries(includeFolders=true)
         val raw=prefs.getString("aliases","{}").orEmpty()
         val extended=prefs.getBoolean("extendedSearch",true)
-        if(searchIndex==null||entries!=searchIndexEntries||raw!=searchIndexAliases||extended!=searchIndexExtended){
+        // Workspace returns the same immutable projection until a committed
+        // change. An identity fast path avoids a full catalog comparison per query.
+        if(searchIndex==null||raw!=searchIndexAliases||extended!=searchIndexExtended||
+            (entries!==searchIndexEntries&&entries!=searchIndexEntries)){
             searchIndex=SearchMatcher.prepare(entries,aliases(),extended)
-            searchIndexEntries=entries;searchIndexAliases=raw;searchIndexExtended=extended
+            searchIndexAliases=raw;searchIndexExtended=extended
         }
+        searchIndexEntries=entries
         return searchIndex!!.search(q,mode::allows)
     }
     private fun recommendations(){
