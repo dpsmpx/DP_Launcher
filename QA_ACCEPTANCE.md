@@ -2,9 +2,9 @@
 
 ## Последний подтверждённый baseline
 
-Коммит [2f18991](https://github.com/dpsmpx/DP_Launcher/commit/2f1899126a54ce3f65738b05e387acd6bc0a60b7), версия 0.1.1:
-[Android CI №75](https://github.com/dpsmpx/DP_Launcher/actions/runs/48030778201) — success;
-[Device QA №57](https://github.com/dpsmpx/DP_Launcher/actions/runs/48030778168) — success.
+Коммит [4e8d71d](https://github.com/dpsmpx/DP_Launcher/commit/4e8d71d4afaec212b5bec4767502d20b76690d82), версия 0.1.1:
+[Android CI №94](https://github.com/dpsmpx/DP_Launcher/actions/runs/48139228251) — success;
+[Device QA №76](https://github.com/dpsmpx/DP_Launcher/actions/runs/48139228149) — success (API 26/35).
 Это подтверждённый baseline, не физическая приёмка и не подтверждение следующих изменений.
 
 ## Матрица остаточной приёмки
@@ -151,3 +151,7 @@ CI №79 success; QA №61: на API 26/35 по 61 тесту успешно, т
 ## Независимые размеры и повторное использование ячеек
 
 [CI №93](https://github.com/dpsmpx/DP_Launcher/actions/runs/48137074906) / [QA №75](https://github.com/dpsmpx/DP_Launcher/actions/runs/48137075074) success. WidgetRecord хранит per-layout height/half overrides с legacy fallback. Оба редактора сохраняют только активную раскладку; Android state test проверяет независимые размеры, invalid height и сброс override. WidgetScrollGrid повторно использует до 64 detached app/empty views раздельно по типам, сохраняя один и тот же AppWidgetHostView. Host test проверяет identity reuse, ограничение pool и неизменность host после scroll до slot 1999. Новый CI ожидается. Не измерено ускорение/FPS, физические rotation/TalkBack и OEM приёмка отдельно.
+
+## Плитка DP Navigation — проверка реального SystemUI
+
+CI №94 / QA №76 подтвердили независимые размеры и recycling виджетов. Добавлена проверка DP tile через SystemUI shell commands на disposable emulator, а не прямой вызов TileService.onClick: добавление, pause (0 overlays, accessibility connected), resume (3 overlays), удаление только добавленной плитки и восстановление прежней конфигурации. Tile слушает local preference только в onStartListening/onStopListening, service запрашивает обновление состояния при bind/revoke/enable, настройки синхронизируют открытый switch. Новый CI ожидается; физическое нажатие, OEM и защищённый экран не подтверждены.

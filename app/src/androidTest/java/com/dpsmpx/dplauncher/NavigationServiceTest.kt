@@ -81,6 +81,15 @@ class NavigationServiceTest{
         val oldServices=read("enabled_accessibility_services")
         val oldEnabled=read("accessibility_enabled")
         val oldShowIme=read("show_ime_with_hard_keyboard")
+        val tileComponent=ComponentName(context,NavigationGestureTile::class.java).flattenToString()
+        val tileSpec="custom($tileComponent)"
+        val oldTiles=read("sysui_qs_tiles")
+        val alreadyAdded=oldTiles.split(',').any{spec->
+            spec.startsWith("custom(")&&spec.endsWith(")")&&
+                ComponentName.unflattenFromString(spec.removePrefix("custom(").removeSuffix(")"))==
+                ComponentName(context,NavigationGestureTile::class.java)
+        }
+        var tileAdded=false
         val prefs=NavigationPrefs.prefs(context)
         val hadPreference=prefs.contains("enabled")
         val oldPreference=NavigationPrefs.enabled(context)
@@ -286,6 +295,32 @@ class NavigationServiceTest{
                 waitFor("Quick Settings must take focus from foreground probe"){
                     !NavigationProbeActivity.focused&&NavigationGestureService.connected
                 }
+                // Use SystemUI's tile command, not a direct call to onClick or a prefs mock.
+                // The emulator owns its tile list; remove only our tile if added here.
+                if(!alreadyAdded){
+                    tileAdded=true
+                    shell("cmd statusbar add-tile "+tileComponent)
+                }
+                val tileDeadline=SystemClock.elapsedRealtime()+15000
+                while(SystemClock.elapsedRealtime()<tileDeadline&&read("sysui_qs_tiles").split(',').none{
+                    it==tileSpec||(it.startsWith("custom(")&&it.endsWith(")")&&
+                        ComponentName.unflattenFromString(it.removePrefix("custom(").removeSuffix(")"))==
+                        ComponentName(context,NavigationGestureTile::class.java))
+                })SystemClock.sleep(100)
+                assertTrue("SystemUI must include the DP tile",read("sysui_qs_tiles").split(',').any{
+                    it.startsWith("custom(")&&it.endsWith(")")&&
+                        ComponentName.unflattenFromString(it.removePrefix("custom(").removeSuffix(")"))==
+                        ComponentName(context,NavigationGestureTile::class.java)
+                })
+                shell("cmd statusbar click-tile "+tileComponent)
+                waitFor("SystemUI tile pauses all DP overlays without revoking accessibility"){
+                    !NavigationPrefs.enabled(context)&&NavigationGestureService.connected&&
+                        NavigationGestureService.attachedZoneCount==0
+                }
+                shell("cmd statusbar click-tile "+tileComponent)
+                waitFor("SystemUI tile restores all DP overlays"){
+                    NavigationPrefs.enabled(context)&&NavigationGestureService.active
+                }
                 shell("cmd statusbar collapse")
                 waitFor("Closing Quick Settings must restore focus and valid overlay zones"){
                     NavigationProbeActivity.instance?.let{
@@ -333,6 +368,19 @@ class NavigationServiceTest{
             // Even a failed lifecycle assertion must not leave the emulator asleep
             // or SystemUI covering subsequent instrumentation tests.
             if(shadeOpened)runCatching{shell("cmd statusbar collapse")}
+            if(tileAdded){
+                shell("cmd statusbar remove-tile "+tileComponent)
+                // Wait for SystemUI's asynchronous removal before restoring its original setting.
+                val deadline=SystemClock.elapsedRealtime()+5000
+                while(SystemClock.elapsedRealtime()<deadline&&read("sysui_qs_tiles").split(',').any{
+                    it.startsWith("custom(")&&it.endsWith(")")&&
+                        ComponentName.unflattenFromString(it.removePrefix("custom(").removeSuffix(")"))==
+                        ComponentName(context,NavigationGestureTile::class.java)
+                })SystemClock.sleep(100)
+                if(oldTiles=="null"||oldTiles.isEmpty())shell("settings --user current delete secure sysui_qs_tiles")
+                else if(oldTiles.matches(Regex("[A-Za-z0-9_.$/:+(),-]+")))
+                    shell("settings --user current put secure sysui_qs_tiles "+oldTiles)
+            }
             if(screenCycleStarted)runCatching{wakeAndDismiss()}
                 .onFailure{android.util.Log.e("DPNavigationTest","Display cleanup failed",it)}
             inst.runOnMainSync{NavigationProbeActivity.instance?.finish()}

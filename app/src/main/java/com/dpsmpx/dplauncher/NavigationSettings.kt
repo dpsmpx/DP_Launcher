@@ -42,7 +42,12 @@ internal object NavigationSettings{
         text(R.string.nav_intro)
         fun statusId()=if(NavigationGestureService.active)R.string.nav_active else if(NavigationGestureService.connected)R.string.nav_connected else R.string.nav_disconnected
         val status=text(statusId())
-        toggle(R.string.nav_enable,"enabled",false)
+        val enabled=Switch(activity).apply{
+            setText(R.string.nav_enable)
+            isChecked=NavigationPrefs.enabled(activity)
+            setOnCheckedChangeListener{_,checked->NavigationPrefs.setEnabled(activity,checked)}
+        }
+        panel.addView(enabled)
         button(R.string.nav_accessibility){open(Settings.ACTION_ACCESSIBILITY_SETTINGS)}
         text(R.string.nav_manual)
         button(R.string.nav_system_settings){open("com.android.settings.NAVIGATION_MODE_SETTINGS", "android.settings.GESTURE_NAVIGATION_SETTINGS",Settings.ACTION_SETTINGS)}
@@ -62,6 +67,8 @@ internal object NavigationSettings{
                 if(!dialog.isShowing||activity.isFinishing||activity.isDestroyed)return
                 val next=statusId()
                 if(last!=next){status.setText(next);last=next}
+                val requested=NavigationPrefs.enabled(activity)
+                if(enabled.isChecked!=requested)enabled.isChecked=requested
                 handler.postDelayed(this,500)
             }
         }

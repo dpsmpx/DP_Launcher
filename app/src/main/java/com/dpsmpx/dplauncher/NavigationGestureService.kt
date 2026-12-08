@@ -5,6 +5,7 @@ import android.accessibilityservice.AccessibilityService
 import android.app.KeyguardManager
 import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.ComponentName
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.SharedPreferences
@@ -34,6 +35,9 @@ internal object NavigationPrefs {
     fun prefs(context:Context)=context.getSharedPreferences("navigation_gestures",Context.MODE_PRIVATE)
     fun enabled(context:Context)=prefs(context).getBoolean("enabled",false)
     fun setEnabled(context:Context,value:Boolean){prefs(context).edit().putBoolean("enabled",value).apply()}
+    fun refreshTile(context:Context){
+        runCatching{TileService.requestListeningState(context,ComponentName(context,NavigationGestureTile::class.java))}
+    }
     fun width(context:Context)=prefs(context).getInt("edgeDp",14).coerceIn(8,24)
     fun threshold(context:Context)=prefs(context).getInt("thresholdDp",44).coerceIn(32,64)
 }
@@ -51,6 +55,7 @@ class NavigationGestureService:AccessibilityService(){
     private val listener=SharedPreferences.OnSharedPreferenceChangeListener{_,key->
         // Haptic feedback is read at dispatch; changing it must not cancel an ongoing swipe.
         if(key!="haptic")refresh()
+        if(key=="enabled")NavigationPrefs.refreshTile(this)
     }
     private val screen=object:BroadcastReceiver(){
         override fun onReceive(context:Context?,intent:Intent?){
@@ -72,6 +77,7 @@ class NavigationGestureService:AccessibilityService(){
             registered=true
         }
         refresh()
+        NavigationPrefs.refreshTile(this)
     }
     override fun onAccessibilityEvent(event:AccessibilityEvent?){ /* intentionally unused */ }
     override fun onInterrupt(){
@@ -86,6 +92,7 @@ class NavigationGestureService:AccessibilityService(){
         config.unregisterOnSharedPreferenceChangeListener(listener)
         if(registered){unregisterReceiver(screen);registered=false}
         removeStrips()
+        NavigationPrefs.refreshTile(this)
     }
     private fun removeStrips(){
         val old=strips.values.toList()
@@ -206,7 +213,26 @@ class NavigationGestureService:AccessibilityService(){
 
 /** User-added Quick Settings tile; never enables the Android service on its own. */
 class NavigationGestureTile:TileService(){
-    override fun onStartListening(){super.onStartListening();updateTile()}
+    private var listening=false
+    private val listener=SharedPreferences.OnSharedPreferenceChangeListener{_,key->
+        if(key=="enabled"&&listening)updateTile()
+    }
+    override fun onStartListening(){
+        super.onStartListening()
+        if(!listening){listening=true;NavigationPrefs.prefs(this).registerOnSharedPreferenceChangeListener(listener)}
+        updateTile()
+    }
+    override fun onStopListening(){
+        stopObserving()
+        super.onStopListening()
+    }
+    override fun onDestroy(){
+        stopObserving()
+        super.onDestroy()
+    }
+    private fun stopObserving(){
+        if(listening){listening=false;NavigationPrefs.prefs(this).unregisterOnSharedPreferenceChangeListener(listener)}
+    }
     override fun onClick(){
         super.onClick()
         if(NavigationGestureService.connected){
