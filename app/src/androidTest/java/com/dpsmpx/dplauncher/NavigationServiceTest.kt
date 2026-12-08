@@ -66,8 +66,13 @@ class NavigationServiceTest{
         val prefs=NavigationPrefs.prefs(context)
         val hadPreference=prefs.contains("enabled")
         val oldPreference=NavigationPrefs.enabled(context)
-        val component=ComponentName(context,NavigationGestureService::class.java).flattenToString()
-        val existing=oldServices.takeUnless{it=="null"||it.isEmpty()}?.split(':').orEmpty()
+        val serviceComponent=ComponentName(context,NavigationGestureService::class.java)
+        val component=serviceComponent.flattenToString()
+        fun components(value:String)=value.split(':').filter{ComponentName.unflattenFromString(it)!=null}
+        val existing=components(oldServices)
+        fun listed()=components(read("enabled_accessibility_services")).any{
+            ComponentName.unflattenFromString(it)==serviceComponent
+        }
         fun waitFor(label:String,condition:()->Boolean){
             val deadline=SystemClock.elapsedRealtime()+20_000
             do{
@@ -102,18 +107,32 @@ class NavigationServiceTest{
             setEnabled(true)
             waitFor("Resuming must reattach all overlays"){NavigationGestureService.active}
             // Revoke only our service; any previous unrelated service setting is restored below.
-            val remaining=existing.filterNot{ComponentName.unflattenFromString(it)==ComponentName(context,NavigationGestureService::class.java)}
-            if(remaining.isEmpty()){
-                shell("settings --user current delete secure enabled_accessibility_services")
-                assertTrue(read("enabled_accessibility_services").let{it=="null"||it.isEmpty()})
-            }else write("enabled_accessibility_services",remaining.joinToString(":"))
-            waitFor("Revocation must remove all overlays"){
+            val remaining=existing.filterNot{ComponentName.unflattenFromString(it)==serviceComponent}
+            // API 26 does not reliably clear the active service list with settings delete.
+            // A colon-only list contains zero valid components and survives Runtime.exec tokenization.
+            val revoked=remaining.joinToString(":").ifEmpty{":"}
+            shell("settings --user current put secure enabled_accessibility_services "+revoked)
+            // AccessibilityManager can normalize the list asynchronously. Check component membership
+            // and actual detach/unbind rather than requiring the literal provider representation.
+            waitFor("Revocation must remove the DP component and all overlays"){
                 !NavigationGestureService.connected&&!NavigationGestureService.active&&NavigationGestureService.attachedZoneCount==0
             }
+            assertFalse("DP is still listed in enabled_accessibility_services: "+read("enabled_accessibility_services"),listed())
+            assertEquals("Revocation must preserve unrelated accessibility services",
+                remaining.mapNotNull{ComponentName.unflattenFromString(it)}.toSet(),
+                components(read("enabled_accessibility_services")).mapNotNull{ComponentName.unflattenFromString(it)}.toSet())
         }finally{
             setEnabled(false)
-            restore("enabled_accessibility_services",oldServices)
-            restore("accessibility_enabled",oldEnabled)
+            try{
+                if(components(oldServices).isEmpty()){
+                    shell("settings --user current put secure enabled_accessibility_services :")
+                    // Restore absence if supported; the empty component list is already safe.
+                    if(oldServices=="null"||oldServices.isEmpty())
+                        shell("settings --user current delete secure enabled_accessibility_services")
+                }else restore("enabled_accessibility_services",oldServices)
+            }finally{
+                restore("accessibility_enabled",oldEnabled)
+            }
             inst.runOnMainSync{
                 if(hadPreference)NavigationPrefs.setEnabled(context,oldPreference)
                 else prefs.edit().remove("enabled").apply()
