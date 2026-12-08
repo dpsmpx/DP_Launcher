@@ -25,6 +25,15 @@ class Workspace {
     // Workspace mutations are confined to the owning thread. Cached immutable
     // projections share Entry instances; invalidate only after a committed mutation
     // or a visibility change, not for each character typed in search.
+    // Structural index is independent of visibility preferences. Build lazily
+    // and discard only when entries are replaced by a committed mutation.
+    private var byParent:Map<String,List<Entry>>?=null
+    private fun groupedEntries():Map<String,List<Entry>> =
+        byParent ?: entries.values.groupBy{it.parent}.also{byParent=it}
+    private fun invalidateEntries(){
+        byParent=null
+        invalidateSearch()
+    }
     private var searchWithFolders:List<Entry>?=null
     private var searchWithoutFolders:List<Entry>?=null
     private fun invalidateSearch(){
@@ -56,8 +65,8 @@ class Workspace {
     fun snapshot(): List<Entry> = entries.values.toList()
     fun get(id: String) = entries[id]
     fun children(parent: String, o: Orientation, visibleOnly: Boolean = true): List<Entry> =
-        entries.values.filter { it.parent == parent && (!visibleOnly || (visible(it)&&(parent != ROOT ||
-            (it.id != ARCHIVE && (it.id != NEW || showNew))))) }.sortedBy { it.slot(o) }
+        groupedEntries()[parent].orEmpty().filter { !visibleOnly || (visible(it)&&(parent != ROOT ||
+            (it.id != ARCHIVE && (it.id != NEW || showNew)))) }.sortedBy { it.slot(o) }
     fun isArchived(id: String): Boolean {
         var p = entries[id]?.parent ?: return false
         val seen = hashSetOf<String>()
@@ -71,7 +80,7 @@ class Workspace {
         val next = LinkedHashMap(data.associateBy { it.id })
         next[ARCHIVE]?.let { next[ARCHIVE] = it.copy(portrait=Int.MAX_VALUE-1,landscape=Int.MAX_VALUE-1) }
         if (next.size != data.size || !valid(next)) return false
-        entries = next; initialized = ready; invalidateSearch(); return true
+        entries = next; initialized = ready; invalidateEntries(); return true
     }
     private fun valid(map: Map<String, Entry>): Boolean {
         if (map[NEW]?.let { it.kind == Kind.FOLDER && it.parent == ROOT } != true ||
@@ -95,7 +104,7 @@ class Workspace {
     private fun transaction(block: (LinkedHashMap<String, Entry>) -> Boolean): Boolean {
         val next = LinkedHashMap(entries)
         if (!block(next) || !valid(next)) return false
-        entries = next; invalidateSearch(); return true
+        entries = next; invalidateEntries(); return true
     }
     private fun firstFree(map: Map<String, Entry>, parent: String, o: Orientation): Int {
         val used = map.values.filter { it.parent == parent }.mapTo(hashSetOf()) { it.slot(o) }
@@ -361,9 +370,8 @@ class Workspace {
     }
     fun folderApps(id: String, o: Orientation, descendants: Boolean): List<Entry> {
         val result=mutableListOf<Entry>()
-        val grouped=entries.values.groupBy{it.parent}
         fun visit(folder: String) {
-            for(e in grouped[folder].orEmpty().filter{visible(it)&&(folder!=ROOT||(it.id!=ARCHIVE&&(it.id!=NEW||showNew)))}.sortedBy{it.slot(o)}) {
+            for(e in children(folder,o)) {
                 if(e.kind!=Kind.FOLDER) result.add(e) else if(descendants) visit(e.id)
             }
         }
@@ -382,7 +390,7 @@ class Workspace {
             val archived=hashSetOf<String>()
             if(!includeHidden){
                 // Compute archived descendants once per committed catalog snapshot.
-                val children=entries.values.groupBy{it.parent}
+                val children=groupedEntries()
                 val pending=ArrayDeque<String>()
                 pending.add(ARCHIVE)
                 while(pending.isNotEmpty()){

@@ -10,10 +10,9 @@ object FolderRows {
     fun build(workspace:Workspace,id:String,orientation:Orientation,columns:Int):List<FolderRow>{
         require(columns>0)
         val root=workspace.get(id)?.takeIf{it.kind==Kind.FOLDER} ?: return emptyList()
-        val byParent=workspace.snapshot().groupBy{it.parent}
         val result=mutableListOf<FolderRow>()
         fun visit(folder:Entry){
-            val children=byParent[folder.id].orEmpty().filter(workspace::visible).sortedBy{it.slot(orientation)}
+            val children=workspace.children(folder.id,orientation)
             val apps=children.filter{it.kind!=Kind.FOLDER}
             if(apps.isNotEmpty()){
                 result.add(FolderRow.Header(folder))

@@ -323,6 +323,23 @@ class HomeActivity : Activity() {
     } }
     override fun onNewIntent(intent:Intent){super.onNewIntent(intent); if(!loadFailed){clearGesture(); currentFolder=Workspace.ROOT; searching=false; settings=false; render();receivePin(intent) }}
     override fun onPause(){ updateResumed=false;cancelContactSearch();clearGesture(); super.onPause() }
+    // ConstantState cache is expendable; attached ImageViews retain their own drawables.
+    // UI_HIDDEN alone is not memory pressure and should not penalize ordinary HOME return.
+    @Suppress("DEPRECATION")
+    override fun onTrimMemory(level:Int){
+        super.onTrimMemory(level)
+        when {
+            level>=android.content.ComponentCallbacks2.TRIM_MEMORY_MODERATE||
+                level==android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL -> iconCache.evictAll()
+            level>=android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND||
+                level==android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW -> iconCache.trimToSize(48)
+        }
+    }
+    @Suppress("DEPRECATION")
+    override fun onLowMemory(){
+        super.onLowMemory()
+        iconCache.evictAll()
+    }
     override fun onDestroy(){ cancelContactSearch();videoConversion?.close();videoConversion=null; if(profileReceiverRegistered)unregisterReceiver(profileReceiver); NotificationBadges.unobserve(badgeObserver); if(Build.VERSION.SDK_INT>=33)platformBack?.let{onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it)}; handler.removeCallbacksAndMessages(null); if(callbackRegistered){launcher.unregisterCallback(callback);prefs.unregisterOnSharedPreferenceChangeListener(backupSettingsListener)}; worker.shutdownNow(); contactWorker.shutdownNow(); documentWorker.shutdownNow();updateWorker.shutdownNow(); super.onDestroy() }
     private fun category(info:LauncherActivityInfo):String?=when(info.applicationInfo.category){
         ApplicationInfo.CATEGORY_GAME -> getString(R.string.games)
