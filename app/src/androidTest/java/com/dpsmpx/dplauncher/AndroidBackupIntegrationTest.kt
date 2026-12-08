@@ -14,6 +14,34 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class AndroidBackupIntegrationTest{
+    @Test fun periodicScheduleIsIdempotentAndChangesOnlyWhenRequired(){
+        org.junit.Assume.assumeTrue(InstrumentationRegistry.getArguments().getString("dpDisposable")=="true")
+        assertTrue(android.os.Build.HARDWARE in listOf("ranchu","goldfish")||
+            android.os.Build.FINGERPRINT.startsWith("generic"))
+        val ctx=InstrumentationRegistry.getInstrumentation().targetContext
+        val scheduler=ctx.getSystemService(android.app.job.JobScheduler::class.java)
+        val component=android.content.ComponentName(ctx,BackupJob::class.java)
+        val old=scheduler.getPendingJob(AutoBackup.PERIODIC)
+        val day=86400000L
+        try{
+            scheduler.cancel(AutoBackup.PERIODIC)
+            assertFalse(AutoBackup.syncPeriodic(scheduler,component,null))
+            assertTrue(AutoBackup.syncPeriodic(scheduler,component,day))
+            val first=requireNotNull(scheduler.getPendingJob(AutoBackup.PERIODIC))
+            assertTrue(first.isPersisted);assertTrue(first.isPeriodic)
+            assertEquals(day,first.intervalMillis)
+            assertFalse(AutoBackup.syncPeriodic(scheduler,component,day))
+            assertEquals(first,scheduler.getPendingJob(AutoBackup.PERIODIC))
+            assertTrue(AutoBackup.syncPeriodic(scheduler,component,2*day))
+            assertEquals(2*day,scheduler.getPendingJob(AutoBackup.PERIODIC)?.intervalMillis)
+            assertTrue(AutoBackup.syncPeriodic(scheduler,component,null))
+            assertNull(scheduler.getPendingJob(AutoBackup.PERIODIC))
+            assertFalse(AutoBackup.syncPeriodic(scheduler,component,null))
+        }finally{
+            scheduler.cancel(AutoBackup.PERIODIC)
+            if(old!=null)assertEquals(android.app.job.JobScheduler.RESULT_SUCCESS,scheduler.schedule(old))
+        }
+    }
     @Test fun keystoreRoundTripAndMissingKeyFailsClosed(){
         val ctx=InstrumentationRegistry.getInstrumentation().targetContext
         val alias="dp_qa_"+UUID.randomUUID()

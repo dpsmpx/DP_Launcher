@@ -441,8 +441,13 @@ class HomeGestureTest{
                 }finally{
                     android.util.Log.i("DPLauncherScale","list_state $listState")
                 }
-                // The same callback used by catalog/profile refresh must not jump to the top.
-                inst.runOnMainSync{activity.refreshSearchResults()}
+                // Dropping caches under real memory-pressure callbacks must not
+                // lose results, the visible anchor or the prepared query semantics.
+                inst.runOnMainSync{
+                    @Suppress("DEPRECATION")
+                    activity.onTrimMemory(android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW)
+                    activity.refreshSearchResults()
+                }
                 await("Background refresh preserves the final visible search row"){
                     val list=activity.findViewById<ListView>(R.id.search_results)
                     val index=1999-list.firstVisiblePosition

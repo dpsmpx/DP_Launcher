@@ -23,12 +23,23 @@ object AutoBackup {
     private fun scheduler(context:Context)=context.getSystemService(JobScheduler::class.java)
     fun schedule(context:Context){
         val p=config(context);val s=scheduler(context)
-        s.cancel(PERIODIC)
-        if(!p.getBoolean("changes",false))s.cancel(CHANGE)
-        if(p.getBoolean("periodic",false)){
-            check(s.schedule(JobInfo.Builder(PERIODIC,ComponentName(context,BackupJob::class.java))
-                .setPeriodic(p.getInt("days",1).coerceIn(1,30)*DAY).setPersisted(true).build())==JobScheduler.RESULT_SUCCESS)
+        if(!p.getBoolean("changes",false)&&s.getPendingJob(CHANGE)!=null)s.cancel(CHANGE)
+        val interval=if(p.getBoolean("periodic",false))p.getInt("days",1).coerceIn(1,30)*DAY else null
+        syncPeriodic(s,ComponentName(context,BackupJob::class.java),interval)
+    }
+    // Scheduling the same periodic job replaces its existing timing window.
+    // HOME creation and settings refresh must not restart that window.
+    internal fun syncPeriodic(s:JobScheduler,component:ComponentName,interval:Long?):Boolean{
+        val existing=s.getPendingJob(PERIODIC)
+        if(interval==null){
+            if(existing==null)return false
+            s.cancel(PERIODIC);return true
         }
+        if(existing!=null&&existing.isPeriodic&&existing.isPersisted&&
+            existing.intervalMillis==interval&&existing.service==component)return false
+        check(s.schedule(JobInfo.Builder(PERIODIC,component)
+            .setPeriodic(interval).setPersisted(true).build())==JobScheduler.RESULT_SUCCESS)
+        return true
     }
     fun changed(context:Context){
         if(!config(context).getBoolean("changes",false))return

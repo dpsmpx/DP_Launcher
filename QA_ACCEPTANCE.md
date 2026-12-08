@@ -2,9 +2,9 @@
 
 ## Последний подтверждённый baseline
 
-Коммит [fa076c9](https://github.com/dpsmpx/DP_Launcher/commit/fa076c9f7503140d0624d910ac07168e5d2a09e2), версия 0.1.1:
-[Android CI №98](https://github.com/dpsmpx/DP_Launcher/actions/runs/48147462390) — success;
-[Device QA №80](https://github.com/dpsmpx/DP_Launcher/actions/runs/48147462395) — success (API 26/35, по 78 тестов в основном прогоне).
+Коммит [bdb48c2](https://github.com/dpsmpx/DP_Launcher/commit/bdb48c231f5902285814334ee96c58930787300a), версия 0.1.1:
+[Android CI №99](https://github.com/dpsmpx/DP_Launcher/actions/runs/48149535844) — success;
+[Device QA №81](https://github.com/dpsmpx/DP_Launcher/actions/runs/48149535920) — success (API 26/35, по 78 тестов).
 Это подтверждённый baseline, не физическая приёмка и не подтверждение следующих изменений.
 
 ## Матрица остаточной приёмки
@@ -171,3 +171,7 @@ CI №94 / QA №76 подтвердили независимые размеры
 ## Ленивое построение поискового индекса
 
 CI №98 / QA №80: на 2000 синтетических папок (API26/35) exact query p95 9720/9258 us, broad first 171271/84837 us, open folder 20516/8077 us, PSS 47963/83171 KiB. Cold startup p95 387/569 ms и retained PID 98/110 ms, по 5 проб; это не физическая приёмка. JVM p95 (50/200/500/2000) 0.187/0.199/0.212/4.212 ms. Первый широкий UI запрос включает создание индекса. SearchMatcher теперь лениво строит tokens, latin и package terms, не дублирует идентичный Term, использует thread-safe publication. Дифференциальный тест прогоняет прямой/обратный/перемешанный порядок запросов. JVM печатает раздельные build/first/repeat timings, Android QA повторно вводит широкий запрос и публикует cold/warm timings при сохранении 2000 результатов. Новый CI ожидается, прирост не подтверждён.
+
+## Запуск, кеши и периодические задания
+
+QA №81: первый широкий запрос 44442/44715 us, повторный 7182/12718 us; exact p95 11485/9666 us; folder 23430/13218 us; PSS 53374/81124 KiB. JVM индекс 2000: build 6.43 ms, repeated p95 0.743 ms. Cold launch 401/895 ms p95 (n=5), retained PID 91/139 ms. На loading frame пропущена невидимая сетка/провайдеры, пустой widget plan возвращается сразу. Search index сбрасывается при trim low/critical/background/moderate и low memory; UI_HIDDEN сбрасывает только неактивный индекс от 500 записей. Stress test повторно строит индекс после trim и проверяет сохранение последней строки. AutoBackup сохраняет уже запланированный periodic job при неизменном interval/service/persisted, меняет только при необходимости; тест проверяет реальные JobScheduler операции на disposable emulator, восстанавливает старое задание. Новый CI ожидается. Не измерено ускорение запуска, уменьшение PSS или фактическое исполнение по расписанию Doze/reboot.

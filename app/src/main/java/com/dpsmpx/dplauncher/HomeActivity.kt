@@ -138,6 +138,7 @@ class HomeActivity : Activity() {
         return WidgetTile(record.id,record.half(orientation()),minimumWidth,minimumHeight,preferred,record.slot(orientation()),record.span(orientation()))
     }
     private fun widgetPlan(w:Int,h:Int,cell:Int,tiles:List<WidgetTile>):List<WidgetRow>{
+        if(tiles.isEmpty())return emptyList()
         val metrics=WorkspaceGeometry.measure(w,h,dp(cell))
         val requiredRows=if(fixedRequested()&&workspace.fitsRoot(orientation(),metrics.capacity)){
             val last=workspace.children(Workspace.ROOT,orientation()).maxOfOrNull{it.slot(orientation())} ?: 0
@@ -359,20 +360,31 @@ class HomeActivity : Activity() {
     override fun onPause(){ updateResumed=false;cancelContactSearch();closeInlineEditor(false);clearGesture(); super.onPause() }
     // ConstantState cache is expendable; attached ImageViews retain their own drawables.
     // UI_HIDDEN alone is not memory pressure and should not penalize ordinary HOME return.
+    private fun releaseSearchIndex(){
+        searchIndex=null;searchIndexEntries=emptyList();searchIndexAliases=""
+    }
     @Suppress("DEPRECATION")
     override fun onTrimMemory(level:Int){
         super.onTrimMemory(level)
         when {
             level>=android.content.ComponentCallbacks2.TRIM_MEMORY_MODERATE||
-                level==android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL -> iconCache.evictAll()
+                level==android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL -> {
+                iconCache.evictAll();releaseSearchIndex()
+            }
             level>=android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND||
-                level==android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW -> iconCache.trimToSize(48)
+                level==android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW -> {
+                iconCache.trimToSize(48);releaseSearchIndex()
+            }
+            // New Android versions primarily deliver UI_HIDDEN. Release only a
+            // large, inactive search index; retain icon cache for normal HOME return.
+            level==android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN&&
+                !searching&&searchIndexEntries.size>=500 -> releaseSearchIndex()
         }
     }
     @Suppress("DEPRECATION")
     override fun onLowMemory(){
         super.onLowMemory()
-        iconCache.evictAll()
+        iconCache.evictAll();releaseSearchIndex()
     }
     override fun onDestroy(){ cancelContactSearch();videoConversion?.close();videoConversion=null; if(profileReceiverRegistered)unregisterReceiver(profileReceiver); NotificationBadges.unobserve(badgeObserver); if(Build.VERSION.SDK_INT>=33)platformBack?.let{onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it)}; handler.removeCallbacksAndMessages(null); if(callbackRegistered){launcher.unregisterCallback(callback);prefs.unregisterOnSharedPreferenceChangeListener(backupSettingsListener)}; worker.shutdownNow(); contactWorker.shutdownNow(); documentWorker.shutdownNow();updateWorker.shutdownNow(); super.onDestroy() }
     private fun category(info:LauncherActivityInfo):String?=when(info.applicationInfo.category){
@@ -579,6 +591,12 @@ class HomeActivity : Activity() {
     private fun render(){
         val renderStart=SystemClock.elapsedRealtime()
         searching=false;settings=false;resetRoot()
+        // The first loading frame does not contain a grid or a widget host.
+        // Do not query providers or calculate workspace geometry just to discard it.
+        if(!ready&&catalog.isEmpty()){
+            root.addView(text(getString(R.string.loading)))
+            return
+        }
         val (areaWidth,areaHeight)=workspaceArea(cellDp())
         val widgetLayout=widgetDesktop(areaWidth,areaHeight,cellDp())
         val widgetRowsForRender=widgetLayout.shelf
@@ -590,8 +608,7 @@ class HomeActivity : Activity() {
             if(Build.VERSION.SDK_INT>=28)isAccessibilityHeading=true;minHeight=dp(48);contentDescription=getString(R.string.folder_back,text.toString())
             setOnClickListener{currentFolder=workspace.get(currentFolder)?.parent?:Workspace.ROOT;render()}
         })
-        if(!ready && catalog.isEmpty()){root.addView(text(getString(R.string.loading)));return}
-        if(currentFolder==Workspace.ROOT){
+         if(currentFolder==Workspace.ROOT){
             val rows=widgetRowsForRender
             if(rows.isNotEmpty()){
                 val shelf=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
