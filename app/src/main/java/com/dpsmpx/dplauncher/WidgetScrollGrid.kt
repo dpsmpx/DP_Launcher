@@ -16,7 +16,12 @@ import com.dpsmpx.dplauncher.core.WidgetScrollWindow
  */
 internal class WidgetScrollGrid(context:Context,private val columns:Int,private val rows:Int,
     private val rowHeight:Int,widgets:List<Pair<WidgetGridCell,View>>,
-    private val makeCell:(Int)->View,private val beforeRecycle:()->Unit):ScrollView(context){
+    private val cellType:(Int)->Int,private val makeCell:(Int,View?)->View,
+    private val beforeRecycle:()->Unit):ScrollView(context){
+    private val pool=mutableMapOf<Int,java.util.ArrayDeque<View>>()
+    private var pooled=0
+    private val poolLimit=64
+    internal fun pooledCount()=pooled
     private val content=object:ViewGroup(context){
         override fun onMeasure(widthMeasureSpec:Int,heightMeasureSpec:Int){
             val w=MeasureSpec.getSize(widthMeasureSpec)
@@ -62,11 +67,20 @@ internal class WidgetScrollGrid(context:Context,private val columns:Int,private 
         val iterator=cells.iterator()
         while(iterator.hasNext()){
             val (slot,view)=iterator.next()
-            if(slot !in range){content.removeView(view);rectangles.remove(view);iterator.remove()}
+            if(slot !in range){
+                content.removeView(view);rectangles.remove(view);iterator.remove()
+                view.clearFocus();view.isPressed=false;view.isSelected=false
+                if(pooled<poolLimit){
+                    pool.getOrPut(cellType(slot)){java.util.ArrayDeque()}.addLast(view)
+                    pooled++
+                }
+            }
         }
         for(slot in range){
             if(slot in covered||slot in cells)continue
-            val view=makeCell(slot)
+            val recycled=pool[cellType(slot)]?.pollFirst()
+            if(recycled!=null)pooled--
+            val view=makeCell(slot,recycled)
             rectangles[view]=WidgetGridCell(-1,slot,1,1)
             cells[slot]=view;content.addView(view)
         }

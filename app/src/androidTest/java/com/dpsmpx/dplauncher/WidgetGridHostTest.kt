@@ -170,16 +170,28 @@ class WidgetGridHostTest{
                 val view=find(scrollHome.window.decorView)
                 grid!=null&&view!=null&&view.width>0&&grid.visibleCells().isNotEmpty()&&grid.cell(1999)==null
             }
+            var initialCells=emptySet<View>()
+            var initialHost:AppWidgetHostView?=null
+            var originalGrid:WidgetScrollGrid?=null
             inst.runOnMainSync{
                 val grid=requireNotNull(findScroll(scrollHome.window.decorView))
+                originalGrid=grid
                 assertTrue(grid.visibleCells().size<300)
-                grid.fullScroll(View.FOCUS_DOWN)
+                initialCells=grid.visibleCells().values.toSet()
+                initialHost=find(scrollHome.window.decorView)
                 grid.scrollTo(0,grid.getChildAt(0).height)
             }
             await("Distant real slot attached without materializing the full grid"){
                 val grid=findScroll(scrollHome.window.decorView)
                 grid!=null&&grid.cell(1999)?.let{it.width>0&&it.height>0}==true&&
                     grid.visibleCells().size<300&&grid.cell(0)==null
+            }
+            inst.runOnMainSync{
+                val grid=requireNotNull(findScroll(scrollHome.window.decorView))
+                assertSame(originalGrid,grid)
+                assertTrue("Scroll must reuse at least one actual cell View",grid.visibleCells().values.any{it in initialCells})
+                assertTrue(grid.pooledCount() in 0..64)
+                assertSame("Widget host must not enter the cell pool",initialHost,find(scrollHome.window.decorView))
             }
             assertEquals(1,state.records().single().portraitSlot)
             assertEquals(1999,store.load().get(far)?.portrait)

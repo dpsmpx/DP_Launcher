@@ -133,8 +133,8 @@ class HomeActivity : Activity() {
         val targetHeight=if(Build.VERSION.SDK_INT>=31&&info.targetCellHeight>0)dp(cell)*info.targetCellHeight.coerceAtMost(100) else 0
         val minimumWidth=maxOf(info.minWidth,targetWidth)
         val minimumHeight=maxOf(info.minHeight,targetHeight)
-        val preferred=if(info.resizeMode and android.appwidget.AppWidgetProviderInfo.RESIZE_VERTICAL!=0)dp(record.heightDp) else minimumHeight
-        return WidgetTile(record.id,record.half,minimumWidth,minimumHeight,preferred,record.slot(orientation()),record.span(orientation()))
+        val preferred=if(info.resizeMode and android.appwidget.AppWidgetProviderInfo.RESIZE_VERTICAL!=0)dp(record.height(orientation())) else minimumHeight
+        return WidgetTile(record.id,record.half(orientation()),minimumWidth,minimumHeight,preferred,record.slot(orientation()),record.span(orientation()))
     }
     private fun widgetPlan(w:Int,h:Int,cell:Int,tiles:List<WidgetTile>):List<WidgetRow>{
         val metrics=WorkspaceGeometry.measure(w,h,dp(cell))
@@ -700,14 +700,16 @@ class HomeActivity : Activity() {
                 inlineWidgetHosts[rect.id]=child
                 rect to child
             }
-            val grid=WidgetScrollGrid(this,cols,rows,metrics.rowHeight,widgets,makeCell={slot->
-                val entry=bySlot[slot]
-                createdCells++
-                if(entry==null)View(this).apply{
-                    contentDescription=getString(R.string.empty_cell)
-                    setOnLongClickListener{emptyMenu();true}
-                }else icon(entry).apply{setOnClickListener{open(entry)}}
-            },beforeRecycle={clearHighlight()})
+            val grid=WidgetScrollGrid(this,cols,rows,metrics.rowHeight,widgets,
+                cellType={slot->if(bySlot[slot]==null)0 else 1},
+                makeCell={slot,recycled->
+                    val entry=bySlot[slot]
+                    if(recycled==null)createdCells++ else reusedCells++
+                    if(entry==null)(recycled ?: View(this)).apply{
+                        background=null;contentDescription=getString(R.string.empty_cell)
+                        setOnLongClickListener{emptyMenu();true}
+                    }else icon(entry,recycled as? BadgeIcon).apply{setOnClickListener{open(entry)}}
+                },beforeRecycle={clearHighlight()})
             widgetScrollGrid=grid
             gridScroll=grid
             root.addView(grid,LinearLayout.LayoutParams(-1,0,1f))
@@ -1527,7 +1529,7 @@ class HomeActivity : Activity() {
         labels.addAll(records.map{record->
             val info=widgetShelf.info(record.id)
             val name=info?.let{widgetShelf.label(it)} ?: getString(R.string.widget_unavailable)
-            val width=getString(if(record.half)R.string.widget_half_width else R.string.widget_full_width)
+            val width=getString(if(record.half(orientation()))R.string.widget_half_width else R.string.widget_full_width)
             val placement=if(record.slot(orientation())!=null)" · "+getString(R.string.widget_grid_requested) else ""
             "$name · $width$placement"
         })
@@ -1574,15 +1576,15 @@ class HomeActivity : Activity() {
         if(info!=null){
             choices.add(R.string.widget_width to {
                 val widths=arrayOf(getString(R.string.widget_full_width),getString(R.string.widget_half_width))
-                AlertDialog.Builder(this).setSingleChoiceItems(widths,if(record.half)1 else 0){d,n->
-                    changeWidget(record.copy(half=n==1).withSpan(orientation(),null));d.dismiss()
+                AlertDialog.Builder(this).setSingleChoiceItems(widths,if(record.half(orientation()))1 else 0){d,n->
+                    changeWidget(record.withHalf(orientation(),n==1).withSpan(orientation(),null));d.dismiss()
                 }.show()
             })
             if(info.resizeMode and android.appwidget.AppWidgetProviderInfo.RESIZE_VERTICAL!=0){
                 choices.add(R.string.widget_height to {
                     val values=intArrayOf(96,128,160,192,256,320)
-                    AlertDialog.Builder(this).setSingleChoiceItems(values.map{"$it dp"}.toTypedArray(),values.indexOf(record.heightDp)){d,n->
-                        changeWidget(record.copy(heightDp=values[n]));d.dismiss()
+                    AlertDialog.Builder(this).setSingleChoiceItems(values.map{"$it dp"}.toTypedArray(),values.indexOf(record.height(orientation()))){d,n->
+                        changeWidget(record.withHeight(orientation(),values[n]));d.dismiss()
                     }.show()
                 })
             }
@@ -1670,8 +1672,8 @@ class HomeActivity : Activity() {
             scroll.scrollTo(0,host.top)
         fun candidate(rect:WidgetGridCell):WidgetRecord?{
             if((!horizontal&&rect.columns!=initial.columns)||(!vertical&&rect.rows!=initial.rows))return null
-            val height=if(rect.rows==initial.rows)record.heightDp else WidgetGridDraft.heightDp(rect.rows,cell) ?: return null
-            val next=record.at(o,rect.anchor).copy(heightDp=height)
+            val height=if(rect.rows==initial.rows)record.height(o) else WidgetGridDraft.heightDp(rect.rows,cell) ?: return null
+            val next=record.at(o,rect.anchor).withHeight(o,if(rect.rows==initial.rows)(if(o==Orientation.PORTRAIT)record.portraitHeight else record.landscapeHeight)else height)
                 .withSpan(o,if(rect.columns==initial.columns)record.span(o)else rect.columns)
             val plan=widgetDesktop(w,h,cell,tiles.map{if(it.id==id)widgetTile(next,info,cell)else it})
             return next.takeIf{plan.ids()==layout.ids()&&plan.grid.firstOrNull{it.id==id}==rect&&
@@ -1767,8 +1769,8 @@ class HomeActivity : Activity() {
         layout.grid.filter{it.id!=id}.forEach{occupied.addAll(it.slots(layout.metrics.columns))}
         fun proposed(rect:WidgetGridCell):WidgetRecord?{
             if((!horizontal&&rect.columns!=initial.columns)||(!vertical&&rect.rows!=initial.rows))return null
-            val height=if(rect.rows==initial.rows)record.heightDp else WidgetGridDraft.heightDp(rect.rows,cell) ?: return null
-            val candidate=record.at(o,rect.anchor).copy(heightDp=height)
+            val height=if(rect.rows==initial.rows)record.height(o) else WidgetGridDraft.heightDp(rect.rows,cell) ?: return null
+            val candidate=record.at(o,rect.anchor).withHeight(o,if(rect.rows==initial.rows)(if(o==Orientation.PORTRAIT)record.portraitHeight else record.landscapeHeight)else height)
                 .withSpan(o,if(rect.columns==initial.columns)record.span(o)else rect.columns)
             val changed=tiles.map{if(it.id==id)widgetTile(candidate,info,cell)else it}
             val plan=widgetDesktop(w,h,cell,changed)

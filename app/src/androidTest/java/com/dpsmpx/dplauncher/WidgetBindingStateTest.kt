@@ -67,6 +67,23 @@ class WidgetBindingStateTest{
             assertEquals(5,open().records().single().landscapeSlot)
         }
     }
+    @Test fun independentHeightAndShelfWidthPreserveLegacyDefaults(){
+        isolated{prefs,open->
+            assertTrue(prefs.edit().putString("records","[{\"id\":12,\"height\":160,\"half\":true}]").commit())
+            val before=open().records().single()
+            val p=com.dpsmpx.dplauncher.core.Orientation.PORTRAIT
+            val l=com.dpsmpx.dplauncher.core.Orientation.LANDSCAPE
+            assertEquals(160,before.height(p));assertEquals(160,before.height(l))
+            val after=before.withHeight(p,192).withHeight(l,128).withHalf(p,false)
+            assertTrue(open().update(after));assertEquals(after,open().records().single())
+            assertEquals(192,after.height(p));assertEquals(128,after.height(l))
+            assertFalse(after.half(p));assertTrue(after.half(l))
+            assertFalse(open().update(after.withHeight(l,321)))
+            assertTrue(open().update(after.withHeight(p,null).withHalf(p,null)))
+            assertEquals(160,open().records().single().height(p))
+            assertTrue(open().records().single().half(p))
+        }
+    }
     @Test fun independentGridWidthsSurviveReopen(){
         isolated{_,open->
             val state=open()

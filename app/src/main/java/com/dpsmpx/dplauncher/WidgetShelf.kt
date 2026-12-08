@@ -30,9 +30,14 @@ internal class WidgetBindingState(private val prefs:SharedPreferences){
                 fun slot(key:String):Int?=if(!obj.has(key)||obj.isNull(key))null else{
                     val value=obj.get(key);require(value is Int);value
                 }
+                fun flag(key:String):Boolean?=if(!obj.has(key)||obj.isNull(key))null else{
+                    val value=obj.get(key);require(value is Boolean);value
+                }
                 WidgetRecord(obj.getInt("id"),obj.getInt("height"),obj.getBoolean("half"),
                     slot("portraitSlot"),slot("landscapeSlot"),
-                    slot("portraitSpan"),slot("landscapeSpan")).also{require(it.valid())}
+                    slot("portraitSpan"),slot("landscapeSpan"),
+                    slot("portraitHeight"),slot("landscapeHeight"),
+                    flag("portraitHalf"),flag("landscapeHalf")).also{require(it.valid())}
             }.also{records->require(records.map{it.id}.distinct().size==records.size)}
         }
     }.getOrNull()
@@ -47,6 +52,10 @@ internal class WidgetBindingState(private val prefs:SharedPreferences){
             record.landscapeSlot?.let{put("landscapeSlot",it)}
             record.portraitSpan?.let{put("portraitSpan",it)}
             record.landscapeSpan?.let{put("landscapeSpan",it)}
+            record.portraitHeight?.let{put("portraitHeight",it)}
+            record.landscapeHeight?.let{put("landscapeHeight",it)}
+            record.portraitHalf?.let{put("portraitHalf",it)}
+            record.landscapeHalf?.let{put("landscapeHalf",it)}
         })}
     }.toString()
     private fun save(records:List<WidgetRecord>,clearPending:Boolean=false):Boolean{
