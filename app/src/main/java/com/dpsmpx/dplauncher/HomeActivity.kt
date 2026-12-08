@@ -800,7 +800,7 @@ class HomeActivity : Activity() {
             searchRefresh?.invoke()
         }.setNegativeButton(android.R.string.cancel,null).show()
     }
-    private fun matches(q:String):List<Entry>{
+    private fun matches(q:String,mode:SearchMode):List<Entry>{
         val entries=workspace.searchEntries(includeFolders=true)
         val raw=prefs.getString("aliases","{}").orEmpty()
         val extended=prefs.getBoolean("extendedSearch",true)
@@ -808,7 +808,7 @@ class HomeActivity : Activity() {
             searchIndex=SearchMatcher.prepare(entries,aliases(),extended)
             searchIndexEntries=entries;searchIndexAliases=raw;searchIndexExtended=extended
         }
-        return searchIndex!!.search(q)
+        return searchIndex!!.search(q,mode::allows)
     }
     private fun recommendations(){
         if(!prefs.getBoolean("recommendUnused",false))return
@@ -1027,7 +1027,7 @@ class HomeActivity : Activity() {
                     contactRows=listOf(SearchRow.ContactPermission)
                 }
             }else{
-                if(mode!=SearchMode.CONTACTS)localRows=matches(q).filter{mode.allows(it.kind)}.map{SearchRow.App(it)}
+                if(mode!=SearchMode.CONTACTS)localRows=matches(q,mode).map{SearchRow.App(it)}
                 if(mode.web(webSearchEnabled())){
                     webRows=listOfNotNull(SearchSources.direct(q)?.let{SearchRow.Web(it,true)},SearchSources.google(q)?.let{SearchRow.Web(it,false)})
                 }

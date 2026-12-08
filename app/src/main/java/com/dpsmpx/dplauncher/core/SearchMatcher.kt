@@ -34,12 +34,17 @@ object SearchMatcher {
                 else->null
             }
             Indexed(e,name,a,if(extended)(listOf(name)+a).map{term(latin(it.text))}else emptyList(),pkg?.let{term(normalize(it))})
-        }
-        fun search(query:String):List<Entry>{
+        }.sortedWith(compareBy<Indexed>({it.name.text},{it.entry.id}))
+        // Rank is bounded by the matching rules: direct/alias 0..5,
+        // alternate keyboard 10..14, transliteration 20..24, package 30..34.
+        // Ties already have the original normalized-name/id order.
+        fun search(query:String,allows:(Kind)->Boolean={true}):List<Entry>{
             val q=normalize(query);if(q.isEmpty())return emptyList()
             val latinQuery=if(extended)latin(q)else ""
             val alternate=if(extended&&q.length>=2)listOf(keyboard(q,ru,en),keyboard(q,en,ru)).filter{it!=q&&it.any(Char::isLetterOrDigit)}.distinct()else emptyList()
-            return index.mapNotNull{item->
+            val buckets=arrayOfNulls<MutableList<Entry>>(35)
+            for(item in index){
+                if(!allows(item.entry.kind))continue
                 var best=Int.MAX_VALUE
                 fun accept(rank:Int?){if(rank!=null&&rank<best)best=rank}
                 accept(item.name.rank(q))
@@ -52,8 +57,12 @@ object SearchMatcher {
                     if(latinQuery.isNotEmpty())for(a in item.latin)accept(a.rank(latinQuery)?.plus(20))
                 }
                 if(q.length>=2)accept(item.pkg?.rank(q)?.plus(30))
-                if(best==Int.MAX_VALUE)null else Triple(item.entry,best,item.name.text)
-            }.sortedWith(compareBy<Triple<Entry,Int,String>>({it.second},{it.third},{it.first.id})).map{it.first}
+                if(best!=Int.MAX_VALUE){
+                    val bucket=buckets[best] ?: ArrayList<Entry>().also{buckets[best]=it}
+                    bucket.add(item.entry)
+                }
+            }
+            return buildList{for(bucket in buckets)if(bucket!=null)addAll(bucket)}
         }
     }
     fun prepare(entries:List<Entry>,aliases:Map<String,List<String>> = emptyMap(),extended:Boolean=true)=Prepared(entries,aliases,extended)
