@@ -2527,7 +2527,7 @@ class HomeActivity : Activity() {
         val thumbnails=WallpaperVideoThumbnails(this,ids,labels)
         val libraryDialog=AlertDialog.Builder(this).setTitle(getString(R.string.wallpaper_library_videos)+" · "+summary)
             .setAdapter(thumbnails){_,index->
-                if(workspace.locked||documentBusy)return@setItems
+                if(workspace.locked||documentBusy)return@setAdapter
                 val id=ids[index]
                 AlertDialog.Builder(this).setTitle(library.videoName(id)).setItems(arrayOf(
                     getString(R.string.wallpaper_video_apply),getString(R.string.wallpaper_library_rename),
@@ -2800,7 +2800,7 @@ class HomeActivity : Activity() {
                     AlertDialog.Builder(this).setSingleChoiceItems(values.map{getString(wallpaperPresetLabel(it))}.toTypedArray(),config.preset.ordinal){d,n->
                         if(workspace.locked){d.dismiss();return@setSingleChoiceItems}
                         if(runCatching{WallpaperLibrary(this).captureActiveScript()}.isFailure){documentMessage(R.string.backup_failed);return@setSingleChoiceItems}
-                        val editor=prefs.edit().putString("dpWallpaperPreset",values[n].name).putBoolean("dpWallpaperInside",true).remove(GifWallpaperStore.KEY).remove("dpWallpaperSolid").remove("dpWallpaperDsl")
+                        val editor=prefs.edit().putString("dpWallpaperPreset",values[n].name).putBoolean("dpWallpaperInside",true).remove(GifWallpaperStore.KEY).remove("dpWallpaperSolid").remove("dpWallpaperDsl").remove(WallpaperLibrary.ACTIVE_SCRIPT)
                         if(values[n]==WallpaperPreset.MATRIX_DATA)editor.putBoolean(WallpaperLiveData.CLOCK,true).putBoolean(WallpaperLiveData.BATTERY,true)
                         // Selecting a non-script procedural preset replaces the base;
                         // Matrix + data is a composable scripted preset.
@@ -2822,7 +2822,7 @@ class HomeActivity : Activity() {
                 9->editWallpaperDsl()
                 10->{if(workspace.locked)return@setItems
                     if(runCatching{WallpaperLibrary(this).captureActiveScript()}.isFailure){documentMessage(R.string.backup_failed);return@setItems}
-                    prefs.edit().remove("dpWallpaperDsl").apply{if(config.preset==WallpaperPreset.MATRIX_DATA)putString("dpWallpaperPreset",WallpaperPreset.MATRIX.name)}.apply()
+                    prefs.edit().remove("dpWallpaperDsl").remove(WallpaperLibrary.ACTIVE_SCRIPT).apply{if(config.preset==WallpaperPreset.MATRIX_DATA)putString("dpWallpaperPreset",WallpaperPreset.MATRIX.name)}.apply()
                     if(!settings&&!searching)render();dpWallpaperMenu()}
                 11->solidWallpaperMenu()
                 12->gifWallpaperMenu()
@@ -2957,25 +2957,31 @@ class HomeActivity : Activity() {
         if(workspace.locked)return
         val library=WallpaperLibrary(this)
         val scripts=runCatching{library.captureActiveScript();library.scripts()}.getOrElse{documentMessage(R.string.backup_failed);return}
-        val active=prefs.getString("dpWallpaperDsl",null)
+        val active=library.activeScript()?.id
         AlertDialog.Builder(this).setTitle(R.string.wallpaper_library_scripts)
-            .setItems(scripts.map{(if(it.source==active)"✓ " else "")+it.name}.toTypedArray()){_,index->
+            .setItems(scripts.map{(if(it.id==active)"✓ " else "")+it.name}.toTypedArray()){_,index->
                 if(workspace.locked)return@setItems
                 val script=scripts[index]
                 AlertDialog.Builder(this).setTitle(script.name).setItems(arrayOf(
-                    getString(R.string.wallpaper_dsl_apply),getString(R.string.wallpaper_library_edit),getString(R.string.wallpaper_library_delete),getString(R.string.wallpaper_library_duplicate)
+                    getString(R.string.wallpaper_dsl_apply),getString(R.string.wallpaper_library_edit),getString(R.string.wallpaper_library_delete),getString(R.string.wallpaper_library_duplicate),getString(R.string.wallpaper_preview)
                 )){_,action->
                     if(workspace.locked)return@setItems
                     when(action){
-                        0->if(applySavedScript(script.source))savedScriptMenu()
+                        0->if(applySavedScript(script))savedScriptMenu()
                         1->editWallpaperDsl(script)
+                        4->{
+                            val scene=runCatching{WallpaperDsl.parse(script.source)}.getOrElse{documentMessage(R.string.wallpaper_dsl_invalid);return@setItems}
+                            AlertDialog.Builder(this).setTitle(script.name).setView(wallpaperPreview(scene))
+                                .setNegativeButton(android.R.string.cancel,null)
+                                .setPositiveButton(R.string.wallpaper_dsl_apply){_,_->if(!workspace.locked&&applySavedScript(script))savedScriptMenu()}.show()
+                        }
                         3->wallpaperLibraryName(script.name+" "+getString(R.string.wallpaper_library_copy_suffix)){name->
                             library.duplicateScript(script.id,name);savedScriptMenu()
                         }
                         2->AlertDialog.Builder(this).setTitle(R.string.wallpaper_library_delete).setMessage(script.name)
                             .setNegativeButton(android.R.string.cancel,null).setPositiveButton(android.R.string.ok){_,_->
                                 if(workspace.locked)return@setPositiveButton
-                                if(prefs.getString("dpWallpaperDsl",null)==script.source&&!prefs.edit().remove("dpWallpaperDsl").commit()){
+                                if(!library.deactivate(script.id)){
                                     documentMessage(R.string.backup_failed);return@setPositiveButton
                                 }
                                 if(!library.deleteScript(script.id))documentMessage(R.string.backup_failed)
@@ -2987,12 +2993,11 @@ class HomeActivity : Activity() {
             }.setNegativeButton(android.R.string.cancel,null)
             .setPositiveButton(R.string.wallpaper_library_new){_,_->if(!workspace.locked)editWallpaperDsl(newScript=true)}.show()
     }
-    private fun applySavedScript(source:String):Boolean{
+    private fun applySavedScript(script:WallpaperLibrary.Script):Boolean{
         val ok=runCatching{
-            WallpaperLibrary(this).captureActiveScript()
-            WallpaperDsl.parse(source)
-            prefs.edit().putString("dpWallpaperDsl",source).putBoolean("dpWallpaperInside",true)
-                .remove(GifWallpaperStore.KEY).remove("dpWallpaperSolid").commit()
+            val library=WallpaperLibrary(this)
+            library.captureActiveScript()
+            library.activate(script)
         }.getOrDefault(false)
         if(!ok)documentMessage(R.string.backup_failed) else if(!settings&&!searching)render()
         return ok
@@ -3039,12 +3044,11 @@ class HomeActivity : Activity() {
                 val frame=wallpaperPreview(scene)
                 fun save(apply:Boolean){
                     if(workspace.locked){documentMessage(R.string.backup_locked);return}
-                    val wasActive=selected!=null&&prefs.getString("dpWallpaperDsl",null)==selected.source
+                    val wasActive=selected!=null&&library.activeScript()?.id==selected.id
                     val item=runCatching{library.saveScript(selected?.id,title,source)}.getOrElse{documentMessage(R.string.backup_failed);return}
-                    // Preserve the applied source until the edit is explicitly applied.
+                    // Editing the active entry updates it; copies with identical source are independent.
                     if(apply||wasActive){
-                        if(!prefs.edit().putString("dpWallpaperDsl",item.source).putBoolean("dpWallpaperInside",true)
-                            .remove(GifWallpaperStore.KEY).remove("dpWallpaperSolid").commit()){
+                        if(!runCatching{library.activate(item)}.getOrDefault(false)){
                             documentMessage(R.string.backup_failed);return
                         }
                         if(!settings&&!searching)render()

@@ -30,3 +30,5 @@ Saved videos display individual and total file sizes and support persistent rece
 The Backup menu now offers a separate unencrypted library ZIP (schema 1): named DPW source strings and prepared MP4 files, up to 1024 scripts, 256 videos and 2 GiB total uncompressed payload per archive. Import merges copies with fresh IDs, never changes active selection, and stages video files behind a pending marker; unsuccessful pre-commit imports are cleaned up, uncertain commits are resolved on cold start. Use the existing active media archive separately for active settings, GIF and shared image slots. Per-script image ownership is not yet supported.
 
 Saved video rows now include asynchronously decoded thumbnails. Thumbnails are bounded to 160×120, cached only in memory (4 MiB per open dialog), and released when the library closes; preview/playback remains separate.
+
+Saved scripts track an active local entry ID separately from portable source text. Identical-source copies are independently selectable/deletable, and a saved script can be previewed without applying it. Legacy source-only settings are linked to a saved entry on first access.

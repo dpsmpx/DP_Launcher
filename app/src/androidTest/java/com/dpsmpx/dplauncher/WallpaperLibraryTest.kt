@@ -10,6 +10,39 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class WallpaperLibraryTest{
+    @Test fun identicalSourcesKeepSeparateActiveIdentity(){
+        val context=InstrumentationRegistry.getInstrumentation().targetContext
+        val library=WallpaperLibrary(context)
+        val prefs=DpWallpaperSettings.prefs(context)
+        val keys=setOf("dpWallpaperDsl",WallpaperLibrary.ACTIVE_SCRIPT,"dpWallpaperInside",GifWallpaperStore.KEY,"dpWallpaperSolid")
+        val previous=prefs.all.filterKeys{it in keys}
+        val first=library.saveScript(null,"QA identity A",WallpaperDsl.EXAMPLE)
+        val copy=library.duplicateScript(first.id,"QA identity B")
+        try{
+            assertTrue(library.activate(first))
+            assertEquals(first.id,library.captureActiveScript()?.id)
+            assertTrue(library.deactivate(copy.id))
+            assertEquals(first.id,library.activeScript()?.id)
+            assertTrue(library.activate(copy))
+            assertEquals(copy.id,library.captureActiveScript()?.id)
+            assertTrue(library.deactivate(first.id))
+            assertEquals(copy.id,library.activeScript()?.id)
+            assertTrue(library.deactivate(copy.id))
+            assertNull(library.activeScript())
+            assertFalse(prefs.contains("dpWallpaperDsl"))
+        }finally{
+            val editor=prefs.edit()
+            keys.forEach{editor.remove(it)}
+            previous.forEach{(key,value)->when(value){
+                is String->editor.putString(key,value)
+                is Boolean->editor.putBoolean(key,value)
+                else->Unit
+            }}
+            editor.commit()
+            library.deleteScript(first.id);library.deleteScript(copy.id)
+        }
+    }
+
     @Test fun namedScriptsSurviveNewInstanceAndEdit(){
         val context=InstrumentationRegistry.getInstrumentation().targetContext
         val library=WallpaperLibrary(context)

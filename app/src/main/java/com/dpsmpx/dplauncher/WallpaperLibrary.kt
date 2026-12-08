@@ -13,6 +13,7 @@ internal class WallpaperLibrary(context:Context){
     data class Script(val id:String,val name:String,val source:String)
     companion object{
         internal val LOCK=Any()
+        const val ACTIVE_SCRIPT="dpWallpaperLibraryScriptId"
         private const val PENDING="import.pending"
         private val idPattern=Regex("[0-9a-f]{32}")
         fun pendingVideoIds(context:Context):Set<String>{
@@ -71,9 +72,31 @@ internal class WallpaperLibrary(context:Context){
         check(prefs.edit().putString("scripts",obj.toString()).commit())
         Script(key,name,source)
     }
+    fun activeScript():Script? = synchronized(LOCK){
+        val ui=DpWallpaperSettings.prefs(app)
+        val source=ui.getString("dpWallpaperDsl",null) ?: return@synchronized null
+        val id=ui.getString(ACTIVE_SCRIPT,null) ?: return@synchronized null
+        scripts().firstOrNull{it.id==id&&it.source==source}
+    }
     fun captureActiveScript():Script? = synchronized(LOCK){
-        val source=DpWallpaperSettings.prefs(app).getString("dpWallpaperDsl",null) ?: return@synchronized null
-        scripts().firstOrNull{it.source==source} ?: saveScript(null,app.getString(R.string.wallpaper_library_legacy),source)
+        val ui=DpWallpaperSettings.prefs(app)
+        val source=ui.getString("dpWallpaperDsl",null) ?: return@synchronized null
+        activeScript()?.let{return@synchronized it}
+        // Legacy settings have only source text; migrate once, then use identity.
+        val item=scripts().firstOrNull{it.source==source}
+            ?: saveScript(null,app.getString(R.string.wallpaper_library_legacy),source)
+        check(ui.edit().putString(ACTIVE_SCRIPT,item.id).commit())
+        item
+    }
+    fun activate(script:Script):Boolean=synchronized(LOCK){
+        require(scripts().any{it==script})
+        val ui=DpWallpaperSettings.prefs(app)
+        ui.edit().putString("dpWallpaperDsl",script.source).putString(ACTIVE_SCRIPT,script.id)
+            .putBoolean("dpWallpaperInside",true).remove(GifWallpaperStore.KEY).remove("dpWallpaperSolid").commit()
+    }
+    fun deactivate(id:String):Boolean=synchronized(LOCK){
+        if(activeScript()?.id!=id)return@synchronized true
+        DpWallpaperSettings.prefs(app).edit().remove("dpWallpaperDsl").remove(ACTIVE_SCRIPT).commit()
     }
     fun deleteScript(id:String):Boolean = synchronized(LOCK){
         val obj=readScripts()
