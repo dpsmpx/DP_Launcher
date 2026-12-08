@@ -289,11 +289,22 @@ class NavigationServiceTest{
                 probe.requestedOrientation=if(orientation==Configuration.ORIENTATION_LANDSCAPE)
                     ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
             }
-            waitFor("Rotated foreground probe must have valid navigation zones"){
+            var settledGeneration=-1L
+            var settledBounds:Map<NavEdge,Rect> = emptyMap()
+            var settledSince=0L
+            waitFor("Rotated foreground probe must have stable valid navigation zones"){
                 NavigationProbeActivity.instance?.let{
                     NavigationProbeActivity.resumed&&NavigationProbeActivity.focused&&
                         it.resources.configuration.orientation==orientation&&zonesFitDisplay(it)&&
-                        it.editor.text.toString()=="Rotation IME"
+                        it.editor.text.toString()=="Rotation IME"&&run{
+                            val generation=NavigationGestureService.zoneGeneration
+                            val bounds=NavigationGestureService.zoneBounds.mapValues{(_,r)->Rect(r)}
+                            val now=SystemClock.elapsedRealtime()
+                            if(generation!=settledGeneration||bounds!=settledBounds){
+                                settledGeneration=generation;settledBounds=bounds;settledSince=now
+                            }
+                            now-settledSince>=500L
+                        }
                 }==true
             }
             // IME insets can change while the rotated window is settling. Do not

@@ -71,9 +71,11 @@ internal object VideoWallpaperStore{
     fun saved(context:Context):List<String>{
         val pending=WallpaperImportJournal(context).pending()?.candidate
         val active=selected(context)
+        val libraryPending=WallpaperLibrary.pendingVideoIds(context)
         return directory(context).listFiles().orEmpty().filter{
             it.isFile&&it.extension=="mp4"&&idPattern.matches(it.nameWithoutExtension)&&
-                (it.nameWithoutExtension!=pending||it.nameWithoutExtension==active)
+                (it.nameWithoutExtension!=pending||it.nameWithoutExtension==active)&&
+                it.nameWithoutExtension !in libraryPending
         }.sortedByDescending{it.lastModified()}.map{it.nameWithoutExtension}
     }
     fun delete(context:Context,id:String){file(context,id).delete()}

@@ -197,6 +197,8 @@ class NavigationGestureService:AccessibilityService(){
         val gesture=NavGesture(edge,NavigationPrefs.threshold(this).toFloat())
         var pointer=-1
         val density=resources.displayMetrics.density
+        // Side strips remain above IME: with NOT_FOCUSABLE + ALT_FOCUSABLE_IM
+        // Android places them below IME, where landscape keyboards can consume Back.
         view.setOnTouchListener{v,event->
             if(strips[edge]!==v||!v.isAttachedToWindow||!usable()){
                 pointer=-1;gesture.cancel();return@setOnTouchListener true
@@ -235,7 +237,7 @@ class NavigationGestureService:AccessibilityService(){
         val params=WindowManager.LayoutParams(width.coerceAtLeast(1),height,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
-                WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM,PixelFormat.TRANSLUCENT).apply{
+                (if(edge==NavEdge.BOTTOM)WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM else 0),PixelFormat.TRANSLUCENT).apply{
             this.gravity=gravity
             if(edge==NavEdge.BOTTOM){
                 // Keep the handle clear of the mandatory SystemUI navigation strip.

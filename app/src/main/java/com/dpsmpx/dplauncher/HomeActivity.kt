@@ -2154,7 +2154,7 @@ class HomeActivity : Activity() {
         }.show()
     }
     private fun backupMenu(){
-        val options=arrayOf(getString(R.string.backup_export),getString(R.string.backup_import),getString(R.string.inventory_export),getString(R.string.inventory_import),getString(R.string.backup_recover),getString(R.string.backup_encrypt_export),getString(R.string.backup_share),getString(R.string.backup_auto),getString(R.string.backup_local),getString(R.string.backup_external_copies),getString(R.string.wallpaper_archive_export),getString(R.string.wallpaper_archive_import))
+        val options=arrayOf(getString(R.string.backup_export),getString(R.string.backup_import),getString(R.string.inventory_export),getString(R.string.inventory_import),getString(R.string.backup_recover),getString(R.string.backup_encrypt_export),getString(R.string.backup_share),getString(R.string.backup_auto),getString(R.string.backup_local),getString(R.string.backup_external_copies),getString(R.string.wallpaper_archive_export),getString(R.string.wallpaper_archive_import),getString(R.string.wallpaper_library_export),getString(R.string.wallpaper_library_import))
         AlertDialog.Builder(this).setTitle(R.string.backup_title).setItems(options){_,i->
             when(i){
                 0->pickDocument(true,810,"application/json","dp-launcher-backup.json")
@@ -2171,6 +2171,12 @@ class HomeActivity : Activity() {
                 9->externalBackups()
                 10->AlertDialog.Builder(this).setMessage(R.string.wallpaper_archive_export_notice).setNegativeButton(android.R.string.cancel,null).setPositiveButton(android.R.string.ok){_,_->pickDocument(true,824,"application/zip","dp-wallpaper-media.zip")}.show()
                 11->if(!workspace.locked)pickDocument(false,823,"application/zip","")else documentMessage(R.string.backup_locked)
+                12->AlertDialog.Builder(this).setMessage(R.string.wallpaper_library_export_notice).setNegativeButton(android.R.string.cancel,null)
+                    .setPositiveButton(android.R.string.ok){_,_->pickDocument(true,825,"application/zip","dp-wallpaper-library.zip")}.show()
+                13->if(!workspace.locked)AlertDialog.Builder(this).setMessage(R.string.wallpaper_library_import_notice)
+                    .setNegativeButton(android.R.string.cancel,null).setPositiveButton(android.R.string.ok){_,_->
+                        if(!workspace.locked)pickDocument(false,826,"application/zip","")
+                    }.show()else documentMessage(R.string.backup_locked)
             }
         }.show()
     }
@@ -2198,6 +2204,15 @@ class HomeActivity : Activity() {
         super.onActivityResult(requestCode,resultCode,data)
         if(requestCode==WidgetShelf.BIND_REQUEST||requestCode==WidgetShelf.CONFIG_REQUEST){
             widgetResult(requestCode,resultCode,data);return
+        }
+        if(requestCode==825||requestCode==826){
+            if(resultCode==RESULT_OK&&!loadFailed)data?.data?.let{uri->
+                if(requestCode==825)documentTask({WallpaperLibraryArchive(applicationContext).export(uri)}){documentMessage(R.string.backup_saved)}
+                else if(!workspace.locked)documentTask({WallpaperLibraryArchive(applicationContext).importFrom(uri)}){imported->
+                    documentMessage(getString(R.string.wallpaper_library_imported,imported.scripts.size,imported.videos.size))
+                }
+            }
+            return
         }
         if(requestCode==824||requestCode==823){
             if(resultCode==RESULT_OK&&!loadFailed)data?.data?.let{uri->

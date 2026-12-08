@@ -18,6 +18,43 @@ class VideoWallpaperTest{
         // Original synthetic red 64x64, 10 fps, 0.5s, no audio.
         return android.util.Base64.decode("AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAN1bW9vdgAAAGxtdmhkAAAAAAAAAAAAAAAAAAAD6AAAAfQAAQAAAQAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAqB0cmFrAAAAXHRraGQAAAADAAAAAAAAAAAAAAABAAAAAAAAAfQAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAEAAAABAAAAAAAAkZWR0cwAAABxlbHN0AAAAAAAAAAEAAAH0AAAIAAABAAAAAAIYbWRpYQAAACBtZGhkAAAAAAAAAAAAAAAAAAAoAAAAFABVxAAAAAAALWhkbHIAAAAAAAAAAHZpZGUAAAAAAAAAAAAAAABWaWRlb0hhbmRsZXIAAAABw21pbmYAAAAUdm1oZAAAAAEAAAAAAAAAAAAAACRkaW5mAAAAHGRyZWYAAAAAAAAAAQAAAAx1cmwgAAAAAQAAAYNzdGJsAAAAv3N0c2QAAAAAAAAAAQAAAK9hdmMxAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAEAAQABIAAAASAAAAAAAAAABFUxhdmM2MS4xOS4xMDEgbGlieDI2NAAAAAAAAAAAAAAAGP//AAAANWF2Y0MBZAAK/+EAGGdkAAqs2UQmwEQAAAMABAAAAwBQPEiWWAEABmjr48siwP34+AAAAAAQcGFzcAAAAAEAAAABAAAAFGJ0cnQAAAAAAAAw8AAABdAAAAAYc3R0cwAAAAAAAAABAAAABQAABAAAAAAUc3RzcwAAAAAAAAABAAAAAQAAADhjdHRzAAAAAAAAAAUAAAABAAAIAAAAAAEAABQAAAAAAQAACAAAAAABAAAAAAAAAAEAAAQAAAAAHHN0c2MAAAAAAAAAAQAAAAEAAAAFAAAAAQAAAChzdHN6AAAAAAAAAAAAAAAFAAAAKwAAAA4AAAAMAAAADAAAAAwAAAAUc3RjbwAAAAAAAAABAAADpQAAAGF1ZHRhAAAAWW1ldGEAAAAAAAAAIWhkbHIAAAAAAAAAAG1kaXJhcHBsAAAAAAAAAAAAAAAALGlsc3QAAAAkqXRvbwAAABxkYXRhAAAAAQAAAABMYXZmNjEuNy4xMDMAAAAIZnJlZQAAAGVtZGF0AAAAJ2WIhAAQ//7mwPmWVQ1Xf/1pPSv4zSLlJeKSOrCiJeV3ezaG+F4beQAAAApBmiRsQ3/+p4+IAAAACEGeQniHfwW9AAAACAGeYXRDfwd8AAAACAGeY2pDfwd9",android.util.Base64.DEFAULT)
     }
+    @Test fun libraryArchiveMergeAndRollback(){
+        val context=InstrumentationRegistry.getInstrumentation().targetContext
+        val library=WallpaperLibrary(context)
+        val bytes=fixture()
+        val id="a".repeat(32)
+        fun archive(broken:Boolean):ByteArray{
+            val out=java.io.ByteArrayOutputStream()
+            java.util.zip.ZipOutputStream(out).use{zip->
+                val root=org.json.JSONObject().put("type","dp-wallpaper-library").put("schema",1)
+                    .put("scripts",org.json.JSONArray().put(org.json.JSONObject().put("name","QA archive").put("source",com.dpsmpx.dplauncher.core.WallpaperDsl.EXAMPLE)))
+                    .put("videos",org.json.JSONArray().put(org.json.JSONObject().put("id",id).put("name","QA clip").put("size",bytes.size+(if(broken)1 else 0))))
+                zip.putNextEntry(java.util.zip.ZipEntry("manifest.json"));zip.write(root.toString().toByteArray());zip.closeEntry()
+                zip.putNextEntry(java.util.zip.ZipEntry("videos/$id.mp4"));zip.write(bytes);zip.closeEntry()
+            }
+            return out.toByteArray()
+        }
+        val beforeScripts=library.scripts()
+        val beforeVideos=library.videos().toSet()
+        val importer=WallpaperLibraryArchive(context)
+        assertTrue(runCatching{importer.read(archive(true).inputStream())}.isFailure)
+        assertEquals(beforeScripts,library.scripts())
+        assertEquals(beforeVideos,library.videos().toSet())
+        assertTrue(WallpaperLibrary.pendingVideoIds(context).isEmpty())
+        val result=importer.read(archive(false).inputStream())
+        try{
+            assertEquals(1,result.scripts.size);assertEquals(1,result.videos.size)
+            assertEquals("QA archive",library.scripts().single{it.id==result.scripts.single()}.name)
+            assertEquals("QA clip",library.videoName(result.videos.single()))
+            assertArrayEquals(bytes,VideoWallpaperStore.file(context,result.videos.single()).readBytes())
+            assertTrue(library.videos().containsAll(beforeVideos))
+            assertTrue(library.scripts().containsAll(beforeScripts))
+        }finally{
+            result.scripts.forEach{library.deleteScript(it)}
+            result.videos.forEach{VideoWallpaperStore.delete(context,it);library.forgetVideo(it)}
+        }
+    }
+
     @Test fun preparedVideosRemainListedIndependentlyOfSelection(){
         val context=androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
         val first=VideoWallpaperStore.stage(context,fixture().inputStream()).first
