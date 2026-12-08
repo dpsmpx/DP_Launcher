@@ -2518,7 +2518,9 @@ class HomeActivity : Activity() {
                         1->wallpaperLibraryName(library.videoName(id)){name->
                             check(library.renameVideo(id,name));savedVideoMenu()
                         }
-                        2->VideoConversion.choose(this){_,_->pickDocument(false,817,"video/*","")}
+                        2->VideoConversion.choose(this){_,_->
+                            if(!workspace.locked&&!documentBusy)prepareVideo(Uri.fromFile(VideoWallpaperStore.file(this,id)))
+                        }
                         3->AlertDialog.Builder(this).setTitle(R.string.wallpaper_library_delete)
                             .setMessage(library.videoName(id)).setNegativeButton(android.R.string.cancel,null)
                             .setPositiveButton(android.R.string.ok){_,_->
