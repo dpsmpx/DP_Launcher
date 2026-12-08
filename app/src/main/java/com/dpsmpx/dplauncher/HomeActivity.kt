@@ -2524,8 +2524,9 @@ class HomeActivity : Activity() {
         val active=VideoWallpaperStore.selected(this)
         val labels=ids.map{(if(it==active)"✓ " else "")+library.videoName(it)+" — "+android.text.format.Formatter.formatFileSize(this,VideoWallpaperStore.file(this,it).length())}
         val summary=getString(R.string.wallpaper_library_storage,ids.size,android.text.format.Formatter.formatFileSize(this,library.videoBytes(ids)))
-        AlertDialog.Builder(this).setTitle(getString(R.string.wallpaper_library_videos)+" · "+summary)
-            .setItems(labels.toTypedArray()){_,index->
+        val thumbnails=WallpaperVideoThumbnails(this,ids,labels)
+        val libraryDialog=AlertDialog.Builder(this).setTitle(getString(R.string.wallpaper_library_videos)+" · "+summary)
+            .setAdapter(thumbnails){_,index->
                 if(workspace.locked||documentBusy)return@setItems
                 val id=ids[index]
                 AlertDialog.Builder(this).setTitle(library.videoName(id)).setItems(arrayOf(
@@ -2572,7 +2573,9 @@ class HomeActivity : Activity() {
             }
             .setPositiveButton(R.string.wallpaper_video_choose){_,_->
                 if(!workspace.locked&&!documentBusy)VideoConversion.choose(this){_,_->pickDocument(false,817,"video/*","")}
-            }.show()
+            }.create()
+        libraryDialog.setOnDismissListener{thumbnails.close()}
+        libraryDialog.show()
     }
     private fun wallpaperLibraryName(initial:String,save:(String)->Unit){
         val input=EditText(this).apply{setSingleLine(true);filters=arrayOf(android.text.InputFilter.LengthFilter(120));setText(initial)}

@@ -162,7 +162,7 @@ class NavigationServiceTest{
             val size=Point()
             @Suppress("DEPRECATION")
             probe.windowManager.defaultDisplay.getRealSize(size)
-            val zones=NavigationGestureService.zoneBounds
+            val zones=NavigationGestureService.currentZoneBounds()
             val left=zones[NavEdge.LEFT] ?: return false
             val right=zones[NavEdge.RIGHT] ?: return false
             val bottom=zones[NavEdge.BOTTOM] ?: return false
@@ -174,11 +174,21 @@ class NavigationServiceTest{
         fun swipe(edge:NavEdge,hold:Boolean=false,tap:Boolean=false,cancel:Boolean=false,aboveIme:Boolean=false){
             var bounds:Rect?=null
             waitFor("Touch zone must have a laid-out screen rectangle"){
-                bounds=NavigationGestureService.zoneBounds[edge]?.let{Rect(it)}
+                val candidate=NavigationGestureService.currentZoneBounds()[edge]?.let{Rect(it)}
+                if(candidate!=null&&aboveIme&&edge!=NavEdge.BOTTOM){
+                    val visible=Rect()
+                    NavigationProbeActivity.instance?.window?.decorView?.getWindowVisibleDisplayFrame(visible)
+                    // The landscape keyboard can overlap the strip center. Use
+                    // the visible vertical extent, without shifting off our own strip.
+                    val top=maxOf(candidate.top,visible.top)
+                    val bottom=minOf(candidate.bottom,visible.bottom)
+                    if(bottom-top>=4){candidate.top=top;candidate.bottom=bottom}else return@waitFor false
+                }
+                bounds=candidate
                 bounds!=null
             }
             val b=requireNotNull(bounds)
-            val x=b.exactCenterX();val y=if(aboveIme&&edge!=NavEdge.BOTTOM)b.top+b.height()*.15f else b.exactCenterY()
+            val x=b.exactCenterX();val y=b.exactCenterY()
             val distance=100f*context.resources.displayMetrics.density
             val dx=if(tap)0f else when(edge){NavEdge.LEFT->distance;NavEdge.RIGHT->-distance;NavEdge.BOTTOM->0f}
             val dy=if(!tap&&edge==NavEdge.BOTTOM)-distance else 0f
@@ -289,33 +299,36 @@ class NavigationServiceTest{
                 probe.requestedOrientation=if(orientation==Configuration.ORIENTATION_LANDSCAPE)
                     ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
             }
-            var settledGeneration=-1L
-            var settledBounds:Map<NavEdge,Rect> = emptyMap()
-            var settledSince=0L
-            waitFor("Rotated foreground probe must have stable valid navigation zones"){
+            waitFor("Rotated foreground probe must have valid navigation zones"){
                 NavigationProbeActivity.instance?.let{
                     NavigationProbeActivity.resumed&&NavigationProbeActivity.focused&&
                         it.resources.configuration.orientation==orientation&&zonesFitDisplay(it)&&
-                        it.editor.text.toString()=="Rotation IME"&&run{
-                            val generation=NavigationGestureService.zoneGeneration
-                            val bounds=NavigationGestureService.zoneBounds.mapValues{(_,r)->Rect(r)}
-                            val now=SystemClock.elapsedRealtime()
-                            if(generation!=settledGeneration||bounds!=settledBounds){
-                                settledGeneration=generation;settledBounds=bounds;settledSince=now
-                            }
-                            now-settledSince>=500L
-                        }
+                        it.editor.text.toString()=="Rotation IME"
                 }==true
             }
             // IME insets can change while the rotated window is settling. Do not
             // infer the outcome of Back from a pre-swipe snapshot of the IME.
             fun rotatedBack(){
                 var before=0L
-                inst.runOnMainSync{before=NavigationGestureService.actionSequence}
-                swipe(NavEdge.RIGHT,aboveIme=true)
-                waitFor("Rotated right-edge swipe must dispatch accepted BACK"){
-                    NavigationGestureService.actionSequence>before&&
-                        NavigationGestureService.lastAction==NavAction.BACK&&NavigationGestureService.lastActionAccepted
+                var downs=0L;var cancels=0L;var generation=0L
+                inst.runOnMainSync{
+                    before=NavigationGestureService.actionSequence
+                    downs=NavigationGestureService.touchDownSequence
+                    cancels=NavigationGestureService.touchCancelSequence
+                    generation=NavigationGestureService.zoneGeneration
+                }
+                try{
+                    swipe(NavEdge.RIGHT,aboveIme=true)
+                    waitFor("Rotated right-edge swipe must dispatch accepted BACK"){
+                        NavigationGestureService.actionSequence>before&&
+                            NavigationGestureService.lastAction==NavAction.BACK&&NavigationGestureService.lastActionAccepted
+                    }
+                }finally{
+                    inst.runOnMainSync{
+                        val visible=Rect()
+                        NavigationProbeActivity.instance?.window?.decorView?.getWindowVisibleDisplayFrame(visible)
+                        android.util.Log.i("DPNavigationTest","rotated touch downs=${NavigationGestureService.touchDownSequence-downs} cancels=${NavigationGestureService.touchCancelSequence-cancels} edge=${NavigationGestureService.lastTouchEdge} generation=$generation->${NavigationGestureService.zoneGeneration} zones=${NavigationGestureService.currentZoneBounds()} visible=$visible")
+                    }
                 }
             }
             rotatedBack()
