@@ -183,7 +183,7 @@ jobs:
           arch: x86_64
           target: google_apis
           disable-animations: true
-          script: DP_DISPOSABLE_EMULATOR=true bash scripts/production-upgrade-qa.sh previous candidate
+          script: DP_DISPOSABLE_EMULATOR=true DP_RELEASE_SHA=${{ github.event.workflow_run.head_sha || github.sha }} bash scripts/production-upgrade-qa.sh previous candidate
       - name: Upload production upgrade diagnostics
         if: always()
         uses: actions/upload-artifact@v4
@@ -199,10 +199,22 @@ jobs:
       contents: write
       actions: read
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
       - uses: actions/download-artifact@v4
         with:
           name: dp-launcher-signed
           path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: dp-launcher-production-upgrade-api26
+          path: proof26
+      - uses: actions/download-artifact@v4
+        with:
+          name: dp-launcher-production-upgrade-api35
+          path: proof35
       - name: Publish verified artifact
         env:
           GH_TOKEN: ${{ github.token }}
@@ -216,7 +228,14 @@ jobs:
           for workflow in android.yml device-qa.yml; do
             gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs?head_sha=$RELEASE_SHA&per_page=20" --jq '.workflow_runs | map(select(.event=="push" or .event=="workflow_dispatch")) | sort_by(.id) | last // {} | select(.status=="completed" and .conclusion=="success") | .id' | grep -Eq '^[0-9]+$'
           done
-          (cd dist && sha256sum -c dp-launcher.apk.sha256)
+          # Re-read the current stable baseline: reject changed or replaced assets
+          # and require proof of the exact candidate bytes on both emulator APIs.
+          baseline="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)"
+          [[ "$baseline" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          mkdir -p previous
+          gh release download "$baseline" --repo "$GITHUB_REPOSITORY" --dir previous --pattern dp-launcher.apk --pattern dp-launcher.apk.sha256 --pattern update.json
+          printf '%s\n' "$baseline" > previous/tag.txt
+          python3 scripts/release_evidence.py verify previous dist "$RELEASE_SHA" "$GITHUB_RUN_ID" proof26/evidence.json proof35/evidence.json
           tag="$(python3 -c 'import json; print(json.load(open("dist/update.json"))["tag"])')"
           [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-dev\.[0-9]+)?$ ]]
           args=()

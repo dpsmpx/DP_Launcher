@@ -2,9 +2,10 @@
 
 ## Последний подтверждённый baseline
 
-Коммит [1bb7c39](https://github.com/dpsmpx/DP_Launcher/commit/1bb7c39b4ce47011a9a44789c230a553e79bca61), версия 0.1.1:
-[Android CI №101](https://github.com/dpsmpx/DP_Launcher/actions/runs/48153787776) — success;
-[Device QA №83](https://github.com/dpsmpx/DP_Launcher/actions/runs/48153787628) — success (API 26/35, по 79 тестов).
+Коммит [40c0016](https://github.com/dpsmpx/DP_Launcher/commit/40c0016e7fcaf5a380fccc55b8593eb941e3c801), версия 0.1.1:
+[Android CI №103](https://github.com/dpsmpx/DP_Launcher/actions/runs/48159166058) — success;
+[Device QA №85](https://github.com/dpsmpx/DP_Launcher/actions/runs/48159165939) — success;
+[Signed Android release №99](https://github.com/dpsmpx/DP_Launcher/actions/runs/48160251566) — signed и production_upgrade API26/35 success; publish skipped.
 Это подтверждённый baseline, не физическая приёмка и не подтверждение следующих изменений.
 
 ## Матрица остаточной приёмки
@@ -187,3 +188,7 @@ QA №83: median catalog+queue 169/377 ms (API26/35), ready pre-draw 227/498 ms,
 ## Подписанный кандидат 0.1.1 — production upgrade gate
 
 CI №102 / QA №84 success. Предыдущий публичный stable — v0.1.0; production upgrade job получает latest stable и подписанный артефакт кандидата, без передачи signing secrets в emulator job. На чистых API26/35 проверяет SHA256 и размер по обоим manifests, APK identity через aapt, сертификаты apksigner, strictly increasing versionCode, реальную установку старого APK и adb install -r нового без downgrade, версию установленного пакета и ready pre-draw в новом процессе. Обе задачи обязательны перед публикацией. Кандидат 0.1.1 отмечен signed-candidate, не publish-stable. Новый CI и production QA ожидаются. Не доказывает сохранность конкретных production user fixtures, UI системного установщика или физическую приёмку; прежний debug upgrade тест с workspace/Keystore сохраняется.
+
+## Подтверждённый производственный кандидат
+
+[Android CI №103](https://github.com/dpsmpx/DP_Launcher/actions/runs/48159166058), [Device QA №85](https://github.com/dpsmpx/DP_Launcher/actions/runs/48159165939), [Signed Android release №99](https://github.com/dpsmpx/DP_Launcher/actions/runs/48160251566) — success для `40c0016`. Проверено по журналам: versionCode 52→53, matching signing certificates, real package replacement и ready HOME на API26/35. [Подписанный артефакт](https://github.com/dpsmpx/DP_Launcher/actions/runs/48160251566/artifacts/16216060650) доступен. Публикация skipped. Следующий блок добавляет evidence.json после успешного upgrade и проверку обеих записей перед публикацией по SHA APK, versionCode, размеру, baseline, source SHA, run ID и API. Latest stable повторно скачивается; изменившийся baseline блокирует publish. Python negative tests проверяют stale SHA/run, смену baseline, tampered APK и отсутствие/перестановку API. Новый CI ожидается. [Физическая приёмка](docs/PHYSICAL_QA.md) пока не выполнена; сохранность конкретных production user fixtures остаётся отдельной проверкой.

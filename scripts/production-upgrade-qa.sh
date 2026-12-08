@@ -68,5 +68,7 @@ for i in {1..15}; do
 done
 grep -Eq 'ready_pre_draw_ms=[0-9]+' "$out/candidate-ready.txt"
 [[ "$(adb shell pidof "$pkg" | tr -d '\r' | awk '{print $1}')" == "$pid" ]]
+api="$(adb shell getprop ro.build.version.sdk | tr -d '\r')"
+python3 scripts/release_evidence.py record "$previous" "$candidate" "${DP_RELEASE_SHA:?source SHA required}" "${GITHUB_RUN_ID:?workflow run required}" "$api" "$out/evidence.json"
 echo "Production-signed upgrade $old -> $new passed: matching signing certificates, real package replacement and ready HOME" | tee "$out/summary.txt"
 if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then cat "$out/summary.txt" >> "$GITHUB_STEP_SUMMARY"; fi
