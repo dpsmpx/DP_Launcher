@@ -9,13 +9,16 @@ import android.widget.TextView
 
 /** Debug-only foreground activity in a separate task, never packaged into release. */
 class NavigationProbeActivity:Activity(){
+    internal lateinit var editor:EditText
+        private set
     override fun onCreate(state:Bundle?){
         super.onCreate(state)
         instance=this;resumed=false;focused=false
         setContentView(LinearLayout(this).apply{
             orientation=LinearLayout.VERTICAL
             addView(TextView(this@NavigationProbeActivity).apply{text="DP navigation probe"})
-            addView(EditText(this@NavigationProbeActivity).apply{hint="Keyboard probe";isSingleLine=true})
+            editor=EditText(this@NavigationProbeActivity).apply{hint="Keyboard probe";isSingleLine=true}
+            addView(editor)
             isFocusableInTouchMode=true
             requestFocus()
         })

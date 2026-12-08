@@ -10,6 +10,11 @@ import org.junit.Assume.assumeTrue
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.ComponentName
 import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration
+import android.graphics.Point
+import android.view.WindowInsets
+import android.view.inputmethod.InputMethodManager
 import android.view.InputDevice
 import android.view.MotionEvent
 import android.graphics.Rect
@@ -69,6 +74,7 @@ class NavigationServiceTest{
         }
         val oldServices=read("enabled_accessibility_services")
         val oldEnabled=read("accessibility_enabled")
+        val oldShowIme=read("show_ime_with_hard_keyboard")
         val prefs=NavigationPrefs.prefs(context)
         val hadPreference=prefs.contains("enabled")
         val oldPreference=NavigationPrefs.enabled(context)
@@ -113,6 +119,31 @@ class NavigationServiceTest{
                 NavigationProbeActivity.instance?.isFinishing!=false
             }
         }
+        fun imeVisible(probe:NavigationProbeActivity):Boolean{
+            val decor=probe.window.decorView
+            if(Build.VERSION.SDK_INT>=30)
+                return decor.rootWindowInsets?.isVisible(WindowInsets.Type.ime())==true
+            // Before typed insets, adjustResize exposes the keyboard via the visible frame.
+            val visible=Rect()
+            decor.getWindowVisibleDisplayFrame(visible)
+            val size=Point()
+            @Suppress("DEPRECATION")
+            probe.windowManager.defaultDisplay.getRealSize(size)
+            return size.y-visible.bottom>100*probe.resources.displayMetrics.density
+        }
+        fun zonesFitDisplay(probe:NavigationProbeActivity):Boolean{
+            val size=Point()
+            @Suppress("DEPRECATION")
+            probe.windowManager.defaultDisplay.getRealSize(size)
+            val zones=NavigationGestureService.zoneBounds
+            val left=zones[NavEdge.LEFT] ?: return false
+            val right=zones[NavEdge.RIGHT] ?: return false
+            val bottom=zones[NavEdge.BOTTOM] ?: return false
+            return NavigationGestureService.active&&zones.values.all{
+                it.width()>0&&it.height()>0&&it.left>=0&&it.top>=0&&it.right<=size.x&&it.bottom<=size.y
+            }&&left.centerX()<size.x/2&&right.centerX()>size.x/2&&
+                bottom.centerY()>size.y/2&&bottom.left<size.x/2&&bottom.right>size.x/2
+        }
         fun swipe(edge:NavEdge,hold:Boolean=false,tap:Boolean=false){
             var bounds:Rect?=null
             waitFor("Touch zone must have a laid-out screen rectangle"){
@@ -141,6 +172,8 @@ class NavigationServiceTest{
         }
         try{
             setEnabled(false)
+            // Emulator hardware keyboards must not suppress the software IME.
+            write("show_ime_with_hard_keyboard","1")
             write("enabled_accessibility_services",(existing+component).distinct().joinToString(":"))
             // Android may already set this itself when enabling a component.
             if(read("accessibility_enabled")!="1")write("accessibility_enabled","1")
@@ -157,11 +190,50 @@ class NavigationServiceTest{
             swipe(NavEdge.LEFT,tap=true)
             SystemClock.sleep(200)
             inst.runOnMainSync{assertTrue("An edge tap must not navigate",NavigationProbeActivity.resumed)}
+            // The first Back with a visible software keyboard must dismiss only the IME.
+            waitFor("Probe keyboard starts hidden"){
+                NavigationProbeActivity.instance?.let{!imeVisible(it)}==true
+            }
+            inst.runOnMainSync{
+                val probe=requireNotNull(NavigationProbeActivity.instance)
+                probe.editor.requestFocus()
+                probe.editor.setText("DP IME")
+                probe.getSystemService(InputMethodManager::class.java)
+                    .showSoftInput(probe.editor,InputMethodManager.SHOW_IMPLICIT)
+            }
+            waitFor("A real software keyboard must be visible"){
+                NavigationProbeActivity.instance?.let{imeVisible(it)}==true
+            }
+            var imeSequence=0L
+            inst.runOnMainSync{imeSequence=NavigationGestureService.actionSequence}
             swipe(NavEdge.LEFT)
-            waitFor("Left-edge Back must finish the probe"){NavigationProbeActivity.instance==null}
+            waitFor("Edge Back must be accepted and dismiss IME without closing the probe"){
+                NavigationGestureService.actionSequence>imeSequence&&
+                    NavigationGestureService.lastAction==NavAction.BACK&&NavigationGestureService.lastActionAccepted&&
+                    NavigationProbeActivity.instance?.let{!it.isFinishing&&!imeVisible(it)&&NavigationProbeActivity.resumed&&it.editor.text.toString()=="DP IME"}==true
+            }
+            swipe(NavEdge.LEFT)
+            waitFor("Second left-edge Back must finish the probe"){NavigationProbeActivity.instance==null}
             launchProbe()
             swipe(NavEdge.RIGHT)
             waitFor("Right-edge Back must finish the probe"){NavigationProbeActivity.instance==null}
+            launchProbe()
+            var orientation=Configuration.ORIENTATION_UNDEFINED
+            inst.runOnMainSync{
+                val probe=requireNotNull(NavigationProbeActivity.instance)
+                orientation=if(probe.resources.configuration.orientation==Configuration.ORIENTATION_LANDSCAPE)
+                    Configuration.ORIENTATION_PORTRAIT else Configuration.ORIENTATION_LANDSCAPE
+                probe.requestedOrientation=if(orientation==Configuration.ORIENTATION_LANDSCAPE)
+                    ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            }
+            waitFor("Rotated foreground probe must have valid navigation zones"){
+                NavigationProbeActivity.instance?.let{
+                    NavigationProbeActivity.resumed&&NavigationProbeActivity.focused&&
+                        it.resources.configuration.orientation==orientation&&zonesFitDisplay(it)
+                }==true
+            }
+            swipe(NavEdge.RIGHT)
+            waitFor("Right-edge Back must work after rotation"){NavigationProbeActivity.instance==null}
             launchProbe()
             var sequence=0L
             inst.runOnMainSync{sequence=NavigationGestureService.actionSequence}
@@ -215,7 +287,7 @@ class NavigationServiceTest{
                         shell("settings --user current delete secure enabled_accessibility_services")
                 }else restore("enabled_accessibility_services",oldServices)
             }finally{
-                restore("accessibility_enabled",oldEnabled)
+                try{restore("accessibility_enabled",oldEnabled)}finally{restore("show_ime_with_hard_keyboard",oldShowIme)}
             }
             inst.runOnMainSync{
                 if(hadPreference)NavigationPrefs.setEnabled(context,oldPreference)

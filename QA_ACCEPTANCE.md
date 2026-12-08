@@ -2,9 +2,9 @@
 
 ## Последний подтверждённый baseline
 
-Коммит [db7a1f2](https://github.com/dpsmpx/DP_Launcher/commit/db7a1f251fb221395b227c4a0827f5018837a38f), версия 0.1.1:
-[Android CI №71](https://github.com/dpsmpx/DP_Launcher/actions/runs/48018480281) — success;
-[Device QA №53](https://github.com/dpsmpx/DP_Launcher/actions/runs/48018480406) — success.
+Коммит [1b283a0](https://github.com/dpsmpx/DP_Launcher/commit/1b283a03fb685e9c7e3e29020b138eba0e8dc49a), версия 0.1.1:
+[Android CI №72](https://github.com/dpsmpx/DP_Launcher/actions/runs/48021728973) — success;
+[Device QA №54](https://github.com/dpsmpx/DP_Launcher/actions/runs/48021729072) — success.
 Это подтверждённый baseline, не физическая приёмка и не подтверждение следующих изменений.
 
 ## Матрица остаточной приёмки
@@ -63,3 +63,7 @@ CI №70/QA №52 зелёные. Добавлен Android-тест на disposa
 ## Пересоздание командного поиска
 
 CI №71/QA №53 зелёные. Временный Bundle теперь сохраняет позиции начала и конца выделения с ограничением длиной восстановленного запроса; не сохраняет ожидающий Enter и не меняет постоянную историю. Android-тест расширен: вызывает Activity.recreate(), находит новый экземпляр через lifecycle monitor, проверяет режим, запрос, выделение, фокус, выдачу и IME Go. Результат нового CI ожидается. Это проверка пересоздания, а не физического поворота или видимости реальной клавиатуры.
+
+## Системная навигация — IME и ориентация
+
+CI №72/QA №54 подтвердили предыдущий блок. На disposable emulator расширен сценарий навигации: реальная программная клавиатура, Back закрывает IME без потери текста, второй Back закрывает Activity; смена ориентации debug Activity, проверка геометрии всех трёх зон и реальный правый свайп после поворота. Настройка показа IME при аппаратной клавиатуре восстанавливается в finally. Новый CI ожидается. Не подтверждает HyperOS, поворот с одновременно открытой IME, lock screen, QS и конкретный UI Recents.
