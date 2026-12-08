@@ -123,6 +123,7 @@ internal class WallpaperMediaArchive(private val context:Context){
         if(entry.candidate==staged.generation&&entry.previous==null)journal.finish(staged.generation)
     }
     fun apply(staged:Staged):Boolean=synchronized(WallpaperImportJournal.LOCK){
+        WallpaperLibrary(context).captureActiveScript()
         val oldGeneration=DslImageStore.generation(context)
         val oldGif=GifWallpaperStore.selected(context);val oldVideo=VideoWallpaperStore.selected(context)
         journal.prepareCommit(staged.generation,WallpaperImportJournal.Previous(oldGeneration,oldGif,oldVideo))

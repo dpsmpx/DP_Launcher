@@ -67,6 +67,15 @@ internal object VideoWallpaperStore{
             return id to inspect(target)
         }catch(e:Exception){target.delete();throw e}
     }
+    /** Completed prepared videos, excluding an uncommitted archive candidate. */
+    fun saved(context:Context):List<String>{
+        val pending=WallpaperImportJournal(context).pending()?.candidate
+        val active=selected(context)
+        return directory(context).listFiles().orEmpty().filter{
+            it.isFile&&it.extension=="mp4"&&idPattern.matches(it.nameWithoutExtension)&&
+                (it.nameWithoutExtension!=pending||it.nameWithoutExtension==active)
+        }.sortedByDescending{it.lastModified()}.map{it.nameWithoutExtension}
+    }
     fun delete(context:Context,id:String){file(context,id).delete()}
     fun prune(context:Context,keep:String?){
         directory(context).listFiles()?.filter{it.extension=="mp4"&&idPattern.matches(it.nameWithoutExtension)&&it.nameWithoutExtension!=keep}?.forEach{it.delete()}

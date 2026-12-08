@@ -110,3 +110,8 @@ CI №108 success / Device QA №90 failure: на API26/35 единственн�
 ## Пользовательский блок: композиция видео и DPW, Matrix + данные
 
 По запросу владельца: видео получает собственный фильтр `dpWallpaperVideoTint` 0..100, default 0, цвет берётся из workspaceTint; legacy wallpaperDim применяется к обычному рабочему столу. На HOME и в preview порядок video -> tint -> прозрачный DPW -> icons. DPW background/Matrix black clear пропускается над видео, сохраняются фигуры, glyphs и данные. Выбор/сброс custom DPW не удаляет видео; выбор видео не удаляет DPW. Matrix + data — встроенный редактируемый preset, совместимый с видео: battery/charging/notification_count, крупное HH:mm:ss, дата, до 6 уведомлений, next_alarm внизу. Clock/battery opt-in при выборе preset, notifications требуют явного согласия и разрешения Android; private data only unlocked focused HOME. AlarmManager.nextAlarmClock без нового разрешения, no alarm label. Tint portable в backup/media archive. Системное видео поддерживает overlay только внутри HOME, не поверх других приложений или lock screen. Android CI success 48181707523; QA 48181707566 API35 success, API26 failure rotated accepted BACK. Изменён debug probe no-extract IME и rotated swipe above IME, проверка accepted BACK сохранена; причина не подтверждена. Новый CI ожидается.
+
+### Local wallpaper library
+- Retain prepared video files independently of active selection; list, preview/apply, rename, explicitly delete and prepare another version.
+- Named DPW scripts with legacy migration, save-only, edit/apply and confirmed deletion; video layer retained for scripts.
+- Next: full library portable backup/restore, per-script image ownership, on-device UI/codec verification. New CI pending.

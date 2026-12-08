@@ -21,3 +21,6 @@
 Импортируйте PNG/JPEG в четыре локальных слота (512 px на сторону, 1 MiB каждый). Настраивайте размещение, цвет, стиль, размер текста, выравнивание, шаблон, формат данных, сетку и опциональный snap. Часы, дата, батарея и уведомления требуют отдельного согласия; приватные уведомления только внутри активного разблокированного HOME. Системные обои и предпросмотр не показывают их.
 
 Для переноса локальных ресурсов используйте отдельный архив обоев; см. [данные и приватность](DATA_AND_PRIVACY.md). Энергопотребление и поведение на реальных устройствах ещё подлежат измерению.
+
+### Local wallpaper library
+Prepared MP4 files remain after preview cancellation, selection changes and archive activation. Disable detaches the active video; explicit deletion removes the file. Saved videos offer preview/apply, rename, and preparation of another version from an original source. Named scripts offer save, edit, apply and delete; the legacy active source is captured before replacement. Editing an active script updates the displayed script. Library metadata and files survive workspace preference replacement; the existing portable wallpaper archive still exports only the active scene/media (not the whole library). DSL image slots remain shared. System-video composition is HOME-only.

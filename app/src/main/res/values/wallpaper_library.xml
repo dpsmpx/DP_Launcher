@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wallpaper_library_legacy">Imported script</string>
+    <string name="wallpaper_library_video_name">Video %1$s</string>
+    <string name="wallpaper_library_disable">Disable video (keep file)</string>
+    <string name="wallpaper_library_videos">Saved videos</string>
+    <string name="wallpaper_library_scripts">Saved scripts</string>
+    <string name="wallpaper_library_rename">Rename</string>
+    <string name="wallpaper_library_reprepare">Prepare another version from source</string>
+    <string name="wallpaper_library_delete">Delete permanently</string>
+    <string name="wallpaper_library_name">Name</string>
+    <string name="wallpaper_library_edit">Edit</string>
+    <string name="wallpaper_library_new">New script</string>
+    <string name="wallpaper_library_save">Save to library</string>
+</resources>

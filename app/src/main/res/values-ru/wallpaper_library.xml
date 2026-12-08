@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wallpaper_library_legacy">Ранее созданный скрипт</string>
+    <string name="wallpaper_library_video_name">Видео %1$s</string>
+    <string name="wallpaper_library_disable">Отключить видео (сохранить файл)</string>
+    <string name="wallpaper_library_videos">Сохранённые видео</string>
+    <string name="wallpaper_library_scripts">Сохранённые скрипты</string>
+    <string name="wallpaper_library_rename">Переименовать</string>
+    <string name="wallpaper_library_reprepare">Подготовить другую версию из исходника</string>
+    <string name="wallpaper_library_delete">Удалить навсегда</string>
+    <string name="wallpaper_library_name">Название</string>
+    <string name="wallpaper_library_edit">Изменить</string>
+    <string name="wallpaper_library_new">Новый скрипт</string>
+    <string name="wallpaper_library_save">Сохранить в библиотеку</string>
+</resources>

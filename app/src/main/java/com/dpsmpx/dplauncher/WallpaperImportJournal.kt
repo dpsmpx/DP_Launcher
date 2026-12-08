@@ -69,7 +69,7 @@ internal class WallpaperImportJournal(private val context:Context){
         if(activeGeneration==candidate)entry.previous?.let{old->
             if(old.generation!=activeGeneration)DslImageStore.deleteGeneration(context,old.generation)
             old.gif?.takeIf{it!=activeGif}?.let{GifWallpaperStore.delete(context,it)}
-            old.video?.takeIf{it!=activeVideo}?.let{VideoWallpaperStore.delete(context,it)}
+            // The previous video is a saved library item, not disposable staging media.
         }
         // Verify absence before clearing log so failed file deletion can be retried.
         if(candidate!=activeGeneration)check(!DslImageStore.generationExists(context,candidate))
@@ -78,7 +78,7 @@ internal class WallpaperImportJournal(private val context:Context){
         if(activeGeneration==candidate)entry.previous?.let{old->
             if(old.generation!=activeGeneration)check(!DslImageStore.generationExists(context,old.generation))
             old.gif?.takeIf{it!=activeGif}?.let{check(!GifWallpaperStore.exists(context,it))}
-            old.video?.takeIf{it!=activeVideo}?.let{check(!VideoWallpaperStore.file(context,it).exists())}
+            // Old videos intentionally remain available in the library.
         }
         clear()
     }
