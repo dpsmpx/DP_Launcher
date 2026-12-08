@@ -11,6 +11,7 @@ import android.content.SharedPreferences
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.PowerManager
@@ -44,7 +45,7 @@ class NavigationGestureService:AccessibilityService(){
     private val wm by lazy{getSystemService(WindowManager::class.java)}
     private val keyguard by lazy{getSystemService(KeyguardManager::class.java)}
     private val power by lazy{getSystemService(PowerManager::class.java)}
-    private val strips=mutableListOf<View>()
+    private val strips=linkedMapOf<NavEdge,View>()
     private var registered=false
     private val listener=SharedPreferences.OnSharedPreferenceChangeListener{_,key->
         // Haptic feedback is read at dispatch; changing it must not cancel an ongoing swipe.
@@ -86,9 +87,10 @@ class NavigationGestureService:AccessibilityService(){
         removeStrips()
     }
     private fun removeStrips(){
-        val old=strips.toList()
+        val old=strips.values.toList()
         strips.clear()
         attachedZoneCount=0
+        zoneBounds=emptyMap()
         for(view in old)runCatching{wm.removeViewImmediate(view)}
     }
     private fun usable()=NavigationPrefs.enabled(this)&&power.isInteractive&&!keyguard.isKeyguardLocked
@@ -109,7 +111,17 @@ class NavigationGestureService:AccessibilityService(){
             android.util.Log.w("DPNavigation","Navigation overlay unavailable",e)
         }
     }
-    private fun updateAttachedCount(){attachedZoneCount=strips.count{it.isAttachedToWindow}}
+    private fun updateAttachedCount(){
+        attachedZoneCount=strips.values.count{it.isAttachedToWindow}
+        // Screen coordinates describe only our own overlay windows, never other applications.
+        zoneBounds=strips.mapNotNull{(edge,view)->
+            if(!view.isAttachedToWindow||view.width<=0||view.height<=0)null
+            else{
+                val xy=IntArray(2);view.getLocationOnScreen(xy)
+                edge to Rect(xy[0],xy[1],xy[0]+view.width,xy[1]+view.height)
+            }
+        }.toMap()
+    }
     private fun addStrip(edge:NavEdge,width:Int,height:Int,gravity:Int){
         val view=FrameLayout(this).apply{
             importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
@@ -163,12 +175,14 @@ class NavigationGestureService:AccessibilityService(){
             override fun onViewAttachedToWindow(v:View){updateAttachedCount()}
             override fun onViewDetachedFromWindow(v:View){updateAttachedCount()}
         })
-        strips.add(view)
+        view.addOnLayoutChangeListener{_,_,_,_,_,_,_,_,_->updateAttachedCount()}
+        strips[edge]=view
         wm.addView(view,params)
     }
     companion object{
         var connected=false;private set
         internal var attachedZoneCount=0;private set
+        internal var zoneBounds:Map<NavEdge,Rect> = emptyMap();private set
         val active:Boolean get()=connected&&attachedZoneCount==3
     }
 }

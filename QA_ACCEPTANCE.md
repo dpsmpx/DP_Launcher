@@ -2,9 +2,9 @@
 
 ## Последний подтверждённый baseline
 
-Коммит [b51580c](https://github.com/dpsmpx/DP_Launcher/commit/b51580cdf7ee1f844d70ed60b66918464aae6541), версия 0.1.1:
-[Android CI №62](https://github.com/dpsmpx/DP_Launcher/actions/runs/47998824791) — success;
-[Device QA №44](https://github.com/dpsmpx/DP_Launcher/actions/runs/47998825056) — success на API 26 и 35.
+Коммит [e824a11](https://github.com/dpsmpx/DP_Launcher/commit/e824a116798eaaf79b00314378f9071ab88ff7e2), версия 0.1.1:
+[Android CI №65](https://github.com/dpsmpx/DP_Launcher/actions/runs/48002160024) — success;
+[Device QA №47](https://github.com/dpsmpx/DP_Launcher/actions/runs/48002159874) — success на API 26 и 35.
 Это подтверждённый baseline, не физическая приёмка и не подтверждение следующих изменений.
 
 ## Матрица остаточной приёмки
@@ -38,4 +38,4 @@ JVM: 60 секунд / 1800 кадров, пропорциональный пр�
 
 ## Следующий инкремент — lifecycle навигации
 
-На disposable emulator отдельный тест включает только службу DP через UiAutomation, проверяет фактическое присоединение трёх окон, паузу, возобновление и отзыв службы с восстановлением исходных системных настроек. Сборка приложения не содержит shell-команд и не требует ADB от пользователя. Подтверждение доставки глобальных действий, IME и HyperOS остаётся отдельной задачей. Результат нового CI ожидается.
+На disposable emulator отдельный тест включает только службу DP через UiAutomation, проверяет фактическое присоединение трёх окон, паузу, возобновление и отзыв службы с восстановлением исходных системных настроек. Сборка приложения не содержит shell-команд и не требует ADB от пользователя. Lifecycle подтверждён CI №65/QA №47 на API 26 и 35. Добавлена проверка фактического ввода в overlay-окна: касание без навигации, Back с обоих краёв (закрытие debug Activity), Home и длительный свайп (уход из foreground). Debug Activity находится только в debug source set. Конкретный OEM-интерфейс Recents, IME и HyperOS остаются отдельной задачей. Результат новых проверок ожидается.

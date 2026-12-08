@@ -9,6 +9,11 @@ import android.os.SystemClock
 import org.junit.Assume.assumeTrue
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.ComponentName
+import android.content.Intent
+import android.view.InputDevice
+import android.view.MotionEvent
+import android.graphics.Rect
+import com.dpsmpx.dplauncher.core.NavEdge
 import android.content.pm.PackageManager
 import android.view.accessibility.AccessibilityManager
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -88,6 +93,43 @@ class NavigationServiceTest{
             fail(label)
         }
         fun setEnabled(value:Boolean){inst.runOnMainSync{NavigationPrefs.setEnabled(context,value)}}
+        fun launchProbe(){
+            inst.runOnMainSync{
+                context.startActivity(Intent(context,NavigationProbeActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+            }
+            waitFor("Probe activity must be foreground"){NavigationProbeActivity.resumed}
+        }
+        fun finishProbe(){
+            inst.runOnMainSync{NavigationProbeActivity.instance?.finishAndRemoveTask()}
+            waitFor("Probe must close"){NavigationProbeActivity.instance==null}
+        }
+        fun swipe(edge:NavEdge,hold:Boolean=false,tap:Boolean=false){
+            var bounds:Rect?=null
+            waitFor("Touch zone must have a laid-out screen rectangle"){
+                bounds=NavigationGestureService.zoneBounds[edge]?.let{Rect(it)}
+                bounds!=null
+            }
+            val b=requireNotNull(bounds)
+            val x=b.exactCenterX();val y=b.exactCenterY()
+            val distance=100f*context.resources.displayMetrics.density
+            val dx=if(tap)0f else when(edge){NavEdge.LEFT->distance;NavEdge.RIGHT->-distance;NavEdge.BOTTOM->0f}
+            val dy=if(!tap&&edge==NavEdge.BOTTOM)-distance else 0f
+            val start=SystemClock.uptimeMillis()
+            fun send(action:Int,px:Float,py:Float){
+                val event=MotionEvent.obtain(start,SystemClock.uptimeMillis(),action,px,py,0)
+                event.source=InputDevice.SOURCE_TOUCHSCREEN
+                try{assertTrue("Could not inject probe touch",automation.injectInputEvent(event,true))}
+                finally{event.recycle()}
+            }
+            send(MotionEvent.ACTION_DOWN,x,y)
+            if(!tap)for(i in 1..8){
+                SystemClock.sleep(16)
+                send(MotionEvent.ACTION_MOVE,x+dx*i/8f,y+dy*i/8f)
+            }
+            if(hold)SystemClock.sleep(420)
+            send(MotionEvent.ACTION_UP,x+dx,y+dy)
+        }
         try{
             setEnabled(false)
             write("enabled_accessibility_services",(existing+component).distinct().joinToString(":"))
@@ -100,6 +142,27 @@ class NavigationServiceTest{
             waitFor("All three real overlay windows must attach"){
                 NavigationGestureService.active&&NavigationGestureService.attachedZoneCount==3
             }
+            // Inject actual touch input into each laid-out accessibility window.
+            // Back must finish a real foreground activity, not merely return a recognizer enum.
+            launchProbe()
+            swipe(NavEdge.LEFT,tap=true)
+            SystemClock.sleep(200)
+            inst.runOnMainSync{assertTrue("An edge tap must not navigate",NavigationProbeActivity.resumed)}
+            swipe(NavEdge.LEFT)
+            waitFor("Left-edge Back must finish the probe"){NavigationProbeActivity.instance==null}
+            launchProbe()
+            swipe(NavEdge.RIGHT)
+            waitFor("Right-edge Back must finish the probe"){NavigationProbeActivity.instance==null}
+            launchProbe()
+            swipe(NavEdge.BOTTOM)
+            waitFor("Bottom Home must leave the foreground probe"){!NavigationProbeActivity.resumed}
+            finishProbe()
+            // A held bottom swipe must also leave the foreground task. The precise
+            // OEM overview UI is not asserted here; its action classification has JVM tests.
+            launchProbe()
+            swipe(NavEdge.BOTTOM,hold=true)
+            waitFor("Held bottom gesture must leave the foreground probe"){!NavigationProbeActivity.resumed}
+            finishProbe()
             setEnabled(false)
             waitFor("Pausing must detach every overlay while keeping service connected"){
                 NavigationGestureService.connected&&!NavigationGestureService.active&&NavigationGestureService.attachedZoneCount==0
@@ -122,6 +185,7 @@ class NavigationServiceTest{
                 remaining.mapNotNull{ComponentName.unflattenFromString(it)}.toSet(),
                 components(read("enabled_accessibility_services")).mapNotNull{ComponentName.unflattenFromString(it)}.toSet())
         }finally{
+            inst.runOnMainSync{NavigationProbeActivity.instance?.finishAndRemoveTask()}
             setEnabled(false)
             try{
                 if(components(oldServices).isEmpty()){
