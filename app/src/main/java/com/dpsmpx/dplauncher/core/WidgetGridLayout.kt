@@ -24,7 +24,9 @@ object WidgetGridLayout{
         for(tile in tiles){
             val anchor=tile.anchor ?: return null
             if(anchor !in 0 until metrics.capacity||tile.minWidth !in 0..width||tile.minHeight !in 0..ceiling)return null
-            val span=maxOf(if(tile.half)(metrics.columns+1)/2 else metrics.columns,ceilDiv(tile.minWidth,unit))
+            val requested=tile.gridSpan ?: if(tile.half)(metrics.columns+1)/2 else metrics.columns
+            if(requested !in 1..metrics.columns)return null
+            val span=maxOf(requested,ceilDiv(tile.minWidth,unit))
             val height=maxOf(floor,tile.minHeight,tile.preferred.coerceIn(floor,ceiling))
             val rows=ceilDiv(height,metrics.rowHeight)
             if(span>metrics.columns-anchor%metrics.columns||rows>metrics.rows-anchor/metrics.columns)return null

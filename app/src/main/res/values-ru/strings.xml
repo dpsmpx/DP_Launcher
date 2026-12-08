@@ -204,6 +204,8 @@
     <string name="widget_move_up">Переместить раньше</string>
     <string name="widget_move_down">Переместить позже</string>
     <string name="widget_grid_requested">Выбрана позиция в сетке</string>
+    <string name="widget_grid_edit">Изменить положение и размер в сетке</string>
+    <string name="widget_grid_edit_hint">Перетащите прямоугольник для перемещения. Белый угол меняет размер, если это поддерживается. Серые ячейки заняты. Подтвердите изменения или отмените их.</string>
     <string name="widget_grid_place">Разместить в фиксированной сетке</string>
     <string name="widget_grid_shelf">Вернуть в область виджетов</string>
     <string name="widget_grid_coordinates">Строка %1$d, столбец %2$d · %3$d × %4$d ячеек</string>

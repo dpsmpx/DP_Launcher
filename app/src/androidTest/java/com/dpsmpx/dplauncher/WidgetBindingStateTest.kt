@@ -67,6 +67,19 @@ class WidgetBindingStateTest{
             assertEquals(5,open().records().single().landscapeSlot)
         }
     }
+    @Test fun independentGridWidthsSurviveReopen(){
+        isolated{_,open->
+            val state=open()
+            assertTrue(state.begin(123,component,true));assertTrue(state.complete())
+            val before=state.records().single()
+            assertNull(before.portraitSpan);assertNull(before.landscapeSpan)
+            val changed=before.copy(portraitSpan=2,landscapeSpan=5)
+            assertTrue(state.update(changed));assertEquals(changed,open().records().single())
+            assertFalse(state.update(changed.copy(portraitSpan=0)))
+            assertTrue(state.update(changed.copy(portraitSpan=null)))
+            assertEquals(5,open().records().single().landscapeSpan)
+        }
+    }
     @Test fun corruptGridAnchorIsNotSilentlyOverwritten(){
         isolated{prefs,open->
             val raw="[{\"id\":12,\"height\":160,\"half\":true,\"portraitSlot\":-1}]"

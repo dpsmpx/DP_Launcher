@@ -204,6 +204,8 @@
     <string name="widget_move_up">Move earlier</string>
     <string name="widget_move_down">Move later</string>
     <string name="widget_grid_requested">Grid position requested</string>
+    <string name="widget_grid_edit">Edit grid position and size</string>
+    <string name="widget_grid_edit_hint">Drag the rectangle to move it. Drag the white corner to resize if supported. Gray cells are occupied. Confirm to save; Cancel keeps the original.</string>
     <string name="widget_grid_place">Place in fixed desktop grid</string>
     <string name="widget_grid_shelf">Return to widget shelf</string>
     <string name="widget_grid_coordinates">Row %1$d, column %2$d · %3$d × %4$d cells</string>

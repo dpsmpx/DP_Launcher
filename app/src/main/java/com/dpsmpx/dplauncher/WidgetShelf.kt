@@ -31,7 +31,8 @@ internal class WidgetBindingState(private val prefs:SharedPreferences){
                     val value=obj.get(key);require(value is Int);value
                 }
                 WidgetRecord(obj.getInt("id"),obj.getInt("height"),obj.getBoolean("half"),
-                    slot("portraitSlot"),slot("landscapeSlot")).also{require(it.valid())}
+                    slot("portraitSlot"),slot("landscapeSlot"),
+                    slot("portraitSpan"),slot("landscapeSpan")).also{require(it.valid())}
             }.also{records->require(records.map{it.id}.distinct().size==records.size)}
         }
     }.getOrNull()
@@ -44,6 +45,8 @@ internal class WidgetBindingState(private val prefs:SharedPreferences){
         records.forEach{record->put(JSONObject().put("id",record.id).put("height",record.heightDp).put("half",record.half).apply{
             record.portraitSlot?.let{put("portraitSlot",it)}
             record.landscapeSlot?.let{put("landscapeSlot",it)}
+            record.portraitSpan?.let{put("portraitSpan",it)}
+            record.landscapeSpan?.let{put("landscapeSpan",it)}
         })}
     }.toString()
     private fun save(records:List<WidgetRecord>,clearPending:Boolean=false):Boolean{

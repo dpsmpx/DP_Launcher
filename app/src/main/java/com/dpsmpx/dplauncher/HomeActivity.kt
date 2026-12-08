@@ -130,7 +130,7 @@ class HomeActivity : Activity() {
         val minimumWidth=maxOf(info.minWidth,targetWidth)
         val minimumHeight=maxOf(info.minHeight,targetHeight)
         val preferred=if(info.resizeMode and android.appwidget.AppWidgetProviderInfo.RESIZE_VERTICAL!=0)dp(record.heightDp) else minimumHeight
-        return WidgetTile(record.id,record.half,minimumWidth,minimumHeight,preferred,record.slot(orientation()))
+        return WidgetTile(record.id,record.half,minimumWidth,minimumHeight,preferred,record.slot(orientation()),record.span(orientation()))
     }
     private fun widgetPlan(w:Int,h:Int,cell:Int,tiles:List<WidgetTile>):List<WidgetRow>{
         val metrics=WorkspaceGeometry.measure(w,h,dp(cell))
@@ -1542,7 +1542,7 @@ class HomeActivity : Activity() {
             choices.add(R.string.widget_width to {
                 val widths=arrayOf(getString(R.string.widget_full_width),getString(R.string.widget_half_width))
                 AlertDialog.Builder(this).setSingleChoiceItems(widths,if(record.half)1 else 0){d,n->
-                    changeWidget(record.copy(half=n==1));d.dismiss()
+                    changeWidget(record.copy(half=n==1).withSpan(orientation(),null));d.dismiss()
                 }.show()
             })
             if(info.resizeMode and android.appwidget.AppWidgetProviderInfo.RESIZE_VERTICAL!=0){
@@ -1554,7 +1554,10 @@ class HomeActivity : Activity() {
                 })
             }
         }
-        if(info!=null&&fixedRequested())choices.add(R.string.widget_grid_place to {chooseWidgetPosition(id)})
+        if(info!=null&&fixedRequested()){
+            choices.add(R.string.widget_grid_place to {chooseWidgetPosition(id)})
+            if(record.slot(orientation())!=null)choices.add(R.string.widget_grid_edit to {editWidgetGrid(id)})
+        }
         if(record.slot(orientation())!=null)choices.add(R.string.widget_grid_shelf to {
             if(!workspace.locked){
                 val current=widgetShelf.records().firstOrNull{it.id==id}
@@ -1580,6 +1583,69 @@ class HomeActivity : Activity() {
         currentFolder=Workspace.ROOT
         render()
         return true
+    }
+    private fun editWidgetGrid(id:Int){
+        if(workspace.locked||!fixedRequested())return
+        val records=widgetShelf.records()
+        val record=records.firstOrNull{it.id==id} ?: return
+        val info=widgetShelf.info(id) ?: return
+        val o=orientation()
+        val cell=cellDp()
+        val (w,h)=workspaceArea(cell)
+        val tiles=widgetTiles(records,cell)
+        val layout=widgetDesktop(w,h,cell,tiles)
+        val initial=layout.grid.firstOrNull{it.id==id} ?: run{
+            documentMessage(R.string.widget_no_space);return
+        }
+        val horizontal=info.resizeMode and android.appwidget.AppWidgetProviderInfo.RESIZE_HORIZONTAL!=0
+        val vertical=info.resizeMode and android.appwidget.AppWidgetProviderInfo.RESIZE_VERTICAL!=0
+        val occupied=workspace.children(Workspace.ROOT,o,visibleOnly=false).mapTo(hashSetOf()){it.slot(o)}
+        layout.grid.filter{it.id!=id}.forEach{occupied.addAll(it.slots(layout.metrics.columns))}
+        fun proposed(rect:WidgetGridCell):WidgetRecord?{
+            if((!horizontal&&rect.columns!=initial.columns)||(!vertical&&rect.rows!=initial.rows))return null
+            val height=if(rect.rows==initial.rows)record.heightDp else WidgetGridDraft.heightDp(rect.rows,cell) ?: return null
+            val candidate=record.at(o,rect.anchor).copy(heightDp=height)
+                .withSpan(o,if(rect.columns==initial.columns)record.span(o)else rect.columns)
+            val changed=tiles.map{if(it.id==id)widgetTile(candidate,info,cell)else it}
+            val plan=widgetDesktop(w,h,cell,changed)
+            return candidate.takeIf{plan.ids()==layout.ids()&&plan.grid.firstOrNull{it.id==id}==rect&&
+                plan.grid.map{it.id}.containsAll(layout.grid.map{it.id})&&plan.metrics==layout.metrics}
+        }
+        var draft=initial
+        var valid=true
+        val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(16),dp(8),dp(16),dp(8))}
+        box.addView(text(getString(R.string.widget_grid_edit_hint)))
+        val status=text("").apply{gravity=Gravity.CENTER}
+        val editor=WidgetGridEditorView(this,layout.metrics,occupied,initial,horizontal,vertical){rect->
+            draft=rect;valid=proposed(rect)!=null
+            status.text=if(valid)getString(R.string.widget_grid_coordinates,rect.anchor/layout.metrics.columns+1,
+                rect.anchor%layout.metrics.columns+1,rect.columns,rect.rows) else getString(R.string.widget_no_space)
+            valid
+        }
+        box.addView(editor,LinearLayout.LayoutParams(-1,dp(360)))
+        box.addView(status)
+        val dialog=AlertDialog.Builder(this).setTitle(R.string.widget_grid_edit).setView(box)
+            .setPositiveButton(android.R.string.ok,null).setNegativeButton(android.R.string.cancel,null).create()
+        editor.onValidityChanged={ok->dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.isEnabled=ok}
+        dialog.setOnShowListener{
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
+                // Recheck the live provider, layout and records before committing a draft.
+                val (nowW,nowH)=workspaceArea(cellDp())
+                val current=widgetShelf.records()
+                val candidate=if(valid&&!workspace.locked&&fixedRequested()&&orientation()==o&&cellDp()==cell&&
+                    nowW==w&&nowH==h&&current==records)proposed(draft)else null
+                val currentInfo=widgetShelf.info(id)
+                val live=if(candidate!=null&&currentInfo!=null){
+                    val plan=widgetDesktop(nowW,nowH,cell,widgetTiles(current.map{if(it.id==id)candidate else it},cell))
+                    plan.grid.firstOrNull{it.id==id}==draft&&plan.ids()==layout.ids()&&plan.grid.map{it.id}.containsAll(layout.grid.map{it.id})
+                }else false
+                if(candidate==null||!live||!widgetShelf.update(candidate)){
+                    documentMessage(R.string.widget_no_space);return@setOnClickListener
+                }
+                dialog.dismiss();currentFolder=Workspace.ROOT;render()
+            }
+        }
+        dialog.show()
     }
     private fun chooseWidgetPosition(id:Int){
         if(workspace.locked||!fixedRequested())return
