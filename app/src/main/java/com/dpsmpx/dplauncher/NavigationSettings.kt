@@ -1,0 +1,54 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package com.dpsmpx.dplauncher
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.Intent
+import android.provider.Settings
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.Switch
+import android.widget.TextView
+import android.widget.Toast
+
+internal object NavigationSettings{
+    fun show(activity:Activity){
+        val prefs=NavigationPrefs.prefs(activity)
+        val dp=(activity.resources.displayMetrics.density*12).toInt()
+        val panel=LinearLayout(activity).apply{orientation=LinearLayout.VERTICAL;setPadding(dp,dp,dp,dp)}
+        fun text(id:Int)=TextView(activity).apply{setText(id);panel.addView(this)}
+        fun button(id:Int,action:()->Unit){panel.addView(Button(activity).apply{setText(id);isAllCaps=false;setOnClickListener{action()}})}
+        fun toggle(id:Int,key:String,default:Boolean){
+            panel.addView(Switch(activity).apply{
+                setText(id);isChecked=prefs.getBoolean(key,default)
+                setOnCheckedChangeListener{_,checked->prefs.edit().putBoolean(key,checked).apply()}
+            })
+        }
+        fun open(vararg actions:String){
+            for(action in actions)if(runCatching{activity.startActivity(Intent(action))}.isSuccess)return
+            Toast.makeText(activity,R.string.nav_settings_unavailable,Toast.LENGTH_LONG).show()
+        }
+        fun choice(title:Int,key:String,values:IntArray,default:Int){
+            button(title){
+                AlertDialog.Builder(activity).setTitle(title).setSingleChoiceItems(
+                    values.map{"$it dp"}.toTypedArray(),values.indexOf(prefs.getInt(key,default))){dialog,i->
+                    prefs.edit().putInt(key,values[i]).apply();dialog.dismiss()
+                }.show()
+            }
+        }
+        text(R.string.nav_intro)
+        text(if(NavigationGestureService.active)R.string.nav_active else if(NavigationGestureService.connected)R.string.nav_connected else R.string.nav_disconnected)
+        toggle(R.string.nav_enable,"enabled",false)
+        button(R.string.nav_accessibility){open(Settings.ACTION_ACCESSIBILITY_SETTINGS)}
+        text(R.string.nav_manual)
+        button(R.string.nav_system_settings){open("com.android.settings.NAVIGATION_MODE_SETTINGS", "android.settings.GESTURE_NAVIGATION_SETTINGS",Settings.ACTION_SETTINGS)}
+        choice(R.string.nav_edge_width,"edgeDp",intArrayOf(8,14,18,24),14)
+        choice(R.string.nav_distance,"thresholdDp",intArrayOf(32,44,56,64),44)
+        toggle(R.string.nav_indicator,"indicator",true)
+        toggle(R.string.nav_haptic,"haptic",true)
+        text(R.string.nav_pause_hint)
+        AlertDialog.Builder(activity).setTitle(R.string.nav_title).setView(ScrollView(activity).apply{addView(panel)})
+            .setPositiveButton(android.R.string.ok,null).show()
+    }
+}

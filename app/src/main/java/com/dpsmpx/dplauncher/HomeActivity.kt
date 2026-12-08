@@ -1039,6 +1039,7 @@ class HomeActivity : Activity() {
                 }
             }
             SettingsPage.SYSTEM->{
+                button(R.string.nav_title){NavigationSettings.show(this)}
                 toggle(R.string.other_profiles,prefs.getBoolean("otherProfiles",false)){v->
                     if(v){
                         AlertDialog.Builder(this).setMessage(R.string.other_profiles_notice)
