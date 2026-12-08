@@ -2,9 +2,9 @@
 
 ## Последний подтверждённый baseline
 
-Коммит [bdb48c2](https://github.com/dpsmpx/DP_Launcher/commit/bdb48c231f5902285814334ee96c58930787300a), версия 0.1.1:
-[Android CI №99](https://github.com/dpsmpx/DP_Launcher/actions/runs/48149535844) — success;
-[Device QA №81](https://github.com/dpsmpx/DP_Launcher/actions/runs/48149535920) — success (API 26/35, по 78 тестов).
+Коммит [cdfcd1b](https://github.com/dpsmpx/DP_Launcher/commit/cdfcd1b3a7d741fad7e58dec0f2b04f267e8334b), версия 0.1.1:
+[Android CI №100](https://github.com/dpsmpx/DP_Launcher/actions/runs/48151831817) — success;
+[Device QA №82](https://github.com/dpsmpx/DP_Launcher/actions/runs/48151831720) — success (API 26/35, по 79 тестов).
 Это подтверждённый baseline, не физическая приёмка и не подтверждение следующих изменений.
 
 ## Матрица остаточной приёмки
@@ -175,3 +175,7 @@ CI №98 / QA №80: на 2000 синтетических папок (API26/35) 
 ## Запуск, кеши и периодические задания
 
 QA №81: первый широкий запрос 44442/44715 us, повторный 7182/12718 us; exact p95 11485/9666 us; folder 23430/13218 us; PSS 53374/81124 KiB. JVM индекс 2000: build 6.43 ms, repeated p95 0.743 ms. Cold launch 401/895 ms p95 (n=5), retained PID 91/139 ms. На loading frame пропущена невидимая сетка/провайдеры, пустой widget plan возвращается сразу. Search index сбрасывается при trim low/critical/background/moderate и low memory; UI_HIDDEN сбрасывает только неактивный индекс от 500 записей. Stress test повторно строит индекс после trim и проверяет сохранение последней строки. AutoBackup сохраняет уже запланированный periodic job при неизменном interval/service/persisted, меняет только при необходимости; тест проверяет реальные JobScheduler операции на disposable emulator, восстанавливает старое задание. Новый CI ожидается. Не измерено ускорение запуска, уменьшение PSS или фактическое исполнение по расписанию Doze/reboot.
+
+## Фазы запуска и детализация памяти
+
+QA №82: broad first 45814/17917 us, repeat 6711/3495 us; exact p95 22308/11036 us; PSS 46005/85123 KiB; cold launch p95 591/583 ms и retained PID 103/71 ms. Новая диагностика сохраняет startup-phases.txt для пяти холодных запусков (по PID), отдельно публикует длительности recovery/load, initial UI, catalog+queue, reconciliation и render; это не аддитивная декомпозиция TotalTime. App Summary PSS по категориям извлекается из dumpsys meminfo; при отсутствии секции метрики не выдумываются. Python tests покрывают парсинг и пропуски. Workspace кеширует неизменяемые снимки полного каталога и удалённых записей; тест проверяет reuse, невозможность мутации, сохранение старых снимков и обновление после commit. Новый CI ожидается; физическая приёмка и снижение памяти не подтверждены.

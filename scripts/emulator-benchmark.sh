@@ -13,6 +13,7 @@ adb shell wm dismiss-keyguard || true
 adb shell getprop ro.build.version.release > "$out/android-version.txt"
 adb shell getprop ro.product.model > "$out/model.txt"
 printf 'run,total_time_ms,ready_pre_draw_ms\n' > "$out/launch.csv"
+: > "$out/startup-phases.txt"
 for i in 1 2 3 4 5; do
     adb shell am force-stop "$pkg"
     adb shell am start -W -n "$pkg/.HomeActivity" | tr -d '\r' | tee "$out/start-$i.txt"
@@ -26,6 +27,10 @@ for i in 1 2 3 4 5; do
             [[ "$ready" =~ ^[0-9]+$ ]] && break
             sleep 1
         done
+    fi
+    if [[ "$pid" =~ ^[0-9]+$ && "$ready" =~ ^[0-9]+$ ]]; then
+        phase="$(adb logcat -d --pid="$pid" -s DPLauncherPerf:I '*:S' | grep 'startup_storage_ms=' | tail -n 1 || true)"
+        if [[ -n "$phase" ]]; then printf '%s\n' "$phase" >> "$out/startup-phases.txt"; fi
     fi
     printf '%s,%s,%s\n' "$i" "$ms" "$ready" >> "$out/launch.csv"
     sleep 2

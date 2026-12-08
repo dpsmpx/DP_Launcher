@@ -3,6 +3,30 @@ package com.dpsmpx.dplauncher.core
 import org.junit.Assert.*
 import org.junit.Test
 class WorkspaceScaleTest{
+    @Test fun fullSnapshotsAreImmutableAndReusedUntilCommit(){
+        val w=Workspace()
+        val catalog=(0 until 500).map{CatalogItem("app:pkg.$it","App $it",null)}
+        assertTrue(w.reconcile(catalog))
+        val first=w.snapshot()
+        val removed=w.removedSnapshot()
+        assertSame(first,w.snapshot())
+        assertSame(removed,w.removedSnapshot())
+        assertTrue(w.reconcile(catalog))
+        assertSame(first,w.snapshot())
+        assertSame(removed,w.removedSnapshot())
+        assertTrue(runCatching{(first as MutableList<Entry>).clear()}.isFailure)
+        assertTrue(w.reconcile(catalog.drop(1)))
+        assertNotSame(first,w.snapshot())
+        assertEquals(502,first.size)
+        assertEquals(501,w.snapshot().size)
+        assertTrue(removed.isEmpty())
+        val deleted=w.removedSnapshot()
+        assertEquals("app:pkg.0",deleted.single().id)
+        assertSame(deleted,w.removedSnapshot())
+        w.restoreRemoved(emptyList())
+        assertTrue(w.removedSnapshot().isEmpty())
+        assertEquals(1,deleted.size)
+    }
     @Test fun catalog2000(){
         val w=Workspace()
         val apps=(0 until 2000).map{CatalogItem("app:"+it,"App "+it,null)}

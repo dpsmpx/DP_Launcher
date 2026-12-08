@@ -50,6 +50,30 @@ def total_pss(text):
     return int(match.group(1)) if match else None
 
 
+def memory_breakdown(text):
+    # App Summary column is Pss(KB); ignore RSS and unrelated detailed tables.
+    summary = text.split("App Summary", 1)
+    if len(summary) != 2:
+        return {}
+    categories = {}
+    for line in summary[1].splitlines():
+        if re.search(r"TOTAL PSS:|^\s*TOTAL\s+", line):
+            break
+        match = re.match(r"^\s*(Java Heap|Native Heap|Code|Stack|Graphics|Private Other|System):\s*(\d+)(?:\s|$)", line)
+        if match:
+            categories[match.group(1)] = int(match.group(2))
+    return categories
+
+
+def startup_phases(text):
+    pattern = re.compile(
+        r"startup_storage_ms=(\d+) startup_initial_ui_ms=(\d+) "
+        r"startup_catalog_ms=(\d+) startup_reconcile_ms=(\d+) "
+        r"startup_render_ms=(\d+) ready_pre_draw_ms=(\d+)(?:\s|$)"
+    )
+    return [tuple(map(int, match.groups())) for match in pattern.finditer(text)]
+
+
 def rows(directory, filename):
     with (directory / filename).open(newline="") as stream:
         return list(csv.DictReader(stream))
@@ -71,7 +95,10 @@ def summarize(directory):
                  if r["process_retained"] == "true" and r["status"] == "ok"
                  and r["total_time_ms"].isdigit() and int(r["total_time_ms"]) > 0]
     frames = frame_durations((directory / "framestats.txt").read_text())
-    pss = total_pss((directory / "meminfo.txt").read_text())
+    memory = (directory / "meminfo.txt").read_text()
+    pss = total_pss(memory)
+    phases_file = directory / "startup-phases.txt"
+    phases = startup_phases(phases_file.read_text()) if phases_file.exists() else []
     result = [
         stats("Emulator cold activity launch (am start -W TotalTime)", cold_ms),
         stats(f"Activity creation to ready pre-draw ({len(ready)}/{len(cold)})", ready),
@@ -83,6 +110,14 @@ def summarize(directory):
                       "(not Android jank classification).")
     result.append(f"- Process total PSS snapshot: {pss} KiB." if pss is not None
                   else "- Process total PSS snapshot unavailable.")
+    for name, value in memory_breakdown(memory).items():
+        result.append(f"- App Summary {name} PSS: {value} KiB.")
+    if phases:
+        labels = ("Workspace load/recovery", "Initial UI setup", "Catalog worker + UI queue",
+                  "Catalog reconciliation", "Ready UI construction")
+        for index, label in enumerate(labels):
+            result.append(stats(label, [row[index] for row in phases]))
+        result.append("Startup phase durations are diagnostic, not an additive decomposition of total launch time.")
     result.append("Foreground return does not prove Activity reuse. Pre-draw is not frame presentation; "
                   "gfxinfo samples are retained frame history, not every produced frame. "
                   "Five launch samples give descriptive diagnostics, not a reliable population p95. "

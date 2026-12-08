@@ -71,6 +71,11 @@ class HomeActivity : Activity() {
     private var searchIndexAliases=""
     private var searchIndexExtended=true
     private val activityCreatedAt=SystemClock.elapsedRealtime()
+    private var startupStorageMs=0L
+    private var startupInitialUiMs=0L
+    private var startupCatalogMs=0L
+    private var startupReconcileMs=0L
+    private var startupRenderMs=0L
     private var firstReadyMs:Long?=null
     private val profileCatalog by lazy{ProfileCatalog(this,launcher)}
     private var scanScopes=emptySet<String>()
@@ -303,6 +308,7 @@ class HomeActivity : Activity() {
         PlatformWindow.prepare(this)
         launcher=getSystemService(LauncherApps::class.java)
         store=WorkspaceStore(this)
+        val storageStart=SystemClock.elapsedRealtime()
         try{
             val recovered=restoreJournal.recover(prefs)
             workspace=store.load()
@@ -316,6 +322,8 @@ class HomeActivity : Activity() {
             setContentView(TextView(this).apply{text=getString(R.string.recovery_required)})
             return
         }
+        startupStorageMs=SystemClock.elapsedRealtime()-storageStart
+        val initialUiStart=SystemClock.elapsedRealtime()
         widgetShelf.recover(state?.getInt("pendingWidgetId",-1) ?: -1)
         applyOrientation()
         if(state?.getBoolean("searchOpen")==true)search(
@@ -323,6 +331,7 @@ class HomeActivity : Activity() {
             state.getInt("searchSelectionStart",-1),
             state.getInt("searchSelectionEnd",-1)
         ) else render()
+        startupInitialUiMs=SystemClock.elapsedRealtime()-initialUiStart
         launcher.registerCallback(callback)
         prefs.registerOnSharedPreferenceChangeListener(backupSettingsListener)
         callbackRegistered=true
@@ -441,6 +450,8 @@ class HomeActivity : Activity() {
                     if(reloadPack){iconPack=nextPack;loadedIconPackId=packId;iconCache.evictAll()}
                     if(forced||overrides!=individualIcons){iconCache.evictAll()}
                     individualIcons=overrides;individualPacks=packs
+                    val reconcileStart=SystemClock.elapsedRealtime()
+                    if(!ready)startupCatalogMs=reconcileStart-scanStart
                     val next=scanned.apps
                     val oldVisible=workspace.visibleProfileApps
                     scanScopes=scanned.authoritativeScopes
@@ -460,9 +471,14 @@ class HomeActivity : Activity() {
                         workspace.restore(before,wasInitialized);workspace.restoreRemoved(beforeRemoved)
                         layoutChanged=false
                     }
+                    if(!wasReady)startupReconcileMs=SystemClock.elapsedRealtime()-reconcileStart
                     ready=true
                     if(workspace.get(currentFolder)==null && currentFolder!=Workspace.ROOT) currentFolder=Workspace.ROOT
-                    if(!searching&&!settings&&(!wasReady||forced||oldVisible!=workspace.visibleProfileApps||layoutChanged||oldUsage!=usageSnapshot&&dockEnabled()&&dockMode()!=DockMode.MANUAL))render()
+                    if(!searching&&!settings&&(!wasReady||forced||oldVisible!=workspace.visibleProfileApps||layoutChanged||oldUsage!=usageSnapshot&&dockEnabled()&&dockMode()!=DockMode.MANUAL)){
+                        val renderStart=SystemClock.elapsedRealtime()
+                        render()
+                        if(!wasReady)startupRenderMs=SystemClock.elapsedRealtime()-renderStart
+                    }
                     else if(searching&&(!wasReady||forced||oldVisible!=workspace.visibleProfileApps||layoutChanged||oldUsage!=usageSnapshot))refreshSearchResults()
                 }.onFailure { catalogDirty=true;Toast.makeText(this,R.string.launch_error,Toast.LENGTH_SHORT).show() }
                 if(pending){pending=false;refresh()}
@@ -788,7 +804,7 @@ class HomeActivity : Activity() {
                 if(current.isAlive)current.removeOnPreDrawListener(this)
                 if(frameRoot===root&&ready&&!searching&&!settings&&currentFolder==Workspace.ROOT&&firstReadyMs==null){
                     firstReadyMs=SystemClock.elapsedRealtime()-activityCreatedAt
-                    android.util.Log.i("DPLauncherPerf","ready_pre_draw_ms="+firstReadyMs)
+                    android.util.Log.i("DPLauncherPerf","startup_storage_ms=$startupStorageMs startup_initial_ui_ms=$startupInitialUiMs startup_catalog_ms=$startupCatalogMs startup_reconcile_ms=$startupReconcileMs startup_render_ms=$startupRenderMs ready_pre_draw_ms=$firstReadyMs")
                     reportFullyDrawn()
                 }
                 return true

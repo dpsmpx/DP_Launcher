@@ -31,6 +31,18 @@ FrameCompleted,Flags,IntendedVsync,
         self.assertIsNone(benchmark.total_pss("unavailable"))
         self.assertEqual(5, benchmark.nearest_rank([5, 1, 2, 4, 3], .95))
 
+    def test_startup_phases_and_memory_categories(self):
+        text = ("Native Heap  999  111\nApp Summary\n"
+                "Java Heap: 123 456\nNative Heap: 42 100\nCode: 0 200\n"
+                "TOTAL PSS: 165 TOTAL RSS: 756\nGraphics: 900\n")
+        self.assertEqual({"Java Heap": 123, "Native Heap": 42, "Code": 0},
+                         benchmark.memory_breakdown(text))
+        self.assertEqual({}, benchmark.memory_breakdown("Native Heap: 100"))
+        phases = ("log startup_storage_ms=1 startup_initial_ui_ms=2 startup_catalog_ms=3 "
+                  "startup_reconcile_ms=4 startup_render_ms=5 ready_pre_draw_ms=20\n"
+                  "startup_storage_ms=broken\n")
+        self.assertEqual([(1, 2, 3, 4, 5, 20)], benchmark.startup_phases(phases))
+
     def test_summary_excludes_missing_and_restarted_returns(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)

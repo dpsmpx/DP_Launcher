@@ -28,10 +28,13 @@ class Workspace {
     // Structural index is independent of visibility preferences. Build lazily
     // and discard only when entries are replaced by a committed mutation.
     private var byParent:Map<String,List<Entry>>?=null
+    private var entrySnapshot:List<Entry>?=null
+    private var deletedSnapshot:List<Entry>?=null
     private fun groupedEntries():Map<String,List<Entry>> =
         byParent ?: entries.values.groupBy{it.parent}.also{byParent=it}
     private fun invalidateEntries(){
         byParent=null
+        entrySnapshot=null
         invalidateSearch()
     }
     private var searchWithFolders:List<Entry>?=null
@@ -47,8 +50,11 @@ class Workspace {
             invalidateSearch()
         }
     fun visible(e:Entry)=e.kind!=Kind.APP||!ProfileIdentity.secondary(e.id)||e.id in visibleProfileApps
-    fun removedSnapshot()=removed.values.toList()
-    fun restoreRemoved(data:List<Entry>){removed=LinkedHashMap(data.filter{it.kind==Kind.APP&&it.id !in entries&&it.portrait>=0&&it.landscape>=0}.takeLast(4000).associateBy{it.id})}
+    fun removedSnapshot():List<Entry> = deletedSnapshot ?: java.util.Collections.unmodifiableList(removed.values.toList()).also{deletedSnapshot=it}
+    fun restoreRemoved(data:List<Entry>){
+        removed=LinkedHashMap(data.filter{it.kind==Kind.APP&&it.id !in entries&&it.portrait>=0&&it.landscape>=0}.takeLast(4000).associateBy{it.id})
+        deletedSnapshot=null
+    }
     var showNew = true
     var locked = false
     var includeHidden = false
@@ -62,7 +68,7 @@ class Workspace {
         entries[NEW] = Entry(NEW, Kind.FOLDER, "New", ROOT, 0, 0)
         entries[ARCHIVE] = Entry(ARCHIVE, Kind.FOLDER, "Unused", ROOT, Int.MAX_VALUE - 1, Int.MAX_VALUE - 1)
     }
-    fun snapshot(): List<Entry> = entries.values.toList()
+    fun snapshot():List<Entry> = entrySnapshot ?: java.util.Collections.unmodifiableList(entries.values.toList()).also{entrySnapshot=it}
     fun get(id: String) = entries[id]
     fun children(parent: String, o: Orientation, visibleOnly: Boolean = true): List<Entry> =
         groupedEntries()[parent].orEmpty().filter { !visibleOnly || (visible(it)&&(parent != ROOT ||
@@ -173,7 +179,11 @@ class Workspace {
                 insert(app.id,Kind.APP,app.label,dest)
             }; true
         }
-        if (ok) { initialized = true; removed=LinkedHashMap(remembered.entries.toList().takeLast(4000).associate{it.key to it.value}) }
+        if (ok) {
+            initialized = true
+            val nextRemoved=LinkedHashMap(remembered.entries.toList().takeLast(4000).associate{it.key to it.value})
+            removed=nextRemoved;deletedSnapshot=null
+        }
         return ok
     }
     fun createWeb(name:String,input:String,parent:String=NEW,orientation:Orientation=Orientation.PORTRAIT,capacity:Int=Int.MAX_VALUE):Boolean{
