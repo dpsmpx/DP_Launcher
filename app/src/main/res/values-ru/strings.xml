@@ -3,7 +3,7 @@
 <string name="new_apps">Новые</string>
 <string name="archive">Неиспользуемые</string>
 <string name="settings">Настройки лаунчера</string>
-<string name="search_hint">Поиск приложений</string>
+<string name="search_hint">Приложения, контакты, интернет</string>
 <string name="loading">Загрузка приложений…</string>
 <string name="locked">Блокировка раскладки</string>
 <string name="show_new">Показывать «Новые» на столе</string>
@@ -325,4 +325,14 @@
     <string name="video_compatible_title">Совместимый профиль видео</string>
     <string name="video_compatible_message">Конвертировать тот же фрагмент в совместимом режиме: %1$d × %2$d, до %3$d FPS, %4$d кбит/с? Это может занять несколько минут; исходник не меняется.</string>
     <string name="video_compatible_too_long">Основной конвертер не справился. Резервный режим поддерживает до 60 секунд. Выберите более короткий фрагмент или совместимый исходный H.264 MP4.</string>
+    <string name="search_contacts">Поиск по контактам</string>
+    <string name="search_web">Поиск Google и прямые ссылки</string>
+    <string name="search_enable_contacts">Разрешить поиск по контактам</string>
+    <string name="search_call">Вызов</string>
+    <string name="search_dial">Открыть телефон</string>
+    <string name="search_call_contact">Позвонить: %1$s, %2$s</string>
+    <string name="search_allow_call">Разрешить вызовы</string>
+    <string name="search_call_permission_notice">Для прямого вызова нужно разрешение Телефон. После выдачи разрешения нажмите Вызов ещё раз. Можно открыть номер в звонилке без этого разрешения.</string>
+    <string name="search_google">Искать в Google: %1$s</string>
+    <string name="search_open_url">Открыть страницу: %1$s</string>
 </resources>

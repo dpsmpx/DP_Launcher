@@ -58,6 +58,13 @@ class HomeActivity : Activity() {
     private var catalog=emptyMap<String,List<LauncherActivityInfo>>()
     private var catalogMetadata=emptyList<CatalogItem>()
     private var searchRefresh:(()->Unit)?=null
+    private val contactWorker=Executors.newSingleThreadExecutor()
+    private var contactSignal:android.os.CancellationSignal?=null
+    private var contactPending:Runnable?=null
+    private fun cancelContactSearch(){contactPending?.let{handler.removeCallbacks(it)};contactPending=null;contactSignal?.cancel();contactSignal=null}
+    private val contactPrefs by lazy{getSharedPreferences("contact_search",MODE_PRIVATE)}
+    private fun contactsEnabled()=contactPrefs.getBoolean("enabled",false)
+    private fun webSearchEnabled()=contactPrefs.getBoolean("web",true)
     private var searchIndex:SearchMatcher.Prepared?=null
     private var searchIndexEntries=emptyList<Entry>()
     private var searchIndexAliases=""
@@ -306,11 +313,12 @@ class HomeActivity : Activity() {
         if(::surface.isInitialized)invalidateIcons(surface)
         if(systemVideoWasActive!=systemVideoActive()&&!settings&&!searching)render()
         if(startedExternal){startedExternal=false; currentFolder=Workspace.ROOT; searching=false; settings=false; render()}
+        if(searching)searchRefresh?.invoke()
         if(ready){if(prefs.getBoolean("otherProfiles",false)){catalogDirty=true;hideSecondaryUntilScan()};refresh()}
     } }
     override fun onNewIntent(intent:Intent){super.onNewIntent(intent); if(!loadFailed){clearGesture(); currentFolder=Workspace.ROOT; searching=false; settings=false; render();receivePin(intent) }}
-    override fun onPause(){ updateResumed=false;clearGesture(); super.onPause() }
-    override fun onDestroy(){ videoConversion?.close();videoConversion=null; if(profileReceiverRegistered)unregisterReceiver(profileReceiver); NotificationBadges.unobserve(badgeObserver); if(Build.VERSION.SDK_INT>=33)platformBack?.let{onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it)}; handler.removeCallbacksAndMessages(null); if(callbackRegistered){launcher.unregisterCallback(callback);prefs.unregisterOnSharedPreferenceChangeListener(backupSettingsListener)}; worker.shutdownNow(); documentWorker.shutdownNow();updateWorker.shutdownNow(); super.onDestroy() }
+    override fun onPause(){ updateResumed=false;cancelContactSearch();clearGesture(); super.onPause() }
+    override fun onDestroy(){ videoConversion?.close();videoConversion=null; if(profileReceiverRegistered)unregisterReceiver(profileReceiver); NotificationBadges.unobserve(badgeObserver); if(Build.VERSION.SDK_INT>=33)platformBack?.let{onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it)}; handler.removeCallbacksAndMessages(null); if(callbackRegistered){launcher.unregisterCallback(callback);prefs.unregisterOnSharedPreferenceChangeListener(backupSettingsListener)}; worker.shutdownNow(); contactWorker.shutdownNow(); documentWorker.shutdownNow();updateWorker.shutdownNow(); super.onDestroy() }
     private fun category(info:LauncherActivityInfo):String?=when(info.applicationInfo.category){
         ApplicationInfo.CATEGORY_GAME -> getString(R.string.games)
         ApplicationInfo.CATEGORY_AUDIO,ApplicationInfo.CATEGORY_VIDEO,ApplicationInfo.CATEGORY_IMAGE -> getString(R.string.media)
@@ -400,6 +408,7 @@ class HomeActivity : Activity() {
     private fun resetRoot(){
         systemVideoWasActive=systemVideoActive()
         searchRefresh=null
+        cancelContactSearch()
         val desktop=!searching&&!settings
         root=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setBackgroundColor(if(desktop)if(activeSolid()!=null)Color.TRANSPARENT else backgroundTint() else if(lightUi())0xfff5f7fa.toInt() else 0xff202A34.toInt())
             setPadding(dp(6),dp(6),dp(6),dp(6)) }
@@ -815,59 +824,171 @@ class HomeActivity : Activity() {
     private fun remember(q:String){if(q.isBlank())return
         prefs.edit().putString("history",JSONArray((listOf(q)+history().filter{it!=q}).take(30)).toString()).apply()
     }
+    private sealed interface SearchRow{
+        data class App(val entry:Entry):SearchRow
+        data class History(val query:String):SearchRow
+        data class Contact(val hit:PhoneHit):SearchRow
+        data class Web(val url:String,val direct:Boolean):SearchRow
+        object ContactPermission:SearchRow
+    }
+    private fun openSearchIntent(intent:Intent){
+        try{
+            (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(root.windowToken,0)
+            startedExternal=true
+            startActivity(intent)
+        }catch(e:Exception){startedExternal=false;documentMessage(R.string.launch_error)}
+    }
+    private fun dialContact(hit:PhoneHit,direct:Boolean){
+        if(!contactsEnabled()||!ContactSearch.allowed(this))return
+        val number=SearchSources.dialNumber(hit.number) ?: return
+        val uri=Uri.fromParts("tel",number,null)
+        if(direct&&checkSelfPermission(android.Manifest.permission.CALL_PHONE)!=android.content.pm.PackageManager.PERMISSION_GRANTED){
+            AlertDialog.Builder(this).setMessage(R.string.search_call_permission_notice)
+                .setPositiveButton(R.string.search_allow_call){_,_->requestPermissions(arrayOf(android.Manifest.permission.CALL_PHONE),821)}
+                .setNeutralButton(R.string.search_dial){_,_->openSearchIntent(Intent(Intent.ACTION_DIAL,uri))}
+                .setNegativeButton(android.R.string.cancel,null).show()
+            return
+        }
+        openSearchIntent(Intent(if(direct)Intent.ACTION_CALL else Intent.ACTION_DIAL,uri))
+    }
+    private fun enableContactSearch(){
+        contactPrefs.edit().putBoolean("enabled",true).apply()
+        if(!ContactSearch.allowed(this))requestPermissions(arrayOf(android.Manifest.permission.READ_CONTACTS),820)
+        else searchRefresh?.invoke()
+    }
+    override fun onRequestPermissionsResult(requestCode:Int,permissions:Array<out String>,grantResults:IntArray){
+        super.onRequestPermissionsResult(requestCode,permissions,grantResults)
+        if(requestCode==820){
+            if(!ContactSearch.allowed(this))contactPrefs.edit().putBoolean("enabled",false).apply()
+            if(searching)searchRefresh?.invoke()
+            else if(settings&&settingsPage==SettingsPage.SEARCH)showSettings()
+        }
+        // Never initiate a phone call after granting permission: require a fresh explicit tap.
+    }
     private fun search(){
         searching=true;settings=false;resetRoot()
         val field=EditText(this).apply {hint=getString(R.string.search_hint);isSingleLine=true;setTextColor(uiTextColor())}
         root.addView(field,LinearLayout.LayoutParams(-1,-2))
         val results=ListView(this)
         root.addView(results,LinearLayout.LayoutParams(-1,0,1f))
-        var apps=emptyList<Entry>()
-        var queries=emptyList<String>()
+        var localRows=emptyList<SearchRow>()
+        var contactRows=emptyList<SearchRow>()
+        var webRows=emptyList<SearchRow>()
+        var rows=emptyList<SearchRow>()
         val adapter=object:BaseAdapter(){
-            override fun getCount()=if(queries.isNotEmpty())queries.size else apps.size
-            override fun getItem(position:Int):Any=if(queries.isNotEmpty())queries[position] else apps[position]
+            override fun getCount()=rows.size
+            override fun getItem(position:Int):SearchRow=rows[position]
             override fun getItemId(position:Int)=position.toLong()
-            override fun getViewTypeCount()=2
-            override fun getItemViewType(position:Int)=if(queries.isNotEmpty())0 else 1
+            override fun getViewTypeCount()=3
+            override fun getItemViewType(position:Int)=when(rows[position]){
+                is SearchRow.App->1
+                is SearchRow.Contact->2
+                else->0
+            }
             override fun getView(position:Int,convertView:View?,parent:ViewGroup):View{
-                if(queries.isNotEmpty())return (convertView as? TextView ?: text("")).apply{text=queries[position]}
-                val e=apps[position]
-                val row=convertView as? LinearLayout ?: LinearLayout(this@HomeActivity).apply{
-                    orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL
-                    addView(BadgeIcon(e),LinearLayout.LayoutParams(dp(42),dp(42)))
-                    addView(text(""),LinearLayout.LayoutParams(0,-2,1f))
+                return when(val item=rows[position]){
+                    is SearchRow.App->{
+                        val e=item.entry
+                        val row=convertView as? LinearLayout ?: LinearLayout(this@HomeActivity).apply{
+                            orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL
+                            addView(BadgeIcon(e),LinearLayout.LayoutParams(dp(42),dp(42)))
+                            addView(text(""),LinearLayout.LayoutParams(0,-2,1f))
+                        }
+                        icon(e,row.getChildAt(0) as BadgeIcon,42)
+                        (row.getChildAt(1) as TextView).text=label(e)
+                        row
+                    }
+                    is SearchRow.Contact->{
+                        val row=convertView as? LinearLayout ?: LinearLayout(this@HomeActivity).apply{
+                            orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL
+                            addView(text(""),LinearLayout.LayoutParams(0,-2,1f))
+                            addView(Button(this@HomeActivity).apply{setText(R.string.search_call);isAllCaps=false;isFocusable=false})
+                            descendantFocusability=ViewGroup.FOCUS_BLOCK_DESCENDANTS
+                        }
+                        (row.getChildAt(0) as TextView).apply{
+                            text=item.hit.name+"\n"+item.hit.number
+                            setOnClickListener{dialContact(item.hit,false)}
+                        }
+                        (row.getChildAt(1) as Button).apply{
+                            contentDescription=getString(R.string.search_call_contact,item.hit.name,item.hit.number)
+                            setOnClickListener{dialContact(item.hit,true)}
+                        }
+                        row
+                    }
+                    else->(convertView as? TextView ?: text("")).apply{
+                        text=when(item){
+                            is SearchRow.History->item.query
+                            is SearchRow.Web->getString(if(item.direct)R.string.search_open_url else R.string.search_google,field.text.toString().trim())
+                            SearchRow.ContactPermission->getString(R.string.search_enable_contacts)
+                            else->""
+                        }
+                    }
                 }
-                icon(e,row.getChildAt(0) as BadgeIcon,42)
-                (row.getChildAt(1) as TextView).text=label(e)
-                return row
             }
         }
-        results.adapter=adapter
-        results.onItemClickListener=AdapterView.OnItemClickListener{_,_,i,_->
-            if(queries.isNotEmpty()){val q=queries[i];field.setText(q);field.setSelection(q.length)}
-            else apps.getOrNull(i)?.let{remember(field.text.toString().trim());open(it)}
+        fun publish(reset:Boolean=false){
+            rows=localRows+contactRows+webRows
+            adapter.notifyDataSetChanged()
+            if(reset)results.setSelection(0)
         }
+        results.adapter=adapter
+        fun openRow(item:SearchRow){
+            when(item){
+                is SearchRow.History->{field.setText(item.query);field.setSelection(item.query.length)}
+                is SearchRow.App->{remember(field.text.toString().trim());open(item.entry)}
+                is SearchRow.Contact->dialContact(item.hit,false)
+                is SearchRow.Web->openSearchIntent(Intent(Intent.ACTION_VIEW,Uri.parse(item.url)).addCategory(Intent.CATEGORY_BROWSABLE))
+                SearchRow.ContactPermission->enableContactSearch()
+            }
+        }
+        results.onItemClickListener=AdapterView.OnItemClickListener{_,_,i,_->rows.getOrNull(i)?.let(::openRow)}
         results.onItemLongClickListener=AdapterView.OnItemLongClickListener{_,_,i,_->
-            if(queries.isEmpty()){apps.getOrNull(i)?.let(::editAliases);true}else false
+            (rows.getOrNull(i) as? SearchRow.App)?.let{editAliases(it.entry);true} ?: false
         }
         fun update(q:String){
             val started=SystemClock.elapsedRealtime()
-            queries=emptyList();apps=emptyList()
+            cancelContactSearch()
+            localRows=emptyList();contactRows=emptyList();webRows=emptyList()
             if(q.isBlank()){
                 val mode=runCatching{EmptySearch.valueOf(prefs.getString("emptySearch","HISTORY") ?: "HISTORY")}.getOrDefault(EmptySearch.HISTORY)
-                if(mode==EmptySearch.HISTORY)queries=history()
-                else apps=UsageRanking.rank(workspace.snapshot().filter{workspace.visible(it)&&(workspace.includeHidden||!workspace.isArchived(it.id))},stats(),mode==EmptySearch.FREQUENT,30)
-            }else apps=matches(q)
-            adapter.notifyDataSetChanged()
-            results.setSelection(0)
+                if(mode==EmptySearch.HISTORY)localRows=history().map{SearchRow.History(it)}
+                else localRows=UsageRanking.rank(workspace.snapshot().filter{workspace.visible(it)&&(workspace.includeHidden||!workspace.isArchived(it.id))},stats(),mode==EmptySearch.FREQUENT,30).map{SearchRow.App(it)}
+            }else{
+                localRows=matches(q).map{SearchRow.App(it)}
+                if(webSearchEnabled()){
+                    webRows=listOfNotNull(SearchSources.direct(q)?.let{SearchRow.Web(it,true)},SearchSources.google(q)?.let{SearchRow.Web(it,false)})
+                }
+                if(contactsEnabled()&&ContactSearch.allowed(this)&&q.trim().length>=2){
+                    val signal=android.os.CancellationSignal()
+                    contactSignal=signal
+                    val job=Runnable{
+                        contactPending=null
+                        if(signal.isCanceled||isDestroyed)return@Runnable
+                        contactWorker.execute{
+                            val found=runCatching{ContactSearch.find(applicationContext,q,signal)}.getOrDefault(emptyList())
+                            handler.post{
+                                if(!signal.isCanceled&&contactSignal===signal&&searching&&field.isAttachedToWindow&&
+                                    field.text.toString()==q&&contactsEnabled()&&ContactSearch.allowed(this)){
+                                    contactRows=found.map{SearchRow.Contact(it)};publish()
+                                }
+                            }
+                        }
+                    }
+                    contactPending=job;handler.postDelayed(job,180)
+                }else if(contactsEnabled()&&!ContactSearch.allowed(this)){
+                    contactRows=listOf(SearchRow.ContactPermission)
+                }
+            }
+            publish(true)
             searchSamples.add(SystemClock.elapsedRealtime()-started)
         }
         field.imeOptions=android.view.inputmethod.EditorInfo.IME_ACTION_GO
         field.setOnEditorActionListener{_,action,event->
             val enter=event?.keyCode==KeyEvent.KEYCODE_ENTER&&event.action==KeyEvent.ACTION_UP
-            if(action==android.view.inputmethod.EditorInfo.IME_ACTION_GO||enter)
-                apps.firstOrNull()?.let{remember(field.text.toString().trim());open(it);true} ?: false
-            else false
+            if(action==android.view.inputmethod.EditorInfo.IME_ACTION_GO||enter){
+                val target=localRows.firstOrNull{it is SearchRow.App} ?: webRows.firstOrNull()
+                target?.let{openRow(it);true} ?: false
+            }else false
         }
         field.addTextChangedListener(object:TextWatcher{
             override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int){}
@@ -965,6 +1086,9 @@ class HomeActivity : Activity() {
                     AlertDialog.Builder(this).setSingleChoiceItems(labels,current){d,i->prefs.edit().putString("emptySearch",modes[i].name).apply();d.dismiss()}.show()
                 }
                 toggle(R.string.extended_search,prefs.getBoolean("extendedSearch",true)){prefs.edit().putBoolean("extendedSearch",it).apply()}
+                toggle(R.string.search_contacts,contactsEnabled()){v->if(v)enableContactSearch() else{contactPrefs.edit().putBoolean("enabled",false).apply();cancelContactSearch()}}
+                if(contactsEnabled()&&!ContactSearch.allowed(this))button(R.string.search_enable_contacts){enableContactSearch()}
+                toggle(R.string.search_web,webSearchEnabled()){contactPrefs.edit().putBoolean("web",it).apply()}
                 toggle(R.string.system_usage,prefs.getBoolean("systemUsage",false)){v->
                     prefs.edit().putBoolean("systemUsage",v).apply()
                     if(v&&!systemUsage.allowed())runCatching{startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))}

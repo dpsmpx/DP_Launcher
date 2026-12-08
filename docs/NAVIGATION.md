@@ -21,3 +21,5 @@
 Ссылки на платформу: [AccessibilityService](https://developer.android.com/reference/android/accessibilityservice/AccessibilityService), [WindowManager.LayoutParams](https://developer.android.com/reference/android/view/WindowManager.LayoutParams). Вариант ручного перехода к настройкам HyperOS описан в [HyperGesture](https://github.com/h3nc4/HyperGesture/blob/main/docs/hyperos-navigation.md); код DP написан самостоятельно.
 
 Автоматические проверки lifecycle на API 26 и 35 пройдены. В debug QA добавлены реальные свайпы по сенсорным зонам с проверкой foreground Activity. Физическая приёмка HyperOS ожидается. Не следует считать эмулятор доказательством работы конкретной прошивки.
+
+Нижняя зона учитывает обязательные системные отступы Android 11+ и дополнительный отступ от SystemUI. Android QA проверяет принятие конкретного глобального действия Home/Recents и уход из foreground.

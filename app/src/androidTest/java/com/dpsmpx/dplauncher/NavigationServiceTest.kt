@@ -14,6 +14,7 @@ import android.view.InputDevice
 import android.view.MotionEvent
 import android.graphics.Rect
 import com.dpsmpx.dplauncher.core.NavEdge
+import com.dpsmpx.dplauncher.core.NavAction
 import android.content.pm.PackageManager
 import android.view.accessibility.AccessibilityManager
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -154,13 +155,22 @@ class NavigationServiceTest{
             swipe(NavEdge.RIGHT)
             waitFor("Right-edge Back must finish the probe"){NavigationProbeActivity.instance==null}
             launchProbe()
+            var sequence=0L
+            inst.runOnMainSync{sequence=NavigationGestureService.actionSequence}
             swipe(NavEdge.BOTTOM)
+            waitFor("Bottom swipe must dispatch accepted HOME"){
+                NavigationGestureService.actionSequence>sequence&&NavigationGestureService.lastAction==NavAction.HOME&&NavigationGestureService.lastActionAccepted
+            }
             waitFor("Bottom Home must leave the foreground probe"){!NavigationProbeActivity.resumed}
             finishProbe()
             // A held bottom swipe must also leave the foreground task. The precise
             // OEM overview UI is not asserted here; its action classification has JVM tests.
             launchProbe()
+            inst.runOnMainSync{sequence=NavigationGestureService.actionSequence}
             swipe(NavEdge.BOTTOM,hold=true)
+            waitFor("Held bottom swipe must dispatch accepted RECENTS"){
+                NavigationGestureService.actionSequence>sequence&&NavigationGestureService.lastAction==NavAction.RECENTS&&NavigationGestureService.lastActionAccepted
+            }
             waitFor("Held bottom gesture must leave the foreground probe"){!NavigationProbeActivity.resumed}
             finishProbe()
             setEnabled(false)

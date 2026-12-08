@@ -22,6 +22,7 @@ import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import android.view.WindowInsets
 import android.view.accessibility.AccessibilityEvent
 import android.widget.FrameLayout
 import com.dpsmpx.dplauncher.core.NavAction
@@ -104,7 +105,7 @@ class NavigationGestureService:AccessibilityService(){
         try{
             addStrip(NavEdge.LEFT,edge,height,Gravity.LEFT or Gravity.CENTER_VERTICAL)
             addStrip(NavEdge.RIGHT,edge,height,Gravity.RIGHT or Gravity.CENTER_VERTICAL)
-            addStrip(NavEdge.BOTTOM,dp(180).coerceAtMost(resources.displayMetrics.widthPixels/2),dp(20),Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
+            addStrip(NavEdge.BOTTOM,dp(180).coerceAtMost(resources.displayMetrics.widthPixels/2),dp(28),Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
             updateAttachedCount()
         }catch(e:RuntimeException){
             removeStrips()
@@ -157,8 +158,13 @@ class NavigationGestureService:AccessibilityService(){
                         NavAction.RECENTS->GLOBAL_ACTION_RECENTS
                         null->null
                     }
-                    if(global!=null&&performGlobalAction(global)&&config.getBoolean("haptic",true))
-                        v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                    if(global!=null){
+                        val accepted=performGlobalAction(global)
+                        lastAction=action
+                        lastActionAccepted=accepted
+                        actionSequence++
+                        if(accepted&&config.getBoolean("haptic",true))v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                    }
                 }
                 MotionEvent.ACTION_CANCEL,MotionEvent.ACTION_POINTER_DOWN,MotionEvent.ACTION_POINTER_UP->{pointer=-1;gesture.cancel()}
             }
@@ -169,6 +175,14 @@ class NavigationGestureService:AccessibilityService(){
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
                 WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM,PixelFormat.TRANSLUCENT).apply{
             this.gravity=gravity
+            if(edge==NavEdge.BOTTOM){
+                // Keep the handle clear of the mandatory SystemUI navigation strip.
+                y=dp(8)
+                if(Build.VERSION.SDK_INT>=30){
+                    setFitInsetsTypes(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.mandatorySystemGestures())
+                    setFitInsetsIgnoringVisibility(true)
+                }
+            }
             title="DP Navigation "+edge.name
         }
         view.addOnAttachStateChangeListener(object:View.OnAttachStateChangeListener{
@@ -183,6 +197,9 @@ class NavigationGestureService:AccessibilityService(){
         var connected=false;private set
         internal var attachedZoneCount=0;private set
         internal var zoneBounds:Map<NavEdge,Rect> = emptyMap();private set
+        internal var lastAction:NavAction?=null;private set
+        internal var lastActionAccepted=false;private set
+        internal var actionSequence=0L;private set
         val active:Boolean get()=connected&&attachedZoneCount==3
     }
 }

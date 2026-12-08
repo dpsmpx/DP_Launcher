@@ -3,7 +3,7 @@
 <string name="new_apps">New</string>
 <string name="archive">Unused</string>
 <string name="settings">Launcher settings</string>
-<string name="search_hint">Search apps</string>
+<string name="search_hint">Search apps, contacts, web</string>
 <string name="loading">Loading apps…</string>
 <string name="locked">Lock layout</string>
 <string name="show_new">Show New on desktop</string>
@@ -325,4 +325,14 @@
     <string name="video_compatible_title">Try compatible video profile</string>
     <string name="video_compatible_message">Convert the same clip in compatibility mode at %1$d × %2$d, up to %3$d FPS, %4$d kbps? This may take several minutes; your source stays unchanged.</string>
     <string name="video_compatible_too_long">The main converter failed. The CPU compatibility mode supports up to 60 seconds. Select a shorter loop or use a compatible original H.264 MP4.</string>
+    <string name="search_contacts">Search contacts</string>
+    <string name="search_web">Google search and direct links</string>
+    <string name="search_enable_contacts">Allow contacts search</string>
+    <string name="search_call">Call</string>
+    <string name="search_dial">Open dialer</string>
+    <string name="search_call_contact">Call %1$s, %2$s</string>
+    <string name="search_allow_call">Allow calls</string>
+    <string name="search_call_permission_notice">Direct calls need the Phone permission. After granting it, tap Call again. You can also open the dialer without this permission.</string>
+    <string name="search_google">Search Google: %1$s</string>
+    <string name="search_open_url">Open page: %1$s</string>
 </resources>
