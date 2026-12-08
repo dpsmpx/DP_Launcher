@@ -8,7 +8,13 @@ import java.util.UUID
 /** Provider-neutral write protocol; Android adapter enforces persisted SAF permission. */
 object BackupTreeWriter{
     const val MAX_BYTES=12*1024*1024
-    data class Item(val id:String,val name:String)
+    data class Item(val id:String,val name:String,val file:Boolean=true)
+    /** Count identities across ALL children, including directories and foreign files. */
+    fun ownedFiles(items:List<Item>):List<Item>{
+        val ids=items.groupingBy{it.id}.eachCount()
+        val names=items.groupingBy{it.name}.eachCount()
+        return items.filter{it.file&&it.id.isNotBlank()&&BackupNames.owned(it.name)&&ids[it.id]==1&&names[it.name]==1}
+    }
     interface Backend{
         fun list():List<Item>
         fun create(name:String):String
@@ -35,7 +41,7 @@ object BackupTreeWriter{
     }
     fun write(backend:Backend,bytes:ByteArray,encrypted:Boolean,keep:Int,stopped:()->Boolean,
               now:Long=System.currentTimeMillis(),uuid:UUID=UUID.randomUUID()){
-        require(bytes.size<=MAX_BYTES&&now in 1000000000000L..9999999999999L)
+        require(bytes.size in 1..MAX_BYTES&&now in 1000000000000L..9999999999999L)
         check(!stopped())
         val name="dp-launcher-"+now+"-"+uuid+if(encrypted)".dpb" else ".json"
         val temporary="dp-launcher-incomplete-"+uuid+".tmp"
@@ -45,7 +51,7 @@ object BackupTreeWriter{
         val temp=backend.create(temporary)
         // A broken provider can return an existing document ID from create().
         // Never open or delete such a document even if the returned name is plausible.
-        check(temp !in existingIds){"Provider reused existing document ID"}
+        check(temp.isNotBlank()&&temp !in existingIds){"Provider reused existing document ID"}
         var renamedId:String?=null
         var verified=false
         fun unique(items:List<Item>,id:String,expected:String)=
@@ -56,19 +62,20 @@ object BackupTreeWriter{
             check(matches(backend,temp,bytes,stopped)&&!stopped())
             val finalId=backend.rename(temp,name)
             renamedId=finalId
-            check(finalId !in existingIds){"Provider reused existing document ID on rename"}
+            check(finalId.isNotBlank()&&finalId !in existingIds){"Provider reused existing document ID on rename"}
             val saved=backend.list()
             check(unique(saved,finalId,name))
             check(matches(backend,finalId,bytes,stopped)&&!stopped())
             verified=true
-            val expired=BackupNames.expiredKeeping(saved.map{it.name},keep,name).toSet()
-            for(child in saved){
+            val expired=BackupNames.expiredKeeping(ownedFiles(saved).map{it.name},keep,name).toSet()
+            // Never rotate a document which appeared concurrently after our initial snapshot.
+            for(child in ownedFiles(saved).filter{it in before}){
                 if(child.id!=finalId&&child.name in expired){
                     check(!stopped())
                     // Revalidate before deletion; never delete ambiguous names or changed IDs.
                     val current=backend.list()
                     // If the new copy disappeared or became ambiguous, do not rotate old copies.
-                    check(unique(current,finalId,name))
+                    check(unique(current,finalId,name)&&matches(backend,finalId,bytes,stopped)&&!stopped())
                     if(unique(current,child.id,child.name))check(backend.delete(child.id))
                 }
             }

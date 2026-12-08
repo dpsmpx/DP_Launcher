@@ -15,6 +15,7 @@ import javax.crypto.spec.GCMParameterSpec
 class BackupKey internal constructor(context:Context,private val alias:String,prefsName:String){
     constructor(context:Context):this(context,"dp_launcher_backup_wrap_v1","backup_key")
     private val prefs=context.getSharedPreferences(prefsName,Context.MODE_PRIVATE)
+    companion object{private val LOCK=Any()}
     private fun keyStore()=KeyStore.getInstance("AndroidKeyStore").apply{load(null)}
     private fun key(create:Boolean):SecretKey{
         val store=keyStore()
@@ -29,7 +30,7 @@ class BackupKey internal constructor(context:Context,private val alias:String,pr
     }
     private fun enc(b:ByteArray)=Base64.getEncoder().encodeToString(b)
     private fun dec(s:String)=Base64.getDecoder().decode(s)
-    fun configure(password:CharArray){
+    fun configure(password:CharArray)=synchronized(LOCK){
         val m=BackupCrypto.newMaterial(password)
         try{
             val cipher=Cipher.getInstance("AES/GCM/NoPadding")
@@ -38,14 +39,15 @@ class BackupKey internal constructor(context:Context,private val alias:String,pr
             check(prefs.edit().putString("salt",enc(m.salt)).putString("iv",enc(cipher.iv)).putString("wrapped",enc(wrapped)).commit())
         }finally{m.key.fill(0)}
     }
-    fun material():BackupCrypto.Material{
-        val salt=dec(prefs.getString("salt",null) ?: error("No backup key"))
-        val iv=dec(prefs.getString("iv",null) ?: error("No backup key"))
-        val wrapped=dec(prefs.getString("wrapped",null) ?: error("No backup key"))
+    fun material():BackupCrypto.Material=synchronized(LOCK){
+        val values=prefs.all
+        val salt=dec(values["salt"] as? String ?: error("No backup key"))
+        val iv=dec(values["iv"] as? String ?: error("No backup key"))
+        val wrapped=dec(values["wrapped"] as? String ?: error("No backup key"))
         require(salt.size==16&&iv.size==12&&wrapped.size==48)
         val cipher=Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE,key(false),GCMParameterSpec(128,iv));cipher.updateAAD(salt)
-        return BackupCrypto.Material(salt,cipher.doFinal(wrapped))
+        BackupCrypto.Material(salt,cipher.doFinal(wrapped))
     }
     fun encrypt(raw:String):String{
         val m=material()

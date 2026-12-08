@@ -67,6 +67,29 @@ class AndroidBackupIntegrationTest{
             password.fill(0.toChar());next.fill(0.toChar())
         }
     }
+    @Test fun malformedBackupSettingsFailBeforeMutatingPreferences(){
+        val ctx=InstrumentationRegistry.getInstrumentation().targetContext
+        val docs=BackupDocuments(ctx,WorkspaceStore(ctx))
+        val prefsName="dp_qa_backup_settings_"+UUID.randomUUID()
+        val prefs=ctx.getSharedPreferences(prefsName,Context.MODE_PRIVATE)
+        val raw=docs.encodeSettings(com.dpsmpx.dplauncher.core.Workspace(),emptyMap())
+        try{
+            check(prefs.edit().putString("private_marker","preserved").putInt("cellDp",48).commit())
+            val before=prefs.all
+            for(value in listOf("1",1.5,true)){
+                val obj=org.json.JSONObject(raw).put("schema",value)
+                assertTrue(runCatching{docs.decode(obj.toString())}.isFailure)
+            }
+            assertTrue(runCatching{docs.decode(org.json.JSONObject(raw).put("settings","invalid").toString())}.isFailure)
+            assertTrue(runCatching{docs.decode(org.json.JSONObject(raw).put("settings",org.json.JSONObject().put("aliases",org.json.JSONObject())).toString())}.isFailure)
+            assertTrue(runCatching{docs.applySettings(prefs,mapOf("private_marker" to "overwritten"))}.isFailure)
+            assertTrue(runCatching{docs.applySettings(prefs,mapOf("cellDp" to 999))}.isFailure)
+            assertEquals(before,prefs.all)
+            assertTrue(docs.applySettings(prefs,mapOf("cellDp" to 52)))
+            assertEquals("preserved",prefs.getString("private_marker",null))
+            assertEquals(52,prefs.getInt("cellDp",0))
+        }finally{ctx.deleteSharedPreferences(prefsName)}
+    }
     @Test fun safWithoutPersistedGrantFailsClosed(){
         val ctx=InstrumentationRegistry.getInstrumentation().targetContext
         val tree=Uri.parse("content://com.dpsmpx.invalid.qa/tree/no-permission")

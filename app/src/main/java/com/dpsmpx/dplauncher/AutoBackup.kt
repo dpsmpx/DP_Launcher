@@ -66,6 +66,12 @@ object AutoBackup {
         require(job in setOf(PERIODIC,CHANGE,MANUAL))
         if(stopped())return@synchronized false
         if(job==PERIODIC&&!p.getBoolean("periodic",false)||job==CHANGE&&!p.getBoolean("changes",false))return@synchronized true
+        val encrypted=p.getBoolean("encrypted",false)
+        val target=p.getString("tree",null)
+        val keep=p.getInt("retention",7).coerceIn(1,30)
+        fun cancelled()=stopped()||encrypted!=p.getBoolean("encrypted",false)||target!=p.getString("tree",null)||
+            keep!=p.getInt("retention",7).coerceIn(1,30)||
+            (job==PERIODIC&&!p.getBoolean("periodic",false))||(job==CHANGE&&!p.getBoolean("changes",false))
         try{
             val raw=synchronized(WorkspaceStore.IO_LOCK){
                 val store=WorkspaceStore(context)
@@ -77,35 +83,32 @@ object AutoBackup {
                 require(w.initialized)
                 documents.encode(w,prefs).also{documents.decode(it)}
             }
-            val encrypted=p.getBoolean("encrypted",false)
+            if(cancelled())return@synchronized false
             val data=if(encrypted)BackupKey(context).encrypt(raw) else raw
-            if(stopped())return@synchronized false
-            // Abort if the selected encryption policy changed during the job.
-            require(encrypted==p.getBoolean("encrypted",false))
-            val target=p.getString("tree",null)
-            val keep=p.getInt("retention",7).coerceIn(1,30)
+            if(cancelled())return@synchronized false
             if(target!=null){
                 SafBackupTarget(context,android.net.Uri.parse(target)).write(data,encrypted,keep){
-                    stopped()||encrypted!=p.getBoolean("encrypted",false)||target!=p.getString("tree",null)
+                    cancelled()
                 }
             }else{
                 val name=System.currentTimeMillis().toString()+"-"+UUID.randomUUID()+if(encrypted)".dpb" else ".json"
                 val file=AtomicFile(File(directory(context),name))
                 PrivateStorage.write(file,data.toByteArray(Charsets.UTF_8),12*1024*1024){
-                    check(!stopped()&&encrypted==p.getBoolean("encrypted",false)&&p.getString("tree",null)==null)
+                    check(!cancelled())
                 }
-                check(!stopped()&&encrypted==p.getBoolean("encrypted",false)&&p.getString("tree",null)==null)
+                check(!cancelled())
                 // Readback succeeded; only now may retention remove previous copies.
                 // Keep the new verified AtomicFile even after a backwards clock change.
                 copies(context).filterNot{it.name==name}.drop(keep-1).forEach{
-                    check(!stopped()&&encrypted==p.getBoolean("encrypted",false)&&p.getString("tree",null)==null)
+                    check(!cancelled())
                     check(it.delete())
                 }
             }
             p.edit().putLong("lastSuccess",System.currentTimeMillis()).remove("lastError").apply()
-            BackupNotices.clear(context)
+            runCatching{BackupNotices.clear(context)}
             true
         }catch(e:Exception){
+            if(cancelled())return@synchronized false
             p.edit().putString("lastError","backup_failed").apply()
             runCatching{BackupNotices.failed(context)}
             false
@@ -119,7 +122,11 @@ class BackupJob:JobService(){
         val token=Any();running[params.jobId]=token
         executor.execute{
             val ok=AutoBackup.run(applicationContext,params.jobId){running[params.jobId]!==token}
-            if(running.remove(params.jobId,token))android.os.Handler(mainLooper).post{jobFinished(params,!ok&&params.jobId==AutoBackup.CHANGE)}
+            android.os.Handler(mainLooper).post{
+                // Stop/replacement may occur after the worker finishes but before
+                // the callback reaches the main thread.
+                if(running.remove(params.jobId,token))jobFinished(params,!ok&&params.jobId==AutoBackup.CHANGE)
+            }
         }
         return true
     }

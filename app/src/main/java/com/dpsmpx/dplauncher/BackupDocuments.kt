@@ -32,20 +32,21 @@ class BackupDocuments(private val context:Context,private val store:WorkspaceSto
     fun decode(raw:String):Decoded{
         require(raw.toByteArray(Charsets.UTF_8).size<=MAX_BYTES)
         val root=JSONObject(raw)
-        require(root.getString("type")=="dp-launcher-backup"&&root.getInt("schema")==1)
+        require(root.get("type")=="dp-launcher-backup"&&root.get("schema")==1)
         val w=store.decodeWorkspace(root.getJSONObject("workspace").toString())
         require(w.snapshot().all{it.id==Workspace.ARCHIVE||(it.portrait<=10000&&it.landscape<=10000)})
-        val data=root.optJSONObject("settings") ?: JSONObject()
+        val data=if(root.has("settings"))root.getJSONObject("settings") else JSONObject()
+        fun string(key:String):String=data.get(key).let{require(it is String);it}
         val settings=linkedMapOf<String,Any>()
         for(k in boolKeys){if(data.has(k)){val v=data.get(k);require(v is Boolean);settings[k]=v}}
         for((k,range) in intKeys){if(data.has(k)){val v=data.get(k);require(v is Int&&v in range);settings[k]=v}}
         if(data.has("emptySearch")){
-            val v=data.getString("emptySearch");require(v in listOf("HISTORY","RECENT","FREQUENT"));settings["emptySearch"]=v
+            val v=string("emptySearch");require(v in listOf("HISTORY","RECENT","FREQUENT"));settings["emptySearch"]=v
         }
-        if(data.has("workspaceTint")){val v=data.getString("workspaceTint");require(v in listOf("SLATE","BLACK","BLUE","GREEN"));settings["workspaceTint"]=v}
-        if(data.has("orientationMode")){val v=data.getString("orientationMode");require(v in listOf("AUTO","PORTRAIT","LANDSCAPE"));settings["orientationMode"]=v}
-        if(data.has("dockMode")){val v=data.getString("dockMode");require(v in listOf("MANUAL","RECENT","FREQUENT"));settings["dockMode"]=v}
-        if(data.has("uiTheme")){val v=data.getString("uiTheme");require(v in listOf("DARK","LIGHT"));settings["uiTheme"]=v}
+        if(data.has("workspaceTint")){val v=string("workspaceTint");require(v in listOf("SLATE","BLACK","BLUE","GREEN"));settings["workspaceTint"]=v}
+        if(data.has("orientationMode")){val v=string("orientationMode");require(v in listOf("AUTO","PORTRAIT","LANDSCAPE"));settings["orientationMode"]=v}
+        if(data.has("dockMode")){val v=string("dockMode");require(v in listOf("MANUAL","RECENT","FREQUENT"));settings["dockMode"]=v}
+        if(data.has("uiTheme")){val v=string("uiTheme");require(v in listOf("DARK","LIGHT"));settings["uiTheme"]=v}
         if(data.has("dpWallpaperPreset")){
             val v=data.get("dpWallpaperPreset");require(v is String&&com.dpsmpx.dplauncher.core.WallpaperPreset.values().any{it.name==v})
             settings["dpWallpaperPreset"]=v
@@ -73,12 +74,12 @@ class BackupDocuments(private val context:Context,private val store:WorkspaceSto
             settings["iconOverrides"]=v
         }
         if(data.has("dockIds")){
-            val v=data.getString("dockIds");val a=org.json.JSONArray(v);require(a.length()<=12)
+            val v=string("dockIds");val a=org.json.JSONArray(v);require(a.length()<=12)
             val ids=(0 until a.length()).map{require(a.get(it) is String);a.getString(it)}
             require(ids.all{it.length<=4096}&&ids.distinct().size==ids.size);settings["dockIds"]=v
         }
         if(data.has("aliases")){
-            val v=data.getString("aliases");require(v.length<=512000)
+            val v=string("aliases");require(v.length<=512000)
             val aliases=JSONObject(v);require(aliases.length()<=10000)
             for(k in aliases.keys()){
                 val a=aliases.getJSONArray(k);require(a.length()<=20)
@@ -88,6 +89,7 @@ class BackupDocuments(private val context:Context,private val store:WorkspaceSto
         return Decoded(w,settings)
     }
     fun applySettings(prefs:SharedPreferences,values:Map<String,Any>):Boolean{
+        require(values.all{(k,v)->(k in boolKeys&&v is Boolean)||(k in intKeys&&v is Int&&v in intKeys.getValue(k))||(k in stringKeys&&v is String)}){"Unsupported backup setting"}
         val editor=prefs.edit()
         (boolKeys+intKeys.keys+stringKeys).forEach{editor.remove(it)}
         values.forEach{(k,v)->when(v){is Boolean->editor.putBoolean(k,v);is Int->editor.putInt(k,v);is String->editor.putString(k,v)}}
