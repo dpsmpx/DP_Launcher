@@ -34,6 +34,18 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
 }
+// Only the disposable emulator upgrade probe may override a debug APK code.
+// Production release identity and signing are deliberately unaffected.
+androidComponents {
+    onVariants(selector().withBuildType("debug")) { variant ->
+        providers.gradleProperty("dpQaUpgradeVersionCode").orNull?.let { raw ->
+            require(System.getenv("DP_DISPOSABLE_EMULATOR") == "true")
+            val code = raw.toInt()
+            require(code > 0)
+            variant.outputs.forEach { it.versionCode.set(code) }
+        }
+    }
+}
 dependencies {
     implementation("androidx.media3:media3-transformer:1.8.1")
     implementation("androidx.media3:media3-effect:1.8.1")
