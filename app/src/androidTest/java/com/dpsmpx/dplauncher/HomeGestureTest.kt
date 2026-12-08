@@ -334,16 +334,42 @@ class HomeGestureTest{
             assertTrue(prefs.edit().putString("mode","FOLDERS").commit())
             exercise(false){activity->
                 val samples=mutableListOf<Long>()
+                var broadQueryUs=0L
+                var openFolderUs=0L
+                var listChildren=0
+                var gridChildren=0
                 inst.runOnMainSync{
                     val field=activity.findViewById<EditText>(R.id.search_query)
                     val list=activity.findViewById<ListView>(R.id.search_results)
+                    val start=SystemClock.elapsedRealtimeNanos()
                     field.setText(prefix)
+                    broadQueryUs=(SystemClock.elapsedRealtimeNanos()-start)/1000
                     assertEquals(2000,list.adapter.count)
-                    list.setSelection(1999)
                 }
-                await("Large result list scrolls without materializing all rows"){
+                // notifyDataSetChanged and IME resizing schedule a new layout.
+                // Do not request the final position in the same event as setText.
+                await("Initial large result list is laid out"){
                     val list=activity.findViewById<ListView>(R.id.search_results)
-                    list.lastVisiblePosition==1999&&list.childCount in 1 until 2000
+                    list.isLaidOut&&!list.isLayoutRequested&&list.childCount in 1 until 2000&&list.adapter.count==2000
+                }
+                inst.runOnMainSync{
+                    val list=activity.findViewById<ListView>(R.id.search_results)
+                    // Explicit top-offset selection works in both touch and non-touch mode.
+                    list.setSelectionFromTop(1999,0)
+                }
+                var listState=""
+                try{
+                    await("Large result list scrolls without materializing all rows"){
+                        val list=activity.findViewById<ListView>(R.id.search_results)
+                        listChildren=list.childCount
+                        val lastIndex=1999-list.firstVisiblePosition
+                        val last=if(lastIndex in 0 until list.childCount)list.getChildAt(lastIndex)else null
+                        listState="first=${list.firstVisiblePosition} last=${list.lastVisiblePosition} children=$listChildren count=${list.adapter.count} layoutRequested=${list.isLayoutRequested}"
+                        list.lastVisiblePosition==1999&&listChildren in 1 until 2000&&
+                            last!=null&&findText(last,name(1999))!=null
+                    }
+                }finally{
+                    android.util.Log.i("DPLauncherScale","list_state $listState")
                 }
                 inst.runOnMainSync{
                     val field=activity.findViewById<EditText>(R.id.search_query)
@@ -358,21 +384,33 @@ class HomeGestureTest{
                     }
                     field.setText(parentName)
                     assertEquals(1,list.adapter.count)
+                    val start=SystemClock.elapsedRealtimeNanos()
                     field.onEditorAction(EditorInfo.IME_ACTION_GO)
+                    openFolderUs=(SystemClock.elapsedRealtimeNanos()-start)/1000
                 }
                 await("Large folder grid is laid out"){
                     val grid=find(activity.window.decorView,GridView::class.java)
-                    grid!=null&&grid.count>=2000&&grid.childCount in 1 until 2000
+                    grid!=null&&grid.isLaidOut&&!grid.isLayoutRequested&&grid.count>=2000&&grid.childCount in 1 until 2000
                 }
                 inst.runOnMainSync{
                     find(activity.window.decorView,GridView::class.java)!!.setSelection(1999)
                 }
-                await("Last folder cell is reachable"){
-                    val grid=find(activity.window.decorView,GridView::class.java)
-                    grid!=null&&grid.firstVisiblePosition<=1999&&grid.lastVisiblePosition>=1999&&grid.childCount in 1 until 2000
+                var gridState=""
+                try{
+                    await("Last folder cell is reachable"){
+                        val grid=find(activity.window.decorView,GridView::class.java) ?: return@await false
+                        gridChildren=grid.childCount
+                        val index=1999-grid.firstVisiblePosition
+                        val last=if(index in 0 until grid.childCount)grid.getChildAt(index)else null
+                        gridState="first=${grid.firstVisiblePosition} last=${grid.lastVisiblePosition} children=$gridChildren count=${grid.count}"
+                        grid.firstVisiblePosition<=1999&&grid.lastVisiblePosition>=1999&&gridChildren in 1 until 2000&&
+                            last?.contentDescription==ctx.getString(R.string.folder_accessibility,name(1999))
+                    }
+                }finally{
+                    android.util.Log.i("DPLauncherScale","grid_state $gridState")
                 }
                 val sorted=samples.sorted()
-                android.util.Log.i("DPLauncherScale","entries=2000 query_samples=${sorted.size} query_p95_us=${sorted[37]} query_max_us=${sorted.last()} process_pss_kib=${android.os.Debug.getPss()}")
+                android.util.Log.i("DPLauncherScale","entries=2000 query_samples=${sorted.size} query_p95_us=${sorted[37]} query_max_us=${sorted.last()} broad_query_us=$broadQueryUs open_folder_us=$openFolderUs list_attached=$listChildren grid_attached=$gridChildren process_pss_kib=${android.os.Debug.getPss()}")
             }
         }finally{
             store.save(original)

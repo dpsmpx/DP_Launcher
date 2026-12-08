@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Run while the disposable CI emulator is alive; preserve partial diagnostics on failures.
+set -euo pipefail
+out=app/build/reports/emulator-benchmark
+mkdir -p "$out"
+adb logcat -d -s DPLauncherScale:I '*:S' > "$out/ui-scale.txt"
+if grep -q 'entries=2000 query_samples=' "$out/ui-scale.txt"; then
+    {
+        echo '### Synthetic Android UI scale (not frame latency)'
+        echo
+        echo '~~~text'
+        grep 'entries=2000 query_samples=' "$out/ui-scale.txt"
+        echo '~~~'
+    } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+else
+    echo '::warning::UI scale timing record unavailable; see ui-scale.txt'
+fi
