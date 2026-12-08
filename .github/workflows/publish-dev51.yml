@@ -1,0 +1,70 @@
+name: Publish verified dev.51 candidate
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-dev51.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: dp-launcher-publish-dev51
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[publish-dev51]'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      CANDIDATE_SHA: 12090e2d85f9f626a90dbe1157ae2502632f403c
+      SIGNED_RUN: '47926482804'
+      ARTIFACT_ID: '16107522069'
+      TAG: v0.1.0-dev.51
+    steps:
+      - name: Confirm exact source and successful CI and signing
+        shell: bash
+        run: |
+          set -euo pipefail
+          for run in 47925421334 47925421269 47926482804; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" > "$RUNNER_TEMP/run-$run.json"
+            jq -e --arg sha "$CANDIDATE_SHA" '.head_sha == $sha and .head_branch == "main" and .status == "completed" and .conclusion == "success"' "$RUNNER_TEMP/run-$run.json" >/dev/null
+          done
+          jq -e '.name == "Android CI" and .event == "push"' "$RUNNER_TEMP/run-47925421334.json" >/dev/null
+          jq -e '.name == "Android device QA" and .event == "push"' "$RUNNER_TEMP/run-47925421269.json" >/dev/null
+          jq -e '.name == "Signed Android release" and .event == "workflow_run"' "$RUNNER_TEMP/run-$SIGNED_RUN.json" >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SIGNED_RUN/jobs" --jq '.jobs[] | select(.name == "signed" and .conclusion == "success") | .id' | grep -Fx 147003207338
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SIGNED_RUN/artifacts" > "$RUNNER_TEMP/artifacts.json"
+          jq -e --argjson id "$ARTIFACT_ID" '.artifacts | any(.id == $id and .name == "dp-launcher-signed" and .expired == false and .digest == "sha256:c40dc609d9ac6a515065a3471315c7289d880cb568eb8532d6d8623f5b0ba6b0")' "$RUNNER_TEMP/artifacts.json" >/dev/null
+      - name: Download the original signed artifact and verify checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" > "$RUNNER_TEMP/dp-launcher-signed.zip"
+          echo "c40dc609d9ac6a515065a3471315c7289d880cb568eb8532d6d8623f5b0ba6b0  $RUNNER_TEMP/dp-launcher-signed.zip" | sha256sum -c -
+          mkdir -p dist
+          unzip -q "$RUNNER_TEMP/dp-launcher-signed.zip" -d dist
+          (cd dist && sha256sum -c dp-launcher.apk.sha256)
+          python3 - <<'PY'
+          import hashlib, json, pathlib
+          p=pathlib.Path("dist")
+          apk=p/"dp-launcher.apk"
+          m=json.loads((p/"update.json").read_text())
+          assert m["schema"]==1 and m["package"]=="com.dpsmpx.dplauncher"
+          assert m["tag"]=="v0.1.0-dev.51" and m["versionCode"]==51 and m["versionName"]=="0.1.0-dev.51"
+          assert m["apk"]==apk.name and m["size"]==apk.stat().st_size
+          assert m["sha256"]==hashlib.sha256(apk.read_bytes()).hexdigest()
+          PY
+      - name: Publish existing verified APK as prerelease
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release already exists; refusing to overwrite assets."
+            exit 1
+          fi
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$CANDIDATE_SHA" --title "DP Launcher 0.1.0-dev.51" --prerelease --notes "Signed Android 8.0+ development candidate. Android CI #58 and device QA #41 (API 26/35) passed for the exact build commit. APK signature verified in signed workflow #10. Includes DPW 1 wallpapers, native video conversion and updated documentation. Physical-device acceptance is pending. See the main branch README for real emulator screenshots." dist/dp-launcher.apk dist/dp-launcher.apk.sha256 dist/update.json
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json url,isPrerelease,assets
