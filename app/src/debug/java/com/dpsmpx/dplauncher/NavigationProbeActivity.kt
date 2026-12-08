@@ -22,6 +22,17 @@ class NavigationProbeActivity:Activity(){
             isFocusableInTouchMode=true
             requestFocus()
         })
+        if(state!=null){
+            editor.setText(state.getString("probeText").orEmpty())
+            editor.setSelection(state.getInt("probeSelection",editor.length()).coerceIn(0,editor.length()))
+            if(state.getBoolean("probeFocus"))editor.requestFocus()
+        }
+    }
+    override fun onSaveInstanceState(outState:Bundle){
+        outState.putString("probeText",editor.text.toString())
+        outState.putInt("probeSelection",editor.selectionStart)
+        outState.putBoolean("probeFocus",editor.hasFocus())
+        super.onSaveInstanceState(outState)
     }
     override fun onResume(){super.onResume();if(instance===this)resumed=true}
     override fun onPause(){if(instance===this)resumed=false;super.onPause()}

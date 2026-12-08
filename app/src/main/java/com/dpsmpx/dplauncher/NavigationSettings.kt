@@ -42,10 +42,11 @@ internal object NavigationSettings{
         text(R.string.nav_intro)
         fun statusId()=if(NavigationGestureService.active)R.string.nav_active else if(NavigationGestureService.connected)R.string.nav_connected else R.string.nav_disconnected
         val status=text(statusId())
+        var syncing=false
         val enabled=Switch(activity).apply{
             setText(R.string.nav_enable)
             isChecked=NavigationPrefs.enabled(activity)
-            setOnCheckedChangeListener{_,checked->NavigationPrefs.setEnabled(activity,checked)}
+            setOnCheckedChangeListener{_,checked->if(!syncing)NavigationPrefs.setEnabled(activity,checked)}
         }
         panel.addView(enabled)
         button(R.string.nav_accessibility){open(Settings.ACTION_ACCESSIBILITY_SETTINGS)}
@@ -68,7 +69,10 @@ internal object NavigationSettings{
                 val next=statusId()
                 if(last!=next){status.setText(next);last=next}
                 val requested=NavigationPrefs.enabled(activity)
-                if(enabled.isChecked!=requested)enabled.isChecked=requested
+                if(enabled.isChecked!=requested){
+                    syncing=true
+                    try{enabled.isChecked=requested}finally{syncing=false}
+                }
                 handler.postDelayed(this,500)
             }
         }

@@ -93,6 +93,8 @@ class NavigationServiceTest{
         val prefs=NavigationPrefs.prefs(context)
         val hadPreference=prefs.contains("enabled")
         val oldPreference=NavigationPrefs.enabled(context)
+        val oldWidth=prefs.all["edgeDp"]
+        val oldHaptic=prefs.all["haptic"]
         val serviceComponent=ComponentName(context,NavigationGestureService::class.java)
         val component=serviceComponent.flattenToString()
         fun components(value:String)=value.split(':').filter{ComponentName.unflattenFromString(it)!=null}
@@ -169,7 +171,7 @@ class NavigationServiceTest{
             }&&left.centerX()<size.x/2&&right.centerX()>size.x/2&&
                 bottom.centerY()>size.y/2&&bottom.left<size.x/2&&bottom.right>size.x/2
         }
-        fun swipe(edge:NavEdge,hold:Boolean=false,tap:Boolean=false){
+        fun swipe(edge:NavEdge,hold:Boolean=false,tap:Boolean=false,cancel:Boolean=false){
             var bounds:Rect?=null
             waitFor("Touch zone must have a laid-out screen rectangle"){
                 bounds=NavigationGestureService.zoneBounds[edge]?.let{Rect(it)}
@@ -193,7 +195,7 @@ class NavigationServiceTest{
                 send(MotionEvent.ACTION_MOVE,x+dx*i/8f,y+dy*i/8f)
             }
             if(hold)SystemClock.sleep(420)
-            send(MotionEvent.ACTION_UP,x+dx,y+dy)
+            send(if(cancel)MotionEvent.ACTION_CANCEL else MotionEvent.ACTION_UP,x+dx,y+dy)
         }
         try{
             setEnabled(false)
@@ -209,12 +211,38 @@ class NavigationServiceTest{
             waitFor("All three real overlay windows must attach"){
                 NavigationGestureService.active&&NavigationGestureService.attachedZoneCount==3
             }
+            // Unrelated changes and haptic feedback must not recreate live windows.
+            var generation=0L
+            var previousWidth=0
+            inst.runOnMainSync{
+                generation=NavigationGestureService.zoneGeneration
+                prefs.edit().putBoolean("haptic",!prefs.getBoolean("haptic",true)).apply()
+                assertEquals(generation,NavigationGestureService.zoneGeneration)
+                previousWidth=NavigationPrefs.width(context)
+                prefs.edit().putInt("edgeDp",if(previousWidth==24)8 else 24).apply()
+            }
+            waitFor("Changed edge width must rebuild all three usable zones"){
+                NavigationGestureService.active&&NavigationGestureService.zoneGeneration>generation&&
+                    NavigationGestureService.zoneBounds[NavEdge.LEFT]?.width()==
+                    (NavigationPrefs.width(context)*context.resources.displayMetrics.density+0.5f).toInt()
+            }
+            inst.runOnMainSync{prefs.edit().putInt("edgeDp",previousWidth).apply()}
+            waitFor("Restored edge width must be applied"){
+                NavigationGestureService.active&&NavigationGestureService.zoneBounds[NavEdge.LEFT]?.width()==
+                    (previousWidth*context.resources.displayMetrics.density+0.5f).toInt()
+            }
             // Inject actual touch input into each laid-out accessibility window.
             // Back must finish a real foreground activity, not merely return a recognizer enum.
             launchProbe()
+            var cancelledSequence=0L
+            inst.runOnMainSync{cancelledSequence=NavigationGestureService.actionSequence}
             swipe(NavEdge.LEFT,tap=true)
+            swipe(NavEdge.LEFT,cancel=true)
             SystemClock.sleep(200)
-            inst.runOnMainSync{assertTrue("An edge tap must not navigate",NavigationProbeActivity.resumed)}
+            inst.runOnMainSync{
+                assertTrue("An edge tap or cancelled swipe must not navigate",NavigationProbeActivity.resumed)
+                assertEquals(cancelledSequence,NavigationGestureService.actionSequence)
+            }
             // The first Back with a visible software keyboard must dismiss only the IME.
             waitFor("Probe keyboard starts hidden"){
                 NavigationProbeActivity.instance?.let{!imeVisible(it)}==true
@@ -243,6 +271,16 @@ class NavigationServiceTest{
             swipe(NavEdge.RIGHT)
             waitFor("Right-edge Back must finish the probe"){NavigationProbeActivity.instance==null}
             launchProbe()
+            inst.runOnMainSync{
+                val probe=requireNotNull(NavigationProbeActivity.instance)
+                probe.editor.requestFocus()
+                probe.editor.setText("Rotation IME")
+                probe.editor.setSelection(4)
+                probe.getSystemService(InputMethodManager::class.java).showSoftInput(probe.editor,InputMethodManager.SHOW_IMPLICIT)
+            }
+            waitFor("Software IME must be visible before rotation"){
+                NavigationProbeActivity.instance?.let{imeVisible(it)}==true
+            }
             var orientation=Configuration.ORIENTATION_UNDEFINED
             inst.runOnMainSync{
                 val probe=requireNotNull(NavigationProbeActivity.instance)
@@ -254,10 +292,21 @@ class NavigationServiceTest{
             waitFor("Rotated foreground probe must have valid navigation zones"){
                 NavigationProbeActivity.instance?.let{
                     NavigationProbeActivity.resumed&&NavigationProbeActivity.focused&&
-                        it.resources.configuration.orientation==orientation&&zonesFitDisplay(it)
+                        it.resources.configuration.orientation==orientation&&zonesFitDisplay(it)&&
+                        it.editor.text.toString()=="Rotation IME"
                 }==true
             }
+            // IME restoration is OEM-dependent. If still visible, Back must
+            // dismiss it before a second Back closes the rotated probe.
+            var rotatedIme=false
+            inst.runOnMainSync{rotatedIme=NavigationProbeActivity.instance?.let{imeVisible(it)}==true}
             swipe(NavEdge.RIGHT)
+            if(rotatedIme){
+                waitFor("Back must dismiss the restored IME after rotation"){
+                    NavigationProbeActivity.instance?.let{!imeVisible(it)&&it.editor.text.toString()=="Rotation IME"}==true
+                }
+                swipe(NavEdge.RIGHT)
+            }
             waitFor("Right-edge Back must work after rotation"){NavigationProbeActivity.instance==null}
             launchProbe()
             var sequence=0L
@@ -398,6 +447,10 @@ class NavigationServiceTest{
             inst.runOnMainSync{
                 if(hadPreference)NavigationPrefs.setEnabled(context,oldPreference)
                 else prefs.edit().remove("enabled").apply()
+                prefs.edit().apply{
+                    if(oldWidth is Int)putInt("edgeDp",oldWidth)else remove("edgeDp")
+                    if(oldHaptic is Boolean)putBoolean("haptic",oldHaptic)else remove("haptic")
+                }.apply()
             }
         }
     }
