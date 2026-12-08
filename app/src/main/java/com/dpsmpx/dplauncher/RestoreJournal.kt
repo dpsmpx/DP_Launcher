@@ -12,17 +12,13 @@ import java.io.File
 class RestoreJournal(context:Context,private val store:WorkspaceStore,private val documents:BackupDocuments){
     private val file=AtomicFile(File(context.filesDir,"restore-pending.json"))
     private fun pending():String?{
-        if(!file.baseFile.exists()&&!File(file.baseFile.path+".bak").exists())return null
-        val bytes=file.readFully()
-        require(bytes.size<=BackupDocuments.MAX_BYTES)
+        if(!PrivateStorage.committed(file))return null
+        val bytes=PrivateStorage.read(file,BackupDocuments.MAX_BYTES)
         return String(bytes,Charsets.UTF_8)
     }
-    fun hasPending()=file.baseFile.exists()||File(file.baseFile.path+".bak").exists()
+    fun hasPending()=PrivateStorage.committed(file)
     private fun prepare(raw:String){
-        val bytes=raw.toByteArray(Charsets.UTF_8);require(bytes.size<=BackupDocuments.MAX_BYTES)
-        val output=file.startWrite()
-        try{output.write(bytes);file.finishWrite(output)}
-        catch(e:Exception){file.failWrite(output);throw e}
+        PrivateStorage.write(file,raw.toByteArray(Charsets.UTF_8),BackupDocuments.MAX_BYTES)
         check(pending()==raw)
     }
     private fun clear(){file.delete();check(!hasPending())}
@@ -37,6 +33,7 @@ class RestoreJournal(context:Context,private val store:WorkspaceStore,private va
     fun recover(prefs:SharedPreferences):Boolean=synchronized(WorkspaceStore.IO_LOCK){engine(prefs).recover()}
     fun replace(old:Workspace,next:Workspace,settings:Map<String,Any>,prefs:SharedPreferences){
         synchronized(WorkspaceStore.IO_LOCK){
+            check(!hasPending()){"Unresolved import"}
             val before=documents.encode(old,prefs)
             // Validate both snapshots before changing either persistent store.
             documents.decode(before)

@@ -31,6 +31,75 @@ class AndroidStorageTest{
             assertEquals("broken",File(temp,"workspace.json").readText())
         }finally{temp.deleteRecursively()}
     }
+    @Test fun boundedAtomicStorageAndAbortedWritePreserveCommittedData(){
+        val base=InstrumentationRegistry.getInstrumentation().targetContext
+        val temp=File(base.cacheDir,"qa-bounded-"+java.util.UUID.randomUUID()).apply{mkdirs()}
+        try{
+            val file=android.util.AtomicFile(File(temp,"data"))
+            val original="old".toByteArray()
+            PrivateStorage.write(file,original,8)
+            assertArrayEquals(original,PrivateStorage.read(file,8))
+            assertTrue(runCatching{PrivateStorage.write(file,ByteArray(9),8)}.isFailure)
+            assertTrue(runCatching{PrivateStorage.write(file,"new".toByteArray(),8){error("cancel before commit")}}.isFailure)
+            assertArrayEquals(original,PrivateStorage.read(file,8))
+            assertTrue(runCatching{PrivateStorage.read(file,2)}.isFailure)
+            assertArrayEquals(original,PrivateStorage.read(file,8))
+        }finally{temp.deleteRecursively()}
+    }
+    @Test fun oversizedWorkspaceAndCorruptJournalFailClosed(){
+        val base=InstrumentationRegistry.getInstrumentation().targetContext
+        val id="qa-corrupt-"+java.util.UUID.randomUUID()
+        val temp=File(base.cacheDir,id).apply{mkdirs()}
+        val ctx=object:ContextWrapper(base){override fun getFilesDir()=temp}
+        val prefs=base.getSharedPreferences(id,Context.MODE_PRIVATE)
+        try{
+            val store=WorkspaceStore(ctx)
+            val documents=BackupDocuments(ctx,store)
+            val journal=RestoreJournal(ctx,store,documents)
+            val old=Workspace()
+            assertTrue(old.reconcile(listOf(CatalogItem("app:old","Old",null))))
+            assertTrue(prefs.edit().putInt("cellDp",48).commit())
+            store.save(old)
+            val pending=File(temp,"restore-pending.json")
+            pending.writeText("broken journal")
+            assertTrue(journal.hasPending())
+            assertTrue(runCatching{journal.recover(prefs)}.isFailure)
+            assertTrue(runCatching{journal.replace(old,Workspace(),emptyMap(),prefs)}.isFailure)
+            assertEquals("broken journal",pending.readText())
+            assertEquals(old.snapshot(),store.load().snapshot())
+            assertEquals(48,prefs.getInt("cellDp",0))
+            assertFalse(File(temp,"before-import.json").exists())
+            val workspace=File(temp,"workspace.json")
+            java.io.RandomAccessFile(workspace,"rw").use{it.setLength(WorkspaceStore.MAX_BYTES.toLong()+1)}
+            assertTrue(runCatching{store.load()}.isFailure)
+            assertEquals(WorkspaceStore.MAX_BYTES.toLong()+1,workspace.length())
+        }finally{base.deleteSharedPreferences(id);temp.deleteRecursively()}
+    }
+    @Test fun verifiedImportCommitKeepsRecoverySnapshotAndPrivatePreferences(){
+        val base=InstrumentationRegistry.getInstrumentation().targetContext
+        val id="qa-commit-"+java.util.UUID.randomUUID()
+        val temp=File(base.cacheDir,id).apply{mkdirs()}
+        val ctx=object:ContextWrapper(base){override fun getFilesDir()=temp}
+        val prefs=base.getSharedPreferences(id,Context.MODE_PRIVATE)
+        try{
+            val store=WorkspaceStore(ctx);val documents=BackupDocuments(ctx,store)
+            val old=Workspace();assertTrue(old.reconcile(listOf(CatalogItem("app:old","Old",null))))
+            val next=Workspace();assertTrue(next.reconcile(listOf(CatalogItem("app:new","New",null))))
+            store.save(old)
+            assertTrue(prefs.edit().putInt("cellDp",48).putString("history","private history").commit())
+            val journal=RestoreJournal(ctx,store,documents)
+            journal.replace(old,next,mapOf("cellDp" to 72),prefs)
+            assertEquals(next.snapshot(),store.load().snapshot())
+            assertEquals(72,prefs.getInt("cellDp",0))
+            assertEquals("private history",prefs.getString("history",null))
+            assertFalse(journal.hasPending())
+            val recovery=documents.decode(documents.recoveryText())
+            assertEquals(old.snapshot(),recovery.workspace.snapshot())
+            assertEquals(48,recovery.settings["cellDp"])
+            assertFalse(recovery.settings.containsKey("history"))
+            assertFalse(journal.recover(prefs))
+        }finally{base.deleteSharedPreferences(id);temp.deleteRecursively()}
+    }
     @Test fun iconPackPortableSettingRoundTrip(){
         val base=InstrumentationRegistry.getInstrumentation().targetContext
         val name="qa-iconpack-"+java.util.UUID.randomUUID()

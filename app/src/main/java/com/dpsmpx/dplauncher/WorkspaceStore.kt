@@ -9,7 +9,7 @@ import org.json.JSONObject
 import java.io.File
 
 class WorkspaceStore(context: Context) {
-    companion object { val IO_LOCK=Any() }
+    companion object { val IO_LOCK=Any(); const val MAX_BYTES=8*1024*1024 }
     private val file=AtomicFile(File(context.filesDir,"workspace.json"))
     private fun decode(it:JSONObject)=Entry(it.getString("id"),Kind.valueOf(it.getString("kind")),it.getString("label"),
         it.getString("parent"),it.getInt("portrait"),it.getInt("landscape"),it.optInt("folderColor",0xff80cbc4.toInt()),
@@ -33,8 +33,8 @@ class WorkspaceStore(context: Context) {
         return w
     }
     fun load():Workspace=synchronized(IO_LOCK){
-        try{decodeWorkspace(String(file.readFully(),Charsets.UTF_8))}
-        catch(_:java.io.FileNotFoundException){Workspace()}
+        if(!PrivateStorage.committed(file))return@synchronized Workspace()
+        try{decodeWorkspace(String(PrivateStorage.read(file,MAX_BYTES),Charsets.UTF_8))}
         catch(e:Exception){throw IllegalStateException("Workspace recovery required",e)}
     }
     fun encodeWorkspace(w: Workspace):String {
@@ -48,8 +48,8 @@ class WorkspaceStore(context: Context) {
     }
     fun save(w:Workspace)=synchronized(IO_LOCK){
         val raw=encodeWorkspace(w)
-        val stream=file.startWrite()
-        try { stream.write(raw.toByteArray(Charsets.UTF_8)); file.finishWrite(stream) }
-        catch(e:Exception) { file.failWrite(stream); throw e }
+        // Keep writer limits consistent with the decoder before replacing the old file.
+        require(w.snapshot().size<=10000&&w.removedSnapshot().size<=4000)
+        PrivateStorage.write(file,raw.toByteArray(Charsets.UTF_8),MAX_BYTES)
     }
 }

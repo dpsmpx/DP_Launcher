@@ -8,7 +8,6 @@ import android.util.AtomicFile
 import com.dpsmpx.dplauncher.core.Workspace
 import org.json.JSONObject
 import java.io.File
-import java.io.ByteArrayOutputStream
 
 class BackupDocuments(private val context:Context,private val store:WorkspaceStore) {
     companion object {
@@ -96,11 +95,7 @@ class BackupDocuments(private val context:Context,private val store:WorkspaceSto
     }
     fun read(uri:Uri):String{
         val input=context.contentResolver.openInputStream(uri) ?: error("Cannot open document")
-        return input.use{stream->
-            val out=ByteArrayOutputStream();val buffer=ByteArray(8192)
-            while(true){val n=stream.read(buffer);if(n<0)break;require(out.size()+n<=12*1024*1024);out.write(buffer,0,n)}
-            out.toString("UTF-8")
-        }
+        return input.use{String(PrivateStorage.readBounded(it,12*1024*1024),Charsets.UTF_8)}
     }
     fun write(uri:Uri,raw:String){
         val bytes=raw.toByteArray(Charsets.UTF_8);require(bytes.size<=12*1024*1024)
@@ -109,9 +104,7 @@ class BackupDocuments(private val context:Context,private val store:WorkspaceSto
     }
     fun recovery(raw:String){
         val file=AtomicFile(File(context.filesDir,"before-import.json"))
-        val stream=file.startWrite()
-        try{stream.write(raw.toByteArray(Charsets.UTF_8));file.finishWrite(stream)}
-        catch(e:Exception){file.failWrite(stream);throw e}
+        PrivateStorage.write(file,raw.toByteArray(Charsets.UTF_8),MAX_BYTES)
     }
-    fun recoveryText():String=String(AtomicFile(File(context.filesDir,"before-import.json")).readFully(),Charsets.UTF_8)
+    fun recoveryText():String=String(PrivateStorage.read(AtomicFile(File(context.filesDir,"before-import.json")),MAX_BYTES),Charsets.UTF_8)
 }

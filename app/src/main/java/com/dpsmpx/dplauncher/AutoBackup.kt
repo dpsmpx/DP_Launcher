@@ -72,13 +72,12 @@ object AutoBackup {
                 }
             }else{
                 val name=System.currentTimeMillis().toString()+"-"+UUID.randomUUID()+if(encrypted)".dpb" else ".json"
-                val file=AtomicFile(File(directory(context),name));val out=file.startWrite()
-                try{
-                    out.write(data.toByteArray(Charsets.UTF_8))
+                val file=AtomicFile(File(directory(context),name))
+                PrivateStorage.write(file,data.toByteArray(Charsets.UTF_8),12*1024*1024){
                     check(!stopped()&&encrypted==p.getBoolean("encrypted",false)&&p.getString("tree",null)==null)
-                    file.finishWrite(out)
-                }catch(e:Exception){file.failWrite(out);throw e}
+                }
                 check(!stopped()&&encrypted==p.getBoolean("encrypted",false)&&p.getString("tree",null)==null)
+                // Readback succeeded; only now may retention remove previous copies.
                 // Keep the new verified AtomicFile even after a backwards clock change.
                 copies(context).filterNot{it.name==name}.drop(keep-1).forEach{
                     check(!stopped()&&encrypted==p.getBoolean("encrypted",false)&&p.getString("tree",null)==null)
