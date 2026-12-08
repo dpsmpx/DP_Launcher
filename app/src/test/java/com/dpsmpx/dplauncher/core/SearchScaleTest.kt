@@ -29,6 +29,25 @@ class SearchScaleTest{
         }
     }
 
+    @Test fun rankShortCircuitMatchesReferenceForUnicodeAndOverlappingBands(){
+        val labels=listOf("Camera","camera tool","The camera","Камера","Камера Tool",
+            "Foo-Bar","foo bar","a/b","a.b","ＡＢＣ","abс","ёж","ь","ъ",
+            "🚀 alpha","Straße","e\u0301","é","a_b","...","")
+        val entries=labels.mapIndexed{i,label->
+            Entry("app:org.camera.$i",Kind.APP,label,Workspace.ROOT,i,i)
+        }
+        val aliases=entries.mapIndexed{i,e->
+            e.id to listOf(labels[(i+3)%labels.size],labels[(i+9)%labels.size],"camera","Камера")
+        }.toMap()
+        val queries=(labels+listOf("a","am","bar","-","/","_","kamera","rfvthf","org.camera","ё","🚀","z"))
+            .flatMap{listOf(it,it.uppercase(java.util.Locale.ROOT)," $it ")}.distinct()
+        for(extended in listOf(false,true)){
+            val ref=ReferenceSearchMatcher.prepare(entries,aliases,extended)
+            val actual=SearchMatcher.prepare(entries,aliases,extended)
+            for(q in queries)assertEquals("q=$q extended=$extended",ref.search(q),actual.search(q))
+        }
+    }
+
     @Test fun repeatedQueryTimingIsReportedWithoutHostDependentThreshold(){
         val queries=listOf("app","camera","tool","org.example","unknown")
         for(size in listOf(50,200,500,2000)){

@@ -16,9 +16,9 @@ object SearchMatcher {
         fun rank(q:String):Int?=when{
             text==q->0
             text.startsWith(q)->2
+            q !in text->null
             tokens.any{it.startsWith(q)}->3
-            q in text->4
-            else->null
+            else->4
         }
     }
     private fun term(s:String)=Term(s,s.split(words))
@@ -48,15 +48,28 @@ object SearchMatcher {
                 var best=Int.MAX_VALUE
                 fun accept(rank:Int?){if(rank!=null&&rank<best)best=rank}
                 accept(item.name.rank(q))
-                for(a in item.aliases)accept(a.rank(q)?.let{if(it==0)1 else it+1})
-                if(extended){
+                // Each later rank band is strictly weaker than the preceding one.
+                // Exact label (0) and exact alias (1) cannot be improved by aliases.
+                if(best>1)for(a in item.aliases){
+                    accept(a.rank(q)?.let{if(it==0)1 else it+1})
+                    if(best==1)break
+                }
+                if(extended&&best>=10){
                     for(v in alternate){
                         accept(item.name.rank(v)?.plus(10))
-                        for(a in item.aliases)accept(a.rank(v)?.plus(10))
+                        if(best==10)break
+                        for(a in item.aliases){
+                            accept(a.rank(v)?.plus(10))
+                            if(best==10)break
+                        }
+                        if(best==10)break
                     }
-                    if(latinQuery.isNotEmpty())for(a in item.latin)accept(a.rank(latinQuery)?.plus(20))
+                    if(best>=20&&latinQuery.isNotEmpty())for(a in item.latin){
+                        accept(a.rank(latinQuery)?.plus(20))
+                        if(best==20)break
+                    }
                 }
-                if(q.length>=2)accept(item.pkg?.rank(q)?.plus(30))
+                if(best>=30&&q.length>=2)accept(item.pkg?.rank(q)?.plus(30))
                 if(best!=Int.MAX_VALUE){
                     val bucket=buckets[best] ?: ArrayList<Entry>().also{buckets[best]=it}
                     bucket.add(item.entry)

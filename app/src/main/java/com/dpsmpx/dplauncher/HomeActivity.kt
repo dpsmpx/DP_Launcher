@@ -1037,7 +1037,7 @@ class HomeActivity : Activity() {
                         val e=item.entry
                         val row=convertView as? LinearLayout ?: LinearLayout(this@HomeActivity).apply{
                             orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL
-                            minHeight=dp(48)
+                            minimumHeight=dp(48)
                             addView(BadgeIcon(e),LinearLayout.LayoutParams(dp(42),dp(42)))
                             addView(text(""),LinearLayout.LayoutParams(0,-2,1f))
                         }
