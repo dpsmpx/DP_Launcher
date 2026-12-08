@@ -318,7 +318,7 @@ class HomeActivity : Activity() {
     } }
     override fun onNewIntent(intent:Intent){super.onNewIntent(intent); if(!loadFailed){clearGesture(); currentFolder=Workspace.ROOT; searching=false; settings=false; render();receivePin(intent) }}
     override fun onPause(){ updateResumed=false;cancelContactSearch();clearGesture(); super.onPause() }
-    override fun onDestroy(){ videoConversion?.close();videoConversion=null; if(profileReceiverRegistered)unregisterReceiver(profileReceiver); NotificationBadges.unobserve(badgeObserver); if(Build.VERSION.SDK_INT>=33)platformBack?.let{onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it)}; handler.removeCallbacksAndMessages(null); if(callbackRegistered){launcher.unregisterCallback(callback);prefs.unregisterOnSharedPreferenceChangeListener(backupSettingsListener)}; worker.shutdownNow(); contactWorker.shutdownNow(); documentWorker.shutdownNow();updateWorker.shutdownNow(); super.onDestroy() }
+    override fun onDestroy(){ cancelContactSearch();videoConversion?.close();videoConversion=null; if(profileReceiverRegistered)unregisterReceiver(profileReceiver); NotificationBadges.unobserve(badgeObserver); if(Build.VERSION.SDK_INT>=33)platformBack?.let{onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it)}; handler.removeCallbacksAndMessages(null); if(callbackRegistered){launcher.unregisterCallback(callback);prefs.unregisterOnSharedPreferenceChangeListener(backupSettingsListener)}; worker.shutdownNow(); contactWorker.shutdownNow(); documentWorker.shutdownNow();updateWorker.shutdownNow(); super.onDestroy() }
     private fun category(info:LauncherActivityInfo):String?=when(info.applicationInfo.category){
         ApplicationInfo.CATEGORY_GAME -> getString(R.string.games)
         ApplicationInfo.CATEGORY_AUDIO,ApplicationInfo.CATEGORY_VIDEO,ApplicationInfo.CATEGORY_IMAGE -> getString(R.string.media)
@@ -875,6 +875,7 @@ class HomeActivity : Activity() {
         var contactRows=emptyList<SearchRow>()
         var webRows=emptyList<SearchRow>()
         var rows=emptyList<SearchRow>()
+        var contactsLoading=false
         val adapter=object:BaseAdapter(){
             override fun getCount()=rows.size
             override fun getItem(position:Int):SearchRow=rows[position]
@@ -949,7 +950,7 @@ class HomeActivity : Activity() {
         fun update(q:String){
             val started=SystemClock.elapsedRealtime()
             cancelContactSearch()
-            localRows=emptyList();contactRows=emptyList();webRows=emptyList()
+            localRows=emptyList();contactRows=emptyList();webRows=emptyList();contactsLoading=false
             if(q.isBlank()){
                 val mode=runCatching{EmptySearch.valueOf(prefs.getString("emptySearch","HISTORY") ?: "HISTORY")}.getOrDefault(EmptySearch.HISTORY)
                 if(mode==EmptySearch.HISTORY)localRows=history().map{SearchRow.History(it)}
@@ -961,6 +962,7 @@ class HomeActivity : Activity() {
                 }
                 if(contactsEnabled()&&ContactSearch.allowed(this)&&q.trim().length>=2){
                     val signal=android.os.CancellationSignal()
+                    contactsLoading=true
                     contactSignal=signal
                     val job=Runnable{
                         contactPending=null
@@ -970,6 +972,7 @@ class HomeActivity : Activity() {
                             handler.post{
                                 if(!signal.isCanceled&&contactSignal===signal&&searching&&field.isAttachedToWindow&&
                                     field.text.toString()==q&&contactsEnabled()&&ContactSearch.allowed(this)){
+                                    contactsLoading=false
                                     contactRows=found.map{SearchRow.Contact(it)};publish()
                                 }
                             }
@@ -987,8 +990,16 @@ class HomeActivity : Activity() {
         field.setOnEditorActionListener{_,action,event->
             val enter=event?.keyCode==KeyEvent.KEYCODE_ENTER&&event.action==KeyEvent.ACTION_UP
             if(action==android.view.inputmethod.EditorInfo.IME_ACTION_GO||enter){
-                val target=localRows.firstOrNull{it is SearchRow.App} ?: contactRows.firstOrNull{it is SearchRow.Contact} ?: webRows.firstOrNull()
-                target?.let{openRow(it);true} ?: false
+                val target=localRows.firstOrNull{it is SearchRow.App} ?: contactRows.firstOrNull{it is SearchRow.Contact}
+                // Do not turn a potentially private name or phone query into a web request
+                // just because the asynchronous provider has not returned yet.
+                if(target!=null){openRow(target);true}
+                else if(contactsLoading)true
+                else if(contactsEnabled()){
+                    // With contacts enabled, only a deliberate web-row tap sends the query.
+                    // Explicit typed URLs can still be opened directly.
+                    webRows.filterIsInstance<SearchRow.Web>().firstOrNull{it.direct}?.let{openRow(it);true} ?: true
+                }else webRows.firstOrNull()?.let{openRow(it);true} ?: false
             }else false
         }
         field.addTextChangedListener(object:TextWatcher{

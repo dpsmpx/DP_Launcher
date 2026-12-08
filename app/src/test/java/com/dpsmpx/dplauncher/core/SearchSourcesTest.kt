@@ -18,6 +18,31 @@ class SearchSourcesTest{
         assertNull(SearchSources.rank(hit,""))
         assertNull(SearchSources.rank(hit,"ь"))
     }
+    @Test fun boundedTopResultsMatchFullReferenceForLargeBook(){
+        val input=(0 until 20_000).map{i->
+            val name=if(i%3==0)"Иван" else if(i%3==1)"Иван Петров "+i else "Петров Иван "+i
+            PhoneHit(name,"+1202555"+(i%10000).toString().padStart(4,'0'))
+        } + listOf(PhoneHit("Иван","+1 202 555 0000"),PhoneHit("Иван","+12025550000"))
+        val prepared=SearchSources.prepare("иван")
+        val expected=input.mapNotNull{hit->
+            val rank=prepared.rank(hit) ?: return@mapNotNull null
+            val number=SearchSources.dialNumber(hit.number) ?: return@mapNotNull null
+            Triple(rank,hit,number)
+        }.sortedWith(compareBy<Triple<Int,PhoneHit,String>>({it.first},{it.second.name},{it.second.number}))
+            .distinctBy{it.second.name to it.third}.take(30).map{it.second}
+        val top=SearchSources.TopContacts("иван")
+        for(hit in input.asReversed())top.offer(hit)
+        assertEquals(30,top.results().size)
+        assertEquals(expected,top.results())
+    }
+    @Test fun exactPhoneIsPrioritizedAndDuplicateFormattingIsDeterministic(){
+        val top=SearchSources.TopContacts("2025550107",2)
+        top.offer(PhoneHit("B","+12025550107"))
+        top.offer(PhoneHit("A","2025550107"))
+        top.offer(PhoneHit("B","+1 202 555 0107"))
+        top.offer(PhoneHit("C","+12025550107"))
+        assertEquals(listOf(PhoneHit("A","2025550107"),PhoneHit("B","+1 202 555 0107")),top.results())
+    }
     @Test fun dialOnlyOrdinaryNumbers(){
         assertEquals("+79991234567",SearchSources.dialNumber("+7 (999) 123-45-67"))
         for(input in listOf("*100#","12;3","123,45","tel:123","1+23","++123",""))assertNull(SearchSources.dialNumber(input))

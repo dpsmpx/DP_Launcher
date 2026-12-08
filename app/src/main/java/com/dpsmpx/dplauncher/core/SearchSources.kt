@@ -7,27 +7,66 @@ import java.net.URLEncoder
 internal data class PhoneHit(val name:String,val number:String)
 internal object SearchSources{
     private fun digits(s:String)=s.filter{it in '0'..'9'}
-    fun rank(hit:PhoneHit,query:String):Int?{
-        val q=SearchMatcher.normalize(query)
-        if(q.isBlank())return null
-        val name=SearchMatcher.normalize(hit.name)
-        val phoneQuery=digits(q)
-        val latinQuery=SearchMatcher.latin(q)
-        val terms=q.split(Regex("\\s+")).filter{it.isNotBlank()}
-        val nameTerms=name.split(Regex("[^\\p{L}\\p{N}]+"))
-        val latinNameTerms=nameTerms.map{SearchMatcher.latin(it)}
-        val number=digits(hit.number)
-        return when{
-            name==q->0
-            name.startsWith(q)->1
-            q in name->2
-            phoneQuery.length>=2&&q.all{it in "0123456789+()- ."}&&number==phoneQuery->0
-            terms.size>1&&terms.all{term->nameTerms.any{it.startsWith(term)}}->2
-            latinQuery.isNotBlank()&&SearchMatcher.latin(name).contains(latinQuery)->3
-            terms.size>1&&terms.all{term->SearchMatcher.latin(term).let{latin->latin.isNotBlank()&&latinNameTerms.any{it.startsWith(latin)}}}->3
-            phoneQuery.length>=2&&q.all{it in "0123456789+()- ."}&&number.contains(phoneQuery)->4
-            else->null
+    private val spaces=Regex("\\s+")
+    private val words=Regex("[^\\p{L}\\p{N}]+")
+    /** Prepare the query once, not once for every phone row. */
+    class Prepared internal constructor(query:String){
+        private val q=SearchMatcher.normalize(query)
+        private val phoneQuery=digits(q)
+        private val phoneSearch=phoneQuery.length>=2&&q.all{it in "0123456789+()- ."}
+        private val latinQuery=SearchMatcher.latin(q)
+        private val terms=q.split(spaces).filter{it.isNotBlank()}
+        private val latinTerms=terms.map{SearchMatcher.latin(it)}
+        fun rank(hit:PhoneHit):Int?{
+            if(q.isBlank())return null
+            val name=SearchMatcher.normalize(hit.name)
+            if(name==q)return 0
+            if(phoneSearch&&digits(hit.number)==phoneQuery)return 0
+            if(name.startsWith(q))return 1
+            if(q in name)return 2
+            val nameTerms=if(terms.size>1)name.split(words) else emptyList()
+            if(terms.size>1&&terms.all{term->nameTerms.any{it.startsWith(term)}})return 2
+            if(latinQuery.isNotBlank()&&SearchMatcher.latin(name).contains(latinQuery))return 3
+            if(terms.size>1&&latinTerms.all{it.isNotBlank()}){
+                val latinNameTerms=nameTerms.map{SearchMatcher.latin(it)}
+                if(latinTerms.all{term->latinNameTerms.any{it.startsWith(term)}})return 3
+            }
+            if(phoneSearch&&digits(hit.number).contains(phoneQuery))return 4
+            return null
         }
+    }
+    fun prepare(query:String)=Prepared(query)
+    fun rank(hit:PhoneHit,query:String)=prepare(query).rank(hit)
+
+    /** The result buffer never exceeds the display limit, including duplicate handling.
+     * Ordering is deterministic even when a provider returns the same number in several formats.
+     */
+    class TopContacts(query:String,private val limit:Int=30){
+        private data class Ranked(val rank:Int,val hit:PhoneHit,val number:String)
+        private val prepared=prepare(query)
+        private val order=compareBy<Ranked>({it.rank},{it.hit.name},{it.hit.number})
+        private val top=java.util.TreeSet(order)
+        private val byKey=HashMap<Pair<String,String>,Ranked>()
+        init{require(limit in 1..100)}
+        fun offer(hit:PhoneHit){
+            val normalizedNumber=dialNumber(hit.number) ?: return
+            val rank=prepared.rank(hit) ?: return
+            val key=hit.name to normalizedNumber
+            val candidate=Ranked(rank,hit,normalizedNumber)
+            val old=byKey[key]
+            if(old!=null){
+                if(order.compare(candidate,old)>=0)return
+                top.remove(old)
+            }else if(top.size==limit){
+                val worst=top.last()
+                if(order.compare(candidate,worst)>=0)return
+                top.remove(worst)
+                byKey.remove(worst.hit.name to worst.number)
+            }
+            top.add(candidate)
+            byKey[key]=candidate
+        }
+        fun results()=top.map{it.hit}
     }
     fun dialNumber(number:String):String?{
         val raw=number.trim()
