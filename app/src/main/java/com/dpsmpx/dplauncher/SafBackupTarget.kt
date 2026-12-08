@@ -49,18 +49,21 @@ class SafBackupTarget(private val context:Context,private val tree:Uri){
         val id=folder(false) ?: return emptyList()
         val candidates=children(id).filter{it.mime!=Document.MIME_TYPE_DIR&&BackupNames.owned(it.name)}
         val unique=BackupNames.listed(candidates.map{it.name}).toSet()
-        return candidates.filter{it.name in unique}.sortedByDescending{it.name}.map{Copy(it.id,it.name)}
+        val idCounts=candidates.groupingBy{it.id}.eachCount()
+        return candidates.filter{it.name in unique&&idCounts[it.id]==1}.sortedByDescending{it.name}.map{Copy(it.id,it.name)}
     }
     fun read(copy:Copy):String{
         require(copies().any{it==copy}){"Backup is no longer available"}
         val raw=BackupDocuments(context,WorkspaceStore(context)).read(document(copy.id))
         require(BackupCrypto.encrypted(raw)==copy.encrypted){"Backup format mismatch"}
+        if(!copy.encrypted)BackupDocuments(context,WorkspaceStore(context)).decode(raw)
         return raw
     }
     fun write(data:String,encrypted:Boolean,keep:Int,stopped:()->Boolean){
         requireGrant(true)
         val bytes=data.toByteArray(Charsets.UTF_8)
         require(bytes.size<=BackupTreeWriter.MAX_BYTES&&BackupCrypto.encrypted(data)==encrypted)
+        if(!encrypted)BackupDocuments(context,WorkspaceStore(context)).decode(data)
         check(!stopped())
         val folderId=checkNotNull(folder(true))
         val backend=object:BackupTreeWriter.Backend{

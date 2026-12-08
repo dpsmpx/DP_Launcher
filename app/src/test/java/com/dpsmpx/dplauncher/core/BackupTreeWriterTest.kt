@@ -18,9 +18,19 @@ class BackupTreeWriterTest{
         var failRename=false
         var renamed=false
         var duplicateRename=false
+        var reusedCreate:String?=null
+        var reusedRename:String?=null
+        var loseFinalOnList=false
+        var listsAfterRename=0
         val deleted=mutableListOf<String>()
-        override fun list()=docs.map{(id,d)->BackupTreeWriter.Item(id,d.name)}
+        override fun list():List<BackupTreeWriter.Item>{
+            if(renamed&&loseFinalOnList&&++listsAfterRename==2){
+                docs.entries.removeAll{it.value.name=="dp-launcher-1700000000000-12345678-1234-1234-1234-123456789abc.json"}
+            }
+            return docs.map{(id,d)->BackupTreeWriter.Item(id,d.name)}
+        }
         override fun create(name:String):String{
+            reusedCreate?.let{return it}
             val id="id"+(++seq)
             docs[id]=Doc(name,byteArrayOf())
             return id
@@ -31,6 +41,7 @@ class BackupTreeWriterTest{
         override fun input(id:String):InputStream=ByteArrayInputStream(docs.getValue(id).bytes)
         override fun rename(id:String,name:String):String{
             check(!failRename)
+            reusedRename?.let{return it}
             val doc=docs.remove(id)!!
             val next="id"+(++seq)
             doc.name=name
@@ -83,6 +94,27 @@ class BackupTreeWriterTest{
         val tree=Tree();val old=tree.add(name(1699999999999L),"old")
         assertTrue(runCatching{write(tree,stopped={tree.renamed})}.isFailure)
         assertEquals(setOf(old),tree.docs.keys)
+    }
+    @Test fun reusedCreateIdNeverOverwritesOrDeletesOldCopy(){
+        val tree=Tree();val old=tree.add(name(1699999999999L),"old")
+        tree.reusedCreate=old
+        assertTrue(runCatching{write(tree)}.isFailure)
+        assertEquals("old",String(tree.docs.getValue(old).bytes))
+        assertTrue(tree.deleted.isEmpty())
+    }
+    @Test fun reusedRenameIdNeverDeletesOldCopy(){
+        val tree=Tree();val old=tree.add(name(1699999999999L),"old")
+        tree.reusedRename=old
+        assertTrue(runCatching{write(tree)}.isFailure)
+        assertEquals("old",String(tree.docs.getValue(old).bytes))
+        assertTrue(tree.deleted.isEmpty())
+    }
+    @Test fun missingVerifiedCopyStopsRetention(){
+        val tree=Tree();val old=tree.add(name(1699999999999L),"old")
+        tree.loseFinalOnList=true
+        assertTrue(runCatching{write(tree)}.isFailure)
+        assertTrue(old in tree.docs)
+        assertTrue(tree.deleted.isEmpty())
     }
     @Test fun duplicateOldNamesAreNeverDeleted(){
         val tree=Tree()

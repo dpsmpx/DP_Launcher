@@ -39,17 +39,26 @@ object BackupTreeWriter{
         check(!stopped())
         val name="dp-launcher-"+now+"-"+uuid+if(encrypted)".dpb" else ".json"
         val temporary="dp-launcher-incomplete-"+uuid+".tmp"
-        require(backend.list().none{it.name==name||it.name==temporary})
+        val before=backend.list()
+        require(before.none{it.name==name||it.name==temporary})
+        val existingIds=before.mapTo(hashSetOf()){it.id}
         val temp=backend.create(temporary)
+        // A broken provider can return an existing document ID from create().
+        // Never open or delete such a document even if the returned name is plausible.
+        check(temp !in existingIds){"Provider reused existing document ID"}
         var renamedId:String?=null
         var verified=false
+        fun unique(items:List<Item>,id:String,expected:String)=
+            items.filter{it.id==id||it.name==expected}.singleOrNull()==Item(id,expected)
         try{
+            check(unique(backend.list(),temp,temporary)&&!stopped())
             backend.output(temp).use{it.write(bytes)}
             check(matches(backend,temp,bytes,stopped)&&!stopped())
             val finalId=backend.rename(temp,name)
             renamedId=finalId
+            check(finalId !in existingIds){"Provider reused existing document ID on rename"}
             val saved=backend.list()
-            check(saved.count{it.name==name}==1&&saved.count{it.id==finalId}==1&&saved.any{it.id==finalId&&it.name==name})
+            check(unique(saved,finalId,name))
             check(matches(backend,finalId,bytes,stopped)&&!stopped())
             verified=true
             val expired=BackupNames.expiredKeeping(saved.map{it.name},keep,name).toSet()
@@ -57,8 +66,10 @@ object BackupTreeWriter{
                 if(child.id!=finalId&&child.name in expired){
                     check(!stopped())
                     // Revalidate before deletion; never delete ambiguous names or changed IDs.
-                    val current=backend.list().filter{it.name==child.name||it.id==child.id}
-                    if(current.singleOrNull()==child)check(backend.delete(child.id))
+                    val current=backend.list()
+                    // If the new copy disappeared or became ambiguous, do not rotate old copies.
+                    check(unique(current,finalId,name))
+                    if(unique(current,child.id,child.name))check(backend.delete(child.id))
                 }
             }
         }finally{
@@ -67,11 +78,9 @@ object BackupTreeWriter{
             if(!verified)runCatching{
                 val id=renamedId
                 if(id==null){
-                    val match=backend.list().filter{it.id==temp&&it.name==temporary}
-                    if(match.size==1)backend.delete(temp)
-                }else{
-                    val match=backend.list().filter{it.id==id||it.name==name}
-                    if(match.singleOrNull()==Item(id,name))backend.delete(id)
+                    if(unique(backend.list(),temp,temporary))backend.delete(temp)
+                }else if(id !in existingIds){
+                    if(unique(backend.list(),id,name))backend.delete(id)
                 }
             }
         }

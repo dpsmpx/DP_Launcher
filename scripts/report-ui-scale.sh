@@ -15,5 +15,6 @@ if grep -q 'entries=2000 query_samples=' "$out/ui-scale.txt"; then
         echo '~~~'
     } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
 else
+    grep -E 'list_state|grid_state' "$out/ui-scale.txt" || true
     echo '::warning::UI scale timing record unavailable; see ui-scale.txt'
 fi

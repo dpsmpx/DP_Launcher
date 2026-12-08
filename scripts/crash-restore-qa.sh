@@ -43,7 +43,7 @@ for stage in before-prefs after-prefs; do
     fi
     timeout 120s adb shell am instrument -w -r -e class "$probe" -e dpDisposable true -e dpCrashPhase verify -e dpCrashStage "$stage" "$runner" | tr -d '\r' | tee "$out/$stage-verify.txt"
     grep -Fq 'OK (1 test)' "$out/$stage-verify.txt"
-    adb shell run-as "$pkg" test ! -e "$marker"
+    adb shell run-as "$pkg" sh -c "'test ! -e $marker'"
     echo "Crash restore $stage passed (terminated PID $pid)" | tee -a "$out/summary.txt"
 done
 if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then cat "$out/summary.txt" >> "$GITHUB_STEP_SUMMARY"; fi

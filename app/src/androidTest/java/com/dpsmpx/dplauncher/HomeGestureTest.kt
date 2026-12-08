@@ -352,11 +352,7 @@ class HomeGestureTest{
                     val list=activity.findViewById<ListView>(R.id.search_results)
                     list.isLaidOut&&!list.isLayoutRequested&&list.childCount in 1 until 2000&&list.adapter.count==2000
                 }
-                inst.runOnMainSync{
-                    val list=activity.findViewById<ListView>(R.id.search_results)
-                    // Explicit top-offset selection works in both touch and non-touch mode.
-                    list.setSelectionFromTop(1999,0)
-                }
+                var lastPositionRequest=0L
                 var listState=""
                 try{
                     await("Large result list scrolls without materializing all rows"){
@@ -364,9 +360,17 @@ class HomeGestureTest{
                         listChildren=list.childCount
                         val lastIndex=1999-list.firstVisiblePosition
                         val last=if(lastIndex in 0 until list.childCount)list.getChildAt(lastIndex)else null
-                        listState="first=${list.firstVisiblePosition} last=${list.lastVisiblePosition} children=$listChildren count=${list.adapter.count} layoutRequested=${list.isLayoutRequested}"
-                        list.lastVisiblePosition==1999&&listChildren in 1 until 2000&&
+                        val reached=list.lastVisiblePosition==1999&&listChildren in 1 until 2000&&
                             last!=null&&findText(last,name(1999))!=null
+                        listState="first=${list.firstVisiblePosition} last=${list.lastVisiblePosition} children=$listChildren count=${list.adapter.count} height=${list.height} layoutRequested=${list.isLayoutRequested} touchMode=${list.isInTouchMode} bound=${last!=null&&findText(last,name(1999))!=null}"
+                        // IME/insets and the async catalog refresh may replace a pending layout.
+                        // Reissue only on a settled list, with time for the requested layout to run.
+                        val now=SystemClock.uptimeMillis()
+                        if(!reached&&list.adapter.count==2000&&list.height>0&&!list.isLayoutRequested&&now-lastPositionRequest>=500L){
+                            lastPositionRequest=now
+                            list.setSelectionFromTop(1999,0)
+                        }
+                        reached
                     }
                 }finally{
                     android.util.Log.i("DPLauncherScale","list_state $listState")
