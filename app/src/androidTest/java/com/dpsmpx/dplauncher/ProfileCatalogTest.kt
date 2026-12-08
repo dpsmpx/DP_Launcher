@@ -1,0 +1,28 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package com.dpsmpx.dplauncher
+
+import android.content.pm.LauncherApps
+import android.os.Process
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.dpsmpx.dplauncher.core.ProfileIdentity
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class ProfileCatalogTest{
+    @Test fun personalScanGroupsLaunchableActivitiesInStableOrder(){
+        val context=InstrumentationRegistry.getInstrumentation().targetContext
+        val launcher=context.getSystemService(LauncherApps::class.java)
+        val user=Process.myUserHandle()
+        val reference=launcher.getActivityList(null,user)
+            .filter{it.user==user&&it.componentName.packageName!=context.packageName}
+            .groupBy{ProfileIdentity.PERSONAL+it.componentName.packageName}
+            .mapValues{(_,items)->items.map{it.componentName.className}.sorted()}
+        val scan=ProfileCatalog(context,launcher).scan(false)
+        assertEquals(reference,scan.apps.mapValues{(_,items)->items.map{it.componentName.className}})
+        assertTrue(scan.authoritativeScopes.all{it==ProfileIdentity.PERSONAL})
+        assertFalse(scan.apps.keys.any{it==ProfileIdentity.PERSONAL+context.packageName})
+    }
+}

@@ -74,6 +74,14 @@ def startup_phases(text):
     return [tuple(map(int, match.groups())) for match in pattern.finditer(text)]
 
 
+def catalog_phases(text):
+    pattern = re.compile(
+        r"catalog_pack_ms=(\d+) catalog_scan_ms=(\d+) catalog_metadata_ms=(\d+) "
+        r"catalog_usage_ms=(\d+) catalog_ui_queue_ms=(\d+)(?:\s|$)"
+    )
+    return [tuple(map(int, match.groups())) for match in pattern.finditer(text)]
+
+
 def rows(directory, filename):
     with (directory / filename).open(newline="") as stream:
         return list(csv.DictReader(stream))
@@ -98,7 +106,9 @@ def summarize(directory):
     memory = (directory / "meminfo.txt").read_text()
     pss = total_pss(memory)
     phases_file = directory / "startup-phases.txt"
-    phases = startup_phases(phases_file.read_text()) if phases_file.exists() else []
+    phase_text = phases_file.read_text() if phases_file.exists() else ""
+    phases = startup_phases(phase_text)
+    catalog = catalog_phases(phase_text)
     result = [
         stats("Emulator cold activity launch (am start -W TotalTime)", cold_ms),
         stats(f"Activity creation to ready pre-draw ({len(ready)}/{len(cold)})", ready),
@@ -118,6 +128,11 @@ def summarize(directory):
         for index, label in enumerate(labels):
             result.append(stats(label, [row[index] for row in phases]))
         result.append("Startup phase durations are diagnostic, not an additive decomposition of total launch time.")
+    if catalog:
+        labels = ("Icon pack loading", "LauncherApps scan/grouping", "Application metadata",
+                  "Usage statistics", "Catalog UI queue")
+        for index, label in enumerate(labels):
+            result.append(stats(label, [row[index] for row in catalog]))
     result.append("Foreground return does not prove Activity reuse. Pre-draw is not frame presentation; "
                   "gfxinfo samples are retained frame history, not every produced frame. "
                   "Five launch samples give descriptive diagnostics, not a reliable population p95. "

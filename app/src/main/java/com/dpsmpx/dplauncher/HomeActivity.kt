@@ -76,6 +76,7 @@ class HomeActivity : Activity() {
     private var startupCatalogMs=0L
     private var startupReconcileMs=0L
     private var startupRenderMs=0L
+    private var startupCatalogDetail=LongArray(5)
     private var firstReadyMs:Long?=null
     private val profileCatalog by lazy{ProfileCatalog(this,launcher)}
     private var scanScopes=emptySet<String>()
@@ -323,15 +324,6 @@ class HomeActivity : Activity() {
             return
         }
         startupStorageMs=SystemClock.elapsedRealtime()-storageStart
-        val initialUiStart=SystemClock.elapsedRealtime()
-        widgetShelf.recover(state?.getInt("pendingWidgetId",-1) ?: -1)
-        applyOrientation()
-        if(state?.getBoolean("searchOpen")==true)search(
-            state.getString("searchQuery").orEmpty(),
-            state.getInt("searchSelectionStart",-1),
-            state.getInt("searchSelectionEnd",-1)
-        ) else render()
-        startupInitialUiMs=SystemClock.elapsedRealtime()-initialUiStart
         launcher.registerCallback(callback)
         prefs.registerOnSharedPreferenceChangeListener(backupSettingsListener)
         callbackRegistered=true
@@ -346,7 +338,19 @@ class HomeActivity : Activity() {
         else registerReceiver(profileReceiver,profileFilter)
         profileReceiverRegistered=true
         NotificationBadges.observe(badgeObserver)
+        // The recovered settings and package callbacks are already in place.
+        // The worker can scan while the main thread builds the first frame;
+        // its UI completion is posted and cannot run before onCreate returns.
         refresh()
+        val initialUiStart=SystemClock.elapsedRealtime()
+        widgetShelf.recover(state?.getInt("pendingWidgetId",-1) ?: -1)
+        applyOrientation()
+        if(state?.getBoolean("searchOpen")==true)search(
+            state.getString("searchQuery").orEmpty(),
+            state.getInt("searchSelectionStart",-1),
+            state.getInt("searchSelectionEnd",-1)
+        ) else render()
+        startupInitialUiMs=SystemClock.elapsedRealtime()-initialUiStart
         receivePin(intent)
         runCatching{AutoBackup.schedule(this)}
     }
@@ -421,6 +425,7 @@ class HomeActivity : Activity() {
         val previousOverrides=individualIcons
         val previousIndividualPacks=individualPacks
         worker.execute {
+            val workerStart=SystemClock.elapsedRealtime()
             val nextPack=if(reloadPack)IconPack.load(this,packId) else previousPack
             val overrides=runCatching{IconOverrideCodec.decode(rawOverrides)}.getOrDefault(emptyMap())
             val packs=if(forced||reloadPack||overrides!=previousOverrides){
@@ -429,9 +434,12 @@ class HomeActivity : Activity() {
                     loadedPack?.let{pkg to it}
                 }.toMap()
             }else previousIndividualPacks
+            val packEnd=SystemClock.elapsedRealtime()
+            var scanEnd=packEnd
             val allowUsage=prefs.getBoolean("systemUsage",false)
             val loaded=runCatching {
                 val scan=profileCatalog.scan(includeProfiles)
+                scanEnd=SystemClock.elapsedRealtime()
                 val metadata=scan.apps.map{(id,a)->
                     val info=a.first()
                     val label=runCatching{info.label.toString()}.getOrDefault(info.componentName.packageName)
@@ -439,7 +447,9 @@ class HomeActivity : Activity() {
                 }
                 scan to metadata
             }
+            val metadataEnd=SystemClock.elapsedRealtime()
             val usage=if(allowUsage)runCatching{systemUsage.read(loaded.getOrNull()?.first?.apps?.keys?.filter{!ProfileIdentity.secondary(it)}?.toSet() ?: emptySet())}.getOrDefault(emptyMap())else emptyMap()
+            val workerEnd=SystemClock.elapsedRealtime()
             runOnUiThread {
                 refreshing=false
                 if(isDestroyed||loadFailed||!callbackRegistered)return@runOnUiThread
@@ -451,7 +461,11 @@ class HomeActivity : Activity() {
                     if(forced||overrides!=individualIcons){iconCache.evictAll()}
                     individualIcons=overrides;individualPacks=packs
                     val reconcileStart=SystemClock.elapsedRealtime()
-                    if(!ready)startupCatalogMs=reconcileStart-scanStart
+                    if(!ready){
+                        startupCatalogMs=reconcileStart-scanStart
+                        startupCatalogDetail=longArrayOf(packEnd-workerStart,scanEnd-packEnd,
+                            metadataEnd-scanEnd,workerEnd-metadataEnd,reconcileStart-workerEnd)
+                    }
                     val next=scanned.apps
                     val oldVisible=workspace.visibleProfileApps
                     scanScopes=scanned.authoritativeScopes
@@ -805,6 +819,7 @@ class HomeActivity : Activity() {
                 if(frameRoot===root&&ready&&!searching&&!settings&&currentFolder==Workspace.ROOT&&firstReadyMs==null){
                     firstReadyMs=SystemClock.elapsedRealtime()-activityCreatedAt
                     android.util.Log.i("DPLauncherPerf","startup_storage_ms=$startupStorageMs startup_initial_ui_ms=$startupInitialUiMs startup_catalog_ms=$startupCatalogMs startup_reconcile_ms=$startupReconcileMs startup_render_ms=$startupRenderMs ready_pre_draw_ms=$firstReadyMs")
+                    android.util.Log.i("DPLauncherPerf","catalog_pack_ms=${startupCatalogDetail[0]} catalog_scan_ms=${startupCatalogDetail[1]} catalog_metadata_ms=${startupCatalogDetail[2]} catalog_usage_ms=${startupCatalogDetail[3]} catalog_ui_queue_ms=${startupCatalogDetail[4]}")
                     reportFullyDrawn()
                 }
                 return true

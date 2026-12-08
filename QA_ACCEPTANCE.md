@@ -2,9 +2,9 @@
 
 ## Последний подтверждённый baseline
 
-Коммит [cdfcd1b](https://github.com/dpsmpx/DP_Launcher/commit/cdfcd1b3a7d741fad7e58dec0f2b04f267e8334b), версия 0.1.1:
-[Android CI №100](https://github.com/dpsmpx/DP_Launcher/actions/runs/48151831817) — success;
-[Device QA №82](https://github.com/dpsmpx/DP_Launcher/actions/runs/48151831720) — success (API 26/35, по 79 тестов).
+Коммит [1bb7c39](https://github.com/dpsmpx/DP_Launcher/commit/1bb7c39b4ce47011a9a44789c230a553e79bca61), версия 0.1.1:
+[Android CI №101](https://github.com/dpsmpx/DP_Launcher/actions/runs/48153787776) — success;
+[Device QA №83](https://github.com/dpsmpx/DP_Launcher/actions/runs/48153787628) — success (API 26/35, по 79 тестов).
 Это подтверждённый baseline, не физическая приёмка и не подтверждение следующих изменений.
 
 ## Матрица остаточной приёмки
@@ -179,3 +179,7 @@ QA №81: первый широкий запрос 44442/44715 us, повтор�
 ## Фазы запуска и детализация памяти
 
 QA №82: broad first 45814/17917 us, repeat 6711/3495 us; exact p95 22308/11036 us; PSS 46005/85123 KiB; cold launch p95 591/583 ms и retained PID 103/71 ms. Новая диагностика сохраняет startup-phases.txt для пяти холодных запусков (по PID), отдельно публикует длительности recovery/load, initial UI, catalog+queue, reconciliation и render; это не аддитивная декомпозиция TotalTime. App Summary PSS по категориям извлекается из dumpsys meminfo; при отсутствии секции метрики не выдумываются. Python tests покрывают парсинг и пропуски. Workspace кеширует неизменяемые снимки полного каталога и удалённых записей; тест проверяет reuse, невозможность мутации, сохранение старых снимков и обновление после commit. Новый CI ожидается; физическая приёмка и снижение памяти не подтверждены.
+
+## Каталог: перекрытие запуска и профилирование
+
+QA №83: median catalog+queue 169/377 ms (API26/35), ready pre-draw 227/498 ms, cold p95 360/687 ms, retained PID p95 87/133 ms, broad first 37694/32770 us; API35 System PSS 51966 KiB из 90962, Java Heap 12028 KiB (снимок после foreground return). Home начинает scan раньше, после recovery и регистрации callbacks, пока main thread строит initial UI; completion на UI thread проверяет актуальность как прежде. ProfileCatalog группирует за один проход, сортирует только multi-activity пакеты; сохраняет фильтры, порядок и authoritative scopes. Android test сравнивает personal scan с исходной группировкой на устройстве. Дополнительные метрики catalog_pack/scan/metadata/usage/ui_queue_ms сохраняются по PID и публикуются, Python test проверяет парсер. Новый CI ожидается; перекрывающиеся фазы не суммировать, ускорение не доказано. Физические профили и HyperOS отдельно.

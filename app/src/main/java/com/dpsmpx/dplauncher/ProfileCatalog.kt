@@ -31,9 +31,15 @@ class ProfileCatalog(private val context:Context,private val launcher:LauncherAp
             val scope=scope(user) ?: continue
             if(user!=own&&!runCatching{!users.isQuietModeEnabled(user)&&users.isUserUnlocked(user)}.getOrDefault(false))continue
             val list=runCatching{launcher.getActivityList(null,user)}.getOrNull() ?: continue
-            val grouped=list.filter{it.user==user&&it.componentName.packageName!=context.packageName}
-                .groupBy{scope+it.componentName.packageName}
-                .mapValues{(_,items)->items.sortedBy{it.componentName.className}}
+            val grouped=linkedMapOf<String,MutableList<LauncherActivityInfo>>()
+            for(info in list){
+                if(info.user!=user)continue
+                val pkg=info.componentName.packageName
+                if(pkg==context.packageName)continue
+                grouped.getOrPut(scope+pkg){ArrayList(1)}.add(info)
+            }
+            // Avoid intermediate filtered lists, copied groups and singleton sorts.
+            for(items in grouped.values)if(items.size>1)items.sortBy{it.componentName.className}
             // Empty results are not proof of mass uninstall.
             if(list.isNotEmpty())authoritative.add(scope)
             found.putAll(grouped)

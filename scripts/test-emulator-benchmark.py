@@ -42,6 +42,11 @@ FrameCompleted,Flags,IntendedVsync,
                   "startup_reconcile_ms=4 startup_render_ms=5 ready_pre_draw_ms=20\n"
                   "startup_storage_ms=broken\n")
         self.assertEqual([(1, 2, 3, 4, 5, 20)], benchmark.startup_phases(phases))
+        detail = ("catalog_pack_ms=0 catalog_scan_ms=123 catalog_metadata_ms=8 "
+                  "catalog_usage_ms=2 catalog_ui_queue_ms=5\n"
+                  "catalog_pack_ms=bad\n")
+        self.assertEqual([(0, 123, 8, 2, 5)], benchmark.catalog_phases(detail))
+        self.assertEqual([], benchmark.catalog_phases(phases))
 
     def test_summary_excludes_missing_and_restarted_returns(self):
         with tempfile.TemporaryDirectory() as temp:
