@@ -12,7 +12,10 @@ object SearchMatcher {
     fun latin(s:String)=buildString{normalize(s).forEach{append(translit[it] ?: it.toString())}}
     fun keyboard(s:String,from:String,to:String)=buildString{s.forEach{c->val i=from.indexOf(c);append(if(i>=0)to[i] else c)}}
     private val words=Regex("[^\\p{L}\\p{N}]+")
-    private data class Term(val text:String,val tokens:List<String>){
+    private class Term(val text:String){
+        // Most label prefixes never need token splitting. Publication keeps
+        // a Prepared index safe for independent readers of the same snapshot.
+        private val tokens by lazy(LazyThreadSafetyMode.PUBLICATION){text.split(words)}
         fun rank(q:String):Int?=when{
             text==q->0
             text.startsWith(q)->2
@@ -21,8 +24,16 @@ object SearchMatcher {
             else->4
         }
     }
-    private fun term(s:String)=Term(s,s.split(words))
-    private data class Indexed(val entry:Entry,val name:Term,val aliases:List<Term>,val latin:List<Term>,val pkg:Term?)
+    private fun term(s:String)=Term(s)
+    private class Indexed(val entry:Entry,val name:Term,val aliases:List<Term>,extended:Boolean,packageName:String?){
+        val latin:List<Term> by lazy(LazyThreadSafetyMode.PUBLICATION){
+            if(!extended)emptyList()else (listOf(name)+aliases).map{original->
+                val converted=SearchMatcher.latin(original.text)
+                if(converted==original.text)original else term(converted)
+            }
+        }
+        val pkg:Term? by lazy(LazyThreadSafetyMode.PUBLICATION){packageName?.let{term(normalize(it))}}
+    }
     class Prepared internal constructor(entries:List<Entry>,aliases:Map<String,List<String>>,private val extended:Boolean){
         private val index=entries.map{e->
             val name=term(normalize(e.label))
@@ -33,7 +44,7 @@ object SearchMatcher {
                 ProfileIdentity.secondary(e.id)->e.id.substringAfterLast(':')
                 else->null
             }
-            Indexed(e,name,a,if(extended)(listOf(name)+a).map{term(latin(it.text))}else emptyList(),pkg?.let{term(normalize(it))})
+            Indexed(e,name,a,extended,pkg)
         }.sortedWith(compareBy<Indexed>({it.name.text},{it.entry.id}))
         // Rank is bounded by the matching rules: direct/alias 0..5,
         // alternate keyboard 10..14, transliteration 20..24, package 30..34.

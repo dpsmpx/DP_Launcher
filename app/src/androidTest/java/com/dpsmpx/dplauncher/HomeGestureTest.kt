@@ -394,6 +394,7 @@ class HomeGestureTest{
             exercise(false){activity->
                 val samples=mutableListOf<Long>()
                 var broadQueryUs=0L
+                var warmBroadQueryUs=0L
                 var openFolderUs=0L
                 var listChildren=0
                 var gridChildren=0
@@ -404,6 +405,12 @@ class HomeGestureTest{
                     field.setText(prefix)
                     broadQueryUs=(SystemClock.elapsedRealtimeNanos()-start)/1000
                     assertEquals(2000,list.adapter.count)
+                    field.setText("")
+                    val warmStart=SystemClock.elapsedRealtimeNanos()
+                    field.setText(prefix)
+                    warmBroadQueryUs=(SystemClock.elapsedRealtimeNanos()-warmStart)/1000
+                    assertEquals(2000,list.adapter.count)
+                    android.util.Log.i("DPLauncherScale","broad_cold_us=$broadQueryUs broad_warm_us=$warmBroadQueryUs")
                 }
                 // notifyDataSetChanged and IME resizing schedule a new layout.
                 // Do not request the final position in the same event as setText.

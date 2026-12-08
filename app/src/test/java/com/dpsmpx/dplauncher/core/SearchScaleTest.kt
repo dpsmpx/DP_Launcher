@@ -48,6 +48,39 @@ class SearchScaleTest{
         }
     }
 
+    @Test fun deferredTermsKeepResultsIndependentOfQueryOrder(){
+        val entries=(0 until 500).map{i->
+            Entry("app:org.example.$i",Kind.APP,
+                if(i%2==0)"Camera Tool $i" else "Камера инструмент $i",Workspace.ROOT,i,i)
+        }
+        val aliases=entries.filterIndexed{i,_->i%7==0}.associate{it.id to listOf("Консоль tool","Tool alias")}
+        val queries=listOf("camera","tool","камера","kamera","rfvthf","org.example","alias","мент","not-present","c")
+        for(extended in listOf(false,true)){
+            val reference=ReferenceSearchMatcher.prepare(entries,aliases,extended)
+            val actual=SearchMatcher.prepare(entries,aliases,extended)
+            for(q in queries+queries.reversed()+queries.shuffled(kotlin.random.Random(7))){
+                assertEquals("q=$q extended=$extended",reference.search(q),actual.search(q))
+            }
+        }
+    }
+
+    @Test fun coldAndWarmBroadSearchTiming(){
+        for(size in listOf(50,200,500,2000)){
+            val entries=(0 until size).map{i->
+                Entry("folder:bench:$i",Kind.FOLDER,"Common prefix $i",Workspace.ROOT,i,i)
+            }
+            val begin=System.nanoTime()
+            val prepared=SearchMatcher.prepare(entries)
+            val preparedAt=System.nanoTime()
+            val first=prepared.search("common")
+            val firstAt=System.nanoTime()
+            val second=prepared.search("common")
+            val secondAt=System.nanoTime()
+            assertEquals(size,first.size);assertEquals(first,second)
+            println("DP_SEARCH_SCALE size=$size scenario=broad_cold_warm build_ms=${(preparedAt-begin)/1_000_000.0} first_ms=${(firstAt-preparedAt)/1_000_000.0} repeat_ms=${(secondAt-firstAt)/1_000_000.0}")
+        }
+    }
+
     @Test fun repeatedQueryTimingIsReportedWithoutHostDependentThreshold(){
         val queries=listOf("app","camera","tool","org.example","unknown")
         for(size in listOf(50,200,500,2000)){

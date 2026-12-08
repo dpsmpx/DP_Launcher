@@ -2,9 +2,9 @@
 
 ## Последний подтверждённый baseline
 
-Коммит [4e8d71d](https://github.com/dpsmpx/DP_Launcher/commit/4e8d71d4afaec212b5bec4767502d20b76690d82), версия 0.1.1:
-[Android CI №94](https://github.com/dpsmpx/DP_Launcher/actions/runs/48139228251) — success;
-[Device QA №76](https://github.com/dpsmpx/DP_Launcher/actions/runs/48139228149) — success (API 26/35).
+Коммит [fa076c9](https://github.com/dpsmpx/DP_Launcher/commit/fa076c9f7503140d0624d910ac07168e5d2a09e2), версия 0.1.1:
+[Android CI №98](https://github.com/dpsmpx/DP_Launcher/actions/runs/48147462390) — success;
+[Device QA №80](https://github.com/dpsmpx/DP_Launcher/actions/runs/48147462395) — success (API 26/35, по 78 тестов в основном прогоне).
 Это подтверждённый baseline, не физическая приёмка и не подтверждение следующих изменений.
 
 ## Матрица остаточной приёмки
@@ -167,3 +167,7 @@ CI №94 / QA №76 подтвердили независимые размеры
 ## CI №97 / QA №79 — исправление компиляции и ранжирование
 
 [Android CI №97](https://github.com/dpsmpx/DP_Launcher/actions/runs/48145130420) и [Device QA №79](https://github.com/dpsmpx/DP_Launcher/actions/runs/48145130257) failure: по журналам build и API26/35 одна причина — `Unresolved reference minHeight` HomeActivity.kt:1040. Исправлено на minimumHeight для LinearLayout; Android-тесты крупного шрифта ещё не выполнялись. SearchMatcher пропускает более слабые rank bands после сильного совпадения, проверка substring предшествует token-prefix только после exact/prefix. Новый дифференциальный тест сравнивает результаты эталона по Unicode, алиасам, транслитерации, раскладке и пунктуации. Существующий benchmark и тест 50/200/500/2000 сохранены. Новый CI ожидается; результат и прирост скорости не подтверждены.
+
+## Ленивое построение поискового индекса
+
+CI №98 / QA №80: на 2000 синтетических папок (API26/35) exact query p95 9720/9258 us, broad first 171271/84837 us, open folder 20516/8077 us, PSS 47963/83171 KiB. Cold startup p95 387/569 ms и retained PID 98/110 ms, по 5 проб; это не физическая приёмка. JVM p95 (50/200/500/2000) 0.187/0.199/0.212/4.212 ms. Первый широкий UI запрос включает создание индекса. SearchMatcher теперь лениво строит tokens, latin и package terms, не дублирует идентичный Term, использует thread-safe publication. Дифференциальный тест прогоняет прямой/обратный/перемешанный порядок запросов. JVM печатает раздельные build/first/repeat timings, Android QA повторно вводит широкий запрос и публикует cold/warm timings при сохранении 2000 результатов. Новый CI ожидается, прирост не подтверждён.
