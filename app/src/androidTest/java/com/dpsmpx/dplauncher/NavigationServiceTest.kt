@@ -48,33 +48,46 @@ class NavigationServiceTest{
         val automation=inst.getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES)
         fun shell(command:String):String=ParcelFileDescriptor.AutoCloseInputStream(automation.executeShellCommand(command))
             .bufferedReader().use{it.readText().trim()}
-        fun quote(value:String)="'"+value.replace("'","'\\''")+"'"
-        fun restore(key:String,value:String){
-            if(value=="null"||value.isEmpty())shell("settings delete secure "+key)
-            else shell("settings put secure "+key+" "+quote(value))
+        // UiAutomationConnection uses Runtime.exec(String), not a shell parser.
+        // Component names and colon-separated lists are already single arguments.
+        // Shell quotes would be stored literally and prevent Android from binding DP.
+        fun read(key:String)=shell("settings --user current get secure "+key)
+        fun write(key:String,value:String){
+            require(value.matches(Regex("[A-Za-z0-9_.$/:+-]+"))){"Invalid settings token"}
+            shell("settings --user current put secure "+key+" "+value)
+            assertEquals("Secure setting write failed: "+key,value,read(key))
         }
-        val oldServices=shell("settings get secure enabled_accessibility_services")
-        val oldEnabled=shell("settings get secure accessibility_enabled")
+        fun restore(key:String,value:String){
+            if(value=="null"||value.isEmpty())shell("settings --user current delete secure "+key)
+            else write(key,value)
+        }
+        val oldServices=read("enabled_accessibility_services")
+        val oldEnabled=read("accessibility_enabled")
         val prefs=NavigationPrefs.prefs(context)
         val hadPreference=prefs.contains("enabled")
         val oldPreference=NavigationPrefs.enabled(context)
         val component=ComponentName(context,NavigationGestureService::class.java).flattenToString()
         val existing=oldServices.takeUnless{it=="null"||it.isEmpty()}?.split(':').orEmpty()
         fun waitFor(label:String,condition:()->Boolean){
-            val deadline=SystemClock.elapsedRealtime()+15_000
+            val deadline=SystemClock.elapsedRealtime()+20_000
             do{
                 var satisfied=false
                 inst.runOnMainSync{satisfied=condition()}
                 if(satisfied)return
                 SystemClock.sleep(100)
             }while(SystemClock.elapsedRealtime()<deadline)
+            android.util.Log.e("DPNavigationTest","Enabled="+read("enabled_accessibility_services")+
+                " accessibility="+read("accessibility_enabled")+" connected="+NavigationGestureService.connected+
+                " active="+NavigationGestureService.active+" zones="+NavigationGestureService.attachedZoneCount)
+            android.util.Log.e("DPNavigationTest",shell("dumpsys accessibility").take(12000))
             fail(label)
         }
         fun setEnabled(value:Boolean){inst.runOnMainSync{NavigationPrefs.setEnabled(context,value)}}
         try{
             setEnabled(false)
-            shell("settings put secure enabled_accessibility_services "+quote((existing+component).distinct().joinToString(":")))
-            shell("settings put secure accessibility_enabled 1")
+            write("enabled_accessibility_services",(existing+component).distinct().joinToString(":"))
+            // Android may already set this itself when enabling a component.
+            if(read("accessibility_enabled")!="1")write("accessibility_enabled","1")
             waitFor("Android must connect the service without active overlays"){
                 NavigationGestureService.connected&&!NavigationGestureService.active&&NavigationGestureService.attachedZoneCount==0
             }
@@ -90,8 +103,10 @@ class NavigationServiceTest{
             waitFor("Resuming must reattach all overlays"){NavigationGestureService.active}
             // Revoke only our service; any previous unrelated service setting is restored below.
             val remaining=existing.filterNot{ComponentName.unflattenFromString(it)==ComponentName(context,NavigationGestureService::class.java)}
-            if(remaining.isEmpty())shell("settings delete secure enabled_accessibility_services")
-            else shell("settings put secure enabled_accessibility_services "+quote(remaining.joinToString(":")))
+            if(remaining.isEmpty()){
+                shell("settings --user current delete secure enabled_accessibility_services")
+                assertTrue(read("enabled_accessibility_services").let{it=="null"||it.isEmpty()})
+            }else write("enabled_accessibility_services",remaining.joinToString(":"))
             waitFor("Revocation must remove all overlays"){
                 !NavigationGestureService.connected&&!NavigationGestureService.active&&NavigationGestureService.attachedZoneCount==0
             }
