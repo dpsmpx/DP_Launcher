@@ -122,6 +122,65 @@ class HomeGestureTest{
         if(root is ViewGroup)for(i in 0 until root.childCount)findText(root.getChildAt(i),value)?.let{return it}
         return null
     }
+    @Test fun largeFontCommandSearchKeepsFieldAndResultAccessible(){
+        org.junit.Assume.assumeTrue(InstrumentationRegistry.getArguments().getString("dpDisposable")=="true")
+        assertTrue(Build.HARDWARE in listOf("ranchu","goldfish")||Build.FINGERPRINT.startsWith("generic"))
+        val inst=InstrumentationRegistry.getInstrumentation()
+        val ctx=inst.targetContext
+        val automation=inst.getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES)
+        fun shell(command:String)=android.os.ParcelFileDescriptor.AutoCloseInputStream(automation.executeShellCommand(command))
+            .bufferedReader().use{it.readText().trim()}
+        val oldScale=shell("settings --user current get system font_scale")
+        val prefs=ctx.getSharedPreferences("contact_search",android.content.Context.MODE_PRIVATE)
+        val oldMode=prefs.getString("mode",null)
+        val store=WorkspaceStore(ctx)
+        val original=store.load()
+        val fixture=store.decodeWorkspace(store.encodeWorkspace(original))
+        val name="DpLargeFontFolder"
+        assertTrue(fixture.createFolder(Workspace.newFolderId(),name,Workspace.ROOT))
+        try{
+            store.save(fixture)
+            check(prefs.edit().putString("mode","FOLDERS").commit())
+            shell("settings --user current put system font_scale 2.0")
+            val deadline=SystemClock.uptimeMillis()+10000
+            while(ctx.resources.configuration.fontScale<1.9f&&SystemClock.uptimeMillis()<deadline)SystemClock.sleep(100)
+            exercise(false){home->
+                inst.runOnMainSync{
+                    assertTrue("Real system font scale must be applied",home.resources.configuration.fontScale>=1.9f)
+                    val field=home.findViewById<EditText>(R.id.search_query)
+                    field.setText(name)
+                }
+                val end=SystemClock.uptimeMillis()+10000
+                var ready=false
+                do{
+                    inst.waitForIdleSync()
+                    inst.runOnMainSync{
+                        val prefix=home.findViewById<Button>(R.id.search_mode)
+                        val field=home.findViewById<EditText>(R.id.search_query)
+                        val results=home.findViewById<ListView>(R.id.search_results)
+                        val parent=prefix.parent as android.widget.LinearLayout
+                        val row=results.getChildAt(0) as? ViewGroup
+                        if(field.width>0&&row!=null&&row.childCount==2&&row.height>0){
+                            assertEquals(android.widget.LinearLayout.VERTICAL,parent.orientation)
+                            assertTrue("Input occupies the available width",field.width>=parent.width-2)
+                            assertTrue("Prefix must have an accessible name",!prefix.contentDescription.isNullOrBlank())
+                            assertEquals(1,results.adapter.count)
+                            assertEquals(name,(row.getChildAt(1) as android.widget.TextView).text.toString())
+                            assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO,row.getChildAt(0).importantForAccessibility)
+                            ready=true
+                        }
+                    }
+                    if(!ready)SystemClock.sleep(80)
+                }while(!ready&&SystemClock.uptimeMillis()<end)
+                assertTrue("Large-font command and result must be laid out",ready)
+            }
+        }finally{
+            store.save(original)
+            if(oldMode==null)prefs.edit().remove("mode").commit() else prefs.edit().putString("mode",oldMode).commit()
+            if(oldScale=="null"||oldScale.isEmpty())shell("settings --user current delete system font_scale")
+            else if(oldScale.toFloatOrNull()!=null)shell("settings --user current put system font_scale "+oldScale)
+        }
+    }
     @Test fun searchFromEmptyCell(){exercise(false)}
     @Test fun settingsCategoriesFromRightSwipe(){exercise(true)}
     private fun exercise(settingsSwipe:Boolean,afterSearch:((HomeActivity)->Unit)?=null){

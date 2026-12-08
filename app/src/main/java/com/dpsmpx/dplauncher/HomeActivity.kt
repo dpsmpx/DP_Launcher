@@ -1001,10 +1001,13 @@ class HomeActivity : Activity() {
             contentDescription=getString(R.string.search_mode_description,mode.prefix)
         }
         field.typeface=android.graphics.Typeface.MONOSPACE
+        field.minHeight=dp(48)
+        val largeText=SearchLayoutPolicy.stack(resources.configuration.screenWidthDp,resources.configuration.fontScale)
         val commandLine=LinearLayout(this).apply{
-            orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL
-            addView(prefix,LinearLayout.LayoutParams(-2,-2))
-            addView(field,LinearLayout.LayoutParams(0,-2,1f))
+            orientation=if(largeText)LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+            gravity=Gravity.CENTER_VERTICAL
+            addView(prefix,LinearLayout.LayoutParams(if(largeText)-1 else -2,-2))
+            addView(field,if(largeText)LinearLayout.LayoutParams(-1,-2) else LinearLayout.LayoutParams(0,-2,1f))
         }
         root.addView(commandLine,LinearLayout.LayoutParams(-1,-2))
         val results=ListView(this).apply{id=R.id.search_results}
@@ -1034,19 +1037,27 @@ class HomeActivity : Activity() {
                         val e=item.entry
                         val row=convertView as? LinearLayout ?: LinearLayout(this@HomeActivity).apply{
                             orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL
+                            minHeight=dp(48)
                             addView(BadgeIcon(e),LinearLayout.LayoutParams(dp(42),dp(42)))
                             addView(text(""),LinearLayout.LayoutParams(0,-2,1f))
                         }
-                        icon(e,row.getChildAt(0) as BadgeIcon,42)
+                        icon(e,row.getChildAt(0) as BadgeIcon,42).apply{
+                            // The adjacent label already names this result; avoid duplicate focus stops.
+                            importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                        }
                         (row.getChildAt(1) as TextView).text=label(e)
                         row
                     }
                     is SearchRow.Contact->{
                         val row=convertView as? LinearLayout ?: LinearLayout(this@HomeActivity).apply{
-                            orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL
-                            addView(text(""),LinearLayout.LayoutParams(0,-2,1f))
-                            addView(Button(this@HomeActivity).apply{setText(R.string.search_call);isAllCaps=false;isFocusable=false})
-                            descendantFocusability=ViewGroup.FOCUS_BLOCK_DESCENDANTS
+                            orientation=if(largeText)LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+                            gravity=Gravity.CENTER_VERTICAL
+                            addView(text("").apply{minHeight=dp(48);isFocusable=true},
+                                if(largeText)LinearLayout.LayoutParams(-1,-2)else LinearLayout.LayoutParams(0,-2,1f))
+                            addView(Button(this@HomeActivity).apply{
+                                setText(R.string.search_call);isAllCaps=false;isFocusable=true;minHeight=dp(48)
+                            },LinearLayout.LayoutParams(if(largeText)-1 else -2,-2))
+                            descendantFocusability=ViewGroup.FOCUS_AFTER_DESCENDANTS
                         }
                         (row.getChildAt(0) as TextView).apply{
                             text=item.hit.name+"\n"+item.hit.number
@@ -1090,6 +1101,9 @@ class HomeActivity : Activity() {
                 results.setSelectionFromTop(index,offset-results.paddingTop)
             }
         }
+        // Contact rows expose distinct focusable actions; the local result row
+        // still opens through ListView's item click or the command's Enter path.
+        results.itemsCanFocus=true
         results.adapter=adapter
         fun openRow(item:SearchRow){
             pendingEnter=false
