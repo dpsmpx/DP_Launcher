@@ -2,13 +2,11 @@
 package com.dpsmpx.dplauncher
 
 import android.content.Context
-import android.content.pm.PackageManager
 import android.content.pm.PackageInfo
 import android.util.AtomicFile
 import com.dpsmpx.dplauncher.core.UpdatePolicy
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -44,30 +42,40 @@ class ReleaseUpdates(private val context:Context){
     }
     private fun body(c:HttpURLConnection,limit:Int):String{
         require(c.responseCode==200)
-        return c.inputStream.use{input->
-            val out=ByteArrayOutputStream();val buffer=ByteArray(8192)
-            while(true){val n=input.read(buffer);if(n<0)break;require(out.size()+n<=limit);out.write(buffer,0,n)}
-            out.toString("UTF-8")
-        }
+        return c.inputStream.use{String(PrivateStorage.readBounded(it,limit),Charsets.UTF_8)}
     }
+    private fun parseReleases(raw:String,pre:Boolean):List<JSONObject> =
+        if(pre){val a=JSONArray(raw);require(a.length()<=20);(0 until a.length()).map{a.getJSONObject(it)}}
+        else listOf(JSONObject(raw))
     private fun releases(pre:Boolean):List<JSONObject>{
         val key=if(pre)"pre" else "stable"
         val file=AtomicFile(File(context.cacheDir,"updates-"+key+".json"))
         val url=if(pre)api+"?per_page=20" else api+"/latest"
-        val cached=runCatching{String(file.readFully(),Charsets.UTF_8)}.getOrNull()
-        val raw=request(url,if(cached!=null)prefs.getString("etag-"+key,null)else null,"application/vnd.github+json"){c->
-            if(c.responseCode==304&&cached!=null)cached
-            else if(c.responseCode==404&&!pre)"{}"
+        // Store the validator and its body together; a crash cannot pair a new
+        // ETag with an old or malformed response. Old-format caches are ignored.
+        val cached=runCatching{
+            val obj=JSONObject(String(PrivateStorage.read(file,5*1024*1024),Charsets.UTF_8))
+            val body=obj.getString("body")
+            require(body.toByteArray(Charsets.UTF_8).size<=2*1024*1024)
+            val parsed=parseReleases(body,pre)
+            val etag=obj.optString("etag").takeIf{UpdatePolicy.validEtag(it)}
+            parsed to etag
+        }.getOrNull()
+        return request(url,cached?.second,"application/vnd.github+json"){c->
+            if(c.responseCode==304&&cached?.second!=null)cached.first
+            else if(c.responseCode==404&&!pre){file.delete();emptyList()}
             else{
                 val text=body(c,2*1024*1024)
-                val stream=file.startWrite()
-                try{stream.write(text.toByteArray(Charsets.UTF_8));file.finishWrite(stream)}
-                catch(e:Exception){file.failWrite(stream);throw e}
-                prefs.edit().putString("etag-"+key,c.getHeaderField("ETag")).apply()
-                text
+                val parsed=parseReleases(text,pre)
+                val etag=c.getHeaderField("ETag")?.takeIf{UpdatePolicy.validEtag(it)}
+                // Cache failure must not discard a valid live response.
+                runCatching{
+                    val bytes=JSONObject().put("body",text).put("etag",etag ?: "").toString().toByteArray(Charsets.UTF_8)
+                    PrivateStorage.write(file,bytes,5*1024*1024)
+                }.onFailure{file.delete()}
+                parsed
             }
         }
-        return if(pre){val a=JSONArray(raw);(0 until a.length()).map{a.getJSONObject(it)}}else listOf(JSONObject(raw))
     }
     fun check(pre:Boolean):Candidate?{
         val code=PlatformPackage.versionCode(installed())
@@ -82,43 +90,67 @@ class ReleaseUpdates(private val context:Context){
             val apk=asset(UpdatePolicy.APK) ?: continue
             val mu=meta.optString("browser_download_url");val au=apk.optString("browser_download_url")
             if(!UpdatePolicy.validAsset(mu,tag,UpdatePolicy.META)||!UpdatePolicy.validAsset(au,tag,UpdatePolicy.APK))continue
-            val m=JSONObject(request(mu){body(it,32768)})
-            val version=m.getString("versionName");val remote=m.getLong("versionCode");val size=m.getLong("size");val digest=m.getString("sha256")
-            if(m.getInt("schema")!=1||m.getString("package")!=context.packageName||m.getString("tag")!=tag||tag!="v"+version||
-                m.getString("apk")!=UpdatePolicy.APK||size !in 1..UpdatePolicy.MAX_APK||apk.optLong("size")!=size||!UpdatePolicy.validDigest(digest)||!UpdatePolicy.newer(remote,code))continue
+            val raw=request(mu){body(it,32768)}
+            val m=runCatching{JSONObject(raw)}.getOrNull() ?: continue
+            val version=m.opt("versionName") as? String ?: continue
+            val remote=UpdatePolicy.integer(m.opt("versionCode")) ?: continue
+            val size=UpdatePolicy.integer(m.opt("size")) ?: continue
+            val digest=m.opt("sha256") as? String ?: continue
+            if(UpdatePolicy.integer(m.opt("schema"))!=1L||m.opt("package")!=context.packageName||m.opt("tag")!=tag||
+                m.opt("apk")!=UpdatePolicy.APK||UpdatePolicy.integer(apk.opt("size"))!=size||
+                !UpdatePolicy.validCandidate(tag,version,remote,size,digest,au,code))continue
             candidates.add(Candidate(tag,version,remote,size,digest,au,r.optBoolean("prerelease")))
         }
         prefs.edit().putLong("lastCheck",System.currentTimeMillis()).apply()
         return candidates.maxByOrNull{it.code}
     }
-    fun download(candidate:Candidate):File{
-        require(UpdatePolicy.validAsset(candidate.url,candidate.tag,UpdatePolicy.APK)&&UpdatePolicy.validDigest(candidate.digest))
-        val dir=File(context.cacheDir,"verified-updates").apply{mkdirs()}
-        dir.listFiles()?.forEach{it.delete()}
+    private fun verify(candidate:Candidate,file:File){
+        val actual=installed()
+        require(UpdatePolicy.validCandidate(candidate.tag,candidate.version,candidate.code,candidate.size,candidate.digest,candidate.url,PlatformPackage.versionCode(actual)))
+        require(file.isFile&&file.length()==candidate.size)
+        require(file.inputStream().use{UpdatePolicy.matches(it,candidate.size,candidate.digest)}){"APK content mismatch"}
+        val archive=context.packageManager.getPackageArchiveInfo(file.absolutePath,PlatformPackage.signingFlags()) ?: error("Invalid APK")
+        require(archive.packageName==actual.packageName&&PlatformPackage.versionCode(archive)==candidate.code&&archive.versionName==candidate.version&&
+            UpdatePolicy.newer(PlatformPackage.versionCode(archive),PlatformPackage.versionCode(actual))&&UpdatePolicy.sameSigners(signers(actual),signers(archive))){"APK identity or certificate mismatch"}
+    }
+    private fun directory()=File(context.cacheDir,"verified-updates").apply{check(isDirectory||mkdirs())}
+    private fun destination(candidate:Candidate)=File(directory(),UpdatePolicy.fileName(candidate.digest))
+    fun verified(candidate:Candidate):File=synchronized(LOCK){
+        destination(candidate).also{verify(candidate,it)}
+    }
+    fun download(candidate:Candidate):File=synchronized(LOCK){
+        require(UpdatePolicy.validCandidate(candidate.tag,candidate.version,candidate.code,candidate.size,candidate.digest,candidate.url,PlatformPackage.versionCode(installed())))
+        val dir=directory()
+        val dest=destination(candidate)
+        if(dest.isFile&&runCatching{verify(candidate,dest)}.isSuccess)return@synchronized dest
         val tmp=File.createTempFile("download-",".apk",dir)
         try{
             val digest=MessageDigest.getInstance("SHA-256")
             val count=request(candidate.url){c->
                 require(c.responseCode==200)
+                require(c.contentLengthLong<0||c.contentLengthLong==candidate.size)
                 c.inputStream.use{input->tmp.outputStream().use{output->
                     val b=ByteArray(32768);var count=0L
                     while(true){
                         if(Thread.currentThread().isInterrupted)error("Cancelled")
-                        val n=input.read(b);if(n<0)break;count+=n
-                        require(count<=candidate.size&&count<=UpdatePolicy.MAX_APK)
-                        digest.update(b,0,n);output.write(b,0,n)
+                        val n=input.read(b);if(n<0)break
+                        require(n>0&&n<=candidate.size-count)
+                        count+=n;digest.update(b,0,n);output.write(b,0,n)
                     }
+                    output.fd.sync()
                     count
                 }}
             }
             require(count==candidate.size&&hex(digest.digest())==candidate.digest)
-            val actual=installed()
-            val archive=context.packageManager.getPackageArchiveInfo(tmp.absolutePath,PlatformPackage.signingFlags()) ?: error("Invalid APK")
-            require(archive.packageName==actual.packageName&&PlatformPackage.versionCode(archive)==candidate.code&&archive.versionName==candidate.version&&
-                UpdatePolicy.newer(PlatformPackage.versionCode(archive),PlatformPackage.versionCode(actual))&&UpdatePolicy.sameSigners(signers(actual),signers(archive))){"APK identity or certificate mismatch"}
-            val dest=File(dir,"dp-launcher.apk")
+            verify(candidate,tmp)
             check(tmp.renameTo(dest))
-            return dest
+            // Never replace another digest under a URI already granted to the installer.
+            // Keep at most two other verified files; abandoned temporary downloads are disposable.
+            dir.listFiles()?.filter{it!=dest&&UpdatePolicy.fileDigest(it.name)!=null}
+                ?.sortedByDescending{it.lastModified()}?.drop(2)?.forEach{it.delete()}
+            dir.listFiles()?.filter{it.name.startsWith("download-")&&it.name.endsWith(".apk")&&it!=tmp}?.forEach{it.delete()}
+            dest
         }finally{tmp.delete()}
     }
+    companion object{private val LOCK=Any()}
 }
