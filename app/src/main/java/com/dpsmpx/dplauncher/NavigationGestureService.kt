@@ -46,7 +46,10 @@ class NavigationGestureService:AccessibilityService(){
     private val power by lazy{getSystemService(PowerManager::class.java)}
     private val strips=mutableListOf<View>()
     private var registered=false
-    private val listener=SharedPreferences.OnSharedPreferenceChangeListener{_,_->refresh()}
+    private val listener=SharedPreferences.OnSharedPreferenceChangeListener{_,key->
+        // Haptic feedback is read at dispatch; changing it must not cancel an ongoing swipe.
+        if(key!="haptic")refresh()
+    }
     private val screen=object:BroadcastReceiver(){
         override fun onReceive(context:Context?,intent:Intent?){
             if(intent?.action==Intent.ACTION_SCREEN_OFF)removeStrips() else refresh()
@@ -69,7 +72,10 @@ class NavigationGestureService:AccessibilityService(){
         refresh()
     }
     override fun onAccessibilityEvent(event:AccessibilityEvent?){ /* intentionally unused */ }
-    override fun onInterrupt(){removeStrips()}
+    override fun onInterrupt(){
+        // Android asks to interrupt feedback, not to permanently disable navigation.
+        refresh()
+    }
     override fun onConfigurationChanged(newConfig:Configuration){super.onConfigurationChanged(newConfig);refresh()}
     override fun onUnbind(intent:Intent?):Boolean{cleanup();return super.onUnbind(intent)}
     override fun onDestroy(){cleanup();super.onDestroy()}
@@ -80,9 +86,10 @@ class NavigationGestureService:AccessibilityService(){
         removeStrips()
     }
     private fun removeStrips(){
-        for(view in strips)runCatching{wm.removeViewImmediate(view)}
+        val old=strips.toList()
         strips.clear()
-        active=false
+        attachedZoneCount=0
+        for(view in old)runCatching{wm.removeViewImmediate(view)}
     }
     private fun usable()=NavigationPrefs.enabled(this)&&power.isInteractive&&!keyguard.isKeyguardLocked
     private fun dp(value:Int)=(value*resources.displayMetrics.density+0.5f).toInt().coerceAtLeast(1)
@@ -96,12 +103,13 @@ class NavigationGestureService:AccessibilityService(){
             addStrip(NavEdge.LEFT,edge,height,Gravity.LEFT or Gravity.CENTER_VERTICAL)
             addStrip(NavEdge.RIGHT,edge,height,Gravity.RIGHT or Gravity.CENTER_VERTICAL)
             addStrip(NavEdge.BOTTOM,dp(180).coerceAtMost(resources.displayMetrics.widthPixels/2),dp(20),Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
-            active=true
+            updateAttachedCount()
         }catch(e:RuntimeException){
             removeStrips()
             android.util.Log.w("DPNavigation","Navigation overlay unavailable",e)
         }
     }
+    private fun updateAttachedCount(){attachedZoneCount=strips.count{it.isAttachedToWindow}}
     private fun addStrip(edge:NavEdge,width:Int,height:Int,gravity:Int){
         val view=FrameLayout(this).apply{
             importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
@@ -151,12 +159,17 @@ class NavigationGestureService:AccessibilityService(){
             this.gravity=gravity
             title="DP Navigation "+edge.name
         }
-        wm.addView(view,params)
+        view.addOnAttachStateChangeListener(object:View.OnAttachStateChangeListener{
+            override fun onViewAttachedToWindow(v:View){updateAttachedCount()}
+            override fun onViewDetachedFromWindow(v:View){updateAttachedCount()}
+        })
         strips.add(view)
+        wm.addView(view,params)
     }
     companion object{
         var connected=false;private set
-        var active=false;private set
+        internal var attachedZoneCount=0;private set
+        val active:Boolean get()=connected&&attachedZoneCount==3
     }
 }
 

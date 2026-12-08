@@ -5,6 +5,8 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
 import android.provider.Settings
+import android.os.Handler
+import android.os.Looper
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -38,7 +40,8 @@ internal object NavigationSettings{
             }
         }
         text(R.string.nav_intro)
-        text(if(NavigationGestureService.active)R.string.nav_active else if(NavigationGestureService.connected)R.string.nav_connected else R.string.nav_disconnected)
+        fun statusId()=if(NavigationGestureService.active)R.string.nav_active else if(NavigationGestureService.connected)R.string.nav_connected else R.string.nav_disconnected
+        val status=text(statusId())
         toggle(R.string.nav_enable,"enabled",false)
         button(R.string.nav_accessibility){open(Settings.ACTION_ACCESSIBILITY_SETTINGS)}
         text(R.string.nav_manual)
@@ -48,7 +51,21 @@ internal object NavigationSettings{
         toggle(R.string.nav_indicator,"indicator",true)
         toggle(R.string.nav_haptic,"haptic",true)
         text(R.string.nav_pause_hint)
-        AlertDialog.Builder(activity).setTitle(R.string.nav_title).setView(ScrollView(activity).apply{addView(panel)})
-            .setPositiveButton(android.R.string.ok,null).show()
+        val dialog=AlertDialog.Builder(activity).setTitle(R.string.nav_title).setView(ScrollView(activity).apply{addView(panel)})
+            .setPositiveButton(android.R.string.ok,null).create()
+        // The user can grant/revoke the Android service while this dialog remains open.
+        // Update only the visible status, not the controls, and stop polling on dismissal.
+        val handler=Handler(Looper.getMainLooper())
+        val update=object:Runnable{
+            private var last=statusId()
+            override fun run(){
+                if(!dialog.isShowing||activity.isFinishing||activity.isDestroyed)return
+                val next=statusId()
+                if(last!=next){status.setText(next);last=next}
+                handler.postDelayed(this,500)
+            }
+        }
+        dialog.setOnDismissListener{handler.removeCallbacks(update)}
+        dialog.show();handler.post(update)
     }
 }

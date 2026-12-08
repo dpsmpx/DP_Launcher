@@ -47,9 +47,9 @@ internal class VideoConversion(
             val current=transformer ?: return
             if(closed)return
             val now=android.os.SystemClock.elapsedRealtime()
-            if(output.length()>VideoPolicy.MAX_BYTES){exportGeneration++;transformer=null;current.cancel();retryExport();return}
+            if(output.length()>VideoPolicy.MAX_BYTES){exportGeneration++;transformer=null;runCatching{current.cancel()};retryExport();return}
             if(now-exportStarted>3_600_000L||now-lastAdvance>90_000L){
-                transformer=null;current.cancel();retryExport();return
+                exportGeneration++;transformer=null;runCatching{current.cancel()};retryExport();return
             }
             val progress=ProgressHolder()
             val state=current.getProgress(progress)
