@@ -73,6 +73,114 @@ class AndroidBackupIntegrationTest{
             if(old!=null)assertEquals(android.app.job.JobScheduler.RESULT_SUCCESS,scheduler.schedule(old))
         }
     }
+    @Test fun changeDuringBackupRemainsPendingUntilNewSnapshotIsVerified(){
+        org.junit.Assume.assumeTrue(InstrumentationRegistry.getArguments().getString("dpDisposable")=="true")
+        assertTrue(android.os.Build.HARDWARE in listOf("ranchu","goldfish")||
+            android.os.Build.FINGERPRINT.startsWith("generic"))
+        val base=InstrumentationRegistry.getInstrumentation().targetContext
+        val prefix="qa-backup-change-"+UUID.randomUUID()
+        val root=java.io.File(base.cacheDir,prefix)
+        check(root.mkdirs())
+        val ctx=object:android.content.ContextWrapper(base){
+            override fun getFilesDir()=root
+            override fun getSharedPreferences(name:String,mode:Int)=base.getSharedPreferences("$prefix-$name",mode)
+        }
+        val p=AutoBackup.config(ctx)
+        val ui=ctx.getSharedPreferences("ui",Context.MODE_PRIVATE)
+        val store=WorkspaceStore(ctx)
+        val docs=BackupDocuments(ctx,store)
+        try{
+            val w=com.dpsmpx.dplauncher.core.Workspace().apply{check(reconcile(emptyList()))}
+            store.save(w)
+            check(p.edit().putBoolean("changes",true).putInt("retention",3).commit())
+            check(ui.edit().putInt("cellDp",48).commit())
+            val first=AutoBackup.recordChange(p)
+            var checks=0
+            var latest=""
+            assertTrue(AutoBackup.run(ctx,AutoBackup.CHANGE){
+                // First stop check precedes the snapshot, second follows it.
+                if(++checks==2){
+                    check(ui.edit().putInt("cellDp",64).commit())
+                    latest=AutoBackup.recordChange(p)
+                }
+                false
+            })
+            assertNotEquals(first,latest)
+            assertEquals(latest,AutoBackup.pendingChange(p))
+            assertTrue(AutoBackup.retryChange(p,true))
+            val oldCopy=AutoBackup.copies(ctx).single()
+            assertEquals(48,docs.decode(AutoBackup.readCopy(ctx,oldCopy)).settings["cellDp"])
+            assertTrue(AutoBackup.run(ctx,AutoBackup.CHANGE){false})
+            assertNull(AutoBackup.pendingChange(p))
+            assertFalse(AutoBackup.retryChange(p,true))
+            val nextCopy=AutoBackup.copies(ctx).single{it!=oldCopy}
+            assertEquals(64,docs.decode(AutoBackup.readCopy(ctx,nextCopy)).settings["cellDp"])
+            val cancelled=AutoBackup.recordChange(p)
+            assertFalse(AutoBackup.run(ctx,AutoBackup.CHANGE){true})
+            assertEquals(cancelled,AutoBackup.pendingChange(p))
+            assertTrue(AutoBackup.retryChange(p,false))
+            check(p.edit().putBoolean("changes",false).commit())
+            assertFalse(AutoBackup.retryChange(p,false))
+            assertEquals(cancelled,AutoBackup.pendingChange(p))
+        }finally{
+            base.deleteSharedPreferences("$prefix-auto_backup")
+            base.deleteSharedPreferences("$prefix-ui")
+            check(root.deleteRecursively())
+        }
+    }
+    @Test fun changeScheduleCanReplaceCompletingJobAndRepairLostJob(){
+        org.junit.Assume.assumeTrue(InstrumentationRegistry.getArguments().getString("dpDisposable")=="true")
+        assertTrue(android.os.Build.HARDWARE in listOf("ranchu","goldfish")||
+            android.os.Build.FINGERPRINT.startsWith("generic"))
+        val base=InstrumentationRegistry.getInstrumentation().targetContext
+        val name="qa-schedule-"+UUID.randomUUID()
+        val p=base.getSharedPreferences(name,Context.MODE_PRIVATE)
+        val ctx=object:android.content.ContextWrapper(base){
+            override fun getSharedPreferences(key:String,mode:Int)=
+                if(key=="auto_backup")p else super.getSharedPreferences(key,mode)
+        }
+        val s=base.getSystemService(android.app.job.JobScheduler::class.java)
+        val old=s.getPendingJob(AutoBackup.CHANGE)
+        // The fresh QA emulator must not have a user's enabled backup policy.
+        assertFalse(AutoBackup.config(base).getBoolean("changes",false))
+        assertFalse(AutoBackup.config(base).getBoolean("periodic",false))
+        try{
+            s.cancel(AutoBackup.CHANGE)
+            check(p.edit().putBoolean("changes",true).commit())
+            AutoBackup.schedule(ctx)
+            assertNull(s.getPendingJob(AutoBackup.CHANGE))
+            AutoBackup.changed(ctx)
+            val token=AutoBackup.pendingChange(p)
+            assertNotNull(token)
+            val pending=requireNotNull(s.getPendingJob(AutoBackup.CHANGE))
+            AutoBackup.schedule(ctx)
+            assertEquals(pending,s.getPendingJob(AutoBackup.CHANGE))
+            // Simulate the completion callback just before Android removes
+            // the old registration. A later change must force replacement.
+            // Model a successful acknowledgement using an isolated preference.
+            check(p.edit().remove("pendingChangeToken").commit())
+            var callbackRetry=true
+            AutoBackup.finishChange(p,true){callbackRetry=it}
+            assertFalse(callbackRetry)
+            AutoBackup.changed(ctx)
+            val later=AutoBackup.pendingChange(p)
+            assertNotNull(later)
+            assertNotEquals(token,later)
+            assertNotNull(s.getPendingJob(AutoBackup.CHANGE))
+            // A lost registration can be repaired from persisted change intent.
+            s.cancel(AutoBackup.CHANGE)
+            AutoBackup.schedule(ctx)
+            assertNotNull(s.getPendingJob(AutoBackup.CHANGE))
+            assertEquals(later,AutoBackup.pendingChange(p))
+            check(p.edit().putBoolean("changes",false).commit())
+            AutoBackup.schedule(ctx)
+            assertNull(s.getPendingJob(AutoBackup.CHANGE))
+        }finally{
+            s.cancel(AutoBackup.CHANGE)
+            if(old!=null)assertEquals(android.app.job.JobScheduler.RESULT_SUCCESS,s.schedule(old))
+            base.deleteSharedPreferences(name)
+        }
+    }
     @Test fun bootReceiverIsPrivateAndOnlyAcceptsBootCompleted(){
         val ctx=InstrumentationRegistry.getInstrumentation().targetContext
         val component=android.content.ComponentName(ctx,BackupBootReceiver::class.java)

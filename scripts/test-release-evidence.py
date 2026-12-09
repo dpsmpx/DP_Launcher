@@ -19,6 +19,23 @@ class ReleaseEvidenceTest(unittest.TestCase):
             "size": len(payload), "sha256": digest}))
         (path / "tag.txt").write_text(tag + "\n")
 
+    def test_public_dev_baseline_requires_exact_identity_and_increasing_code(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = pathlib.Path(temp)
+            old, new = root / "old", root / "new"
+            self.fixture(old, "v0.1.2-dev.56", 56, b"public")
+            self.fixture(new, "v0.1.2-dev.57", 57, b"candidate")
+            sha, run = "a" * 40, "1234"
+            proofs = [root / "26.json", root / "35.json"]
+            for api, path in zip((26, 35), proofs):
+                path.write_text(json.dumps(evidence(old, new, sha, run, api)))
+            verify(old, new, sha, run, proofs)
+            for tag, code in [("v0.1.2-dev.55", 55), ("v0.1.2-dev.56", 55), ("v0.1.2-dev.56", 57)]:
+                other = root / ("bad-" + str(code) + "-" + tag)
+                self.fixture(other, tag, code, b"other")
+                with self.assertRaises(ValueError):
+                    evidence(other, new, sha, run, 26)
+
     def test_exact_artifacts_and_two_distinct_apis(self):
         with tempfile.TemporaryDirectory() as temp:
             root = pathlib.Path(temp)

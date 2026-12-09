@@ -23,6 +23,38 @@ object AutoBackup {
     private val lock=Any()
     private val scheduleLock=Any()
     private const val CHANGE_DELAY=60000L
+    private const val CHANGE_TOKEN="pendingChangeToken"
+    // A completed one-shot job can still appear in JobScheduler until the
+    // asynchronous jobFinished callback is processed by the system.
+    private var changeFinishing=false
+    internal fun pendingChange(p:android.content.SharedPreferences):String?=
+        p.all[CHANGE_TOKEN] as? String
+    internal fun recordChange(p:android.content.SharedPreferences):String=synchronized(scheduleLock){
+        val token=UUID.randomUUID().toString()
+        check(p.edit().putString(CHANGE_TOKEN,token).commit()){"Change marker not durable"}
+        token
+    }
+    internal fun retryChange(p:android.content.SharedPreferences,ok:Boolean):Boolean=
+        p.getBoolean("changes",false)&&(!ok||pendingChange(p)!=null)
+    internal fun changeStarted()=synchronized(scheduleLock){changeFinishing=false}
+    internal fun finishChange(p:android.content.SharedPreferences,ok:Boolean,finish:(Boolean)->Unit)=synchronized(scheduleLock){
+        val retry=retryChange(p,ok)
+        changeFinishing=!retry
+        finish(retry)
+    }
+    private fun reconcileChange(context:Context,enabled:Boolean){
+        val p=config(context)
+        val s=scheduler(context)
+        val dirty=pendingChange(p)!=null
+        if(!enabled){
+            syncChange(s,ComponentName(context,BackupJob::class.java),false)
+            changeFinishing=false
+        }else if(dirty||s.getPendingJob(CHANGE)!=null&&!changeFinishing){
+            val replaced=syncChange(s,ComponentName(context,BackupJob::class.java),true,
+                replace=dirty&&changeFinishing)
+            if(replaced)changeFinishing=false
+        }
+    }
     // Android enforces a flex of at least five percent of the interval.
     internal fun periodicFlex(interval:Long)=maxOf(3600000L,interval/20,JobInfo.getMinFlexMillis())
     fun config(context:Context)=context.getSharedPreferences("auto_backup",Context.MODE_PRIVATE)
@@ -31,10 +63,9 @@ object AutoBackup {
         val p=config(context);val s=scheduler(context)
         val snapshot=p.all
         val component=ComponentName(context,BackupJob::class.java)
-        // Do not create a change-triggered backup merely by opening HOME.
-        // Repair an already pending incompatible job or cancel it if disabled.
-        if(snapshot["changes"]!=true||s.getPendingJob(CHANGE)!=null)
-            syncChange(s,component,snapshot["changes"]==true)
+        // A persisted dirty marker repairs a lost one-shot job on HOME/boot.
+        // Opening HOME without a pending change never creates a new job.
+        reconcileChange(context,snapshot["changes"]==true)
         val interval=if(snapshot["periodic"]==true)((snapshot["days"] as? Int) ?: 1).coerceIn(1,30)*DAY else null
         syncPeriodic(s,component,interval)
         Unit
@@ -55,22 +86,25 @@ object AutoBackup {
             .setPeriodic(interval,flex).setPersisted(true).build())==JobScheduler.RESULT_SUCCESS)
         return true
     }
-    internal fun syncChange(s:JobScheduler,component:ComponentName,enabled:Boolean):Boolean{
+    internal fun syncChange(s:JobScheduler,component:ComponentName,enabled:Boolean,replace:Boolean=false):Boolean{
         val existing=s.getPendingJob(CHANGE)
         if(!enabled){
             if(existing==null)return false
             s.cancel(CHANGE);return true
         }
-        if(existing!=null&&!existing.isPeriodic&&existing.isPersisted&&
+        if(!replace&&existing!=null&&!existing.isPeriodic&&existing.isPersisted&&
             existing.minLatencyMillis==CHANGE_DELAY&&existing.service==component)return false
         check(s.schedule(JobInfo.Builder(CHANGE,component)
             .setMinimumLatency(CHANGE_DELAY).setPersisted(true).build())==JobScheduler.RESULT_SUCCESS)
         return true
     }
     fun changed(context:Context)=synchronized(scheduleLock){
-        if(!config(context).getBoolean("changes",false))return@synchronized
-        runCatching{syncChange(scheduler(context),ComponentName(context,BackupJob::class.java),true)}
-            .onFailure{
+        val p=config(context)
+        if(!p.getBoolean("changes",false))return@synchronized
+        runCatching{
+            recordChange(p)
+            reconcileChange(context,true)
+        }.onFailure{
                 config(context).edit().putString("lastError","schedule_failed").apply()
                 runCatching{BackupNotices.failed(context)}
             }
@@ -99,6 +133,9 @@ object AutoBackup {
             keep!=p.getInt("retention",7).coerceIn(1,30)||
             (job==PERIODIC&&!p.getBoolean("periodic",false))||(job==CHANGE&&!p.getBoolean("changes",false))
         try{
+            // Capture before the snapshot. A concurrent mutation may cause
+            // an extra backup, but must never be acknowledged by an older copy.
+            val captured=if(job==CHANGE)synchronized(scheduleLock){pendingChange(p)}else null
             val raw=synchronized(WorkspaceStore.IO_LOCK){
                 val store=WorkspaceStore(context)
                 val documents=BackupDocuments(context,store)
@@ -140,7 +177,12 @@ object AutoBackup {
                 }
                 check(!cancelled())
             }
-            p.edit().putLong("lastSuccess",System.currentTimeMillis()).remove("lastError").apply()
+            synchronized(scheduleLock){
+                check(!cancelled())
+                val editor=p.edit().putLong("lastSuccess",System.currentTimeMillis()).remove("lastError")
+                if(captured!=null&&pendingChange(p)==captured)editor.remove(CHANGE_TOKEN)
+                check(editor.commit()){"Backup completion not durable"}
+            }
             runCatching{BackupNotices.clear(context)}
             true
         }catch(e:Exception){
@@ -171,12 +213,17 @@ class BackupJob:JobService(){
     private val running=java.util.concurrent.ConcurrentHashMap<Int,Any>()
     override fun onStartJob(params:JobParameters):Boolean{
         val token=Any();running[params.jobId]=token
+        if(params.jobId==AutoBackup.CHANGE)AutoBackup.changeStarted()
         executor.execute{
             val ok=AutoBackup.run(applicationContext,params.jobId){running[params.jobId]!==token}
             android.os.Handler(mainLooper).post{
                 // Stop/replacement may occur after the worker finishes but before
                 // the callback reaches the main thread.
-                if(running.remove(params.jobId,token))jobFinished(params,!ok&&params.jobId==AutoBackup.CHANGE)
+                if(running.remove(params.jobId,token)){
+                    if(params.jobId==AutoBackup.CHANGE)
+                        AutoBackup.finishChange(AutoBackup.config(applicationContext),ok){retry->jobFinished(params,retry)}
+                    else jobFinished(params,false)
+                }
             }
         }
         return true

@@ -2403,9 +2403,9 @@ class HomeActivity : Activity() {
                     }.show()
                 }
                 4->if(p.getBoolean("encrypted",false)){
-                    AlertDialog.Builder(this).setMessage(R.string.backup_disable_encryption).setPositiveButton(android.R.string.ok){_,_->p.edit().putBoolean("encrypted",false).commit();autoBackupMenu()}.setNegativeButton(android.R.string.cancel,null).show()
+                    AlertDialog.Builder(this).setMessage(R.string.backup_disable_encryption).setPositiveButton(android.R.string.ok){_,_->if(p.edit().putBoolean("encrypted",false).commit())AutoBackup.changed(this) else documentMessage(R.string.backup_failed);autoBackupMenu()}.setNegativeButton(android.R.string.cancel,null).show()
                 }else passwordDialog(true){pass->
-                    documentTask({try{BackupKey(this).configure(pass);check(p.edit().putBoolean("encrypted",true).commit())}finally{pass.fill(0.toChar())}}){autoBackupMenu()}
+                    documentTask({try{BackupKey(this).configure(pass);check(p.edit().putBoolean("encrypted",true).commit())}finally{pass.fill(0.toChar())}}){AutoBackup.changed(this);autoBackupMenu()}
                 }
                 6->AlertDialog.Builder(this).setItems(arrayOf(getString(R.string.backup_external),getString(R.string.backup_local))){_,n->
                     if(n==0){
@@ -2426,7 +2426,7 @@ class HomeActivity : Activity() {
                     autoBackupMenu()
                 }
                 8->passwordDialog(true){pass->
-                    documentTask({try{BackupKey(this).configure(pass);check(p.edit().putBoolean("encrypted",true).commit())}finally{pass.fill(0.toChar())}}){autoBackupMenu()}
+                    documentTask({try{BackupKey(this).configure(pass);check(p.edit().putBoolean("encrypted",true).commit())}finally{pass.fill(0.toChar())}}){AutoBackup.changed(this);autoBackupMenu()}
                 }
                 9->backupNow()
             }

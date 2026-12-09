@@ -169,6 +169,11 @@ jobs:
             gh release download "$prerelease_tag" --repo "$GITHUB_REPOSITORY" --dir previous-prerelease --pattern dp-launcher.apk --pattern dp-launcher.apk.sha256 --pattern update.json
             printf '%s\n' "$prerelease_tag" > previous-prerelease/tag.txt
           fi
+          dev_tag=v0.1.2-dev.56
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$dev_tag" --jq 'select(.draft==false and .prerelease==true) | .tag_name' | grep -Fxq "$dev_tag"
+          mkdir -p previous-dev56
+          gh release download "$dev_tag" --repo "$GITHUB_REPOSITORY" --dir previous-dev56 --pattern dp-launcher.apk --pattern dp-launcher.apk.sha256 --pattern update.json
+          printf '%s\n' "$dev_tag" > previous-dev56/tag.txt
       - name: Prepare Build Tools and KVM
         shell: bash
         run: |
@@ -194,7 +199,7 @@ jobs:
           arch: x86_64
           target: google_apis
           disable-animations: true
-          script: DP_DISPOSABLE_EMULATOR=true DP_RELEASE_SHA=${{ github.event.workflow_run.head_sha || github.sha }} bash scripts/production-upgrade-all.sh previous candidate previous-prerelease
+          script: DP_DISPOSABLE_EMULATOR=true DP_RELEASE_SHA=${{ github.event.workflow_run.head_sha || github.sha }} bash scripts/production-upgrade-all.sh previous candidate previous-prerelease previous-dev56
       - name: Upload production upgrade diagnostics
         if: always()
         uses: actions/upload-artifact@v4
@@ -255,6 +260,11 @@ jobs:
             printf '%s\n' v0.1.1 > previous-prerelease/tag.txt
             python3 scripts/release_evidence.py verify previous-prerelease dist "$RELEASE_SHA" "$GITHUB_RUN_ID" proof26/prerelease/evidence.json proof35/prerelease/evidence.json
           fi
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/v0.1.2-dev.56" --jq 'select(.draft==false and .prerelease==true) | .tag_name' | grep -Fxq v0.1.2-dev.56
+          mkdir -p previous-dev56
+          gh release download v0.1.2-dev.56 --repo "$GITHUB_REPOSITORY" --dir previous-dev56 --pattern dp-launcher.apk --pattern dp-launcher.apk.sha256 --pattern update.json
+          printf '%s\n' v0.1.2-dev.56 > previous-dev56/tag.txt
+          python3 scripts/release_evidence.py verify previous-dev56 dist "$RELEASE_SHA" "$GITHUB_RUN_ID" proof26/dev56/evidence.json proof35/dev56/evidence.json
           tag="$(python3 -c 'import json; print(json.load(open("dist/update.json"))["tag"])')"
           [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-dev\.[0-9]+)?$ ]]
           [[ "$PRERELEASE" == "true" || "$PRERELEASE" == "false" ]]
