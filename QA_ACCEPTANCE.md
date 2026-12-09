@@ -152,3 +152,5 @@ bdb034c: Android CI/Device QA SUCCESS on both APIs, 97 tests reported each, four
 847c95d: Android CI success; both APIs failed periodic flex assertion (platform clamps to 5%), API35 also failed search end anchor. Corrected flex calculation and strengthened search anchoring; original acceptance checks retained. Reboot probe not reached. New CI pending.
 
 9ae3c67: API35 full QA including reboot and debug upgrade SUCCESS, API26 ordinary instrumentation and crash probes passed but am start -W hung until cancelled. Added bounded non-waiting start with result marker, bounded ADB commands and polls; exact reboot gates remain. Also added initial widget draft validity and disabled accessibility checks. New CI pending.
+
+d89d641 Android CI success; Device QA still running when next increment prepared. Added widget metadata and stage/cancellation safety regressions; no new test results claimed.

@@ -33,7 +33,9 @@ internal class WidgetBindingState(private val prefs:SharedPreferences){
                 fun flag(key:String):Boolean?=if(!obj.has(key)||obj.isNull(key))null else{
                     val value=obj.get(key);require(value is Boolean);value
                 }
-                WidgetRecord(obj.getInt("id"),obj.getInt("height"),obj.getBoolean("half"),
+                val id=obj.get("id");val height=obj.get("height");val half=obj.get("half")
+                require(id is Int&&height is Int&&half is Boolean)
+                WidgetRecord(id,height,half,
                     slot("portraitSlot"),slot("landscapeSlot"),
                     slot("portraitSpan"),slot("landscapeSpan"),
                     slot("portraitHeight"),slot("landscapeHeight"),
@@ -42,10 +44,29 @@ internal class WidgetBindingState(private val prefs:SharedPreferences){
         }
     }.getOrNull()
     fun records()=read().orEmpty()
-    fun pending()=prefs.getInt("pending",-1)
-    fun component()=ComponentName.unflattenFromString(prefs.getString("component","").orEmpty())
-    fun stage()=prefs.getInt("stage",0)
-    fun pendingRecord()=WidgetRecord(pending(),160,prefs.getBoolean("pendingHalf",false))
+    private val pendingKeys=setOf("pending","component","stage","pendingHalf")
+    private data class Pending(val id:Int,val component:ComponentName,val stage:Int,val half:Boolean)
+    private fun pendingState():Pending?{
+        val snapshot=prefs.all
+        val id=snapshot["pending"] as? Int ?: return null
+        val component=(snapshot["component"] as? String)?.let(ComponentName::unflattenFromString) ?: return null
+        val stage=snapshot["stage"] as? Int ?: return null
+        val half=snapshot["pendingHalf"] as? Boolean
+        if(id<=0||component.packageName.isBlank()||component.className.isBlank()||stage !in 0..2||
+            (snapshot.containsKey("pendingHalf")&&half==null))return null
+        return Pending(id,component,stage,half ?: false)
+    }
+    fun hasPendingMetadata()=prefs.all.keys.any{it in pendingKeys}
+    fun pending()=pendingState()?.id ?: -1
+    fun component()=pendingState()?.component
+    fun stage()=pendingState()?.stage ?: -1
+    fun pendingRecord()=pendingState()?.let{WidgetRecord(it.id,160,it.half)} ?: WidgetRecord(-1)
+    /** A damaged pending record must never authorize deletion of an active binding. */
+    fun cancellablePendingId():Int?{
+        val records=read() ?: return null
+        val pending=pendingState() ?: return null
+        return pending.id.takeIf{id->records.none{it.id==id}}
+    }
     private fun encode(records:List<WidgetRecord>)=JSONArray().apply{
         records.forEach{record->put(JSONObject().put("id",record.id).put("height",record.heightDp).put("half",record.half).apply{
             record.portraitSlot?.let{put("portraitSlot",it)}
@@ -66,13 +87,20 @@ internal class WidgetBindingState(private val prefs:SharedPreferences){
     }
     fun begin(id:Int,component:ComponentName,half:Boolean=false):Boolean{
         val records=read() ?: return false
-        if(id<=0||records.size>=WidgetRecord.MAX_COUNT||records.any{it.id==id}||pending()>0)return false
+        if(id<=0||component.packageName.isBlank()||component.className.isBlank()||
+            records.size>=WidgetRecord.MAX_COUNT||records.any{it.id==id}||hasPendingMetadata())return false
         return prefs.edit().putInt("pending",id).putString("component",component.flattenToString()).putInt("stage",0).putBoolean("pendingHalf",half).commit()
     }
-    fun stage(value:Int):Boolean=pending()>0&&value in 1..2&&prefs.edit().putInt("stage",value).commit()
+    fun stage(value:Int):Boolean{
+        val current=pendingState() ?: return false
+        if(cancellablePendingId()==null||value !in 1..2||value<current.stage)return false
+        if(value==current.stage)return true
+        return prefs.edit().putInt("stage",value).commit()
+    }
     fun complete():Boolean{
         val records=read() ?: return false
-        val record=pendingRecord()
+        val pending=pendingState() ?: return false
+        val record=WidgetRecord(pending.id,160,pending.half)
         if(!record.valid()||records.any{it.id==record.id})return false
         return save(records+record,true)
     }
@@ -110,14 +138,14 @@ internal class WidgetShelf(private val activity:Activity){
     private val host by lazy{AppWidgetHost(activity,HOST_ID)}
     private var listening=false
     fun records()=state.records()
-    fun hasPending()=state.pending()>0
+    fun hasPending()=state.hasPendingMetadata()
     fun hasWork()=records().isNotEmpty()||hasPending()
     fun pendingId()=state.pending()
     fun pendingRecord()=state.pendingRecord()
     fun update(record:WidgetRecord)=state.update(record)
     fun move(id:Int,delta:Int)=state.move(id,delta)
     fun recover(savedPendingId:Int){
-        if(hasPending()&&savedPendingId!=pendingId())cancelPending()
+        if(hasPending()&&(pendingId()<=0||savedPendingId!=pendingId()))cancelPending()
     }
     fun start(){if(!listening&&hasWork())runCatching{host.startListening();listening=true}}
     fun stop(){if(listening){runCatching{host.stopListening()};listening=false}}
@@ -137,7 +165,8 @@ internal class WidgetShelf(private val activity:Activity){
         putInt(AppWidgetManager.OPTION_APPWIDGET_HOST_CATEGORY,AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN)
     }
     fun begin(info:AppWidgetProviderInfo,half:Boolean=false){
-        require(!hasPending()&&records().size<WidgetRecord.MAX_COUNT&&info.profile==Process.myUserHandle())
+        require(!hasPending()&&records().size<WidgetRecord.MAX_COUNT&&info.profile==Process.myUserHandle()&&
+            info.widgetCategory and AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN!=0)
         val id=host.allocateAppWidgetId()
         if(!state.begin(id,info.provider,half)){
             runCatching{host.deleteAppWidgetId(id)}
@@ -163,8 +192,8 @@ internal class WidgetShelf(private val activity:Activity){
     fun matchesRequest(code:Int)=hasPending()&&((code==BIND_REQUEST&&state.stage()==1)||(code==CONFIG_REQUEST&&state.stage()==2))
     fun commit()=pendingInfo()!=null&&state.complete()
     fun cancelPending(){
-        val id=pendingId()
-        if(id>0&&runCatching{host.deleteAppWidgetId(id)}.isSuccess)state.clearPending()
+        val id=state.cancellablePendingId() ?: return
+        if(runCatching{host.deleteAppWidgetId(id)}.isSuccess)state.clearPending()
     }
     fun remove(id:Int):Boolean{
         if(records().none{it.id==id})return false
@@ -177,13 +206,19 @@ internal class WidgetShelf(private val activity:Activity){
         val info=info(id) ?: return null
         return runCatching{
             val view=host.createView(activity,id,info)
-            view.addOnLayoutChangeListener{_,left,top,right,bottom,oldLeft,oldTop,oldRight,oldBottom->
+            var sentSize:Pair<Int,Int>?=null
+            view.addOnLayoutChangeListener{_,left,top,right,bottom,_,_,_,_->
                 val w=right-left;val h=bottom-top
-                if(w>0&&h>0&&(w!=oldRight-oldLeft||h!=oldBottom-oldTop)){
+                if(w>0&&h>0){
                     val density=activity.resources.displayMetrics.density
-                    val width=(w/density).toInt();val height=(h/density).toInt()
-                    @Suppress("DEPRECATION")
-                    runCatching{view.updateAppWidgetSize(options(),width,height,width,height)}
+                    val width=(w/density).toInt().coerceAtLeast(1)
+                    val height=(h/density).toInt().coerceAtLeast(1)
+                    val size=width to height
+                    if(size!=sentSize){
+                        @Suppress("DEPRECATION")
+                        runCatching{view.updateAppWidgetSize(options(),width,height,width,height)}
+                            .onSuccess{sentSize=size}
+                    }
                 }
             }
             view

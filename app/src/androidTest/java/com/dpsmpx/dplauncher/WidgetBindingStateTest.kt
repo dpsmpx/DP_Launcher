@@ -105,6 +105,51 @@ class WidgetBindingStateTest{
             assertEquals(raw,prefs.getString("records",null))
         }
     }
+    @Test fun pendingStageCannotMoveBackwardsOrDeleteActiveId(){
+        isolated{prefs,open->
+            val state=open()
+            assertTrue(state.begin(123,component))
+            assertTrue(state.stage(1))
+            assertTrue(state.stage(2))
+            assertFalse(state.stage(1))
+            assertEquals(123,state.cancellablePendingId())
+            assertTrue(state.complete())
+            check(prefs.edit().putInt("pending",123).putString("component",component.flattenToString())
+                .putInt("stage",1).commit())
+            assertNull(state.cancellablePendingId())
+            assertFalse(state.stage(2))
+            assertFalse(state.complete())
+            assertEquals(listOf(123),state.records().map{it.id})
+        }
+    }
+    @Test fun malformedPendingMetadataFailsClosed(){
+        isolated{prefs,open->
+            val state=open()
+            assertTrue(state.begin(123,component))
+            check(prefs.edit().putString("stage","1").commit())
+            val before=prefs.all
+            assertTrue(state.hasPendingMetadata())
+            assertEquals(-1,state.pending())
+            assertNull(state.cancellablePendingId())
+            assertFalse(state.begin(456,component))
+            assertFalse(state.complete())
+            assertFalse(state.stage(2))
+            assertEquals(before,prefs.all)
+        }
+    }
+    @Test fun coercibleRecordFieldsAreNotAccepted(){
+        isolated{prefs,open->
+            for(raw in listOf(
+                """[{"id":"12","height":160,"half":true}]""",
+                """[{"id":12,"height":160.5,"half":true}]""",
+                """[{"id":12,"height":160,"half":"true"}]"""
+            )){
+                assertTrue(prefs.edit().putString("records",raw).commit())
+                assertFalse(open().begin(34,component))
+                assertEquals(raw,prefs.getString("records",null))
+            }
+        }
+    }
     @Test fun corruptRecordsCannotBeOverwritten(){
         isolated{prefs,open->
             assertTrue(prefs.edit().putString("records","not json").commit())
