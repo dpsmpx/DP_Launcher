@@ -136,6 +136,9 @@
 <string name="update_releases">Open GitHub Releases</string>
 <string name="update_busy">Checking or downloading update…</string>
 <string name="update_none">No compatible newer release found</string>
+<string name="update_partial_none">Some release metadata could not be verified. No update could be confirmed; retry later.</string>
+<string name="update_partial_available">Some releases could not be checked. A newer release may exist.</string>
+<string name="update_channel_changed">Update channel changed. Check again.</string>
 <string name="update_available">Update available</string>
 <string name="update_summary">Version %1$s (code %2$d), %3$.1f MiB. APK will be verified before installation.</string>
 <string name="update_download">Download</string>
@@ -353,6 +356,9 @@
     <string name="search_allow_call">Allow calls</string>
     <string name="search_call_permission_notice">Direct calls need the Phone permission. After granting it, tap Call again. You can also open the dialer without this permission.</string>
     <string name="search_google">Search Google: %1$s</string>
+    <string name="search_engine">Search engine</string>
+    <string name="search_engine_current">Current: %1$s</string>
+    <string name="search_engine_query">Search %1$s: %2$s</string>
     <string name="search_open_url">Open page: %1$s</string>
     <string name="search_mode_description">Search mode %1$s. Tap to change</string>
     <string name="search_mode_full">All sources</string>

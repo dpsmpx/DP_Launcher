@@ -4,6 +4,17 @@ package com.dpsmpx.dplauncher.core
 import java.net.URI
 import java.net.URLEncoder
 
+/** Fixed HTTPS providers. Stored identifiers are independent of UI language. */
+internal enum class WebSearchEngine(val displayName:String,val endpoint:String){
+    GOOGLE("Google","https://www.google.com/search?q="),
+    YANDEX("Яндекс","https://yandex.ru/search/?text="),
+    BING("Bing","https://www.bing.com/search?q="),
+    DUCKDUCKGO("DuckDuckGo","https://duckduckgo.com/?q="),
+    BRAVE("Brave Search","https://search.brave.com/search?q=");
+    companion object{
+        fun fromStored(value:String?)=entries.firstOrNull{it.name==value} ?: GOOGLE
+    }
+}
 internal data class PhoneHit(val name:String,val number:String)
 internal object SearchSources{
     private fun digits(s:String)=s.filter{it in '0'..'9'}
@@ -75,10 +86,11 @@ internal object SearchSources{
         if(digits.isEmpty()||digits.length>32||raw.count{it=='+'}>1||('+' in raw&&!raw.startsWith('+')))return null
         return (if(raw.startsWith('+'))"+" else "")+digits
     }
-    fun google(query:String):String?{
+    fun google(query:String)=web(query,WebSearchEngine.GOOGLE)
+    fun web(query:String,engine:WebSearchEngine):String?{
         val q=query.trim()
         if(q.isEmpty()||q.length>2048||q.any{it.isISOControl()})return null
-        return "https://www.google.com/search?q="+URLEncoder.encode(q,"UTF-8")
+        return engine.endpoint+URLEncoder.encode(q,"UTF-8")
     }
     fun direct(query:String):String?{
         val q=query.trim()

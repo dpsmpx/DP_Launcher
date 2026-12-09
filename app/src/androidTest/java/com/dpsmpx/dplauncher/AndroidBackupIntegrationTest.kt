@@ -233,6 +233,7 @@ class AndroidBackupIntegrationTest{
             }
             assertTrue(runCatching{docs.decode(org.json.JSONObject(raw).put("settings","invalid").toString())}.isFailure)
             assertTrue(runCatching{docs.decode(org.json.JSONObject(raw).put("settings",org.json.JSONObject().put("aliases",org.json.JSONObject())).toString())}.isFailure)
+            assertTrue(runCatching{docs.decode(org.json.JSONObject(raw).put("settings",org.json.JSONObject().put("webSearchEngine","invalid")).toString())}.isFailure)
             assertTrue(runCatching{docs.applySettings(prefs,mapOf("private_marker" to "overwritten"))}.isFailure)
             assertTrue(runCatching{docs.applySettings(prefs,mapOf("cellDp" to 999))}.isFailure)
             assertEquals(before,prefs.all)
@@ -246,7 +247,7 @@ class AndroidBackupIntegrationTest{
         val docs=BackupDocuments(ctx,WorkspaceStore(ctx))
         val values=mapOf<String,Any>("cellDp" to 64,"dockEnabled" to true,
             "dpWallpaperVideoTint" to 25,"dpWallpaperDsl" to com.dpsmpx.dplauncher.core.WallpaperDsl.MATRIX_DATA_EXAMPLE,
-            "history" to "private","dpWallpaperLibraryScriptId" to "local","dpWallpaperVideo" to "local")
+            "webSearchEngine" to "BRAVE","history" to "private","dpWallpaperLibraryScriptId" to "local","dpWallpaperVideo" to "local")
         val decoded=docs.decode(docs.encodeSettings(com.dpsmpx.dplauncher.core.Workspace(),values))
         assertEquals(values.filterKeys{BackupDocuments.isPortableSetting(it)},decoded.settings)
         assertFalse(BackupDocuments.isPortableSetting(null))

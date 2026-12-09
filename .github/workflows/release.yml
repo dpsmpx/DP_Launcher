@@ -179,6 +179,11 @@ jobs:
           mkdir -p previous-dev57
           gh release download "$dev_tag" --repo "$GITHUB_REPOSITORY" --dir previous-dev57 --pattern dp-launcher.apk --pattern dp-launcher.apk.sha256 --pattern update.json
           printf '%s\n' "$dev_tag" > previous-dev57/tag.txt
+          dev_tag=v0.1.2-dev.58
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$dev_tag" --jq 'select(.draft==false and .prerelease==true) | .tag_name' | grep -Fxq "$dev_tag"
+          mkdir -p previous-dev58
+          gh release download "$dev_tag" --repo "$GITHUB_REPOSITORY" --dir previous-dev58 --pattern dp-launcher.apk --pattern dp-launcher.apk.sha256 --pattern update.json
+          printf '%s\n' "$dev_tag" > previous-dev58/tag.txt
       - name: Prepare Build Tools and KVM
         shell: bash
         run: |
@@ -204,7 +209,7 @@ jobs:
           arch: x86_64
           target: google_apis
           disable-animations: true
-          script: DP_DISPOSABLE_EMULATOR=true DP_RELEASE_SHA=${{ github.event.workflow_run.head_sha || github.sha }} bash scripts/production-upgrade-all.sh previous candidate previous-prerelease previous-dev56 previous-dev57
+          script: DP_DISPOSABLE_EMULATOR=true DP_RELEASE_SHA=${{ github.event.workflow_run.head_sha || github.sha }} bash scripts/production-upgrade-all.sh previous candidate previous-prerelease previous-dev56 previous-dev57 previous-dev58
       - name: Upload production upgrade diagnostics
         if: always()
         uses: actions/upload-artifact@v4
@@ -275,6 +280,11 @@ jobs:
           gh release download v0.1.2-dev.57 --repo "$GITHUB_REPOSITORY" --dir previous-dev57 --pattern dp-launcher.apk --pattern dp-launcher.apk.sha256 --pattern update.json
           printf '%s\n' v0.1.2-dev.57 > previous-dev57/tag.txt
           python3 scripts/release_evidence.py verify previous-dev57 dist "$RELEASE_SHA" "$GITHUB_RUN_ID" proof26/dev57/evidence.json proof35/dev57/evidence.json
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/v0.1.2-dev.58" --jq 'select(.draft==false and .prerelease==true) | .tag_name' | grep -Fxq v0.1.2-dev.58
+          mkdir -p previous-dev58
+          gh release download v0.1.2-dev.58 --repo "$GITHUB_REPOSITORY" --dir previous-dev58 --pattern dp-launcher.apk --pattern dp-launcher.apk.sha256 --pattern update.json
+          printf '%s\n' v0.1.2-dev.58 > previous-dev58/tag.txt
+          python3 scripts/release_evidence.py verify previous-dev58 dist "$RELEASE_SHA" "$GITHUB_RUN_ID" proof26/dev58/evidence.json proof35/dev58/evidence.json
           tag="$(python3 -c 'import json; print(json.load(open("dist/update.json"))["tag"])')"
           [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-dev\.[0-9]+)?$ ]]
           [[ "$PRERELEASE" == "true" || "$PRERELEASE" == "false" ]]
@@ -289,7 +299,7 @@ jobs:
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "::error::Release already exists; refusing to overwrite"; exit 1
           fi
-          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$RELEASE_SHA" --title "DP Launcher $tag" --notes "Signed Android 8.0+ release. JVM tests, lint, Android 8.0 and Android 15 emulator QA passed for the exact build commit. Physical-device validation remains separate. Includes workspace, nested folders, search, widgets, local DPW 1/GIF/video wallpapers, backups and verified updates. See README and docs for screenshots and usage." "${args[@]}" dist/dp-launcher.apk dist/dp-launcher.apk.sha256 dist/update.json
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$RELEASE_SHA" --title "DP Launcher $tag" --notes "Signed Android 8.0+ release. Exact-build JVM, lint, API 26/35 device and production update gates passed. See docs/CHANGELOG.md for changes and docs/PHYSICAL_QA.md for remaining physical acceptance." "${args[@]}" dist/dp-launcher.apk dist/dp-launcher.apk.sha256 dist/update.json
           gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json url,isPrerelease,assets
           actual="$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isPrerelease --jq .isPrerelease)"
           [[ "$actual" == "$PRERELEASE" ]]

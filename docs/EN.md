@@ -1,12 +1,13 @@
 # DP Launcher — English overview
 
-DP Launcher is a local-first Android HOME replacement for Android 8.0 and newer (API 26). Russian and English UI are available. No account is required.
+Local-first Android HOME replacement, Android 8.0+ (API 26), Kotlin, GPL-3.0-only, Russian/English. No account required.
 
-- Desktop grid, nested folders, New and Unused containers, search, gestures, app shortcuts and optional dock.
-- Native widget shelf (up to four), static icon packs and individual overrides, light/dark theme.
-- System and internal wallpapers: solid colors, algorithmic effects including Matrix Rain, DPW 1 scripts, local GIF and muted video.
-- Manual/automatic backups, optional encryption, app inventory, and verified GitHub release updates.
+- Single desktop, nested folders, New/Unused containers, drag gestures, shortcuts and dock.
+- Command search for apps, folders, contacts and links; select Google, Yandex, Bing, DuckDuckGo or Brave Search under search settings. Queries open in the external browser, not an embedded results view.
+- Native widgets, icon packs, themes and optional accessibility-based navigation.
+- DPW 1, Matrix, GIF and muted video, layered HOME wallpaper, separate local media library.
+- Manual/automatic backups, encryption, inventory and verified GitHub updates.
 
-Swipe right on HOME for settings; swipe down from the top or a blank desktop cell to search. Long-press an empty cell for the context menu. See the [Russian user guide](USER_GUIDE.md), [script reference](../WALLPAPER_DSL.md) and [development guide](DEVELOPMENT.md). Download a signed build from [Releases](https://github.com/dpsmpx/DP_Launcher/releases) or the signed workflow artifacts if available. The first public release is 0.1.0. Emulator checks do not replace physical-device validation; keep another launcher available.
+Swipe right on HOME for settings, down from a blank desktop area to search; long-press a blank cell for its menu. Install the signed APK from [Releases](https://github.com/dpsmpx/DP_Launcher/releases) over the existing installation; do not clear data. Keep another launcher available. Version 0.1.2 (code 59) is prepared as the stable successor to dev.58; publication depends on CI. The owner reported faster folders and smooth video+script in dev.58 but an unsuccessful built-in update. Physical acceptance remains incomplete. Active development is paused after the stable release.
 
-[Back to README](../README.md).
+[User guide](USER_GUIDE.md) · [Updates](UPDATES.md) · [Wallpapers](WALLPAPERS.md) · [Privacy](DATA_AND_PRIVACY.md) · [Development](DEVELOPMENT.md) · [Roadmap](../ROADMAP.md) · [Changelog](CHANGELOG.md).

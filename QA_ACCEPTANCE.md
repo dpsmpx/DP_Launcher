@@ -1,180 +1,35 @@
 # Матрица приёмки DP Launcher
 
-Состояние исходников: 0.1.2-dev.57 (новый подписанный кандидат готовится, физическая проверка dev.56 ожидается). Полная историческая последовательность инкрементов находится в [архиве разработки](docs/history/IMPLEMENTATION_LEDGER.md); исходные согласованные требования — в [ТЗ](RESEARCH_AND_REQUIREMENTS.md).
+Дата: 9 декабря 2026. Публичный dev.58, подготовлен стабильный 0.1.2 (код 59). Для нового SHA результаты ещё не получены. Не переносить PASS между APK.
 
-## Реализовано в исходниках
+## Подтверждённые результаты dev.58
 
-| Область | Состояние |
-|---|---|
-| HOME, каталог, New/Unused, вложенные папки, жесты, раскладка | Реализовано; проверка OEM остаётся |
-| Поиск, алиасы, история, рекомендации, переустановка и ярлыки | Контакты, вызов, открытие Google и URL прошли CI; реальные звонки требуют физической приёмки. Встроенная выдача Google требует отдельного API. |
-| Копии, парольная защита, SAF, восстановление, инвентарь | Реализовано; реальные провайдеры/Doze подлежат проверке |
-| Темы, док, badges, доступные профили, icon packs, значки | Реализовано с системными ограничениями |
-| Виджеты | Реализовано: до четырёх, shelf и fixed/scroll grid, интерактивное редактирование, независимые размеры; физическая приёмка остаётся |
-| DPW 1, Matrix, цвет, GIF, MP4, конвертация, архив медиа | Композиция видео+DPW, библиотека v2, индивидуальные ресурсы и миниатюры прошли Device QA на API 26/35; физическая приёмка отдельно |
-| Обновления | Реализован проверяемый канал GitHub; debug-signed upgrade 54→55 с библиотекой подтверждён на API 26/35, production-signed upgrade отдельно |
+- Исходники e99e67b: [Android CI](https://github.com/dpsmpx/DP_Launcher/actions/runs/48282558772), [Device QA](https://github.com/dpsmpx/DP_Launcher/actions/runs/48282558797) — SUCCESS на API26/35.
+- [Подпись и production upgrade](https://github.com/dpsmpx/DP_Launcher/actions/runs/48283989366): 0.1.0, 0.1.1, dev.56, dev.57 → dev.58 на обеих API, 8/8. Реальная замена APK, сертификаты и готовность HOME.
+- [Публикация](https://github.com/dpsmpx/DP_Launcher/actions/runs/48285543998) — SUCCESS, [dev.58](https://github.com/dpsmpx/DP_Launcher/releases/tag/v0.1.2-dev.58).
+- Владелец: ручная установка успешна, папки быстрее, видео без мигания, видео+DPW нормально. Встроенное обновление не удалось; причина не подтверждена. Не считать проверенными прочие сценарии.
 
-## Остаточные задачи (аудит исходного ТЗ и приёмки)
- 
-| Направление | Остаток |
-|---|---|
-| U01–U05, U10, U19, U40–U42 | Контроль стабильности командного поиска, нагрузка реальных APK, OEM/IME/TalkBack |
-| U06, U08 | Обновление: debug upgrade API26/35 пройден; production signing и installer UI отдельно |
-| U12–U18, U20–U24, U26–U29, U33–U38 | Проверка жестов/ориентаций, блокировки, профилей и доступности на физических устройствах |
-| U25, U30 | Реальные SAF grant/revoke, Doze, reboot, сбой питания; межпроцессное восстановление прошло оба API |
-| U07, U16, U31 | Виджеты fixed/scroll grid прошли CI; сторонние providers, поворот, TalkBack, медиа и батарея требуют физической приёмки |
-| Позднее расширение поиска | Встроенная выдача Google не реализована; текущий переход в браузер работает, интеграция API требует отдельного решения |
- 
-Не расширять согласованное ТЗ предложениями P без решения владельца. Проверки CI не равны физической приёмке.
- 
-## Следующие этапы
+## Gate стабильной 0.1.2
 
-1. Проверить новую системную навигацию на эмуляторах и HyperOS. Проверки распознавания, декларации, подключения, overlay-окон, паузы, возобновления и отзыва зелёные. Реальные сенсорные события Back/Home/длительный свайп на debug Activity прошли QA №50 на API 26/35. Далее проверить клавиатуру, поворот, блокировку, быстрые настройки и конкретный интерфейс Recents.
-2. Пройти физическую приёмку на Android 8+, в том числе HyperOS, жесты и 3-button navigation, TalkBack, профили, поставщики SAF и виджетов.
-3. Измерить производительность (50/200/500/2000 приложений), память, старт и обои; сравнить с целями ТЗ.
-4. Проверить перенос данных, подписанное обновление, сбои питания/процесса и реальные медиа.
-5. Закрыть подтверждённые дефекты, решить оставшиеся требования по результатам приёмки. Не выдавать лабораторные тесты за готовность MVP.
-
-[Матрица приёмки](QA_ACCEPTANCE.md) — источник текущих критериев; руководства описывают то, что уже есть, а не обещания.
-
-Следующий инкремент: режимы поиска full/apps/contacts/web/folders/shortcuts с кликабельным префиксом, сохранением выбора, Enter по первому результату и ожиданием асинхронных контактов. Android CI №71 и Device QA №53 зелёные. Добавлен UI-тест меню режимов/IME Go, подсказки для каждого источника и восстановление поиска после пересоздания Activity. Сохранение выделения, пересоздание, фокус, выдача и IME Go прошли CI №72/QA №54. IME/Back и поворот debug Activity с проверкой зон и свайпа прошли CI №73 и обе задачи QA №55. Quick Settings, выключение/пробуждение экрана и восстановление жестов прошли CI №74/QA №56. Начат этап производительности: оптимизировано ранжирование локального поиска и фильтрация по режиму; добавлены сравнительные тесты и JVM-замеры 50/200/500/2000 записей. CI №75/QA №57 зелёные. Следующий блок кеширует видимый каталог, исключает повторное сравнение индекса при наборе и оптимизирует перенос содержимого большой папки; JVM-замеры публикуются в CI summary. Новый CI ожидается. Остаются физические замеры и UI-нагрузка, совместный поворот с IME, плитка DP, защищённый lock screen, HyperOS и конкретный UI Recents.
-
-CI коммита `27e2f98`: [Android CI](https://github.com/dpsmpx/DP_Launcher/actions/runs/48032906333) и [Device QA](https://github.com/dpsmpx/DP_Launcher/actions/runs/48032906332) success. Следующий блок добавляет Android UI-нагрузку 2000 синтетических папок: полный список результатов, переход к концу, точное ранжирование, Enter и виртуализированная сетка; замеры подготовки поиска и PSS выводятся в QA. Новый CI ожидается. Это не тест 2000 установленных APK и не физическая приёмка.
-
-CI №77 success; QA №59: API 26 прошёл все 61 тест, но runner завершился ошибкой многострочного shell; API 35 не прошёл позиционирование ListView. Сбор отчёта вынесен в отдельный скрипт, сохраняет частичные данные при ошибке тестов; выбор последней строки выполняется после завершения layout, проверяется фактическая привязка последнего элемента. Добавлены измерения широкого запроса, открытия папки и числа прикреплённых View. Новый CI ожидается.
-
-CI №78 / QA №60 зелёные на API 26/35 (61 тест на каждой платформе). Медиана холодного запуска 310/592 мс, ready pre-draw 228/426 мс соответственно (n=5, эмуляторы). Следующий блок разделяет холодный запуск и возврат при сохранённом PID, анализирует gfxinfo framestats после reset, PSS, публикует summary, добавляет автоматические тесты парсера. Физические показатели не подтверждены. Новый CI ожидается.
-
-CI №79 success; QA №61: по 61 Android-тесту успешно и три Python-теста, после этого отчёт упал на `tee /dev/stderr` в runner. Исправлено без маскировки ошибки, добавлена проверка shell-отчёта с mock adb. Оптимизирована повторная синхронизация неизменившегося каталога: пропускается копирование/сортировка/валидация рабочего пространства, сохраняется кеш поиска; HOME повторно использует снимок и сравнение состояния, исключает построение карты observed при неизменных ID. Изменения каталога, меток и областей авторитетности остаются проверяемыми. Новый CI ожидается.
-
-CI №80 success; QA №62 API 26 success, API 35 не дошёл до тестов: ошибка чтения ZIP Android Emulator SDK. На API 26 2000 папок: точный поиск p95 19.35 мс, широкий запрос 111.03 мс, открытие папки 18.99 мс, прикреплено 8/42 View, PSS 44186 KiB; холодный запуск median/max 404/542 мс, возврат с тем же PID 89/100 мс, 5 кадров 8.33/9.23 мс median/max. Следующий блок разделяет структурный индекс родительских папок и видимость, повторно использует индекс в HOME/flat/quick/search; кеш иконок освобождается при давлении памяти, а не при обычном уходе в фон. Новый CI ожидается.
-
-CI №81: 153/154 JVM, тест ошибочно переименовывал APP вместо FOLDER; QA №63 success на API 26/35. Исправлен тест с явной проверкой запрета rename APP. Обои: единая политика активности ресурсов (видимость/готовность/интерактивность); при выключении экрана снимаются callbacks, подписки данных и ссылки на GIF/DSL-изображения, при возвращении возобновляется загрузка. Статические изображения доступны в видимом still/power-save режиме. Встроенное и системное видео не запускается при выбранном solid (preview остаётся явным). Новый CI ожидается, энергопотребление на физическом устройстве не измерено.
-
-CI №82 / QA №64 success на API 26/35. Начат этап хранения: ограниченное чтение приватных AtomicFile, fsync до завершения записи и побайтовая проверка после неё; локальная автокопия проверяется перед retention; неразрешённый журнал блокирует новый импорт до изменения recovery snapshot. Android-тесты покрывают отменённую запись, превышение лимита, повреждённый журнал и успешный импорт с сохранением непереносимых настроек. Новый CI ожидается; реальный kill/reboot и SAF остаются открытыми.
-
-CI №83 / QA №65 success на API 26/35. Следующий блок: отдельный двухпроцессный crash probe на disposable emulator, реальный RestoreJournal.replace и перехват commit SharedPreferences до и после записи, host force-stop между фазами и проверка восстановления из нового процесса. Автокопии валидируются по схеме до шифрования/retention, чтение локальной копии синхронизировано с retention и ограничено по размеру, проверяется расширение/формат; share использует проверенную атомарную запись. Новый CI ожидается. Не является тестом внезапного обесточивания или запуска HOME с реальными пользовательскими данными.
-
-CI №84 success; QA №66 API26 обычные тесты успешно и первый before-prefs verify OK, затем `run-as test` permission denied; API35 сбой позиционирования списка 2000 записей до crash probe. Исправлена проверка маркера через shell builtin, повторное позиционирование только на готовом layout с ограниченным интервалом и обязательной проверкой привязанной строки, вывод partial diagnostics. SAF: запрет повторного использования ID существующей копии при create/rename, проверка уникального временного документа до записи, остановка retention при исчезновении новой копии, проверка JSON и неоднозначных ID. Добавлены три JVM-теста. Новый CI ожидается.
-
-CI №85 / QA №67 success: оба crash probe (before/after prefs) подтверждены на API 26/35, всего четыре реальных force-stop. Обновления: атомарный кеш body+ETag, ограниченное чтение, проверка типов/размера/версии/URL, SHA-256-адресуемые APK и URI, повторная верификация конкретного кандидата перед запуском установщика, отмена pending при отказе разрешения, сохранение прежних APK при ошибке скачивания. Добавлены JVM-тесты. Новый CI ожидается; подписанное обновление на устройстве ещё не подтверждено.
-
-CI №86 / QA №68 success. Добавлен обязательный сквозной debug-signed upgrade на API 26/35: второй APK с versionCode+1 (override только debug и только DP_DISPOSABLE_EMULATOR), сравнение сертификатов apksigner, реальная проверка ReleaseUpdates.verified и URI, отказ при изменённом байте/размере/версии, установка adb install -r без удаления данных, проверка WorkspaceStore, UI prefs, прежней зашифрованной копии и возможности повторного шифрования через Android Keystore. Релизный versionCode и production key не изменены. Новый CI ожидается; публичная загрузка/системный installer UI и production-signed upgrade остаются отдельной приёмкой.
-
-CI №87 success; QA №69 API26 debug-signed upgrade 53→54 success (workspace/prefs/Keystore), API35 отказ при prepare: локальный `directory()` вызвал member `check(Boolean)` вместо kotlin.check, что неожиданно привело к сетевой проверке. Переименован метод в findUpdate, явные kotlin.check для файлов, StrictMode network death в локальном probe; временные APK исключаются даже при ошибке. Поиск сохраняет верхнюю видимую строку/offset при фоновом refresh (новый ввод/режим по-прежнему сбрасывают позицию); Android stress test проверяет сохранение последней строки без повторной прокрутки. Новый CI ожидается.
-
-CI №88 / QA №70 success на API 26/35. Виджеты: первый этап фиксированной сетки, отдельные device-local anchors для портрета/альбома, выбор допустимой позиции в настройках, прямоугольные spans GridLayout, проверка всех занятых (включая скрытые) ячеек и размеров провайдера, обработка касаний самим виджетом. При конфликте/scroll mode сохраняются anchors и используется shelf; ничего не перемещается автоматически. Старые records читаются без миграции привязки. Исправлен конфликт requestCode 822 (widget configure и экспорт обоев); экспорт теперь 824. JVM/Android state tests добавлены; новый CI ожидается. Свободный scroll-grid, drag/resize handles и реальный provider UI пока не реализованы/не проверены.
-
-CI №89 success; QA №71 API26 success (upgrade 53→54 подтверждён), API35 failure в проверке сохранения последней строки при refresh поиска. Идентичная выдача больше не вызывает notifyDataSetChanged; новый запрос по-прежнему сбрасывает позицию. Виджеты: единый commit позиции с повторной проверкой, явные изменения размеров/порядка не могут вытеснить видимые grid widgets, span layout fill; debug-only провайдер и disposable Android-тест реальной привязки и перемещения из shelf в fixed grid, отказ занятого слота, неизменность root entries и проверка размера host. Новый CI ожидается. Scroll-grid и интерактивные drag/resize остаются открытыми.
-
-CI №90 / QA №72 success. Виджеты: интерактивный редактор фиксированной сетки с временным прямоугольником, перетаскивание и resize за угол, учёт допустимых осей поставщика, подсветка занятых ячеек/недопустимого положения, явное подтверждение и проверка актуальной геометрии и записей до commit. Индивидуальная ширина в ячейках сохраняется отдельно для портретной/альбомной раскладки, высота пока общая в dp (96–320). Старые записи совместимы. JVM, Android state и gesture tests добавлены; новый CI ожидается. Это модальный предпросмотр, не свободный drag самого RemoteViews; scroll-grid и физическая приёмка остаются открытыми.
-
-CI №91 / QA №73 success. Встроенные виджеты в прокручиваемом desktop: WidgetScrollGrid использует ограниченное окно видимых ячеек + overscan, сохраняет host views (до 4), поддерживает logical slots до MAX_SLOT и существующую обработку кликов/drag/edge scroll. Обычный GridView не меняется. Меню placement доступно в scroll mode; первый экран для выбора позиции, предпросмотр до 40 рядов. Добавлены JVM tests и расширен Android host test (переход fixed→scroll, дальний slot 1999, bounded View count). Новый CI ожидается. Прямой drag самого виджета и дальний редактор остаются открытыми.
-
-CI №92 / QA №74 success на API 26/35: scroll-grid и реальный host test зелёные. Следующий блок — прямое редактирование на рабочем столе (fixed/scroll): прозрачный overlay над реальными элементами, перемещение и resize рамки по фактическим координатам, прокрутка вне рамки, Apply/Cancel/Back, запрет конфликтов и повторная проверка live плана. Обычные касания provider вне edit mode не меняются. Catalog refresh откладывается во время редактирования, смена root/pause отменяет draft. Добавлен Android-тест жестов и расширен real host test (occupied slot, cancel, move, Apply, сохранность root). Новый CI ожидается. Прямое редактирование ограничено текущей длиной scroll-grid; перенос/resize после поворота, сторонние providers и физическая приёмка остаются открытыми.
-
-CI №93 / QA №75 success: inline edit tests passed. WidgetRecord теперь хранит nullable height/half per orientation, legacy heightDp/half — fallback; оба редактора и shelf menu применяют только текущую раскладку, старые записи читаются без rebind. WidgetScrollGrid: bounded type-separated pool (64 detached cells максимум), reset focus/pressed/selected, повторная привязка icon/empty listeners; AppWidgetHostView не перерабатывается. Android tests: roundtrip independent sizes, identity reuse on far scroll + host identity/pool bound. Новый CI ожидается. Функциональный блок виджетов реализован в основном объёме; физическая приёмка, accessibility, performance sampling и OEM остаются открытыми. Далее — переход к остальным требованиям ROADMAP, не бесконечная доработка одного блока.
-
-CI №94 / QA №76 success. Основной функциональный блок виджетов закрыт в заявленных границах. Сводка ROADMAP актуализирована. Следующий блок — реальная плитка DP Navigation: обновление состояния при bind/revoke и изменении preference, наблюдение при listening, синхронизация открытого переключателя настроек. Disposable Android QA использует SystemUI add-tile/click-tile/remove-tile, проверяет паузу/возобновление окон и восстанавливает список плиток. Новый CI ожидается. Не является тестом физического касания плитки, HyperOS или защищённого lock screen. Встроенная выдача Google остаётся отдельным решением (API/ключ/квоты); новых сетевых зависимостей без согласования нет.
-
-CI №95 / QA №77 success на API 26/35: SystemUI tile pause/resume подтверждён. Следующий блок — доступное редактирование виджетов: общие accessibility actions (четыре направления перемещения и разрешённые оси resize), D-pad/стрелки и Shift+стрелки, состояние текущих координат/ошибки для accessibility node, исключение фоновых иконок из accessibility tree при inline editor и восстановление при закрытии. Оба редактора используют исходную валидацию и явное подтверждение. Android-тесты action list, запрета resize axis, коллизии, восстановления и клавиатуры. Новый CI ожидается. Реальная речь/фокус TalkBack, физическая клавиатура, HyperOS остаются отдельной приёмкой.
-
-CI №96 / QA №78 success на API 26/35: accessibility actions редакторов виджетов и клавиатурные события подтверждены. Следующий блок — адаптивная командная строка и контактные действия: при fontScale≥1.5 или недостаточной ширине prefix/query и name/call переходят на вертикальную компоновку, поле и контактные действия имеют минимум 48 dp, декоративная иконка результата не создаёт дублирующий accessibility stop; контактные действия доступны для focus. JVM policy tests и Android disposable тест реального font_scale=2.0, swipe, layout, label, restoration. Новый CI ожидается. TalkBack, физическая клавиатура и контактная клавиатурная навигация требуют отдельной приёмки.
-
-CI №97 / QA №79 failure: все три задания остановлены при compileDebugKotlin, HomeActivity.kt:1040 `minHeight` не является свойством LinearLayout. Исправлено на minimumHeight. Оптимизирован SearchMatcher: отрицательный substring отсекает token-prefix проверку, ранние выходы по строго упорядоченным rank bands, точное имя/алиас и точные альтернативы не запускают более слабые проверки. Полный порядок и выдача сохранены по конструкции; добавлен differential JVM test Unicode/пунктуации/пересечения rank bands против прежнего эталона. Новый CI ожидается, ускорение пока не измерено.
-
-CI №98 / QA №80 success на API 26/35 (78 тестов на каждой версии). Исправление крупного шрифта и rank short-circuit подтверждено. На 2000 синтетических папок: точный поиск p95 9.72/9.26 мс, первый широкий запрос 171.27/84.84 мс, открытие папки 20.52/8.08 мс, PSS 47963/83171 KiB. Холодный запуск 387/569 мс p95 (n=5), retained PID 98/110 мс. Следующий блок сокращает стоимость первичного индекса: lazy token split, transliteration и package term, повторное использование идентичного Term, PUBLICATION для независимых читателей. Новый дифференциальный тест порядка запросов и раздельные cold/warm широкие замеры JVM/Android, публикация в QA summary. Новый CI ожидается; ускорение не доказано до замеров, физическая приёмка отдельно.
-
-CI №99 / QA №81 success (API26/35, по 78 тестов). Первый широкий запрос 44.44/44.72 мс (предыдущий 171.27/84.84), повторный 7.18/12.72, exact p95 11.49/9.67, PSS 53374/81124 KiB; cold launch p95 401/895 ms (5 проб), retained PID 91/139 ms. Следующий блок: пропуск вычислений grid/widget до готовности каталога и при пустом shelf, освобождение поискового индекса при memory pressure (при UI_HIDDEN только крупный неактивный индекс), без сброса обычного icon cache. AutoBackup.schedule теперь не отменяет и не пересоздаёт неизменившийся периодический job, сохраняет его окно; Android-тест реального JobScheduler и stress refresh после trim. Новый CI ожидается. Замеры запуска и памяти не подтверждены физически; разница между CI прогонами не контролируемый A/B.
-
-CI №100 / QA №82 success (API26/35, по 79 тестов). Первый широкий запрос 45.81/17.92 мс, повторный 6.71/3.50, exact p95 22.31/11.04, PSS 46005/85123 KiB; cold launch p95 591/583 ms (5 проб), retained PID 103/71 ms. Следующий блок: immutable snapshots всех записей и удалённых приложений с инвалидацией при commit, отсутствие повторных копий на неизменившемся каталоге; JVM тест identity/immutability/restore. Диагностика запуска выделяет storage, initial UI, catalog worker+UI queue, reconcile, render; benchmark сохраняет фазовые записи и разбивает PSS App Summary. Новый CI ожидается. Замеры не являются физической приёмкой и не доказывают снижение PSS.
-
-CI №101 / QA №83 success (API26/35, по 79 тестов). Median startup phases storage 6/31, initial UI 4/12, catalog+queue 169/377, reconcile 1/5, ready UI 6/39 ms. Cold p95 360/687 ms, retained PID 87/133 ms; broad first 37.69/32.77 ms. API35 App Summary total 90962 KiB, System 51966, Java Heap 12028. Следующий блок: старт сканирования после восстановления настроек и регистрации callbacks, до построения initial UI; одно проходное группирование LauncherActivityInfo без промежуточного filter и singleton sort; отдельные метрики icon pack, scan, metadata, usage, UI queue. Android test сравнивает реальный personal scan с эталонной группировкой; Python parser test. Новый CI ожидается. Не ослаблять авторитетность/изоляцию профилей, не считать System PSS памятью Kotlin. После замеров перейти к регрессионной приёмке, не оптимизировать без измеряемой причины.
-
-CI №102 / QA №84 success (API26/35 по 80 тестов). Cold p95 498/553 ms, ready median 159/331 ms, retained PID 99/93 ms, broad first 54.78/23.63 ms, exact p95 12.11/6.37, PSS 41600/79227 KiB. Catalog worker detail показывает UI queue median 33/218 ms; дальнейшие изменения только по подтверждённым дефектам. Этап кандидата 0.1.1: автоматическая signed-candidate сборка без publish-stable; production_upgrade на API26/35 сравнивает хеш/метаданные/сертификаты предыдущего публичного stable и кандидата, реально устанавливает и обновляет без очистки данных, проверяет версию и ready HOME. Публикация требует обоих production upgrade jobs дополнительно к CI. Проверка не доказывает сохранность пользовательского содержимого на production (это отдельно покрыто debug fixture), физический installer UI и HyperOS остаются открыты. Новый CI и signed candidate ожидаются.
-
-CI №103 / QA №85 success. Signed Android release №99 success: production APK v0.1.1 (versionCode 53) собран, обновление 52→53 с совпадающими сертификатами и ready HOME прошло на API26/35. Publish skipped по плану. Артефакт https://github.com/dpsmpx/DP_Launcher/actions/runs/48160251566/artifacts/16216060650. Следующий блок связывает проверку с точным SHA APK, baseline, исходным commit и run ID; publication повторно получает latest stable и требует evidence обеих API, отказывает при изменении baseline/артефакта. Python negative tests. Добавлен [чек-лист физической приёмки](docs/PHYSICAL_QA.md), все результаты ещё пустые. Новый подписанный кандидат ожидается без публикации.
-
-CI №104 / QA №86 success, Signed Android release №101 success (signed и production_upgrade API26/35), publish skipped. По явному запросу владельца запускается prerelease v0.1.1 (versionCode 53) через новый маркер publish-prerelease вместе с signed-candidate. Приложение не изменено; новый workflow повторно проверяет точный SHA, подпись, обновление и evidence. Прежняя стабильная v0.1.0 остаётся latest. Публикация ещё не подтверждена; физическая приёмка отдельно.
-
-## 0.1.2-dev.54 — пакет регрессий размещения виджетов и жестов
-
-Владелец подтвердил успешное встроенное обновление 0.1.0→0.1.1 и корректную работу (модель и полнота сохранности данных не указаны). WidgetPlacementPolicy проверяет все ожидаемые visible bindings и сохранение нетронутых прямоугольников; явный unpin допускает только уход целевого виджета на shelf. Тесты положительных/отрицательных сценариев, live resize axes; Android host test проверяет root focus/accessibility isolation и восстановление, unpin/re-pin реального host, cancel после scroll-to-host; keyboard/accessibility test проверяет удержание стрелок, reveal draft. Защита stale menu по geometry/record, provider check на apply; оба редактора сбрасывают незавершённое касание при detach. Search swipe не перехватывает возврат прокрутки к началу. Проверка реальных OEM provider/IME и TalkBack остаётся, новый CI ожидается; UI регрессия свайпа на прокрученной сетке ещё требует отдельного теста. Версия development 54, без маркеров выпуска.
-
-## 0.1.2-dev.54 — второй пакет: backup/restore
-
-[Android CI №106](https://github.com/dpsmpx/DP_Launcher/actions/runs/48174493696) и [Device QA №88](https://github.com/dpsmpx/DP_Launcher/actions/runs/48174493609) success для `8dd7cf2`. Новый пакет: защита SAF от reused directory IDs/alias names, ограничение списка и проверка grant при IO; сохранение старых копий при изменении новой после первичного readback и concurrent create; строгий JSON schema/settings/aliases и allowlist при apply; сериализация операций BackupKey; cancellation при изменении политики, stale JobService callback. Шесть JVM negative tests и Android test malformed settings/посторонний preference. Новый CI ожидается. Реальные SAF providers, reboot/Doze и device-specific retention остаются физической приёмкой. Ротация выполняет дополнительные чтения; стоимость на медленном SAF пока не измерена.
-
-## 0.1.2-dev.54 — третий пакет: системная навигация
-
-[Android CI №107](https://github.com/dpsmpx/DP_Launcher/actions/runs/48177447265) и [Device QA №89](https://github.com/dpsmpx/DP_Launcher/actions/runs/48177446957) success для `6fdf411`. Новая версия сохраняет существующие overlay windows при неизменной геометрии, слушает default display, немедленно убирает зоны при screen off и повторно проверяет screen/keyguard после wake. Старые окна/экземпляры не могут выполнить действие, detach сбрасывает gesture, cleanup unregisters callbacks; recognizer отклоняет NaN/Infinity и обратное время. Instrumentation проверяет смену edge width, haptic без rebuild, CANCEL реального ввода, поворот с предварительно открытой программной клавиатурой, сохранность текста и Back после поворота. Возвращение IME после поворота зависит от ОС; проверяется корректное закрытие, если видима. JVM tests invalid input/config. Новый CI ожидается. Не подтверждены защищённый PIN/биометрический экран, физический HyperOS, конкретный Recents UI. Никаких новых разрешений.
-
-## 0.1.2-dev.54 — четвёртый пакет: media lifecycle
-
-[Android CI №108](https://github.com/dpsmpx/DP_Launcher/actions/runs/48179378017) success; [Device QA №90](https://github.com/dpsmpx/DP_Launcher/actions/runs/48179377939) failure на API26/35 (Right-edge Back must work after rotation). Исправление сценария требует реально принятого BACK, затем закрытие Activity либо скрытие IME с сохранённым текстом и второй accepted BACK, без повторения отклонённого жеста. Гипотеза race до нового QA не подтверждена. WallpaperSignals объединяет prefs notifications и удаляет queued refresh при stop, power/screen callbacks immediate. GifPlayback/DslImagePlayback исключают ненужные загрузки, purge отменённых задач, прерывают decode между слотами; stale непоказанные bitmap recycle. GIF приоритет над DSL (при ошибке fallback), статический fallback до decode; policy tests. Surface lock retry 100/250/500 ms, далее до внешнего события; остановка при невидимости. VideoWallpaperView timeout привязан к экземпляру player, проверяется eligibility при rendered, повтор только при новом lifecycle; system decoder ждёт onSurfaceChanged. Android test coalescing/stop. Новый CI ожидается; измерений батареи, peak memory и физических кодеков нет.
-
-## Композиция видео + DPW и Matrix + данные
-
-Предыдущий [Android CI](https://github.com/dpsmpx/DP_Launcher/actions/runs/48181707523) success; [Device QA](https://github.com/dpsmpx/DP_Launcher/actions/runs/48181707566) API35 success, API26 failure `Rotated right-edge swipe must dispatch accepted BACK`. Для rotated test используется верхняя часть боковой зоны и IME_FLAG_NO_EXTRACT_UI в debug probe, чтобы не начинать свайп внутри landscape IME; accepted BACK по-прежнему обязателен. Это гипотеза, не подтверждённое исправление. Новый functional block: video tint default 0, отдельный portable setting; композиция video/tint/transparent DPW/icons; preview и сохранение DPW не удаляют video; Matrix + data preset с time_seconds, date, battery, charging, notification_count, notifications и next_alarm. Android renderer test проверяет неизменность пикселей базы и отрисовку фигуры при overlay; JVM проверяет layout и parse preset. Next alarm связан с clock consent и сигналом AlarmManager, notification private only HOME. Системное видео вне HOME остаётся самостоятельным system wallpaper; совместное воспроизведение только внутри лаунчера. Новый CI и физическая проверка композиции, цвета, будильника, производительности ожидаются.
-
-## Приёмка библиотеки обоев 0.1.2
-
-| Критерий | Автоматическая проверка e234de3 | Физическая проверка |
+| Область | Критерий | Статус нового кандидата |
 |---|---|---|
-| Вся Device QA, API 26/35 | SUCCESS, 94 теста на каждой платформе (включая предусмотренные пропуски) | Не выполнена |
-| Реальное обновление APK 54→55, debug signer | SUCCESS на обоих API; библиотека, байты PNG/MP4, Workspace, UI, Keystore | Не выполнена для production |
-| ZIP v2 roundtrip, откат, staged recovery, v1 import | SUCCESS | Не выполнена с реальным SAF |
-| Миниатюры, независимые слоты, navigation rotation | SUCCESS | HyperOS и сторонние кодеки не проверены |
-| Signed candidate 0.1.2-dev.55 | Запрошен; не опубликован | Не выполнена |
+| JVM/lint/build | Все тесты и сборки | Ожидается |
+| Android QA | API26/35, включая жесты, крупные папки, crash/backup/reboot/Doze/debug upgrade | Ожидается |
+| Обновления | Offline regression: неполный scan, каналы, конфликт code, ошибки и отмена | Ожидается |
+| Поисковики | Пять HTTPS-шаблонов, UTF-8, ограничение запроса, default Google, прямые URL, сохранение выбора | Ожидается |
+| Production signing | Тот же ключ, точные SHA-256, APK identity | Ожидается |
+| Production update | 0.1.0, 0.1.1, dev.56/57/58 → 0.1.2, API26/35 (10 путей) | Ожидается |
+| Публикация | Повторная сверка доказательств, stable latest, без перезаписи тегов | Ожидается |
 
-Подробные ручные критерии P17–P23: [PHYSICAL_QA](docs/PHYSICAL_QA.md).
+## Остаточная приёмка по ТЗ
 
-Candidate 476a117: Android CI success, Device QA API26 success/API35 failed Quick Settings tile pause, signed workflow gate ran but signing/production upgrade skipped. Candidate remains unbuilt; no physical acceptance. Next candidate retains both stable and prerelease upgrade routes.
+| Требования | Состояние / остаток |
+|---|---|
+| U01–U05, U10, U19, U40–U42 | Реализованы; реальные каталоги, OEM/IME/TalkBack |
+| U06/U08 | Реализованы, dev.58 production прошёл; встроенный сетевой check и installer UI требуют проверки |
+| U12–U18, U20–U24, U26–U29, U33–U38 | Реализованы; физические жесты, профили, блокировка, ориентации |
+| U25/U30 | Реализованы; реальные SAF grant/revoke, естественный Doze, перенос и сбой питания |
+| U07/U16/U31 | Реализованы; сторонние providers, медиакодеки, батарея, поворот |
+| Позднее расширение поиска | Выбор внешнего провайдера подготовлен; встроенная выдача не реализована |
 
-Candidate bba08d8 did not compile (nested Kotlin receiver mismatch in Tile.apply); no instrumentation or signed APK produced. Fixed explicit outer receiver and added malformed archive regression cases. New CI pending.
-
-Candidate 1c2e36f: Android CI and Device QA SUCCESS; signed APK artifact 16237411423 built, but both production upgrades failed before installing APK (exit 2, no evidence). Single-shell orchestration and mandatory revalidation of prerelease proofs added. No signed upgrade or publication claimed yet.
-
-3039fcd: Android CI/Device QA and signed build successful. Production-signed 52→55 and 53→55 on API26/35 verified matching certificates, real replacement, ready HOME. Debug 55→56 verified library bytes. Artifact 16239080490. No physical QA result. New source changes require fresh CI and signed evidence if selected for publication.
-
-CI e25cbc7: API35 passed, API26 Quick Settings readiness failed (listening=true, state=UNAVAILABLE while service enabled). Added bounded tile publication retry and SystemUI panel setup correction, with diagnostic counters; awaiting both emulator results. Previous signed candidate 3039fcd remains separately verified.
-
-22aa7db: Android CI/Device QA SUCCESS on both APIs (96 tests reported each); Quick Settings lifecycle and debug update confirmed. Next increment extends real crash restore with local DPW identity retained by private undo only; new CI pending.
-
-c089736: both APIs SUCCESS (97 tests reported each), all four crash restore probes and debug upgrade 55→56 passed. New incremental SAF/retention safeguards and three JVM regression cases awaiting CI. Real provider behavior remains physical acceptance.
-
-bdb034c: Android CI/Device QA SUCCESS on both APIs, 97 tests reported each, four crash recoveries and debug upgrade confirmed. Added real JobScheduler change-job validation and isolated reboot probe for periodic job persistence, pending CI. Actual execution timing under Doze and OEM still open.
-
-850533d: Android CI success; API26 full QA including reboot passed, API35 ordinary instrumentation and crash probes passed but post-reboot job missing in instrumentation. Added boot reconciliation and external pre-instrumentation JobScheduler check with bounded wait. New CI pending. Job presence may be due to OS persistence or boot receiver, not proof of actual backup execution.
-
-9064114: API26 full QA passed; API35 instrumentation and crash probes passed, reboot external gate failed. Artifact shows persisted job attempted execution before reboot with full-interval flex and disconnected. New explicit 1h flex and debug-only shell probe remove instrumentation interference; no reschedule in verifier, exact registered job gate and failure diagnostics. New CI pending.
-
-847c95d: Android CI success; both APIs failed periodic flex assertion (platform clamps to 5%), API35 also failed search end anchor. Corrected flex calculation and strengthened search anchoring; original acceptance checks retained. Reboot probe not reached. New CI pending.
-
-9ae3c67: API35 full QA including reboot and debug upgrade SUCCESS, API26 ordinary instrumentation and crash probes passed but am start -W hung until cancelled. Added bounded non-waiting start with result marker, bounded ADB commands and polls; exact reboot gates remain. Also added initial widget draft validity and disabled accessibility checks. New CI pending.
-
-d89d641 Android CI success; Device QA still running when next increment prepared. Added widget metadata and stage/cancellation safety regressions; no new test results claimed.
-
-e517706: both APIs SUCCESS, 105 reported tests each, reboot, crash recovery and debug upgrade confirmed. Added explicit safe pending repair, active record readability gate and host ownership checks. Two additional state tests await CI; no claim of external provider acceptance.
-
-984acc7: API26 full QA success (107 reported tests), API35 one failure reaching final grid cell after search. Added same-folder background grid anchor and bounded settled-layout selection retries in stress test. New CI pending; exact bound cell and virtualization assertions retained.
-
-67aba13: Android CI and Device QA both green, 107 reported tests per API, reboot and debug update 55→56 passed. New candidate 0.1.2-dev.56 checks active DPW/video layer identity, tint and private binding restoration in debug update 56→57; production signing/upgrades must pass for new SHA. Not yet verified, no publication or physical acceptance claimed.
-
-0e8d31c all CI and signed candidate checks passed: 107 reported tests per API, active layer debug upgrade and both production update baselines; artifact 16251921097. Next isolated development branch adds persisted change marker, conditional acknowledgement, finish retry and lost-job repair; two Android regression tests pending.
-
-Published dev.56 exact verified artifact (run 48237563900 SUCCESS). PR #1 Android CI success; integrate with dev.57 and new third baseline dev.56 in production upgrade/publication evidence. Device QA of new source pending, no claim of real third production update until next signed candidate.
-
-7e34c69 both emulator checks green (109 reported tests each). New backup-execution gate uses actual JobScheduler force delivery, verifies resulting backup and durable acknowledgement, restores fixture. Pending CI; no natural Doze timing assertion.
-
-95c081c both APIs passed forced JobScheduler execution, 109 reported tests, real reboot and debug upgrade. Add separate deep-idle/exit autonomous delivery gate (no forced job), shared portable setting policy and pending status; new results pending.
-
-69d5100 both APIs green (110 reported tests each). Real forced job and autonomous job after forced deep idle exit verified, alongside reboot and debug update. New dev.57 signed candidate pending, includes dirty marker persistence across APK replacement and lost-job repair. Six production paths required (three public baselines × two APIs); no new results claimed until CI completes.
-
-510bde4 API26 full QA green; API35 all ordinary tests/backup execution/Doze/reboot/crash passed, upgrade failed solely at pre-repair absence assertion (job already registered). Marker equality passed. Updated test independently exercises both existing valid registration and explicitly missing registration, retaining strict marker and job configuration assertions. New candidate CI pending.
-
-Owner confirmed built-in dev.57 update. New physical defects: video+DPW stutter, slow folders, video reset on HOME/folders/settings. dev.58 priority fixes persistent attached wallpaper, resume position, lighter folder geometry and warm HOME. Added real navigation regression; physical acceptance remains open pending new APK and measurements.
-
-4ea6b6f Android CI and Device QA SUCCESS on API26/35. Idle decoder release and restart regression included in successful instrumentation. dev.58 candidate requires eight production update paths (v0.1.0, v0.1.1, dev.56, dev.57 on both APIs). New candidate evidence pending; physical black-flash, FPS and folder-latency acceptance not established.
-
-ef3f9f4: Android CI and API35 Device QA passed; API26 instrumentation and crash restore passed, backup reboot failed after emulator boot log. Report has pre-reboot job waiting, no after report, empty final ADB diagnostics. Candidate gate completed without approval; signed APK and production upgrade jobs skipped. Improve transport recovery/diagnostics without weakening reboot job checks; new CI pending.
+Физические сценарии P01–P23: [PHYSICAL_QA](docs/PHYSICAL_QA.md). Не считать пустые проверки PASS. Исторические результаты: [матрица до dev.58](docs/history/QA_THROUGH_DEV58.md), [ранний архив QA](docs/history/QA_LEDGER.md).

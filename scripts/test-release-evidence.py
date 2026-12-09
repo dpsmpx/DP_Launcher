@@ -58,6 +58,22 @@ class ReleaseEvidenceTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 evidence(old, new, sha, run, 26)
 
+    def test_dev58_to_stable_requires_exact_identity(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = pathlib.Path(temp)
+            old, new = root / "old", root / "new"
+            self.fixture(old, "v0.1.2-dev.58", 58, b"public58")
+            self.fixture(new, "v0.1.2", 59, b"stable")
+            sha, run = "a" * 40, "1234"
+            proofs = [root / "26.json", root / "35.json"]
+            for api, path in zip((26, 35), proofs):
+                path.write_text(json.dumps(evidence(old, new, sha, run, api)))
+            verify(old, new, sha, run, proofs)
+            other = root / "other"
+            self.fixture(other, "v0.1.2-dev.58", 57, b"wrong")
+            with self.assertRaises(ValueError):
+                evidence(other, new, sha, run, 26)
+
     def test_exact_artifacts_and_two_distinct_apis(self):
         with tempfile.TemporaryDirectory() as temp:
             root = pathlib.Path(temp)

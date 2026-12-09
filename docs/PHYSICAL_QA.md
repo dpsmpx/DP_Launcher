@@ -93,3 +93,9 @@ Owner report 2026-12-09: built-in dev.57 update succeeded; video+script stutters
 ### dev.58 — targeted owner regression
 
 Use the verified signed dev.58 APK only after candidate CI and production upgrade gates pass. Keep dev.57 settings and existing media; do not clear app data. Record device/model, OS, video resolution/FPS, DPW configured FPS, and observed results. In Settings → Performance diagnostics, reset samples, return HOME, observe animated video+DPW for 30 seconds; open and close the same folder 10 times, return from another app, exit settings after both a short and >8-second pause. Record first/repeat folder preparation, draw callbacks/s and draw-work p95. These are preparation and callback measurements, not display FPS. Check actual visible black flashes, smoothness and position visually. Repeat with video alone and script alone using the same source/settings where possible. Report screen-off/on, power saver and orientation separately. Do not mark physical PASS until observed.
+
+### Результат владельца — 9 декабря 2026, dev.58
+
+Ручная установка опубликованного dev.58 успешна. Встроенное обновление не удалось при включённых prerelease; возможна проблема интернет-доступа, точная причина не установлена. Папки открываются быстрее, видео не мигает, совместная работа видео и скрипта нормальная по наблюдению владельца. Модель/точные цифры и расширенные сценарии не зафиксированы. Это частичный результат P15/P16/P18/P23, не полный PASS этих пунктов.
+
+Для стабильного 0.1.2 (59) отдельно проверить установку поверх dev.58 через встроенную проверку, выбранный поисковик (Google/Яндекс/Bing/DuckDuckGo/Brave), прямые URL, сохранение выбора после перезапуска, отсутствие отправки запросов при наборе. Остальные P01–P23 остаются открытыми до наблюдения. После выпуска проект на паузе.

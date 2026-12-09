@@ -136,6 +136,9 @@
 <string name="update_releases">Открыть GitHub Releases</string>
 <string name="update_busy">Проверка или загрузка обновления…</string>
 <string name="update_none">Совместимых новых версий нет</string>
+<string name="update_partial_none">Часть данных релизов не удалось проверить. Обновление не подтверждено; повторите проверку позже.</string>
+<string name="update_partial_available">Часть релизов не удалось проверить. Возможно, существует более новая версия.</string>
+<string name="update_channel_changed">Канал обновлений изменился. Повторите проверку.</string>
 <string name="update_available">Доступно обновление</string>
 <string name="update_summary">Версия %1$s (код %2$d), %3$.1f МиБ. APK будет проверен перед установкой.</string>
 <string name="update_download">Загрузить</string>
@@ -353,6 +356,9 @@
     <string name="search_allow_call">Разрешить вызовы</string>
     <string name="search_call_permission_notice">Для прямого вызова нужно разрешение Телефон. После выдачи разрешения нажмите Вызов ещё раз. Можно открыть номер в звонилке без этого разрешения.</string>
     <string name="search_google">Искать в Google: %1$s</string>
+    <string name="search_engine">Поисковая система</string>
+    <string name="search_engine_current">Выбрано: %1$s</string>
+    <string name="search_engine_query">Искать в %1$s: %2$s</string>
     <string name="search_open_url">Открыть страницу: %1$s</string>
     <string name="search_mode_description">Режим поиска %1$s. Нажмите для выбора</string>
     <string name="search_mode_full">Все источники</string>

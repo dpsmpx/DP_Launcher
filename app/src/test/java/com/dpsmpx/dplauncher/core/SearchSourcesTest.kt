@@ -47,6 +47,23 @@ class SearchSourcesTest{
         assertEquals("+79991234567",SearchSources.dialNumber("+7 (999) 123-45-67"))
         for(input in listOf("*100#","12;3","123,45","tel:123","1+23","++123",""))assertNull(SearchSources.dialNumber(input))
     }
+    @Test fun providerSelectionAndEncoding(){
+        val endpoints=mapOf(WebSearchEngine.GOOGLE to "https://www.google.com/search?q=",
+            WebSearchEngine.YANDEX to "https://yandex.ru/search/?text=",
+            WebSearchEngine.BING to "https://www.bing.com/search?q=",
+            WebSearchEngine.DUCKDUCKGO to "https://duckduckgo.com/?q=",
+            WebSearchEngine.BRAVE to "https://search.brave.com/search?q=")
+        for((engine,prefix) in endpoints){
+            assertEquals(engine,WebSearchEngine.fromStored(engine.name))
+            assertEquals(prefix+"%D1%8F+%26%23%2B",SearchSources.web("я &#+",engine))
+            assertNull(SearchSources.web(" ",engine))
+            assertNull(SearchSources.web("a\nb",engine))
+            assertNull(SearchSources.web("x".repeat(2049),engine))
+        }
+        assertEquals(WebSearchEngine.GOOGLE,WebSearchEngine.fromStored(null))
+        assertEquals(WebSearchEngine.GOOGLE,WebSearchEngine.fromStored("https://example.com"))
+        assertEquals("https://example.com/",SearchSources.direct("https://example.com"))
+    }
     @Test fun googleEscapesQueryAndDirectLinksRequireHost(){
         assertEquals("https://www.google.com/search?q=a+%26+b%23c",SearchSources.google("a & b#c"))
         assertNull(SearchSources.google(" "))

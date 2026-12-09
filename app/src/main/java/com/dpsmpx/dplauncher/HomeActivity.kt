@@ -67,6 +67,7 @@ class HomeActivity : Activity() {
     private val contactPrefs by lazy{getSharedPreferences("contact_search",MODE_PRIVATE)}
     private fun contactsEnabled()=contactPrefs.getBoolean("enabled",false)
     private fun webSearchEnabled()=contactPrefs.getBoolean("web",true)
+    private fun webEngine()=WebSearchEngine.fromStored(prefs.getString("webSearchEngine",null))
     private var searchIndex:SearchMatcher.Prepared?=null
     private var searchIndexEntries=emptyList<Entry>()
     private var searchIndexAliases=""
@@ -1258,7 +1259,7 @@ class HomeActivity : Activity() {
                     else->(convertView as? TextView ?: text("")).apply{
                         text=when(item){
                             is SearchRow.History->item.query
-                            is SearchRow.Web->getString(if(item.direct)R.string.search_open_url else R.string.search_google,field.text.toString().trim())
+                            is SearchRow.Web->if(item.direct)getString(R.string.search_open_url,field.text.toString().trim()) else getString(R.string.search_engine_query,webEngine().displayName,field.text.toString().trim())
                             SearchRow.ContactPermission->getString(R.string.search_enable_contacts)
                             SearchRow.ContactLoading->getString(R.string.search_contacts_loading)
                             SearchRow.ContactUnavailable->getString(R.string.search_contacts_unavailable)
@@ -1345,7 +1346,7 @@ class HomeActivity : Activity() {
             }else{
                 if(mode!=SearchMode.CONTACTS)localRows=matches(q,mode).map{SearchRow.App(it)}
                 if(mode.web(webSearchEnabled())){
-                    webRows=listOfNotNull(SearchSources.direct(q)?.let{SearchRow.Web(it,true)},SearchSources.google(q)?.let{SearchRow.Web(it,false)})
+                    webRows=listOfNotNull(SearchSources.direct(q)?.let{SearchRow.Web(it,true)},SearchSources.web(q,webEngine())?.let{SearchRow.Web(it,false)})
                 }
                 if(mode.contacts(contactsEnabled())&&contactsEnabled()&&ContactSearch.allowed(this)&&q.trim().length>=2){
                     val signal=android.os.CancellationSignal()
@@ -1518,6 +1519,14 @@ class HomeActivity : Activity() {
                 toggle(R.string.search_contacts,contactsEnabled()){v->if(v)enableContactSearch() else{contactPrefs.edit().putBoolean("enabled",false).apply();cancelContactSearch()}}
                 if(contactsEnabled()&&!ContactSearch.allowed(this))button(R.string.search_enable_contacts){enableContactSearch()}
                 toggle(R.string.search_web,webSearchEnabled()){contactPrefs.edit().putBoolean("web",it).apply()}
+                button(R.string.search_engine){
+                    val engines=WebSearchEngine.entries
+                    AlertDialog.Builder(this).setTitle(R.string.search_engine)
+                        .setSingleChoiceItems(engines.map{it.displayName}.toTypedArray(),engines.indexOf(webEngine())){d,i->
+                            prefs.edit().putString("webSearchEngine",engines[i].name).apply();d.dismiss();showSettings()
+                        }.setNegativeButton(android.R.string.cancel,null).show()
+                }
+                body.addView(text(getString(R.string.search_engine_current,webEngine().displayName)))
                 toggle(R.string.system_usage,prefs.getBoolean("systemUsage",false)){v->
                     prefs.edit().putBoolean("systemUsage",v).apply()
                     if(v&&!systemUsage.allowed())runCatching{startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))}
@@ -1676,11 +1685,19 @@ class HomeActivity : Activity() {
             runOnUiThread{
                 updateBusy=false
                 if(isDestroyed||isFinishing||!updateResumed)return@runOnUiThread
-                result.onSuccess{candidate->
-                    if(candidate==null){if(manual)documentMessage(R.string.update_none)}
-                    else if(manual||updatePrefs.getBoolean("auto",false)){
+                if(pre!=updatePrefs.getBoolean("pre",false)){
+                    if(manual)documentMessage(R.string.update_channel_changed)
+                    return@runOnUiThread
+                }
+                result.onSuccess{scan->
+                    val candidate=scan.candidate
+                    if(candidate==null){
+                        if(manual)documentMessage(if(scan.incomplete)R.string.update_partial_none else R.string.update_none)
+                    }else if(manual||updatePrefs.getBoolean("auto",false)){
+                        val message=getString(R.string.update_summary,candidate.version,candidate.code,candidate.size/1048576.0)+
+                            if(scan.incomplete)"\n\n"+getString(R.string.update_partial_available) else ""
                         AlertDialog.Builder(this).setTitle(R.string.update_available)
-                            .setMessage(getString(R.string.update_summary,candidate.version,candidate.code,candidate.size/1048576.0))
+                            .setMessage(message)
                             .setPositiveButton(R.string.update_download){_,_->downloadUpdate(candidate)}
                             .setNegativeButton(android.R.string.cancel,null).show()
                     }
