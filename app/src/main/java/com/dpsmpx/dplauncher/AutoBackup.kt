@@ -23,6 +23,7 @@ object AutoBackup {
     private val lock=Any()
     private val scheduleLock=Any()
     private const val CHANGE_DELAY=60000L
+    internal const val PERIODIC_FLEX=3600000L
     fun config(context:Context)=context.getSharedPreferences("auto_backup",Context.MODE_PRIVATE)
     private fun scheduler(context:Context)=context.getSystemService(JobScheduler::class.java)
     fun schedule(context:Context)=synchronized(scheduleLock){
@@ -46,9 +47,11 @@ object AutoBackup {
             s.cancel(PERIODIC);return true
         }
         if(existing!=null&&existing.isPeriodic&&existing.isPersisted&&
-            existing.intervalMillis==interval&&existing.service==component)return false
+            existing.intervalMillis==interval&&existing.flexMillis==PERIODIC_FLEX&&existing.service==component)return false
+        // Default flex can span the whole interval: a 30-day job may be
+        // eligible immediately. Restrict eligibility to the final hour.
         check(s.schedule(JobInfo.Builder(PERIODIC,component)
-            .setPeriodic(interval).setPersisted(true).build())==JobScheduler.RESULT_SUCCESS)
+            .setPeriodic(interval,PERIODIC_FLEX).setPersisted(true).build())==JobScheduler.RESULT_SUCCESS)
         return true
     }
     internal fun syncChange(s:JobScheduler,component:ComponentName,enabled:Boolean):Boolean{
@@ -153,7 +156,10 @@ class BackupBootReceiver:BroadcastReceiver(){
         if(intent.action!=Intent.ACTION_BOOT_COMPLETED)return
         if(!context.getSystemService(android.os.UserManager::class.java).isUserUnlocked)return
         // Only reconcile the user-enabled schedule. Never run backup I/O in a receiver.
-        runCatching{AutoBackup.schedule(context)}.onFailure{
+        runCatching{AutoBackup.schedule(context)}.onSuccess{
+            android.util.Log.i("DPBackup","Boot schedule reconciled")
+        }.onFailure{
+            android.util.Log.w("DPBackup","Boot schedule reconciliation failed",it)
             AutoBackup.config(context).edit().putString("lastError","schedule_failed").apply()
             runCatching{BackupNotices.failed(context)}
         }

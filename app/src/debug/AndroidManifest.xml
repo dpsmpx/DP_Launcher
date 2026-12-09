@@ -2,6 +2,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.WRITE_CONTACTS"/>
     <application>
+        <!-- Shell-only, emulator-guarded probe; excluded from release builds. -->
+        <activity android:name=".BackupRebootProbeActivity" android:exported="true"
+            android:permission="android.permission.DUMP" android:excludeFromRecents="true"
+            android:taskAffinity="com.dpsmpx.dplauncher.backup_probe"/>
         <activity android:name=".NavigationProbeActivity" android:exported="false"
             android:taskAffinity="com.dpsmpx.dplauncher.navigation_probe"
             android:excludeFromRecents="false" android:windowSoftInputMode="adjustResize"/>
