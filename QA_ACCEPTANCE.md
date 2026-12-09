@@ -130,3 +130,5 @@ CI №104 / QA №86 success, Signed Android release №101 success (signed и p
 Подробные ручные критерии P17–P23: [PHYSICAL_QA](docs/PHYSICAL_QA.md).
 
 Candidate 476a117: Android CI success, Device QA API26 success/API35 failed Quick Settings tile pause, signed workflow gate ran but signing/production upgrade skipped. Candidate remains unbuilt; no physical acceptance. Next candidate retains both stable and prerelease upgrade routes.
+
+Candidate bba08d8 did not compile (nested Kotlin receiver mismatch in Tile.apply); no instrumentation or signed APK produced. Fixed explicit outer receiver and added malformed archive regression cases. New CI pending.

@@ -333,7 +333,7 @@ class NavigationGestureTile:TileService(){
                 else if(NavigationPrefs.enabled(this@NavigationGestureTile))Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
             label=getString(R.string.nav_title)
             updateTile()
-            if(owner===this)publishedState=state
+            if(owner===this@NavigationGestureTile)publishedState=state
         }
     }
 }

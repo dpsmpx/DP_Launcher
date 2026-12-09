@@ -424,12 +424,12 @@ class NavigationServiceTest{
                 })
                 // The settings row can appear before SystemUI binds the custom
                 // TileService. Wait for onStartListening and the published state.
-                waitFor("SystemUI DP tile must be listening and publish ACTIVE"){
-                    NavigationGestureTile.listeningNow&&NavigationGestureTile.publishedState==android.service.quicksettings.Tile.STATE_ACTIVE
-                }
                 var clicks=0L
-                inst.runOnMainSync{clicks=NavigationGestureTile.clickSequence}
                 try{
+                    waitFor("SystemUI DP tile must be listening and publish ACTIVE"){
+                        NavigationGestureTile.listeningNow&&NavigationGestureTile.publishedState==android.service.quicksettings.Tile.STATE_ACTIVE
+                    }
+                    inst.runOnMainSync{clicks=NavigationGestureTile.clickSequence}
                     shell("cmd statusbar click-tile "+tileComponent)
                     waitFor("SystemUI tile pauses all DP overlays without revoking accessibility"){
                         NavigationGestureTile.clickSequence>clicks&&!NavigationPrefs.enabled(context)&&NavigationGestureService.connected&&

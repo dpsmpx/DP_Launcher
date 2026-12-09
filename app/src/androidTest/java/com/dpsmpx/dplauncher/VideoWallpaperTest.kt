@@ -71,25 +71,29 @@ class VideoWallpaperTest{
         val library=WallpaperLibrary(context)
         val bytes=fixture()
         val id="a".repeat(32)
-        fun archive(broken:Boolean):ByteArray{
+        fun archive(sizeDelta:Int=0,missing:Boolean=false):ByteArray{
             val out=java.io.ByteArrayOutputStream()
             java.util.zip.ZipOutputStream(out).use{zip->
                 val root=org.json.JSONObject().put("type","dp-wallpaper-library").put("schema",1)
                     .put("scripts",org.json.JSONArray().put(org.json.JSONObject().put("name","QA archive").put("source",com.dpsmpx.dplauncher.core.WallpaperDsl.EXAMPLE)))
-                    .put("videos",org.json.JSONArray().put(org.json.JSONObject().put("id",id).put("name","QA clip").put("size",bytes.size+(if(broken)1 else 0))))
+                    .put("videos",org.json.JSONArray().put(org.json.JSONObject().put("id",id).put("name","QA clip").put("size",bytes.size+sizeDelta)))
                 zip.putNextEntry(java.util.zip.ZipEntry("manifest.json"));zip.write(root.toString().toByteArray());zip.closeEntry()
-                zip.putNextEntry(java.util.zip.ZipEntry("videos/$id.mp4"));zip.write(bytes);zip.closeEntry()
+                if(!missing){
+                    zip.putNextEntry(java.util.zip.ZipEntry("videos/$id.mp4"));zip.write(bytes);zip.closeEntry()
+                }
             }
             return out.toByteArray()
         }
         val beforeScripts=library.scripts()
         val beforeVideos=library.videos().toSet()
         val importer=WallpaperLibraryArchive(context)
-        assertTrue(runCatching{importer.read(archive(true).inputStream())}.isFailure)
-        assertEquals(beforeScripts,library.scripts())
-        assertEquals(beforeVideos,library.videos().toSet())
-        assertTrue(WallpaperLibrary.pendingVideoIds(context).isEmpty())
-        val result=importer.read(archive(false).inputStream())
+        for(invalid in listOf(archive(sizeDelta=1),archive(sizeDelta=-1),archive(missing=true))){
+            assertTrue(runCatching{importer.read(invalid.inputStream())}.isFailure)
+            assertEquals(beforeScripts,library.scripts())
+            assertEquals(beforeVideos,library.videos().toSet())
+            assertTrue(WallpaperLibrary.pendingVideoIds(context).isEmpty())
+        }
+        val result=importer.read(archive().inputStream())
         try{
             assertEquals(1,result.scripts.size);assertEquals(1,result.videos.size)
             assertEquals("QA archive",library.scripts().single{it.id==result.scripts.single()}.name)
