@@ -86,13 +86,14 @@ internal object DslImageStore{
 
 /** Decode only referenced slots off the UI thread; drop stale results. */
 internal class DslImagePlayback(private val context:Context,private val previewScriptId:String?=null,private val changed:()->Unit){
+    private val library=WallpaperLibrary(context)
     private var key:Pair<Set<Int>,String>?=null
     private var generation=0L
     private var pending:java.util.concurrent.Future<*>?=null
     var images:Map<Int,Bitmap> = emptyMap()
         private set
     fun select(slots:Set<Int>){
-        val imageGeneration=if(slots.isEmpty())null else previewScriptId ?: WallpaperLibrary(context).imageGeneration()
+        val imageGeneration=if(slots.isEmpty())null else previewScriptId ?: library.imageGeneration()
         val next=if(slots.isEmpty())null else slots.toSet() to (imageGeneration.orEmpty()+":"+DslImageStore.revision(context))
         if(key==next)return
         clear();key=next

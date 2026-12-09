@@ -17,7 +17,7 @@ import android.widget.TextView
 import java.io.File
 import java.util.concurrent.Executors
 
-/** Decode only attached rows, off the UI thread, with bounded memory and stale-row guards. */
+/** Decode currently bound rows off the UI thread, with bounded cache and stale-row guards. */
 internal class WallpaperVideoThumbnails(
     private val context:Context,private val ids:List<String>,private val labels:List<String>,
     private val thumbnail:(String)->Bitmap?={id->decode(VideoWallpaperStore.file(context,id))}
@@ -29,7 +29,30 @@ internal class WallpaperVideoThumbnails(
     }
     private var closed=false
     private val failed=hashSetOf<String>()
-    private val pending=hashMapOf<String,MutableList<ImageView>>()
+    private val pending=linkedMapOf<String,MutableList<ImageView>>()
+    private var running:String?=null
+    // Keep at most one submitted worker task; discard queued rows when recycled.
+    private fun drain(){
+        if(closed||running!=null)return
+        val id=pending.entries.lastOrNull{it.value.isNotEmpty()}?.key ?: return
+        running=id
+        worker.execute{
+            val bitmap=runCatching{thumbnail(id)}.getOrNull()
+            main.post{
+                val targets=pending.remove(id).orEmpty()
+                running=null
+                if(closed){bitmap?.recycle();return@post}
+                if(bitmap!=null){
+                    if(targets.isEmpty())bitmap.recycle()
+                    else{
+                        cache.put(id,bitmap)
+                        targets.filter{it.tag==id}.forEach{it.setImageBitmap(bitmap)}
+                    }
+                }else if(targets.isNotEmpty())failed.add(id)
+                drain()
+            }
+        }
+    }
     private fun dp(value:Int)=(value*context.resources.displayMetrics.density+.5f).toInt()
     override fun getCount()=ids.size
     override fun getItem(position:Int)=ids[position]
@@ -49,26 +72,17 @@ internal class WallpaperVideoThumbnails(
         (row.getChildAt(1) as TextView).text=labels[position]
         // A recycled row must never show a previous video's thumbnail.
         pending.values.forEach{it.remove(image)}
+        val iterator=pending.entries.iterator()
+        while(iterator.hasNext()){
+            val entry=iterator.next()
+            if(entry.key!=running&&entry.value.isEmpty())iterator.remove()
+        }
         val id=ids[position]
         image.tag=id
         image.setImageBitmap(cache.get(id))
         if(!closed&&id !in failed&&cache.get(id)==null){
-            val waiters=pending[id]
-            if(waiters!=null)waiters.add(image)
-            else{
-                pending[id]=mutableListOf(image)
-                worker.execute{
-                    val bitmap=runCatching{thumbnail(id)}.getOrNull()
-                    main.post{
-                        val targets=pending.remove(id).orEmpty()
-                        if(closed){bitmap?.recycle();return@post}
-                        if(bitmap!=null){
-                            cache.put(id,bitmap)
-                            targets.filter{it.tag==id}.forEach{it.setImageBitmap(bitmap)}
-                        }else failed.add(id)
-                    }
-                }
-            }
+            pending.getOrPut(id){mutableListOf()}.add(image)
+            drain()
         }
         return row
     }

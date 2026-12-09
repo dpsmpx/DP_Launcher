@@ -91,7 +91,7 @@ internal class WallpaperLibrary(context:Context){
     }
     private fun imageKey(id:String)="images."+id
     fun ensureImages(id:String):String=synchronized(LOCK){
-        require(idPattern.matches(id)&&scripts().any{it.id==id})
+        require(idPattern.matches(id)&&readScripts().has(id))
         if(!prefs.getBoolean(imageKey(id),false)){
             // Old entries shared the legacy slots. Copy once, never delete the original.
             DslImageStore.copyGeneration(app,DslImageStore.generation(app),id)
@@ -99,25 +99,45 @@ internal class WallpaperLibrary(context:Context){
         }
         id
     }
+    /** Preserve every pre-namespace entry before an active-media restore can retire shared slots. */
+    fun migrateLegacyImages()=synchronized(LOCK){
+        val obj=readScripts()
+        val legacy=DslImageStore.generation(app)
+        for(id in obj.keys()){
+            require(idPattern.matches(id))
+            if(!prefs.getBoolean(imageKey(id),false)){
+                DslImageStore.copyGeneration(app,legacy,id)
+                check(prefs.edit().putBoolean(imageKey(id),true).commit())
+            }
+        }
+    }
+    private data class ImageIdentity(val id:String,val source:String,val raw:String,val valid:Boolean)
+    @Volatile private var imageIdentity:ImageIdentity?=null
     fun imageGeneration():String?{
-        // Rendering must not wait behind multi-gigabyte ZIP streaming. Preference
-        // reads observe a complete snapshot; the source check rejects stale IDs.
+        // Rendering must not wait behind ZIP streaming or parse the full library
+        // every frame. SharedPreferences strings are immutable; cache only one
+        // selected entry and invalidate on source, ID or metadata changes.
         val ui=DpWallpaperSettings.prefs(app).all
         val id=ui[ACTIVE_SCRIPT] as? String
         val source=ui["dpWallpaperDsl"] as? String
-        if(id!=null&&source!=null&&idPattern.matches(id)){
-            val snapshot=prefs.all
-            if(snapshot[imageKey(id)]==true&&runCatching{
-                JSONObject(snapshot["scripts"] as? String ?: "{}").optJSONObject(id)?.optString("source")==source
-            }.getOrDefault(false))return id
-        }
+        if(id!=null&&source!=null&&idPattern.matches(id)&&prefs.getBoolean(imageKey(id),false)){
+            val raw=prefs.getString("scripts","{}") ?: "{}"
+            val old=imageIdentity
+            val valid=if(old!=null&&old.id==id&&old.source==source&&old.raw==raw)old.valid else{
+                val matches=runCatching{JSONObject(raw).optJSONObject(id)?.optString("source")==source}.getOrDefault(false)
+                imageIdentity=ImageIdentity(id,source,raw,matches)
+                matches
+            }
+            if(valid)return id
+        }else imageIdentity=null
         return (ui[DslImageStore.GENERATION] as? String)?.takeIf{idPattern.matches(it)}
     }
     fun activeScript():Script? = synchronized(LOCK){
         val ui=DpWallpaperSettings.prefs(app)
         val source=ui.getString("dpWallpaperDsl",null) ?: return@synchronized null
         val id=ui.getString(ACTIVE_SCRIPT,null) ?: return@synchronized null
-        scripts().firstOrNull{it.id==id&&it.source==source}
+        val entry=readScripts().optJSONObject(id) ?: return@synchronized null
+        if(entry.optString("source")==source)Script(id,entry.getString("name"),source) else null
     }
     fun captureActiveScript():Script? = synchronized(LOCK){
         val ui=DpWallpaperSettings.prefs(app)

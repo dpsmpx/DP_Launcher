@@ -10,6 +10,66 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class WallpaperLibraryTest{
+    @Test fun legacyImageMigrationRetainsInactiveScriptsAndDoesNotOverwriteIndependentSlots(){
+        val context=InstrumentationRegistry.getInstrumentation().targetContext
+        val library=WallpaperLibrary(context)
+        val ui=DpWallpaperSettings.prefs(context)
+        val meta=context.getSharedPreferences("wallpaper-library",android.content.Context.MODE_PRIVATE)
+        val previous=ui.getString(DslImageStore.GENERATION,null)
+        val generation=DslImageStore.newGeneration()
+        val legacy=library.saveScript(null,"QA legacy inactive",WallpaperDsl.EXAMPLE)
+        val independent=library.saveScript(null,"QA independent",WallpaperDsl.EXAMPLE)
+        val png=WallpaperQaFixtures.png()
+        try{
+            check(ui.edit().putString(DslImageStore.GENERATION,generation).commit())
+            check(meta.edit().remove("images."+legacy.id).commit())
+            DslImageStore.save(context,1,png,generation)
+            DslImageStore.save(context,2,png,independent.id)
+            library.migrateLegacyImages()
+            assertArrayEquals(png,DslImageStore.bytes(context,1,legacy.id))
+            assertNull(DslImageStore.bytes(context,1,independent.id))
+            assertArrayEquals(png,DslImageStore.bytes(context,2,independent.id))
+            DslImageStore.deleteGeneration(context,generation)
+            library.migrateLegacyImages()
+            assertArrayEquals(png,DslImageStore.bytes(context,1,legacy.id))
+        }finally{
+            check(ui.edit().apply{if(previous==null)remove(DslImageStore.GENERATION)else putString(DslImageStore.GENERATION,previous)}.commit())
+            DslImageStore.deleteGeneration(context,generation)
+            library.deleteScript(legacy.id);library.deleteScript(independent.id)
+        }
+    }
+
+    @Test fun thumbnailQueueDropsRecycledRowsBeforeDecoding(){
+        val inst=InstrumentationRegistry.getInstrumentation()
+        val context=inst.targetContext
+        val started=java.util.concurrent.CountDownLatch(1)
+        val release=java.util.concurrent.CountDownLatch(1)
+        val finalDecoded=java.util.concurrent.CountDownLatch(1)
+        val seen=java.util.concurrent.CopyOnWriteArrayList<String>()
+        val ids=(0..30).map{it.toString()}
+        lateinit var adapter:WallpaperVideoThumbnails
+        try{
+            inst.runOnMainSync{
+                adapter=WallpaperVideoThumbnails(context,ids,ids){id->
+                    seen.add(id)
+                    if(id=="0"){started.countDown();release.await(5,java.util.concurrent.TimeUnit.SECONDS)}
+                    if(id=="30")finalDecoded.countDown()
+                    android.graphics.Bitmap.createBitmap(4,4,android.graphics.Bitmap.Config.ARGB_8888)
+                }
+                val parent=android.widget.LinearLayout(context)
+                var row=adapter.getView(0,null,parent)
+                for(i in 1..30)row=adapter.getView(i,row,parent)
+            }
+            assertTrue(started.await(5,java.util.concurrent.TimeUnit.SECONDS))
+            release.countDown()
+            assertTrue(finalDecoded.await(5,java.util.concurrent.TimeUnit.SECONDS))
+            assertEquals(listOf("0","30"),seen.toList())
+        }finally{
+            release.countDown()
+            inst.runOnMainSync{adapter.close()}
+        }
+    }
+
     @Test fun interruptedLibraryImportRecoversOnlyStagedResources(){
         val context=InstrumentationRegistry.getInstrumentation().targetContext
         val library=WallpaperLibrary(context)
@@ -141,15 +201,19 @@ class WallpaperLibraryTest{
         try{
             assertTrue(library.activate(first))
             assertEquals(first.id,library.captureActiveScript()?.id)
+            assertEquals(first.id,library.imageGeneration())
+            assertEquals(first.id,library.imageGeneration())
             assertTrue(library.deactivate(copy.id))
             assertEquals(first.id,library.activeScript()?.id)
             assertTrue(library.activate(copy))
             assertEquals(copy.id,library.captureActiveScript()?.id)
+            assertEquals(copy.id,library.imageGeneration())
             assertTrue(library.deactivate(first.id))
             assertEquals(copy.id,library.activeScript()?.id)
             assertTrue(library.deactivate(copy.id))
             assertNull(library.activeScript())
             assertFalse(prefs.contains("dpWallpaperDsl"))
+            assertEquals(DslImageStore.generation(context),library.imageGeneration())
         }finally{
             val editor=prefs.edit()
             keys.forEach{editor.remove(it)}

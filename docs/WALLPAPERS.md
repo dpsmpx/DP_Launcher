@@ -42,3 +42,5 @@ Wallpaper settings now include a unified library overview showing active script/
 Regression acceptance now includes actual export/import of a script with image and MP4, recovery of unfinished imports, and real debug-signed APK replacement preserving library metadata and media bytes. Script duplication/legacy capture stages images before publishing the entry. Rendering reads active image namespace without acquiring the archive streaming lock.
 
 On e234de3 the debug APK upgrade 54→55 and full Device QA succeeded on API 26 and 35. This confirms automated byte-for-byte retention of named DPW, images and MP4 across package replacement, not physical-device or production-signed acceptance. See PHYSICAL_QA P17–P23.
+
+Legacy image namespaces are migrated for every saved script before replacing active media. The active source identity cache avoids reparsing library JSON each frame; thumbnails coalesce queued recycled rows while retaining bounded cache. These new changes await CI; signed candidate 3039fcd is a separate verified snapshot.
