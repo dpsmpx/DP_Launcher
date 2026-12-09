@@ -34,7 +34,7 @@ internal class WidgetInlineEditorView(context:Context,initial:WidgetGridCell,
     private val paint=Paint(Paint.ANTI_ALIAS_FLAG)
     var draft=initial
         private set
-    var valid=true
+    var valid=changed(initial)
         private set
     private var start:WidgetGridCell?=null
     private var pointer=-1

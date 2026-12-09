@@ -1839,7 +1839,7 @@ class HomeActivity : Activity() {
             topMargin=root.paddingTop
             bottomMargin=root.paddingBottom
         })
-        describe(initial,true)
+        describe(initial,editor.valid)
         cancel.setOnClickListener{closeInlineEditor()}
         apply.setOnClickListener{
             val rect=editor.draft
@@ -1921,6 +1921,7 @@ class HomeActivity : Activity() {
             .setPositiveButton(android.R.string.ok,null).setNegativeButton(android.R.string.cancel,null).create()
         editor.onValidityChanged={ok->dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.isEnabled=ok}
         dialog.setOnShowListener{
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled=editor.isDraftValid()
             editor.requestFocus()
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
                 // Recheck the live provider, layout and records before committing a draft.

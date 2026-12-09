@@ -1,17 +1,23 @@
 #!/usr/bin/env bash
 # Real reboot on disposable emulator; no physical device and no app-data clear.
 set -euo pipefail
+# No individual ADB command may consume the entire matrix job timeout.
+adb(){ timeout --kill-after=5s 20s adb "$@"; }
 [[ "${DP_DISPOSABLE_EMULATOR:-}" == true && "$(adb get-serialno)" == emulator-* ]] || exit 2
 pkg=com.dpsmpx.dplauncher
 out=app/build/reports/emulator-benchmark/backup-reboot
 mkdir -p "$out"
 result=files/qa-backup-reboot-result.txt
 run_phase(){
-    local phase="$1" status=""
+    local phase="$1" status="" deadline
     adb shell run-as "$pkg" rm -f "$result"
-    adb shell am start -W -n "$pkg/.BackupRebootProbeActivity" --ez dpDisposable true --es dpBackupRebootPhase "$phase" | tr -d '\r' | tee "$out/$phase-start.txt"
-    grep -Eq '^Status: ok' "$out/$phase-start.txt"
-    for attempt in $(seq 1 30); do
+    # The probe finishes in onCreate; am start -W can wait indefinitely on
+    # legacy ActivityManager for an activity that never draws a window.
+    adb shell am start -n "$pkg/.BackupRebootProbeActivity" --ez dpDisposable true --es dpBackupRebootPhase "$phase" 2>&1 | tr -d '\r' | tee "$out/$phase-start.txt"
+    grep -Eq '^Starting:' "$out/$phase-start.txt"
+    ! grep -Eiq '(^Error|Exception|Permission Denial)' "$out/$phase-start.txt" || return 1
+    deadline=$((SECONDS+45))
+    while (( SECONDS < deadline )); do
         status="$(adb shell run-as "$pkg" cat "$result" 2>/dev/null | tr -d '\r' || true)"
         [[ "$status" == "$phase OK" || "$status" == "$phase FAIL" ]] && break
         sleep 1
@@ -42,7 +48,8 @@ adb shell dumpsys jobscheduler > "$out/jobs-before.txt"
 grep -Eq '^[[:space:]]*JOB #[^[:space:]]+/7411:.*com\.dpsmpx\.dplauncher/\.BackupJob' "$out/jobs-before.txt"
 adb reboot
 timeout 180s adb wait-for-device
-for attempt in $(seq 1 180); do
+boot_deadline=$((SECONDS+180))
+while (( SECONDS < boot_deadline )); do
     [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" == 1 ]] && break
     sleep 1
 done
@@ -52,7 +59,8 @@ adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard || true
 adb shell input keyevent 82 || true
 # Wait for the system or boot receiver; never open HOME or a probe to repair.
-for attempt in $(seq 1 60); do
+job_deadline=$((SECONDS+60))
+while (( SECONDS < job_deadline )); do
     if registered; then break; fi
     sleep 1
 done

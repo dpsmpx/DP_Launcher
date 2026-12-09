@@ -13,6 +13,19 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class WidgetInlineEditorTest{
+    @Test fun initialDraftUsesSameValidationAsLaterChanges(){
+        val inst=InstrumentationRegistry.getInstrumentation()
+        inst.runOnMainSync{
+            val initial=WidgetGridCell(1,13,3,2)
+            val metrics=GridMetrics(6,30,50,0)
+            val view=WidgetInlineEditorView(inst.targetContext,initial,false,false,
+                {WidgetInlineGeometry(0f,0f,600f,RectF(0f,0f,600f,200f),metrics)},
+                {}){it.anchor!=13}
+            assertFalse(view.valid)
+            assertTrue(view.performAccessibilityAction(R.id.widget_move_down_access,null))
+            assertTrue(view.valid)
+        }
+    }
     @Test fun keyboardAndAccessibilityMoveSameDraft(){
         val inst=InstrumentationRegistry.getInstrumentation()
         inst.runOnMainSync{

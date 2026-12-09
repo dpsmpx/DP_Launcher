@@ -13,6 +13,23 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class WidgetGridEditorTest{
+    @Test fun initialInvalidDraftAndDisabledAccessibilityAreExposed(){
+        val inst=InstrumentationRegistry.getInstrumentation()
+        inst.runOnMainSync{
+            val initial=WidgetGridCell(1,13,3,2)
+            val view=WidgetGridEditorView(inst.targetContext,GridMetrics(6,8,48,0),
+                setOf(13),initial,true,true){13 !in it.slots(6)}
+            assertFalse(view.isDraftValid())
+            view.isEnabled=false
+            val node=view.createAccessibilityNodeInfo()
+            assertFalse(node.actionList.any{it.id==R.id.widget_move_down_access})
+            node.recycle()
+            assertFalse(view.performAccessibilityAction(R.id.widget_move_down_access,null))
+            view.isEnabled=true
+            assertTrue(view.performAccessibilityAction(R.id.widget_move_down_access,null))
+            assertTrue(view.isDraftValid())
+        }
+    }
     @Test fun accessibilityActionsUseSameValidationAndRespectResizeAxes(){
         val inst=InstrumentationRegistry.getInstrumentation()
         inst.runOnMainSync{

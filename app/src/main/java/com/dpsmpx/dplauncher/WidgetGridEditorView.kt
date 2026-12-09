@@ -19,7 +19,8 @@ internal class WidgetGridEditorView(context:Context,private val metrics:GridMetr
     private val vertical:Boolean,private val validate:(WidgetGridCell)->Boolean):View(context){
     private val paint=Paint(Paint.ANTI_ALIAS_FLAG)
     private var draft=initial
-    private var valid=true
+    private var valid=validate(initial)
+    fun isDraftValid()=valid
     private var start:WidgetGridCell?=null
     private var x0=0f
     private var y0=0f

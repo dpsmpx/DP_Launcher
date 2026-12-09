@@ -48,19 +48,20 @@ internal class WidgetEditorAccessibility(private val view:View,private val metri
             override fun onInitializeAccessibilityNodeInfo(host:View,info:AccessibilityNodeInfo){
                 super.onInitializeAccessibilityNodeInfo(host,info)
                 if(Build.VERSION.SDK_INT>=30)info.stateDescription=description()
-                else info.contentDescription=host.contentDescription.toString()+". "+description()
-                for(step in steps)if(next(step)!=null)info.addAction(
+                else info.contentDescription=listOfNotNull(host.contentDescription?.toString()?.takeIf{it.isNotBlank()},description()).joinToString(". ")
+                for(step in steps)if(host.isEnabled&&next(step)!=null)info.addAction(
                     AccessibilityNodeInfo.AccessibilityAction(step.id,host.context.getString(step.label)))
             }
             override fun performAccessibilityAction(host:View,action:Int,args:Bundle?):Boolean{
                 val step=steps.firstOrNull{it.id==action}
                     ?: return super.performAccessibilityAction(host,action,args)
                 val target=next(step) ?: return false
+                if(!host.isEnabled)return false
                 update(target);return true
             }
         }
         view.setOnKeyListener{_,code,event->
-            if(event.action!=KeyEvent.ACTION_DOWN)return@setOnKeyListener false
+            if(event.action!=KeyEvent.ACTION_DOWN||!view.isEnabled)return@setOnKeyListener false
             val pair=when(code){
                 KeyEvent.KEYCODE_DPAD_LEFT->-1 to 0
                 KeyEvent.KEYCODE_DPAD_RIGHT->1 to 0
