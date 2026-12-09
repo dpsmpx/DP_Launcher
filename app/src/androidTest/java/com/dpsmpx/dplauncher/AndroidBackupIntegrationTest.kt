@@ -241,6 +241,17 @@ class AndroidBackupIntegrationTest{
             assertEquals(52,prefs.getInt("cellDp",0))
         }finally{ctx.deleteSharedPreferences(prefsName)}
     }
+    @Test fun portableSettingsAndChangeTrackingShareOnePolicy(){
+        val ctx=InstrumentationRegistry.getInstrumentation().targetContext
+        val docs=BackupDocuments(ctx,WorkspaceStore(ctx))
+        val values=mapOf<String,Any>("cellDp" to 64,"dockEnabled" to true,
+            "dpWallpaperVideoTint" to 25,"dpWallpaperDsl" to com.dpsmpx.dplauncher.core.WallpaperDsl.MATRIX_DATA_EXAMPLE,
+            "history" to "private","dpWallpaperLibraryScriptId" to "local","dpWallpaperVideo" to "local")
+        val decoded=docs.decode(docs.encodeSettings(com.dpsmpx.dplauncher.core.Workspace(),values))
+        assertEquals(values.filterKeys{BackupDocuments.isPortableSetting(it)},decoded.settings)
+        assertFalse(BackupDocuments.isPortableSetting(null))
+        assertFalse(BackupDocuments.isPortableSetting("contacts"))
+    }
     @Test fun portableBackupCannotInjectLocalScriptIdentity(){
         val ctx=InstrumentationRegistry.getInstrumentation().targetContext
         val docs=BackupDocuments(ctx,WorkspaceStore(ctx))

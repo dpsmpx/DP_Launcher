@@ -239,7 +239,7 @@ class HomeActivity : Activity() {
     private var refreshAfterGesture=false
     private val prefs by lazy { getSharedPreferences("ui",MODE_PRIVATE) }
     private val backupSettingsListener=android.content.SharedPreferences.OnSharedPreferenceChangeListener{_,key->
-        if(key in setOf("quickEnabled","quickDescendants","flatFolder","quickRow","fixedDesktop","independentLayout","extendedSearch","recommendUnused","cellDp","iconDp","unusedDays","emptySearch","aliases","edgeAuto","edgeLeft","edgeRight","hideStatus","wallpaperDim","dpWallpaperVideoTint","workspaceTint","orientationMode","dockEnabled","dockMode","dockIds","uiTheme","iconPack","iconOverrides","dpWallpaperInside","dpWallpaperPreset","dpWallpaperPalette","dpWallpaperFps","dpWallpaperSpeed","dpWallpaperIntensity","dpWallpaperStill","dpWallpaperDsl","dpWallpaperSolid"))runCatching{AutoBackup.changed(this)}
+        if(BackupDocuments.isPortableSetting(key))runCatching{AutoBackup.changed(this)}
     }
     private fun dp(v:Int)=(v*resources.displayMetrics.density+.5f).toInt()
     private fun orientation()=if(prefs.getBoolean("independentLayout",true)&&resources.configuration.orientation==Configuration.ORIENTATION_LANDSCAPE) Orientation.LANDSCAPE else Orientation.PORTRAIT
@@ -2374,13 +2374,22 @@ class HomeActivity : Activity() {
         val p=autoPrefs
         val last=p.getLong("lastSuccess",0L)
         val status=if(last==0L)getString(R.string.backup_never)else java.text.DateFormat.getDateTimeInstance().format(java.util.Date(last))
+        val changesEnabled=p.getBoolean("changes",false)
+        val changeStatus=if(AutoBackup.pendingChange(p)!=null)
+            " · "+getString(if(changesEnabled)R.string.backup_change_pending else R.string.backup_change_paused)
+        else ""
+        val errorStatus=when(p.getString("lastError",null)){
+            null->""
+            "schedule_failed"->" · "+getString(R.string.backup_schedule_failed)
+            else->" · "+getString(R.string.backup_failed)
+        }
         val options=arrayOf(
             getString(R.string.backup_periodic)+": "+p.getBoolean("periodic",false),
-            getString(R.string.backup_changes)+": "+p.getBoolean("changes",false),
+            getString(R.string.backup_changes)+": "+changesEnabled+changeStatus,
             getString(R.string.backup_interval)+": "+p.getInt("days",1),
             getString(R.string.backup_retention)+": "+p.getInt("retention",7),
             getString(R.string.backup_auto_encrypted)+": "+p.getBoolean("encrypted",false),
-            getString(R.string.backup_last)+": "+status+(if(p.contains("lastError"))" · "+getString(R.string.backup_failed)else ""),
+            getString(R.string.backup_last)+": "+status+errorStatus,
             getString(R.string.backup_destination)+": "+getString(if(p.contains("tree"))R.string.backup_external else R.string.backup_local),
             getString(R.string.backup_notify)+": "+p.getBoolean("notifyErrors",false),
             getString(R.string.backup_change_password),

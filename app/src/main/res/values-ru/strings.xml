@@ -88,7 +88,10 @@
 <string name="backup_password_error">Введите непустой совпадающий пароль</string>
 <string name="backup_never">Копий пока нет</string>
 <string name="backup_periodic">По расписанию</string>
-<string name="backup_changes">После изменений раскладки</string>
+<string name="backup_changes">После изменений раскладки или настроек</string>
+<string name="backup_change_pending">Изменения ожидают копирования</string>
+<string name="backup_change_paused">Изменения ожидают копирования (пауза)</string>
+<string name="backup_schedule_failed">Не удалось запланировать копирование</string>
 <string name="backup_interval">Интервал (дни)</string>
 <string name="backup_retention">Количество копий</string>
 <string name="backup_auto_encrypted">Шифрование автоматических копий (Keystore)</string>

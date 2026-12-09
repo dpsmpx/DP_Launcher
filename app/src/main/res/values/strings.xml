@@ -88,7 +88,10 @@
 <string name="backup_password_error">Enter a matching nonempty password</string>
 <string name="backup_never">No copies yet</string>
 <string name="backup_periodic">Scheduled</string>
-<string name="backup_changes">After layout changes</string>
+<string name="backup_changes">After layout or settings changes</string>
+<string name="backup_change_pending">Changes awaiting backup</string>
+<string name="backup_change_paused">Pending changes (paused)</string>
+<string name="backup_schedule_failed">Could not schedule backup</string>
 <string name="backup_interval">Interval (days)</string>
 <string name="backup_retention">Number of copies</string>
 <string name="backup_auto_encrypted">Encrypt automatic copies (Keystore)</string>

@@ -81,3 +81,5 @@ Verified 0.1.2-dev.56 candidate: commit `0e8d31c`, [signed artifact](https://git
 Public prerelease for testing: https://github.com/dpsmpx/DP_Launcher/releases/tag/v0.1.2-dev.56 (exact 0e8d31c signed artifact, publication run 48237563900 success). Subsequent dev.57 is not the published APK. Record P17 results for exact installed version and digest.
 
 The forced JobScheduler execution gate is distinct from P12: physical autonomous scheduling under Doze and OEM restrictions still requires observation without forcing a job.
+
+Additional emulator scenario: forced deep idle past change latency, then normal JobScheduler delivery after exit, without forcing a job. This is not a substitute for physical P12 or natural Doze entry; new scenario awaits CI.
