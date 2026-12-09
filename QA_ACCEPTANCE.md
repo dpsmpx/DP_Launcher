@@ -160,3 +160,5 @@ e517706: both APIs SUCCESS, 105 reported tests each, reboot, crash recovery and 
 984acc7: API26 full QA success (107 reported tests), API35 one failure reaching final grid cell after search. Added same-folder background grid anchor and bounded settled-layout selection retries in stress test. New CI pending; exact bound cell and virtualization assertions retained.
 
 67aba13: Android CI and Device QA both green, 107 reported tests per API, reboot and debug update 55→56 passed. New candidate 0.1.2-dev.56 checks active DPW/video layer identity, tint and private binding restoration in debug update 56→57; production signing/upgrades must pass for new SHA. Not yet verified, no publication or physical acceptance claimed.
+
+0e8d31c all CI and signed candidate checks passed: 107 reported tests per API, active layer debug upgrade and both production update baselines; artifact 16251921097. Next isolated development branch adds persisted change marker, conditional acknowledgement, finish retry and lost-job repair; two Android regression tests pending.

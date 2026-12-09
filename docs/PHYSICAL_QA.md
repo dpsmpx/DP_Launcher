@@ -75,3 +75,5 @@
 Verified signed candidate for manual P01/P17–P23: [0.1.2-dev.55, commit 3039fcd](https://github.com/dpsmpx/DP_Launcher/actions/runs/48204732662/artifacts/16239080490). Both public upgrade paths passed on both emulator APIs. Record exact APK digest from archive, device and observed results; leave physical checks blank until run.
 
 Next candidate: 0.1.2-dev.56 (versionCode 56) prepared after both emulator checks of 67aba13 succeeded. New candidate signing/upgrade evidence must be recorded before using it for physical QA. Earlier 3039fcd artifact remains separate; no physical PASS inferred.
+
+Verified 0.1.2-dev.56 candidate: commit `0e8d31c`, [signed artifact](https://github.com/dpsmpx/DP_Launcher/actions/runs/48234001237/artifacts/16251921097), [production upgrade evidence](https://github.com/dpsmpx/DP_Launcher/actions/runs/48234001237). API26 and 35 both passed 0.1.0 and 0.1.1 updates. Debug 56→57 separately verified selected video+DPW, tint, script identity, image bytes, workspace/settings/Keystore. No physical scenario marked PASS by these results.
