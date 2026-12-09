@@ -401,10 +401,8 @@ class NavigationServiceTest{
             // Shell invocation is confined to CI; the released app never uses these commands.
             shadeOpened=true
             try{
-                shell("cmd statusbar expand-settings")
-                waitFor("Quick Settings must take focus from foreground probe"){
-                    !NavigationProbeActivity.focused&&NavigationGestureService.connected
-                }
+                // Register the tile before expanding the panel. API26 may bind
+                // a not-yet-registered custom tile with a null token otherwise.
                 // Use SystemUI's tile command, not a direct call to onClick or a prefs mock.
                 // The emulator owns its tile list; remove only our tile if added here.
                 if(!alreadyAdded){
@@ -422,10 +420,30 @@ class NavigationServiceTest{
                         ComponentName.unflattenFromString(it.removePrefix("custom(").removeSuffix(")"))==
                         ComponentName(context,NavigationGestureTile::class.java)
                 })
-                // The settings row can appear before SystemUI binds the custom
-                // TileService. Wait for onStartListening and the published state.
+                shell("cmd statusbar expand-settings")
+                waitFor("Quick Settings must take focus from foreground probe"){
+                    !NavigationProbeActivity.focused&&NavigationGestureService.connected
+                }
+                // A custom tile may initially bind before SystemUI has its token.
+                // Reopen the panel once if needed, before sending any click.
+                // Actual publication and both click transitions remain mandatory.
                 var clicks=0L
                 try{
+                    fun tileReady():Boolean{
+                        var ready=false
+                        inst.runOnMainSync{
+                            ready=NavigationGestureTile.listeningNow&&NavigationGestureTile.publishedState==android.service.quicksettings.Tile.STATE_ACTIVE
+                        }
+                        return ready
+                    }
+                    val initialDeadline=SystemClock.elapsedRealtime()+5000
+                    while(!tileReady()&&SystemClock.elapsedRealtime()<initialDeadline)SystemClock.sleep(100)
+                    if(!tileReady()){
+                        shell("cmd statusbar collapse")
+                        waitFor("Quick Settings must close before retry"){NavigationProbeActivity.focused}
+                        shell("cmd statusbar expand-settings")
+                        waitFor("Reopened Quick Settings must take focus"){!NavigationProbeActivity.focused}
+                    }
                     waitFor("SystemUI DP tile must be listening and publish ACTIVE"){
                         NavigationGestureTile.listeningNow&&NavigationGestureTile.publishedState==android.service.quicksettings.Tile.STATE_ACTIVE
                     }
@@ -445,7 +463,7 @@ class NavigationServiceTest{
                     }
                 }finally{
                     inst.runOnMainSync{
-                        android.util.Log.i("DPNavigationTest","tile listening=${NavigationGestureTile.listeningNow} state=${NavigationGestureTile.publishedState} clicks=${NavigationGestureTile.clickSequence} enabled=${NavigationPrefs.enabled(context)} zones=${NavigationGestureService.attachedZoneCount}")
+                        android.util.Log.i("DPNavigationTest","tile listening=${NavigationGestureTile.listeningNow} state=${NavigationGestureTile.publishedState} publishes=${NavigationGestureTile.publishSequence} missingTile=${NavigationGestureTile.missingTileCount} clicks=${NavigationGestureTile.clickSequence} enabled=${NavigationPrefs.enabled(context)} zones=${NavigationGestureService.attachedZoneCount}")
                     }
                 }
                 shell("cmd statusbar collapse")

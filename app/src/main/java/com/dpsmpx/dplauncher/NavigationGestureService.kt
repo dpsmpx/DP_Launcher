@@ -41,6 +41,7 @@ internal object NavigationPrefs {
     fun enabled(context:Context)=prefs(context).getBoolean("enabled",false)
     fun setEnabled(context:Context,value:Boolean){prefs(context).edit().putBoolean("enabled",value).apply()}
     fun refreshTile(context:Context){
+        NavigationGestureTile.refreshListeningTile()
         runCatching{TileService.requestListeningState(context,ComponentName(context,NavigationGestureTile::class.java))}
     }
     fun width(context:Context)=prefs(context).getInt("edgeDp",14).coerceIn(8,24)
@@ -292,17 +293,31 @@ class NavigationGestureTile:TileService(){
         internal var publishedState=Tile.STATE_UNAVAILABLE;private set
         internal var clickSequence=0L;private set
         private var owner:NavigationGestureTile?=null
+        internal var publishSequence=0L;private set
+        internal var missingTileCount=0L;private set
+        internal fun refreshListeningTile(){
+            // All production callers are on the main thread; dispatch defensively.
+            if(Looper.myLooper()!=Looper.getMainLooper()){
+                Handler(Looper.getMainLooper()).post{refreshListeningTile()}
+                return
+            }
+            owner?.refresh()
+        }
     }
     private var listening=false
+    private val tileHandler=Handler(Looper.getMainLooper())
+    private var attempts=0
+    private val retryTile=Runnable{if(listening&&owner===this)publishTile()}
     private val listener=SharedPreferences.OnSharedPreferenceChangeListener{_,key->
-        if(key=="enabled"&&listening)updateTile()
+        if((key==null||key=="enabled")&&listening&&owner===this)refresh()
     }
     override fun onStartListening(){
         super.onStartListening()
         owner=this
         if(!listening){listening=true;NavigationPrefs.prefs(this).registerOnSharedPreferenceChangeListener(listener)}
         listeningNow=true
-        updateTile()
+        publishedState=Tile.STATE_UNAVAILABLE
+        refresh()
     }
     override fun onStopListening(){
         stopObserving()
@@ -313,6 +328,8 @@ class NavigationGestureTile:TileService(){
         super.onDestroy()
     }
     private fun stopObserving(){
+        tileHandler.removeCallbacks(retryTile)
+        attempts=0
         if(listening){listening=false;NavigationPrefs.prefs(this).unregisterOnSharedPreferenceChangeListener(listener)}
         if(owner===this){owner=null;listeningNow=false;publishedState=Tile.STATE_UNAVAILABLE}
     }
@@ -321,19 +338,36 @@ class NavigationGestureTile:TileService(){
         clickSequence++
         if(NavigationGestureService.connected){
             NavigationPrefs.setEnabled(this,!NavigationPrefs.enabled(this))
-            updateTile()
-        }else{
-            // The service must be explicitly enabled by the user in Android Settings.
-            updateTile()
         }
+        // The service must be explicitly enabled by the user in Android Settings.
+        refresh()
     }
-    private fun updateTile(){
-        qsTile?.apply{
-            state=if(!NavigationGestureService.connected)Tile.STATE_UNAVAILABLE
-                else if(NavigationPrefs.enabled(this@NavigationGestureTile))Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
-            label=getString(R.string.nav_title)
-            updateTile()
-            if(owner===this@NavigationGestureTile)publishedState=state
+    private fun refresh(){
+        tileHandler.removeCallbacks(retryTile)
+        attempts=0
+        publishTile()
+    }
+    private fun publishTile(){
+        if(listening&&owner!==this)return
+        val tile=qsTile
+        if(tile==null){
+            missingTileCount++
+            // Older SystemUI can deliver listening before the tile token resolves.
+            // Never fabricate a published state or toggle the preference as a retry.
+            if(listening&&owner===this&&attempts++<12){
+                tileHandler.removeCallbacks(retryTile)
+                tileHandler.postDelayed(retryTile,250)
+            }
+            return
+        }
+        val desired=if(!NavigationGestureService.connected)Tile.STATE_UNAVAILABLE
+            else if(NavigationPrefs.enabled(this))Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
+        tile.state=desired
+        tile.label=getString(R.string.nav_title)
+        tile.updateTile()
+        if(owner===this){
+            publishedState=desired
+            publishSequence++
         }
     }
 }

@@ -136,3 +136,5 @@ Candidate bba08d8 did not compile (nested Kotlin receiver mismatch in Tile.apply
 Candidate 1c2e36f: Android CI and Device QA SUCCESS; signed APK artifact 16237411423 built, but both production upgrades failed before installing APK (exit 2, no evidence). Single-shell orchestration and mandatory revalidation of prerelease proofs added. No signed upgrade or publication claimed yet.
 
 3039fcd: Android CI/Device QA and signed build successful. Production-signed 52→55 and 53→55 on API26/35 verified matching certificates, real replacement, ready HOME. Debug 55→56 verified library bytes. Artifact 16239080490. No physical QA result. New source changes require fresh CI and signed evidence if selected for publication.
+
+CI e25cbc7: API35 passed, API26 Quick Settings readiness failed (listening=true, state=UNAVAILABLE while service enabled). Added bounded tile publication retry and SystemUI panel setup correction, with diagnostic counters; awaiting both emulator results. Previous signed candidate 3039fcd remains separately verified.
