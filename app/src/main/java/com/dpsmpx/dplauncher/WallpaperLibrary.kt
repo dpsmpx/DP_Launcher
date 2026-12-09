@@ -99,8 +99,19 @@ internal class WallpaperLibrary(context:Context){
         }
         id
     }
-    fun imageGeneration():String?=synchronized(LOCK){
-        activeScript()?.id?.takeIf{prefs.getBoolean(imageKey(it),false)} ?: DslImageStore.generation(app)
+    fun imageGeneration():String?{
+        // Rendering must not wait behind multi-gigabyte ZIP streaming. Preference
+        // reads observe a complete snapshot; the source check rejects stale IDs.
+        val ui=DpWallpaperSettings.prefs(app).all
+        val id=ui[ACTIVE_SCRIPT] as? String
+        val source=ui["dpWallpaperDsl"] as? String
+        if(id!=null&&source!=null&&idPattern.matches(id)){
+            val snapshot=prefs.all
+            if(snapshot[imageKey(id)]==true&&runCatching{
+                JSONObject(snapshot["scripts"] as? String ?: "{}").optJSONObject(id)?.optString("source")==source
+            }.getOrDefault(false))return id
+        }
+        return (ui[DslImageStore.GENERATION] as? String)?.takeIf{idPattern.matches(it)}
     }
     fun activeScript():Script? = synchronized(LOCK){
         val ui=DpWallpaperSettings.prefs(app)
@@ -114,8 +125,7 @@ internal class WallpaperLibrary(context:Context){
         activeScript()?.let{ensureImages(it.id);return@synchronized it}
         // A source-only restore may contain different images even if its code matches.
         // Capture as a distinct entry, preserving both versions.
-        val item=saveScript(null,app.getString(R.string.wallpaper_library_legacy),source)
-        DslImageStore.copyGeneration(app,DslImageStore.generation(app),item.id)
+        val item=createWithImages(app.getString(R.string.wallpaper_library_legacy),source,DslImageStore.generation(app))
         check(ui.edit().putString(ACTIVE_SCRIPT,item.id).commit())
         item
     }
@@ -152,12 +162,26 @@ internal class WallpaperLibrary(context:Context){
         }
     }
     fun videoBytes(ids:List<String>):Long=ids.sumOf{VideoWallpaperStore.file(app,it).length()}
+    private fun createWithImages(name:String,source:String,from:String?):Script{
+        WallpaperDsl.parse(source)
+        require(name.isNotBlank()&&name.length<=120)
+        val item=Script(UUID.randomUUID().toString().replace("-",""),name,source)
+        beginImport(emptySet(),setOf(item.id))
+        var attempted=false
+        try{
+            DslImageStore.copyGeneration(app,from,item.id)
+            attempted=true
+            check(finishImport(listOf(item),emptyMap()))
+            return item
+        }catch(e:Exception){
+            if(!attempted)runCatching{recoverImport()}
+            throw e
+        }
+    }
     fun duplicateScript(id:String,name:String):Script=synchronized(LOCK){
         val original=scripts().single{it.id==id}
         ensureImages(id)
-        val copy=saveScript(null,name,original.source)
-        DslImageStore.copyGeneration(app,id,copy.id)
-        copy
+        createWithImages(name,original.source,id)
     }
     fun videoName(id:String):String=prefs.getString("video."+id,null) ?: app.getString(R.string.wallpaper_library_video_name,id.take(8))
     fun renameVideo(id:String,name:String):Boolean{

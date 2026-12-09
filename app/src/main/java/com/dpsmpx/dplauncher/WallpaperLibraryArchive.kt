@@ -34,7 +34,12 @@ internal class WallpaperLibraryArchive(private val context:Context){
     fun importFrom(uri:Uri):Imported=(context.contentResolver.openInputStream(uri) ?: error("Cannot open archive")).use(::read)
     fun write(output:OutputStream)=synchronized(WallpaperLibrary.LOCK){
         library.captureActiveScript()
-        val scripts=library.scripts();val videos=library.videos()
+        writeSelection(output,library.scripts().map{it.id}.toSet(),library.videos().toSet())
+    }
+    internal fun writeSelection(output:OutputStream,scriptIds:Set<String>,videoIds:Set<String>)=synchronized(WallpaperLibrary.LOCK){
+        val scripts=library.scripts().filter{it.id in scriptIds}
+        val videos=library.videos().filter{it in videoIds}
+        require(scripts.size==scriptIds.size&&videos.size==videoIds.size)
         require(scripts.size<=MAX_SCRIPTS&&videos.size<=MAX_VIDEOS)
         val scriptArray=JSONArray()
         var bytes=0L
@@ -52,10 +57,12 @@ internal class WallpaperLibraryArchive(private val context:Context){
             scriptArray.put(JSONObject().put("id",script.id).put("name",name(script.name)).put("source",script.source).put("images",images))
         }
         val videoArray=JSONArray()
+        val videoSizes=linkedMapOf<String,Long>()
         videos.forEach{id->
             val size=VideoWallpaperStore.file(context,id).length()
             require(size in 12L..VideoPolicy.MAX_BYTES.toLong())
-            bytes+=size
+            bytes+=size;require(bytes<=MAX_TOTAL)
+            videoSizes[id]=size
             videoArray.put(JSONObject().put("id",id).put("name",name(library.videoName(id))).put("size",size))
         }
         val manifest=JSONObject().put("type","dp-wallpaper-library").put("schema",2)
@@ -71,7 +78,8 @@ internal class WallpaperLibraryArchive(private val context:Context){
             }
             for(id in videos){
                 zip.putNextEntry(ZipEntry("videos/$id.mp4"))
-                VideoWallpaperStore.file(context,id).inputStream().use{VideoPolicy.copy(it,zip)}
+                val written=VideoWallpaperStore.file(context,id).inputStream().use{VideoPolicy.copy(it,zip)}
+                require(written==videoSizes.getValue(id))
                 zip.closeEntry()
             }
         }

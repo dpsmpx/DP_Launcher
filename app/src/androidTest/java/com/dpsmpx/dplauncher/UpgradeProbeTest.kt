@@ -85,6 +85,17 @@ class UpgradeProbeTest {
                         docs.encode(store.load(),ui).toByteArray(),BackupDocuments.MAX_BYTES)
                     store.save(workspace())
                     check(ui.edit().putInt("cellDp",52).putBoolean("dockEnabled",true).commit())
+                    val library=WallpaperLibrary(ctx)
+                    val script=library.saveScript(null,"QA upgrade wallpaper",WallpaperDsl.MATRIX_DATA_EXAMPLE)
+                    val png=WallpaperQaFixtures.png()
+                    DslImageStore.save(ctx,2,png,script.id)
+                    val clip=VideoWallpaperTest().fixture()
+                    val video=VideoWallpaperStore.stage(ctx,clip.inputStream()).first
+                    check(library.renameVideo(video,"QA upgrade video"))
+                    // Keep the fixture IDs and exact expected bytes across process death/package replacement.
+                    File(fixture,"wallpaper-ids.txt").writeText(script.id+"\n"+video)
+                    File(fixture,"wallpaper.png").writeBytes(png)
+                    File(fixture,"wallpaper.mp4").writeBytes(clip)
                     key.configure(password)
                     PrivateStorage.write(android.util.AtomicFile(File(fixture,"encrypted.dpb")),
                         key.encrypt("QA private data").toByteArray(),1024*1024)
@@ -102,6 +113,19 @@ class UpgradeProbeTest {
                     assertEquals("QA private data",BackupCrypto.decrypt(File(fixture,"encrypted.dpb").readText(),password))
                     assertEquals("QA private data after upgrade",BackupCrypto.decrypt(key.encrypt("QA private data after upgrade"),password))
                     assertTrue(runCatching{updates.verified(candidate)}.isFailure)
+                    val library=WallpaperLibrary(ctx)
+                    val ids=File(fixture,"wallpaper-ids.txt").readLines()
+                    assertEquals(2,ids.size)
+                    val script=library.scripts().single{it.id==ids[0]}
+                    assertEquals("QA upgrade wallpaper",script.name)
+                    assertEquals(WallpaperDsl.MATRIX_DATA_EXAMPLE,script.source)
+                    assertArrayEquals(File(fixture,"wallpaper.png").readBytes(),DslImageStore.bytes(ctx,2,library.ensureImages(script.id)))
+                    assertTrue(ids[1] in library.videos())
+                    assertEquals("QA upgrade video",library.videoName(ids[1]))
+                    assertArrayEquals(File(fixture,"wallpaper.mp4").readBytes(),VideoWallpaperStore.file(ctx,ids[1]).readBytes())
+                    assertTrue(library.deleteScript(ids[0]))
+                    VideoWallpaperStore.delete(ctx,ids[1]);library.forgetVideo(ids[1])
+                    assertFalse(VideoWallpaperStore.file(ctx,ids[1]).exists())
                     // Restore fixture-independent data before the disposable emulator ends.
                     val before=docs.decode(File(fixture,"previous.json").readText())
                     store.save(before.workspace)

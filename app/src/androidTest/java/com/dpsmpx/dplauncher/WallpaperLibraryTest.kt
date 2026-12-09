@@ -10,6 +10,33 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class WallpaperLibraryTest{
+    @Test fun interruptedLibraryImportRecoversOnlyStagedResources(){
+        val context=InstrumentationRegistry.getInstrumentation().targetContext
+        val library=WallpaperLibrary(context)
+        val existing=library.saveScript(null,"QA recovery existing",WallpaperDsl.EXAMPLE)
+        val png=WallpaperQaFixtures.png()
+        DslImageStore.save(context,1,png,existing.id)
+        val candidate=DslImageStore.newGeneration()
+        val video=DslImageStore.newGeneration()
+        try{
+            library.beginImport(setOf(video),setOf(candidate))
+            DslImageStore.save(context,1,png,candidate)
+            VideoWallpaperStore.stage(context,VideoWallpaperTest().fixture().inputStream(),video)
+            assertFalse(video in library.videos())
+            assertFalse(library.scripts().any{it.id==candidate})
+            WallpaperLibrary(context).recoverImport()
+            assertFalse(DslImageStore.generationExists(context,candidate))
+            assertFalse(VideoWallpaperStore.file(context,video).exists())
+            assertArrayEquals(png,DslImageStore.bytes(context,1,existing.id))
+            assertTrue(library.scripts().contains(existing))
+            assertTrue(WallpaperLibrary.pendingVideoIds(context).isEmpty())
+            library.recoverImport()
+        }finally{
+            library.recoverImport()
+            library.deleteScript(existing.id)
+        }
+    }
+
     @Test fun scriptThumbnailIsStaticAndBounded(){
         val context=InstrumentationRegistry.getInstrumentation().targetContext
         val library=WallpaperLibrary(context)
