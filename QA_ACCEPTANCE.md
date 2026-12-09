@@ -140,3 +140,5 @@ Candidate 1c2e36f: Android CI and Device QA SUCCESS; signed APK artifact 1623741
 CI e25cbc7: API35 passed, API26 Quick Settings readiness failed (listening=true, state=UNAVAILABLE while service enabled). Added bounded tile publication retry and SystemUI panel setup correction, with diagnostic counters; awaiting both emulator results. Previous signed candidate 3039fcd remains separately verified.
 
 22aa7db: Android CI/Device QA SUCCESS on both APIs (96 tests reported each); Quick Settings lifecycle and debug update confirmed. Next increment extends real crash restore with local DPW identity retained by private undo only; new CI pending.
+
+c089736: both APIs SUCCESS (97 tests reported each), all four crash restore probes and debug upgrade 55→56 passed. New incremental SAF/retention safeguards and three JVM regression cases awaiting CI. Real provider behavior remains physical acceptance.

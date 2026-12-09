@@ -93,16 +93,26 @@ object AutoBackup {
             }else{
                 val name=System.currentTimeMillis().toString()+"-"+UUID.randomUUID()+if(encrypted)".dpb" else ".json"
                 val file=AtomicFile(File(directory(context),name))
-                PrivateStorage.write(file,data.toByteArray(Charsets.UTF_8),12*1024*1024){
+                val bytes=data.toByteArray(Charsets.UTF_8)
+                val before=copies(context).toSet()
+                check(!file.baseFile.exists())
+                PrivateStorage.write(file,bytes,12*1024*1024){
                     check(!cancelled())
                 }
                 check(!cancelled())
                 // Readback succeeded; only now may retention remove previous copies.
                 // Keep the new verified AtomicFile even after a backwards clock change.
-                copies(context).filterNot{it.name==name}.drop(keep-1).forEach{
+                val saved=copies(context)
+                check(file.baseFile in saved)
+                saved.filterNot{it.name==name}.drop(keep-1).filter{it in before}.forEach{
                     check(!cancelled())
-                    check(it.delete())
+                    // Verify the exact newly committed bytes before each destructive
+                    // rotation, not merely the existence of a filename.
+                    check(file.baseFile.isFile&&PrivateStorage.read(file,12*1024*1024).contentEquals(bytes))
+                    check(!cancelled())
+                    if(it.isFile)check(it.delete())
                 }
+                check(!cancelled())
             }
             p.edit().putLong("lastSuccess",System.currentTimeMillis()).remove("lastError").apply()
             runCatching{BackupNotices.clear(context)}

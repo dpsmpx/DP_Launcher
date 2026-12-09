@@ -59,7 +59,10 @@ class SafBackupTarget(private val context:Context,private val tree:Uri){
     }
     fun read(copy:Copy):String{
         require(copies().any{it==copy}){"Backup is no longer available"}
+        requireGrant(false)
         val raw=BackupDocuments(context,WorkspaceStore(context)).read(document(copy.id))
+        requireGrant(false)
+        require(copies().any{it==copy}){"Backup changed during read"}
         require(BackupCrypto.encrypted(raw)==copy.encrypted){"Backup format mismatch"}
         if(!copy.encrypted)BackupDocuments(context,WorkspaceStore(context)).decode(raw)
         return raw

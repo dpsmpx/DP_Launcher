@@ -58,8 +58,20 @@ object BackupTreeWriter{
             items.filter{it.id==id||it.name==expected}.singleOrNull()==Item(id,expected)
         try{
             check(unique(backend.list(),temp,temporary)&&!stopped())
-            backend.output(temp).use{it.write(bytes)}
+            backend.output(temp).use{output->
+                var offset=0
+                while(offset<bytes.size){
+                    check(!stopped())
+                    val count=minOf(8192,bytes.size-offset)
+                    output.write(bytes,offset,count)
+                    offset+=count
+                }
+                check(!stopped())
+            }
             check(matches(backend,temp,bytes,stopped)&&!stopped())
+            // The provider may have changed IDs or names during streaming.
+            val beforeRename=backend.list()
+            check(unique(beforeRename,temp,temporary)&&beforeRename.none{it.name==name}&&!stopped())
             val finalId=backend.rename(temp,name)
             renamedId=finalId
             check(finalId.isNotBlank()&&finalId !in existingIds){"Provider reused existing document ID on rename"}
@@ -76,7 +88,12 @@ object BackupTreeWriter{
                     val current=backend.list()
                     // If the new copy disappeared or became ambiguous, do not rotate old copies.
                     check(unique(current,finalId,name)&&matches(backend,finalId,bytes,stopped)&&!stopped())
-                    if(unique(current,child.id,child.name))check(backend.delete(child.id))
+                    // Re-list after reading bytes: the provider may change its
+                    // document identities during the verification stream.
+                    val confirmed=backend.list()
+                    check(unique(confirmed,finalId,name)&&!stopped())
+                    if(unique(current,child.id,child.name)&&unique(confirmed,child.id,child.name))
+                        check(backend.delete(child.id))
                 }
             }
         }finally{

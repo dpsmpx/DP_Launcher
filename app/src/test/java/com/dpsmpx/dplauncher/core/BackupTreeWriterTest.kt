@@ -24,6 +24,9 @@ class BackupTreeWriterTest{
         var listsAfterRename=0
         var corruptFinalOnRetention=false
         var concurrentName:String?=null
+        var conflictingNameAfterWrite:String?=null
+        var writtenBytes=0
+        var onInput:((String)->Unit)?=null
         val directories=mutableSetOf<String>()
         val extraItems=mutableListOf<BackupTreeWriter.Item>()
         val deleted=mutableListOf<String>()
@@ -42,9 +45,19 @@ class BackupTreeWriterTest{
             return id
         }
         override fun output(id:String):OutputStream=object:ByteArrayOutputStream(){
-            override fun close(){docs.getValue(id).bytes=toByteArray();super.close()}
+            override fun write(b:ByteArray,off:Int,len:Int){
+                super.write(b,off,len);writtenBytes+=len
+            }
+            override fun close(){
+                docs.getValue(id).bytes=toByteArray()
+                conflictingNameAfterWrite?.let{add(it,"foreign")}
+                super.close()
+            }
         }
-        override fun input(id:String):InputStream=ByteArrayInputStream(docs.getValue(id).bytes)
+        override fun input(id:String):InputStream{
+            onInput?.invoke(id)
+            return ByteArrayInputStream(docs.getValue(id).bytes)
+        }
         override fun rename(id:String,name:String):String{
             check(!failRename)
             reusedRename?.let{return it}
@@ -162,6 +175,37 @@ class BackupTreeWriterTest{
         val concurrent=name(1699999999998L);tree.concurrentName=concurrent
         write(tree)
         assertEquals("concurrent",String(tree.docs.values.single{it.name==concurrent}.bytes))
+    }
+    @Test fun cancellationDuringStreamingKeepsPreviousCopy(){
+        val tree=Tree();val old=tree.add(name(1699999999999L),"old")
+        assertTrue(runCatching{
+            BackupTreeWriter.write(tree,ByteArray(32768),false,1,{tree.writtenBytes>=8192},1700000000000L,uuid)
+        }.isFailure)
+        assertEquals(8192,tree.writtenBytes)
+        assertEquals(setOf(old),tree.docs.keys)
+        assertEquals("old",String(tree.docs.getValue(old).bytes))
+    }
+    @Test fun conflictingFinalNameDuringWritePreventsRename(){
+        val tree=Tree();val old=tree.add(name(1699999999999L),"old")
+        val final=name(1700000000000L)
+        tree.conflictingNameAfterWrite=final
+        assertTrue(runCatching{write(tree)}.isFailure)
+        assertFalse(tree.renamed)
+        assertTrue(old in tree.docs)
+        assertEquals("foreign",String(tree.docs.values.single{it.name==final}.bytes))
+    }
+    @Test fun changedOldIdentityDuringVerificationIsNotDeleted(){
+        val tree=Tree();val old=tree.add(name(1699999999999L),"old")
+        var finalReads=0
+        tree.onInput={id->
+            if(tree.renamed&&tree.docs[id]?.name==name(1700000000000L)&&++finalReads==2){
+                tree.docs.getValue(old).name="foreign.json"
+            }
+        }
+        write(tree)
+        assertEquals("foreign.json",tree.docs.getValue(old).name)
+        assertEquals("old",String(tree.docs.getValue(old).bytes))
+        assertTrue(tree.deleted.isEmpty())
     }
     @Test fun emptyPayloadNeverCreatesDocument(){
         val tree=Tree()
