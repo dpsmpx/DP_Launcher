@@ -182,6 +182,8 @@ jobs:
           set -o pipefail
           "$manager" --sdk_root="$sdk" "build-tools;36.0.0"
           bash -n scripts/production-upgrade-qa.sh
+          bash -n scripts/production-upgrade-all.sh
+          bash scripts/test-production-upgrade-all.sh
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
@@ -192,14 +194,7 @@ jobs:
           arch: x86_64
           target: google_apis
           disable-animations: true
-          script: |
-            export DP_DISPOSABLE_EMULATOR=true
-            export DP_RELEASE_SHA=${{ github.event.workflow_run.head_sha || github.sha }}
-            bash scripts/production-upgrade-qa.sh previous candidate
-            if [ -f previous-prerelease/tag.txt ]; then
-              adb uninstall com.dpsmpx.dplauncher
-              DP_UPGRADE_BASELINE=prerelease bash scripts/production-upgrade-qa.sh previous-prerelease candidate
-            fi
+          script: DP_DISPOSABLE_EMULATOR=true DP_RELEASE_SHA=${{ github.event.workflow_run.head_sha || github.sha }} bash scripts/production-upgrade-all.sh previous candidate previous-prerelease
       - name: Upload production upgrade diagnostics
         if: always()
         uses: actions/upload-artifact@v4
@@ -253,6 +248,13 @@ jobs:
           gh release download "$baseline" --repo "$GITHUB_REPOSITORY" --dir previous --pattern dp-launcher.apk --pattern dp-launcher.apk.sha256 --pattern update.json
           printf '%s\n' "$baseline" > previous/tag.txt
           python3 scripts/release_evidence.py verify previous dist "$RELEASE_SHA" "$GITHUB_RUN_ID" proof26/evidence.json proof35/evidence.json
+          if [[ "$baseline" != v0.1.1 ]]; then
+            gh api "repos/$GITHUB_REPOSITORY/releases/tags/v0.1.1" --jq 'select(.draft==false) | .tag_name' | grep -Fxq v0.1.1
+            mkdir -p previous-prerelease
+            gh release download v0.1.1 --repo "$GITHUB_REPOSITORY" --dir previous-prerelease --pattern dp-launcher.apk --pattern dp-launcher.apk.sha256 --pattern update.json
+            printf '%s\n' v0.1.1 > previous-prerelease/tag.txt
+            python3 scripts/release_evidence.py verify previous-prerelease dist "$RELEASE_SHA" "$GITHUB_RUN_ID" proof26/prerelease/evidence.json proof35/prerelease/evidence.json
+          fi
           tag="$(python3 -c 'import json; print(json.load(open("dist/update.json"))["tag"])')"
           [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-dev\.[0-9]+)?$ ]]
           [[ "$PRERELEASE" == "true" || "$PRERELEASE" == "false" ]]

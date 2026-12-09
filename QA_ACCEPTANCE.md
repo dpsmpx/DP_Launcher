@@ -132,3 +132,5 @@ CI №104 / QA №86 success, Signed Android release №101 success (signed и p
 Candidate 476a117: Android CI success, Device QA API26 success/API35 failed Quick Settings tile pause, signed workflow gate ran but signing/production upgrade skipped. Candidate remains unbuilt; no physical acceptance. Next candidate retains both stable and prerelease upgrade routes.
 
 Candidate bba08d8 did not compile (nested Kotlin receiver mismatch in Tile.apply); no instrumentation or signed APK produced. Fixed explicit outer receiver and added malformed archive regression cases. New CI pending.
+
+Candidate 1c2e36f: Android CI and Device QA SUCCESS; signed APK artifact 16237411423 built, but both production upgrades failed before installing APK (exit 2, no evidence). Single-shell orchestration and mandatory revalidation of prerelease proofs added. No signed upgrade or publication claimed yet.

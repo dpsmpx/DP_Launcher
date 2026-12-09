@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# No real ADB or emulator: fake probe and ADB in a private temporary directory.
+set -euo pipefail
+root="$(mktemp -d)"
+trap 'rm -rf "$root"' EXIT
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+mkdir -p "$root/bin" "$root/old" "$root/new" "$root/extra"
+cp "$here/production-upgrade-all.sh" "$root/"
+printf 'v0.1.0\n' > "$root/old/tag.txt"
+printf 'v0.1.1\n' > "$root/extra/tag.txt"
+printf '{}\n' > "$root/new/update.json"
+cat > "$root/bin/adb" <<'SH'
+#!/usr/bin/env bash
+case "$*" in
+  get-serialno) echo "${MOCK_SERIAL:-emulator-5554}" ;;
+  'uninstall com.dpsmpx.dplauncher') echo uninstall >> "$TRACE"; echo Success ;;
+  'shell pm path com.dpsmpx.dplauncher') echo check-clean >> "$TRACE" ;;
+  *) exit 99 ;;
+esac
+SH
+chmod +x "$root/bin/adb"
+cat > "$root/production-upgrade-qa.sh" <<'SH'
+#!/usr/bin/env bash
+set -euo pipefail
+[[ "$DP_DISPOSABLE_EMULATOR" == true && "$DP_RELEASE_SHA" =~ ^[a-f0-9]{40}$ && "$GITHUB_RUN_ID" == 123 ]]
+printf '%s:%s\n' "$DP_UPGRADE_BASELINE" "$(basename "$1")" >> "$TRACE"
+if [[ "${FAIL_STABLE:-0}" == 1 && "$DP_UPGRADE_BASELINE" == stable ]]; then exit 7; fi
+SH
+export PATH="$root/bin:$PATH" TRACE="$root/trace" DP_DISPOSABLE_EMULATOR=true GITHUB_RUN_ID=123
+export DP_RELEASE_SHA="$(printf '%040d' 0)"
+run(){ bash "$root/production-upgrade-all.sh" "$root/old" "$root/new" "$root/extra"; }
+run
+printf 'stable:old\nuninstall\ncheck-clean\nprerelease:extra\n' > "$root/expected"
+diff -u "$root/expected" "$TRACE"
+: > "$TRACE"
+if FAIL_STABLE=1 run; then echo 'Expected stable failure' >&2; exit 1; fi
+printf 'stable:old\n' > "$root/expected"
+diff -u "$root/expected" "$TRACE"
+: > "$TRACE"
+if DP_DISPOSABLE_EMULATOR=false run; then exit 1; fi
+if MOCK_SERIAL=physical-device run; then exit 1; fi
+if DP_RELEASE_SHA=invalid run; then exit 1; fi
+test ! -s "$TRACE"
+rm "$root/extra/tag.txt"
+if run; then echo 'Missing prerelease accepted' >&2; exit 1; fi
+test ! -s "$TRACE"
+printf 'v0.1.1\n' > "$root/old/tag.txt"
+run
+printf 'stable:old\n' > "$root/expected"
+diff -u "$root/expected" "$TRACE"
+echo 'Production upgrade orchestration tests passed'

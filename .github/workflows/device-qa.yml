@@ -11,6 +11,8 @@ on:
       - '.github/workflows/device-qa.yml'
       - '.github/workflows/release.yml'
       - 'scripts/production-upgrade-qa.sh'
+      - 'scripts/production-upgrade-all.sh'
+      - 'scripts/test-production-upgrade-all.sh'
       - 'scripts/release_evidence.py'
       - 'scripts/test-release-evidence.py'
       - 'scripts/emulator-benchmark.sh'
@@ -58,9 +60,10 @@ jobs:
           "$manager" --sdk_root="$sdk" "platforms;android-36" "build-tools;36.0.0"
       - name: Validate benchmark tooling
         run: |
-          for script in scripts/emulator-benchmark.sh scripts/report-ui-scale.sh scripts/test-report-ui-scale.sh scripts/crash-restore-qa.sh scripts/upgrade-qa.sh scripts/production-upgrade-qa.sh; do bash -n "$script"; done
+          for script in scripts/emulator-benchmark.sh scripts/report-ui-scale.sh scripts/test-report-ui-scale.sh scripts/crash-restore-qa.sh scripts/upgrade-qa.sh scripts/production-upgrade-qa.sh scripts/production-upgrade-all.sh scripts/test-production-upgrade-all.sh; do bash -n "$script"; done
           python3 scripts/test-emulator-benchmark.py
           python3 scripts/test-release-evidence.py
+          bash scripts/test-production-upgrade-all.sh
           bash scripts/test-report-ui-scale.sh
       - name: Enable KVM
         run: |
