@@ -150,6 +150,43 @@ class WorkspaceScaleTest{
         assertEquals(listOf(f),w.children(Workspace.ROOT,Orientation.PORTRAIT))
         assertTrue(w.children(Workspace.ROOT,Orientation.PORTRAIT,false).any{it.id==Workspace.ARCHIVE})
     }
+    @Test fun childProjectionsReuseAndInvalidateWithoutLeakingProfiles(){
+        val w=Workspace()
+        val f=Entry("folder:cached",Kind.FOLDER,"Folder",Workspace.ROOT,1,1)
+        val a=Entry("app:a",Kind.APP,"A",f.id,0,1)
+        val b=Entry("profile:fixture:10:b",Kind.APP,"B",f.id,1,0)
+        assertTrue(w.restore(w.snapshot()+listOf(f,a,b),true))
+        val first=w.children(f.id,Orientation.PORTRAIT)
+        assertSame(first,w.children(f.id,Orientation.PORTRAIT))
+        assertEquals(listOf(a),first)
+        assertTrue(runCatching{(first as MutableList<Entry>).clear()}.isFailure)
+        assertEquals(listOf(a,b),w.children(f.id,Orientation.PORTRAIT,false))
+        assertFalse(w.moveInto(f.id,f.id))
+        assertSame(first,w.children(f.id,Orientation.PORTRAIT))
+        w.visibleProfileApps=setOf(b.id)
+        assertEquals(listOf(a,b),w.children(f.id,Orientation.PORTRAIT))
+        assertEquals(listOf(b,a),w.children(f.id,Orientation.LANDSCAPE))
+        w.visibleProfileApps=emptySet()
+        assertEquals(listOf(a),w.children(f.id,Orientation.PORTRAIT))
+        assertEquals(listOf(a),first)
+        val root=w.children(Workspace.ROOT,Orientation.PORTRAIT)
+        assertTrue(root.any{it.id==Workspace.NEW})
+        w.showNew=false
+        assertFalse(w.children(Workspace.ROOT,Orientation.PORTRAIT).any{it.id==Workspace.NEW})
+        assertTrue(w.children(Workspace.ROOT,Orientation.PORTRAIT,false).any{it.id==Workspace.NEW})
+        assertTrue(w.moveInto(a.id,Workspace.NEW))
+        assertTrue(w.children(f.id,Orientation.PORTRAIT).isEmpty())
+    }
+    @Test fun childProjectionCacheIsBoundedAndAccessOrdered(){
+        val w=Workspace()
+        val first=w.children(Workspace.NEW,Orientation.PORTRAIT)
+        repeat(63){w.children("missing:$it",Orientation.PORTRAIT)}
+        assertSame(first,w.children(Workspace.NEW,Orientation.PORTRAIT))
+        w.children("overflow",Orientation.PORTRAIT)
+        assertSame(first,w.children(Workspace.NEW,Orientation.PORTRAIT))
+        repeat(64){w.children("another:$it",Orientation.PORTRAIT)}
+        assertNotSame(first,w.children(Workspace.NEW,Orientation.PORTRAIT))
+    }
     @Test fun rejectsHugeSlot(){
         val w=Workspace();w.reconcile(listOf(CatalogItem("app:a","A",null)))
         val old=w.snapshot();assertFalse(w.place("app:a",Workspace.NEW,Int.MAX_VALUE-2,Orientation.PORTRAIT));assertEquals(old,w.snapshot())

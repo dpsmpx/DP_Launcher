@@ -28,12 +28,16 @@ class Workspace {
     // Structural index is independent of visibility preferences. Build lazily
     // and discard only when entries are replaced by a committed mutation.
     private var byParent:Map<String,List<Entry>>?=null
+    private data class ChildKey(val parent:String,val orientation:Orientation,val visibleOnly:Boolean)
+    // Access-ordered and bounded: browsing many folders cannot retain every projection.
+    private val childCache=java.util.LinkedHashMap<ChildKey,List<Entry>>(64,0.75f,true)
     private var entrySnapshot:List<Entry>?=null
     private var deletedSnapshot:List<Entry>?=null
     private fun groupedEntries():Map<String,List<Entry>> =
         byParent ?: entries.values.groupBy{it.parent}.also{byParent=it}
     private fun invalidateEntries(){
         byParent=null
+        childCache.clear()
         entrySnapshot=null
         invalidateSearch()
     }
@@ -47,6 +51,7 @@ class Workspace {
         set(value){
             if(field==value)return
             field=java.util.Collections.unmodifiableSet(HashSet(value))
+            childCache.clear()
             invalidateSearch()
         }
     fun visible(e:Entry)=e.kind!=Kind.APP||!ProfileIdentity.secondary(e.id)||e.id in visibleProfileApps
@@ -56,6 +61,7 @@ class Workspace {
         deletedSnapshot=null
     }
     var showNew = true
+        set(value){if(field!=value){field=value;childCache.clear()}}
     var locked = false
     var includeHidden = false
         set(value){
@@ -70,9 +76,16 @@ class Workspace {
     }
     fun snapshot():List<Entry> = entrySnapshot ?: java.util.Collections.unmodifiableList(entries.values.toList()).also{entrySnapshot=it}
     fun get(id: String) = entries[id]
-    fun children(parent: String, o: Orientation, visibleOnly: Boolean = true): List<Entry> =
-        groupedEntries()[parent].orEmpty().filter { !visibleOnly || (visible(it)&&(parent != ROOT ||
-            (it.id != ARCHIVE && (it.id != NEW || showNew)))) }.sortedBy { it.slot(o) }
+    fun children(parent: String, o: Orientation, visibleOnly: Boolean = true): List<Entry> {
+        val key=ChildKey(parent,o,visibleOnly)
+        childCache[key]?.let{return it}
+        val result=java.util.Collections.unmodifiableList(groupedEntries()[parent].orEmpty().filter {
+            !visibleOnly || (visible(it)&&(parent != ROOT || (it.id != ARCHIVE && (it.id != NEW || showNew))))
+        }.sortedBy{it.slot(o)})
+        childCache[key]=result
+        if(childCache.size>64)childCache.remove(childCache.keys.first())
+        return result
+    }
     fun isArchived(id: String): Boolean {
         var p = entries[id]?.parent ?: return false
         val seen = hashSetOf<String>()

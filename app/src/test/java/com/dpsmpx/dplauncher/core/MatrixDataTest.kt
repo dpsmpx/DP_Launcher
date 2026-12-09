@@ -37,6 +37,35 @@ class MatrixDataTest{
         assertEquals(0,MatrixFrame.tick(100000,0,false))
         assertEquals(MatrixFrame.tick(123456,100,false),MatrixFrame.tick(123456+86400000,100,false))
     }
+    @Test fun cachedPaletteMatchesOriginalFrameFormula(){
+        fun hash(x:Int):Int{
+            var v=x;v=(v xor (v ushr 16))*0x45d9f3b;v=(v xor (v ushr 16))*0x45d9f3b
+            return (v xor (v ushr 16)) and Int.MAX_VALUE
+        }
+        for(grid in listOf(MatrixGrid.fit(1080,2400),MatrixGrid.fit(2400,1080),MatrixGrid.fit(1,1))){
+            val frame=MatrixFrame(grid)
+            for(level in listOf(0,1,15,50,100,15))for(tick in listOf(0,1,17,200,999999)){
+                frame.update(tick,level)
+                for(col in 0 until grid.columns){
+                    val seed=hash(col+127)
+                    val length=4+seed%maxOf(1,grid.rows/2)
+                    val cycle=grid.rows+length+4+seed%11
+                    val step=tick.toLong()*(1+seed%3)/2+seed%cycle
+                    val head=(step%cycle).toInt()
+                    for(row in 0 until grid.rows){
+                        val distance=head-row
+                        val trail=if(distance in 0 until length)1f-distance.toFloat()/length else 0f
+                        val green=(if(trail>0f)65+190*trail else 19f).toInt()*level/100
+                        val red=if(distance==0)green*3/4 else green/14
+                        val blue=if(distance==0)green*3/4 else green/5
+                        val i=col*grid.rows+row
+                        assertEquals(0xff000000.toInt() or (red shl 16) or (green shl 8) or blue,frame.colors[i])
+                        assertEquals(MatrixFrame.ALPHABET[hash(seed xor (row*7919) xor ((if(trail>0f)step.toInt()/3 else tick/12)*31337))%MatrixFrame.ALPHABET.length],frame.glyphs[i])
+                    }
+                }
+            }
+        }
+    }
     @Test fun matrixAndDataFieldsParseAndBoundsAreEnforced(){
         val scene=WallpaperDsl.parse(WallpaperDsl.MATRIX_EXAMPLE)
         assertTrue(scene.matrix&&scene.animated)

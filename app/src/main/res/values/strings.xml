@@ -152,6 +152,8 @@
 <string name="performance_cells">Cells: created %1$d, reused %2$d</string>
 <string name="performance_sample">n=%1$d, median %2$d, p95 %3$d, max %4$d ms</string>
 <string name="performance_render">Grid preparation</string>
+<string name="performance_folder_first">Folder preparation: first tracked visit</string>
+<string name="performance_folder_repeat">Folder preparation: repeat visit</string>
 <string name="performance_search">Search result preparation</string>
 <string name="performance_scan">Catalog scan</string>
 <string name="performance_note">Local process-only samples. View preparation is not frame presentation time; PSS is a snapshot, not a peak.</string>

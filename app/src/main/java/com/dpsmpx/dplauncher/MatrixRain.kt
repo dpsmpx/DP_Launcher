@@ -65,10 +65,12 @@ internal class MatrixRain{
             val x=data.x[col]
             for(row in 0 until g.rows){
                 val i=col*g.rows+row
-                paint.color=data.colors[i]
-                // On video use luminance as opacity instead of drawing dark
-                // opaque glyphs over the underlying image.
-                if(overlay)paint.alpha=(data.colors[i] ushr 8 and 255)
+                val color=data.colors[i]
+                val alpha=if(overlay)color ushr 8 and 255 else 255
+                // Zero-alpha glyphs do not affect the video; black on black is identical.
+                if(alpha==0||(!overlay&&color==Color.BLACK))continue
+                paint.color=color
+                paint.alpha=alpha
                 canvas.drawText(data.glyphs,i,1,x,data.y[row]+baseline,paint)
             }
         }

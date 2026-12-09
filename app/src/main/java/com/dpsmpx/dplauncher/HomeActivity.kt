@@ -123,6 +123,10 @@ class HomeActivity : Activity() {
     private var recycledGrid:GridView?=null
     private var catalogDirty=true
     private val renderSamples=PerfSamples()
+    private val firstFolderSamples=PerfSamples()
+    private val repeatFolderSamples=PerfSamples()
+    private val seenFolders=LinkedHashSet<String>()
+    private var lastRenderedFolder:String?=null
     private val searchSamples=PerfSamples()
     private val scanSamples=PerfSamples()
     private var createdCells=0L
@@ -575,6 +579,7 @@ class HomeActivity : Activity() {
         searchField=null
         cancelContactSearch()
         val desktop=!searching&&!settings
+        if(!desktop)lastRenderedFolder=null
         val first=!::surface.isInitialized
         if(first){
             surface=FrameLayout(this)
@@ -800,7 +805,7 @@ class HomeActivity : Activity() {
             }
             root.addView(list,LinearLayout.LayoutParams(-1,0,1f))
             root.addView(Button(this).apply{text=getString(R.string.normal_folder);setOnClickListener{normalFolderOverride=currentFolder;render()}})
-            renderSamples.add(SystemClock.elapsedRealtime()-renderStart)
+            recordGridPreparation(renderStart)
             return
         }
         if(currentFolder!=Workspace.ROOT&&folderAccess(currentFolder).row){
@@ -908,8 +913,20 @@ class HomeActivity : Activity() {
             dockView=dock
             root.addView(dock,LinearLayout.LayoutParams(-1,dockHeight()))
         }
-        renderSamples.add(SystemClock.elapsedRealtime()-renderStart)
+        recordGridPreparation(renderStart)
         if(desktop)markReadyFrame()
+    }
+    private fun recordGridPreparation(start:Long){
+        val ms=SystemClock.elapsedRealtime()-start
+        renderSamples.add(ms)
+        val folder=currentFolder
+        if(folder!=Workspace.ROOT&&folder!=lastRenderedFolder){
+            val first=seenFolders.add(folder)
+            if(first&&seenFolders.size>256)seenFolders.remove(seenFolders.first())
+            (if(first)firstFolderSamples else repeatFolderSamples).add(ms)
+            android.util.Log.d("DPLauncherPerf","folder_prepare_ms=$ms first_since_tracking=$first")
+        }
+        lastRenderedFolder=folder
     }
     private fun markReadyFrame(){
         if(firstReadyMs!=null||!ready)return
@@ -1609,6 +1626,8 @@ class HomeActivity : Activity() {
             getString(R.string.performance_pss,android.os.Debug.getPss()/1024.0),
             getString(R.string.performance_cells,createdCells,reusedCells),
             sample(R.string.performance_render,renderSamples),
+            sample(R.string.performance_folder_first,firstFolderSamples),
+            sample(R.string.performance_folder_repeat,repeatFolderSamples),
             sample(R.string.performance_search,searchSamples),
             sample(R.string.performance_scan,scanSamples),
             getString(R.string.performance_first_ready)+": "+(firstReadyMs?.let{"$it ms"} ?: "—"),
@@ -1616,7 +1635,8 @@ class HomeActivity : Activity() {
         )
         AlertDialog.Builder(this).setTitle(R.string.performance_title).setMessage(lines.joinToString("\n\n"))
             .setPositiveButton(android.R.string.ok,null).setNeutralButton(R.string.performance_reset){_,_->
-                renderSamples.clear();searchSamples.clear();scanSamples.clear();createdCells=0;reusedCells=0
+                renderSamples.clear();firstFolderSamples.clear();repeatFolderSamples.clear();seenFolders.clear();lastRenderedFolder=null
+                searchSamples.clear();scanSamples.clear();createdCells=0;reusedCells=0
             }.show()
     }
     private fun updateMenu(){

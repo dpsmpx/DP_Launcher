@@ -152,6 +152,8 @@
 <string name="performance_cells">Ячейки: создано %1$d, переиспользовано %2$d</string>
 <string name="performance_sample">n=%1$d, медиана %2$d, p95 %3$d, max %4$d мс</string>
 <string name="performance_render">Подготовка сетки</string>
+<string name="performance_folder_first">Подготовка папки: первое учтённое открытие</string>
+<string name="performance_folder_repeat">Подготовка папки: повторное открытие</string>
 <string name="performance_search">Подготовка результатов поиска</string>
 <string name="performance_scan">Сканирование каталога</string>
 <string name="performance_note">Локальные измерения за текущий процесс. Подготовка View не равна времени вывода кадра; PSS — снимок, не пик.</string>

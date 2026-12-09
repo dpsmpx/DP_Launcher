@@ -19,6 +19,23 @@ internal class MatrixFrame(val grid:MatrixGrid){
     private val seeds=IntArray(grid.columns){hash(it+127)}
     private val lengths=IntArray(grid.columns){4+seeds[it]%maxOf(1,grid.rows/2)}
     private val cycles=IntArray(grid.columns){grid.rows+lengths[it]+4+seeds[it]%11}
+    private val trailColors=Array(grid.columns){IntArray(lengths[it])}
+    private var backgroundColor=0
+    private fun color(green:Int,head:Boolean):Int{
+        val red=if(head)green*3/4 else green/14
+        val blue=if(head)green*3/4 else green/5
+        return 0xff000000.toInt() or (red shl 16) or (green shl 8) or blue
+    }
+    private fun prepareColors(level:Int){
+        backgroundColor=color(19*level/100,false)
+        for(col in trailColors.indices){
+            val palette=trailColors[col]
+            for(distance in palette.indices){
+                val trail=1f-distance.toFloat()/palette.size
+                palette[distance]=color((65+190*trail).toInt()*level/100,distance==0)
+            }
+        }
+    }
     private var lastTick=-1
     private var lastIntensity=-1
     /** Returns true only if the cell data changed. Same arrays reused for all ticks. */
@@ -26,6 +43,7 @@ internal class MatrixFrame(val grid:MatrixGrid){
         require(tick>=0)
         val level=intensity.coerceIn(0,100)
         if(tick==lastTick&&level==lastIntensity)return false
+        if(lastIntensity!=level)prepareColors(level)
         lastTick=tick;lastIntensity=level
         for(col in 0 until grid.columns){
             val seed=seeds[col];val length=lengths[col];val cycle=cycles[col]
@@ -33,13 +51,10 @@ internal class MatrixFrame(val grid:MatrixGrid){
             val head=(step%cycle).toInt()
             for(row in 0 until grid.rows){
                 val distance=head-row
-                val trail=if(distance in 0 until length)1f-distance.toFloat()/length else 0f
-                val green=(if(trail>0f)65+190*trail else 19f).toInt()*level/100
-                val red=if(distance==0)green*3/4 else green/14
-                val blue=if(distance==0)green*3/4 else green/5
+                val inTrail=distance in 0 until length
                 val i=col*grid.rows+row
-                colors[i]=0xff000000.toInt() or (red shl 16) or (green shl 8) or blue
-                glyphs[i]=ALPHABET[hash(seed xor (row*7919) xor ((if(trail>0f)step.toInt()/3 else tick/12)*31337))%ALPHABET.length]
+                colors[i]=if(inTrail)trailColors[col][distance] else backgroundColor
+                glyphs[i]=ALPHABET[hash(seed xor (row*7919) xor ((if(inTrail)step.toInt()/3 else tick/12)*31337))%ALPHABET.length]
             }
         }
         return true
