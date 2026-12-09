@@ -79,3 +79,5 @@ Next candidate: 0.1.2-dev.56 (versionCode 56) prepared after both emulator check
 Verified 0.1.2-dev.56 candidate: commit `0e8d31c`, [signed artifact](https://github.com/dpsmpx/DP_Launcher/actions/runs/48234001237/artifacts/16251921097), [production upgrade evidence](https://github.com/dpsmpx/DP_Launcher/actions/runs/48234001237). API26 and 35 both passed 0.1.0 and 0.1.1 updates. Debug 56→57 separately verified selected video+DPW, tint, script identity, image bytes, workspace/settings/Keystore. No physical scenario marked PASS by these results.
 
 Public prerelease for testing: https://github.com/dpsmpx/DP_Launcher/releases/tag/v0.1.2-dev.56 (exact 0e8d31c signed artifact, publication run 48237563900 success). Subsequent dev.57 is not the published APK. Record P17 results for exact installed version and digest.
+
+The forced JobScheduler execution gate is distinct from P12: physical autonomous scheduling under Doze and OEM restrictions still requires observation without forcing a job.

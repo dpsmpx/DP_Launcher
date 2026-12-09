@@ -164,3 +164,5 @@ e517706: both APIs SUCCESS, 105 reported tests each, reboot, crash recovery and 
 0e8d31c all CI and signed candidate checks passed: 107 reported tests per API, active layer debug upgrade and both production update baselines; artifact 16251921097. Next isolated development branch adds persisted change marker, conditional acknowledgement, finish retry and lost-job repair; two Android regression tests pending.
 
 Published dev.56 exact verified artifact (run 48237563900 SUCCESS). PR #1 Android CI success; integrate with dev.57 and new third baseline dev.56 in production upgrade/publication evidence. Device QA of new source pending, no claim of real third production update until next signed candidate.
+
+7e34c69 both emulator checks green (109 reported tests each). New backup-execution gate uses actual JobScheduler force delivery, verifies resulting backup and durable acknowledgement, restores fixture. Pending CI; no natural Doze timing assertion.
