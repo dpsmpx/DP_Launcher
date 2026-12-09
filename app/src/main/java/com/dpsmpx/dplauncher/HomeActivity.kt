@@ -496,7 +496,7 @@ class HomeActivity : Activity() {
                     if(workspace.get(currentFolder)==null && currentFolder!=Workspace.ROOT) currentFolder=Workspace.ROOT
                     if(!searching&&!settings&&(!wasReady||forced||oldVisible!=workspace.visibleProfileApps||layoutChanged||oldUsage!=usageSnapshot&&dockEnabled()&&dockMode()!=DockMode.MANUAL)){
                         val renderStart=SystemClock.elapsedRealtime()
-                        render()
+                        render(preserveGrid=wasReady)
                         if(!wasReady)startupRenderMs=SystemClock.elapsedRealtime()-renderStart
                     }
                     else if(searching&&(!wasReady||forced||oldVisible!=workspace.visibleProfileApps||layoutChanged||oldUsage!=usageSnapshot))refreshSearchResults()
@@ -631,8 +631,44 @@ class HomeActivity : Activity() {
     private var normalFolderOverride:String?=null
     private fun folderDefaults()=FolderAccess(prefs.getBoolean("flatFolder",false),prefs.getBoolean("quickEnabled",true),prefs.getBoolean("quickRow",false))
     private fun folderAccess(id:String)=FolderAccess.resolve(workspace.get(id)?.folderModes,folderDefaults())
-    private fun render(){
+    private data class GridAnchor(val folder:String,val orientation:Orientation,val slot:Int,val entryId:String?,val end:Boolean)
+    private fun captureGridAnchor():GridAnchor?{
+        val grid=recycledGrid ?: return null
+        if(searching||settings||cellParent!=currentFolder||grid.childCount==0||grid.count==0)return null
+        val slot=grid.firstVisiblePosition
+        val lastEntry=cellEntries.keys.maxOrNull() ?: return null
+        // Only pin the tail if the final actual entry is visible; padding cells
+        // alone are not a meaningful anchor.
+        val end=lastEntry in slot..grid.lastVisiblePosition
+        val anchor=if(end)lastEntry else slot
+        return GridAnchor(currentFolder,orientation(),anchor,cellEntries[anchor]?.id,end)
+    }
+    private fun restoreGridAnchor(grid:GridView,anchor:GridAnchor?){
+        if(anchor==null||anchor.folder!=currentFolder||anchor.orientation!=orientation()||grid.count<=0)return
+        val slot=anchor.entryId?.let{id->cellEntries.entries.firstOrNull{it.value.id==id}?.key}
+            ?: anchor.slot.coerceIn(0,grid.count-1)
+        if(slot !in 0 until grid.count)return
+        // Apply before first layout and again on the first laid-out frame if
+        // focus/IME restoration displaced the requested position.
+        grid.setSelection(slot)
+        val observer=grid.viewTreeObserver
+        observer.addOnPreDrawListener(object:ViewTreeObserver.OnPreDrawListener{
+            override fun onPreDraw():Boolean{
+                val live=grid.viewTreeObserver
+                if(live.isAlive)live.removeOnPreDrawListener(this)
+                if(recycledGrid!==grid||currentFolder!=anchor.folder||orientation()!=anchor.orientation)return true
+                if(anchor.end){
+                    if(slot !in grid.firstVisiblePosition..grid.lastVisiblePosition)grid.setSelection(slot)
+                }else if(slot !in grid.firstVisiblePosition..grid.lastVisiblePosition){
+                    grid.setSelection(slot)
+                }
+                return true
+            }
+        })
+    }
+    private fun render(preserveGrid:Boolean=false){
         val renderStart=SystemClock.elapsedRealtime()
+        val gridAnchor=if(preserveGrid)captureGridAnchor()else null
         searching=false;settings=false;resetRoot()
         // The first loading frame does not contain a grid or a widget host.
         // Do not query providers or calculate workspace geometry just to discard it.
@@ -805,6 +841,7 @@ class HomeActivity : Activity() {
             }
             recycledGrid=grid
             root.addView(grid,LinearLayout.LayoutParams(-1,0,1f))
+            restoreGridAnchor(grid,gridAnchor)
         }
         if(desktop&&dockEnabled()){
             val dock=LinearLayout(this).apply{

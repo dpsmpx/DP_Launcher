@@ -479,9 +479,7 @@ class HomeGestureTest{
                     val grid=find(activity.window.decorView,GridView::class.java)
                     grid!=null&&grid.isLaidOut&&!grid.isLayoutRequested&&grid.count>=2000&&grid.childCount in 1 until 2000
                 }
-                inst.runOnMainSync{
-                    find(activity.window.decorView,GridView::class.java)!!.setSelection(1999)
-                }
+                var gridRequest=0L
                 var gridState=""
                 try{
                     await("Last folder cell is reachable"){
@@ -489,9 +487,16 @@ class HomeGestureTest{
                         gridChildren=grid.childCount
                         val index=1999-grid.firstVisiblePosition
                         val last=if(index in 0 until grid.childCount)grid.getChildAt(index)else null
-                        gridState="first=${grid.firstVisiblePosition} last=${grid.lastVisiblePosition} children=$gridChildren count=${grid.count}"
-                        grid.firstVisiblePosition<=1999&&grid.lastVisiblePosition>=1999&&gridChildren in 1 until 2000&&
+                        gridState="first=${grid.firstVisiblePosition} last=${grid.lastVisiblePosition} children=$gridChildren count=${grid.count} layoutRequested=${grid.isLayoutRequested}"
+                        val reached=grid.firstVisiblePosition<=1999&&grid.lastVisiblePosition>=1999&&gridChildren in 1 until 2000&&
                             last?.contentDescription==ctx.getString(R.string.folder_accessibility,name(1999))
+                        // A pending IME/catalog layout can invalidate a selection request.
+                        // Retry only on a settled grid, and still require the actual bound cell.
+                        val now=SystemClock.uptimeMillis()
+                        if(!reached&&grid.count>=2000&&grid.height>0&&!grid.isLayoutRequested&&now-gridRequest>=500L){
+                            gridRequest=now;grid.setSelection(1999)
+                        }
+                        reached
                     }
                 }finally{
                     android.util.Log.i("DPLauncherScale","grid_state $gridState")

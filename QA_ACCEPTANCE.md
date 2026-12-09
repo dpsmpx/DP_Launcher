@@ -156,3 +156,5 @@ bdb034c: Android CI/Device QA SUCCESS on both APIs, 97 tests reported each, four
 d89d641 Android CI success; Device QA still running when next increment prepared. Added widget metadata and stage/cancellation safety regressions; no new test results claimed.
 
 e517706: both APIs SUCCESS, 105 reported tests each, reboot, crash recovery and debug upgrade confirmed. Added explicit safe pending repair, active record readability gate and host ownership checks. Two additional state tests await CI; no claim of external provider acceptance.
+
+984acc7: API26 full QA success (107 reported tests), API35 one failure reaching final grid cell after search. Added same-folder background grid anchor and bounded settled-layout selection retries in stress test. New CI pending; exact bound cell and virtualization assertions retained.
