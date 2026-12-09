@@ -1147,7 +1147,7 @@ class HomeActivity : Activity() {
             // Preserve a visible row and its offset during background catalog/contact updates.
             // New queries and explicit mode changes intentionally start at the top.
             val first=results.firstVisiblePosition
-            val endAnchor=if(!reset&&results.reachedEnd())rows.lastOrNull()else null
+            val endAnchor=if(!reset&&results.hasEndAnchor())rows.lastOrNull()else null
             val anchor=if(!reset&&results.childCount>0)rows.getOrNull(first)else null
             val offset=results.getChildAt(0)?.top ?: 0
             // No actionable web row is inserted above an unfinished contact query.
@@ -1156,11 +1156,12 @@ class HomeActivity : Activity() {
             // projection. Explicit queries still rebind their query-dependent labels.
             if(!reset&&rows==next)return
             if(reset)results.resetForQuery()
+            else if(endAnchor==null||next.lastOrNull()!=endAnchor)results.releaseEnd()
             rows=next
             adapter.notifyDataSetChanged()
             if(reset)results.setSelection(0)
             else if(endAnchor!=null&&rows.lastOrNull()==endAnchor){
-                results.setSelectionFromTop(rows.lastIndex,0)
+                results.preserveEnd()
             }else if(anchor!=null&&rows.isNotEmpty()){
                 val index=rows.indexOf(anchor).takeIf{it>=0} ?: first.coerceIn(0,rows.lastIndex)
                 results.setSelectionFromTop(index,offset-results.paddingTop)

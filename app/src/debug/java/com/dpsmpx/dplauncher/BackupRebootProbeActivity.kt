@@ -37,7 +37,7 @@ class BackupRebootProbeActivity:Activity(){
         fun verify(){
             val job=checkNotNull(scheduler.getPendingJob(AutoBackup.PERIODIC)){"Periodic job missing"}
             check(job.service==component&&job.isPeriodic&&job.isPersisted&&
-                job.intervalMillis==interval&&job.flexMillis==AutoBackup.PERIODIC_FLEX)
+                job.intervalMillis==interval&&job.flexMillis==129600000L)
         }
         if(phase=="prepare"){
             check(!PrivateStorage.committed(marker))

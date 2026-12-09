@@ -23,7 +23,8 @@ object AutoBackup {
     private val lock=Any()
     private val scheduleLock=Any()
     private const val CHANGE_DELAY=60000L
-    internal const val PERIODIC_FLEX=3600000L
+    // Android enforces a flex of at least five percent of the interval.
+    internal fun periodicFlex(interval:Long)=maxOf(3600000L,interval/20,JobInfo.getMinFlexMillis())
     fun config(context:Context)=context.getSharedPreferences("auto_backup",Context.MODE_PRIVATE)
     private fun scheduler(context:Context)=context.getSystemService(JobScheduler::class.java)
     fun schedule(context:Context)=synchronized(scheduleLock){
@@ -46,12 +47,12 @@ object AutoBackup {
             if(existing==null)return false
             s.cancel(PERIODIC);return true
         }
+        val flex=periodicFlex(interval)
         if(existing!=null&&existing.isPeriodic&&existing.isPersisted&&
-            existing.intervalMillis==interval&&existing.flexMillis==PERIODIC_FLEX&&existing.service==component)return false
-        // Default flex can span the whole interval: a 30-day job may be
-        // eligible immediately. Restrict eligibility to the final hour.
+            existing.intervalMillis==interval&&existing.flexMillis==flex&&existing.service==component)return false
+        // Use the narrowest requested window allowed by Android (at least one hour).
         check(s.schedule(JobInfo.Builder(PERIODIC,component)
-            .setPeriodic(interval,PERIODIC_FLEX).setPersisted(true).build())==JobScheduler.RESULT_SUCCESS)
+            .setPeriodic(interval,flex).setPersisted(true).build())==JobScheduler.RESULT_SUCCESS)
         return true
     }
     internal fun syncChange(s:JobScheduler,component:ComponentName,enabled:Boolean):Boolean{

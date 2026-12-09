@@ -2,20 +2,53 @@
 package com.dpsmpx.dplauncher
 
 import android.content.Context
+import android.view.KeyEvent
+import android.view.MotionEvent
 import android.widget.ListView
 
-/** Keep an already reached end visible when IME/insets resize the result viewport.
- * Explicit query changes invalidate the old anchor before notifying the adapter. */
+/** Preserve an already reached end across multiple IME/data layouts, not just
+ * the first resize. Explicit queries and user scrolling release the anchor. */
 internal class SearchResultList(context:Context):ListView(context){
     private var resetPending=false
+    private var endPinned=false
+    private var interacting=false
     fun resetForQuery(){
+        endPinned=false
         resetPending=true
     }
     fun reachedEnd():Boolean=count>0&&childCount>0&&lastVisiblePosition==count-1
+    fun hasEndAnchor():Boolean=!resetPending&&!interacting&&(endPinned||reachedEnd())
+    fun preserveEnd(){
+        endPinned=true
+        resetPending=false
+        if(count>0)setSelectionFromTop(count-1,0)
+    }
+    fun releaseEnd(){endPinned=false}
+    override fun onTouchEvent(event:MotionEvent):Boolean{
+        when(event.actionMasked){
+            MotionEvent.ACTION_DOWN->{interacting=true;endPinned=false}
+            MotionEvent.ACTION_UP,MotionEvent.ACTION_CANCEL->{interacting=false}
+        }
+        return super.onTouchEvent(event)
+    }
+    override fun onGenericMotionEvent(event:MotionEvent):Boolean{
+        if(event.actionMasked==MotionEvent.ACTION_SCROLL)endPinned=false
+        return super.onGenericMotionEvent(event)
+    }
+    override fun onKeyDown(keyCode:Int,event:KeyEvent):Boolean{
+        if(keyCode in listOf(KeyEvent.KEYCODE_DPAD_UP,KeyEvent.KEYCODE_PAGE_UP,KeyEvent.KEYCODE_MOVE_HOME))endPinned=false
+        return super.onKeyDown(keyCode,event)
+    }
     override fun onLayout(changed:Boolean,l:Int,t:Int,r:Int,b:Int){
-        val keepEnd=changed&&!resetPending&&reachedEnd()
+        val keepEnd=hasEndAnchor()
+        val reset=resetPending
         resetPending=false
         super.onLayout(changed,l,t,r,b)
-        if(keepEnd&&count>0&&!reachedEnd())setSelectionFromTop(count-1,0)
+        if(!reset&&!interacting&&count>0&&height>paddingTop+paddingBottom){
+            if(keepEnd){
+                endPinned=true
+                if(!reachedEnd())setSelectionFromTop(count-1,0)
+            }else if(reachedEnd())endPinned=true
+        }
     }
 }
