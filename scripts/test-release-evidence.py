@@ -36,6 +36,28 @@ class ReleaseEvidenceTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     evidence(other, new, sha, run, 26)
 
+    def test_dev57_to_dev58_requires_exact_previous_bytes_and_identity(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = pathlib.Path(temp)
+            old, new = root / "old", root / "new"
+            self.fixture(old, "v0.1.2-dev.57", 57, b"public57")
+            self.fixture(new, "v0.1.2-dev.58", 58, b"candidate58")
+            sha, run = "a" * 40, "1234"
+            proofs = [root / "26.json", root / "35.json"]
+            for api, path in zip((26, 35), proofs):
+                path.write_text(json.dumps(evidence(old, new, sha, run, api)))
+            verify(old, new, sha, run, proofs)
+            for i, (tag, code) in enumerate([("v0.1.2-dev.57", 56),
+                                              ("v0.1.2-dev.58", 57),
+                                              ("v0.1.2-dev.57", 57)]):
+                other = root / f"bad{i}"
+                self.fixture(other, tag, code, b"different")
+                with self.assertRaises(ValueError):
+                    verify(other, new, sha, run, proofs)
+            (old / "tag.txt").write_text("v0.1.2-dev.56\n")
+            with self.assertRaises(ValueError):
+                evidence(old, new, sha, run, 26)
+
     def test_exact_artifacts_and_two_distinct_apis(self):
         with tempfile.TemporaryDirectory() as temp:
             root = pathlib.Path(temp)

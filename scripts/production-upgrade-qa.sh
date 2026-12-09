@@ -10,6 +10,7 @@ case "${DP_UPGRADE_BASELINE:-stable}" in
     stable) ;;
     prerelease) out="$out/prerelease" ;;
     dev56) out="$out/dev56" ;;
+    dev57) out="$out/dev57" ;;
     *) echo "Unsupported baseline" >&2; exit 2 ;;
 esac
 mkdir -p "$out"

@@ -40,9 +40,9 @@ def evidence(previous, candidate, sha, run_id, api):
     require(re.fullmatch(r"[0-9]+", run_id), "Invalid workflow run")
     require(api in (26, 35), "Unexpected API")
     old, new = asset(previous), asset(candidate)
-    # The published dev.56 is a real installation source, not a synthetic
-    # fixture. Do not silently accept arbitrary development baselines.
-    require(("-dev." not in old["tag"] or old["tag"] == "v0.1.2-dev.56" and old["code"] == 56)
+    # Only explicitly published development baselines are accepted.
+    published_dev = {"v0.1.2-dev.56": 56, "v0.1.2-dev.57": 57}
+    require(("-dev." not in old["tag"] or published_dev.get(old["tag"]) == old["code"])
             and new["code"] > old["code"], "Invalid upgrade baseline")
     require((pathlib.Path(previous) / "tag.txt").read_text().strip() == old["tag"],
             "Baseline tag mismatch")

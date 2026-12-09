@@ -4,11 +4,12 @@ set -euo pipefail
 root="$(mktemp -d)"
 trap 'rm -rf "$root"' EXIT
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-mkdir -p "$root/bin" "$root/old" "$root/new" "$root/extra" "$root/dev"
+mkdir -p "$root/bin" "$root/old" "$root/new" "$root/extra" "$root/dev" "$root/dev57"
 cp "$here/production-upgrade-all.sh" "$root/"
 printf 'v0.1.0\n' > "$root/old/tag.txt"
 printf 'v0.1.1\n' > "$root/extra/tag.txt"
 printf 'v0.1.2-dev.56\n' > "$root/dev/tag.txt"
+printf 'v0.1.2-dev.57\n' > "$root/dev57/tag.txt"
 printf '{}\n' > "$root/new/update.json"
 cat > "$root/bin/adb" <<'SH'
 #!/usr/bin/env bash
@@ -29,9 +30,9 @@ if [[ "${FAIL_STABLE:-0}" == 1 && "$DP_UPGRADE_BASELINE" == stable ]]; then exit
 SH
 export PATH="$root/bin:$PATH" TRACE="$root/trace" DP_DISPOSABLE_EMULATOR=true GITHUB_RUN_ID=123
 export DP_RELEASE_SHA="$(printf '%040d' 0)"
-run(){ bash "$root/production-upgrade-all.sh" "$root/old" "$root/new" "$root/extra" "$root/dev"; }
+run(){ bash "$root/production-upgrade-all.sh" "$root/old" "$root/new" "$root/extra" "$root/dev" "$root/dev57"; }
 run
-printf 'stable:old\nuninstall\ncheck-clean\nprerelease:extra\nuninstall\ncheck-clean\ndev56:dev\n' > "$root/expected"
+printf 'stable:old\nuninstall\ncheck-clean\nprerelease:extra\nuninstall\ncheck-clean\ndev56:dev\nuninstall\ncheck-clean\ndev57:dev57\n' > "$root/expected"
 diff -u "$root/expected" "$TRACE"
 : > "$TRACE"
 if FAIL_STABLE=1 run; then echo 'Expected stable failure' >&2; exit 1; fi
@@ -50,7 +51,14 @@ rm "$root/dev/tag.txt"
 if run; then echo 'Missing dev.56 accepted' >&2; exit 1; fi
 test ! -s "$TRACE"
 printf 'v0.1.2-dev.56\n' > "$root/dev/tag.txt"
+rm "$root/dev57/tag.txt"
+if run; then echo 'Missing dev.57 accepted' >&2; exit 1; fi
+test ! -s "$TRACE"
+printf 'v0.1.2-dev.56\n' > "$root/dev57/tag.txt"
+if run; then echo 'Wrong dev.57 identity accepted' >&2; exit 1; fi
+test ! -s "$TRACE"
+printf 'v0.1.2-dev.57\n' > "$root/dev57/tag.txt"
 run
-printf 'stable:old\nuninstall\ncheck-clean\ndev56:dev\n' > "$root/expected"
+printf 'stable:old\nuninstall\ncheck-clean\ndev56:dev\nuninstall\ncheck-clean\ndev57:dev57\n' > "$root/expected"
 diff -u "$root/expected" "$TRACE"
 echo 'Production upgrade orchestration tests passed'

@@ -174,3 +174,5 @@ Published dev.56 exact verified artifact (run 48237563900 SUCCESS). PR #1 Androi
 510bde4 API26 full QA green; API35 all ordinary tests/backup execution/Doze/reboot/crash passed, upgrade failed solely at pre-repair absence assertion (job already registered). Marker equality passed. Updated test independently exercises both existing valid registration and explicitly missing registration, retaining strict marker and job configuration assertions. New candidate CI pending.
 
 Owner confirmed built-in dev.57 update. New physical defects: video+DPW stutter, slow folders, video reset on HOME/folders/settings. dev.58 priority fixes persistent attached wallpaper, resume position, lighter folder geometry and warm HOME. Added real navigation regression; physical acceptance remains open pending new APK and measurements.
+
+4ea6b6f Android CI and Device QA SUCCESS on API26/35. Idle decoder release and restart regression included in successful instrumentation. dev.58 candidate requires eight production update paths (v0.1.0, v0.1.1, dev.56, dev.57 on both APIs). New candidate evidence pending; physical black-flash, FPS and folder-latency acceptance not established.
