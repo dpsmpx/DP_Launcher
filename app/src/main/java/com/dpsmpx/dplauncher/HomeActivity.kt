@@ -3101,7 +3101,8 @@ class HomeActivity : Activity() {
                     edit.error=getString(R.string.wallpaper_dsl_invalid)+": "+(it.message ?: "");return@setOnClickListener
                 }
                 if(selected!=null&&runCatching{library.ensureImages(selected.id)}.isFailure){documentMessage(R.string.backup_failed);return@setOnClickListener}
-                val frame=wallpaperPreview(scene,selected?.id)
+                // A new unsaved script has no image slots yet; never preview another entry's assets.
+                val frame=wallpaperPreview(scene,selected?.id ?: DslImageStore.newGeneration())
                 fun save(apply:Boolean){
                     if(workspace.locked){documentMessage(R.string.backup_locked);return}
                     val wasActive=selected!=null&&library.activeScript()?.id==selected.id

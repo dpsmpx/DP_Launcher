@@ -95,6 +95,24 @@ internal class WallpaperLibraryArchive(private val context:Context){
         }
         return out.toByteArray()
     }
+    /** Reject oversized entries during streaming, before writing excess bytes. Does not close ZIP. */
+    private class ExactEntry(private val input:InputStream,private val size:Long):InputStream(){
+        private var remaining=size
+        override fun read():Int{
+            if(remaining==0L){require(input.read()==-1){"Entry exceeds declared size"};return -1}
+            val value=input.read()
+            require(value>=0){"Truncated archive entry"}
+            remaining--;return value
+        }
+        override fun read(buffer:ByteArray,offset:Int,length:Int):Int{
+            if(length==0)return 0
+            if(remaining==0L){require(input.read()==-1){"Entry exceeds declared size"};return -1}
+            val count=input.read(buffer,offset,minOf(length.toLong(),remaining).toInt())
+            require(count>0){"Truncated archive entry"}
+            remaining-=count;return count
+        }
+        override fun close(){ /* The archive owns the stream. */ }
+    }
     private data class Video(val localId:String,val title:String,val size:Long)
     private data class Image(val localId:String,val slot:Int,val size:Int)
     fun read(input:InputStream):Imported=synchronized(WallpaperLibrary.LOCK){
@@ -149,14 +167,14 @@ internal class WallpaperLibraryArchive(private val context:Context){
                     require(!entry.isDirectory&&seen.add(entry.name))
                     val image=imageEntries[entry.name]
                     if(image!=null){
-                        val data=DslImageStore.read(zip)
+                        val data=DslImageStore.read(ExactEntry(zip,image.size.toLong()))
                         require(data.size==image.size)
                         DslImageStore.save(context,image.slot,data,image.localId)
                     }else{
                         require(entry.name.startsWith("videos/")&&entry.name.endsWith(".mp4"))
                         val key=entry.name.removePrefix("videos/").removeSuffix(".mp4")
                         val video=videos[key] ?: error("Unexpected video")
-                        VideoWallpaperStore.stage(context,zip,video.localId)
+                        VideoWallpaperStore.stage(context,ExactEntry(zip,video.size),video.localId)
                         require(VideoWallpaperStore.file(context,video.localId).length()==video.size)
                     }
                     zip.closeEntry()

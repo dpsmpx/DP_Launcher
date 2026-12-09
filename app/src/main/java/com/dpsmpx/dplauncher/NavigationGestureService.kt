@@ -287,13 +287,21 @@ class NavigationGestureService:AccessibilityService(){
 
 /** User-added Quick Settings tile; never enables the Android service on its own. */
 class NavigationGestureTile:TileService(){
+    companion object{
+        internal var listeningNow=false;private set
+        internal var publishedState=Tile.STATE_UNAVAILABLE;private set
+        internal var clickSequence=0L;private set
+        private var owner:NavigationGestureTile?=null
+    }
     private var listening=false
     private val listener=SharedPreferences.OnSharedPreferenceChangeListener{_,key->
         if(key=="enabled"&&listening)updateTile()
     }
     override fun onStartListening(){
         super.onStartListening()
+        owner=this
         if(!listening){listening=true;NavigationPrefs.prefs(this).registerOnSharedPreferenceChangeListener(listener)}
+        listeningNow=true
         updateTile()
     }
     override fun onStopListening(){
@@ -306,9 +314,11 @@ class NavigationGestureTile:TileService(){
     }
     private fun stopObserving(){
         if(listening){listening=false;NavigationPrefs.prefs(this).unregisterOnSharedPreferenceChangeListener(listener)}
+        if(owner===this){owner=null;listeningNow=false;publishedState=Tile.STATE_UNAVAILABLE}
     }
     override fun onClick(){
         super.onClick()
+        clickSequence++
         if(NavigationGestureService.connected){
             NavigationPrefs.setEnabled(this,!NavigationPrefs.enabled(this))
             updateTile()
@@ -323,6 +333,7 @@ class NavigationGestureTile:TileService(){
                 else if(NavigationPrefs.enabled(this@NavigationGestureTile))Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
             label=getString(R.string.nav_title)
             updateTile()
+            if(owner===this)publishedState=state
         }
     }
 }

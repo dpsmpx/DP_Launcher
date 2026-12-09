@@ -128,3 +128,5 @@ CI №104 / QA №86 success, Signed Android release №101 success (signed и p
 | Signed candidate 0.1.2-dev.55 | Запрошен; не опубликован | Не выполнена |
 
 Подробные ручные критерии P17–P23: [PHYSICAL_QA](docs/PHYSICAL_QA.md).
+
+Candidate 476a117: Android CI success, Device QA API26 success/API35 failed Quick Settings tile pause, signed workflow gate ran but signing/production upgrade skipped. Candidate remains unbuilt; no physical acceptance. Next candidate retains both stable and prerelease upgrade routes.

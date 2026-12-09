@@ -422,14 +422,31 @@ class NavigationServiceTest{
                         ComponentName.unflattenFromString(it.removePrefix("custom(").removeSuffix(")"))==
                         ComponentName(context,NavigationGestureTile::class.java)
                 })
-                shell("cmd statusbar click-tile "+tileComponent)
-                waitFor("SystemUI tile pauses all DP overlays without revoking accessibility"){
-                    !NavigationPrefs.enabled(context)&&NavigationGestureService.connected&&
-                        NavigationGestureService.attachedZoneCount==0
+                // The settings row can appear before SystemUI binds the custom
+                // TileService. Wait for onStartListening and the published state.
+                waitFor("SystemUI DP tile must be listening and publish ACTIVE"){
+                    NavigationGestureTile.listeningNow&&NavigationGestureTile.publishedState==android.service.quicksettings.Tile.STATE_ACTIVE
                 }
-                shell("cmd statusbar click-tile "+tileComponent)
-                waitFor("SystemUI tile restores all DP overlays"){
-                    NavigationPrefs.enabled(context)&&NavigationGestureService.active
+                var clicks=0L
+                inst.runOnMainSync{clicks=NavigationGestureTile.clickSequence}
+                try{
+                    shell("cmd statusbar click-tile "+tileComponent)
+                    waitFor("SystemUI tile pauses all DP overlays without revoking accessibility"){
+                        NavigationGestureTile.clickSequence>clicks&&!NavigationPrefs.enabled(context)&&NavigationGestureService.connected&&
+                            NavigationGestureService.attachedZoneCount==0
+                    }
+                    waitFor("SystemUI DP tile must publish INACTIVE"){
+                        NavigationGestureTile.listeningNow&&NavigationGestureTile.publishedState==android.service.quicksettings.Tile.STATE_INACTIVE
+                    }
+                    inst.runOnMainSync{clicks=NavigationGestureTile.clickSequence}
+                    shell("cmd statusbar click-tile "+tileComponent)
+                    waitFor("SystemUI tile restores all DP overlays"){
+                        NavigationGestureTile.clickSequence>clicks&&NavigationPrefs.enabled(context)&&NavigationGestureService.active
+                    }
+                }finally{
+                    inst.runOnMainSync{
+                        android.util.Log.i("DPNavigationTest","tile listening=${NavigationGestureTile.listeningNow} state=${NavigationGestureTile.publishedState} clicks=${NavigationGestureTile.clickSequence} enabled=${NavigationPrefs.enabled(context)} zones=${NavigationGestureService.attachedZoneCount}")
+                    }
                 }
                 shell("cmd statusbar collapse")
                 waitFor("Closing Quick Settings must restore focus and valid overlay zones"){
