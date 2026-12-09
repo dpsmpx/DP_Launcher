@@ -7,6 +7,8 @@ import android.app.job.JobScheduler
 import android.app.job.JobService
 import android.content.ComponentName
 import android.content.Context
+import android.content.BroadcastReceiver
+import android.content.Intent
 import android.util.AtomicFile
 import java.io.File
 import java.util.UUID
@@ -142,6 +144,18 @@ object AutoBackup {
             p.edit().putString("lastError","backup_failed").apply()
             runCatching{BackupNotices.failed(context)}
             false
+        }
+    }
+}
+/** Credential-protected settings are available after BOOT_COMPLETED, not direct boot. */
+class BackupBootReceiver:BroadcastReceiver(){
+    override fun onReceive(context:Context,intent:Intent){
+        if(intent.action!=Intent.ACTION_BOOT_COMPLETED)return
+        if(!context.getSystemService(android.os.UserManager::class.java).isUserUnlocked)return
+        // Only reconcile the user-enabled schedule. Never run backup I/O in a receiver.
+        runCatching{AutoBackup.schedule(context)}.onFailure{
+            AutoBackup.config(context).edit().putString("lastError","schedule_failed").apply()
+            runCatching{BackupNotices.failed(context)}
         }
     }
 }

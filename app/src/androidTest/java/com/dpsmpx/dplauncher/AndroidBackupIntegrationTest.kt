@@ -70,6 +70,18 @@ class AndroidBackupIntegrationTest{
             if(old!=null)assertEquals(android.app.job.JobScheduler.RESULT_SUCCESS,scheduler.schedule(old))
         }
     }
+    @Test fun bootReceiverIsPrivateAndOnlyAcceptsBootCompleted(){
+        val ctx=InstrumentationRegistry.getInstrumentation().targetContext
+        val component=android.content.ComponentName(ctx,BackupBootReceiver::class.java)
+        @Suppress("DEPRECATION")
+        val info=ctx.packageManager.getReceiverInfo(component,0)
+        assertFalse(info.exported)
+        assertFalse(info.directBootAware)
+        val prefs=AutoBackup.config(ctx)
+        val before=prefs.all
+        BackupBootReceiver().onReceive(ctx,android.content.Intent("com.dpsmpx.invalid"))
+        assertEquals(before,prefs.all)
+    }
     @Test fun keystoreRoundTripAndMissingKeyFailsClosed(){
         val ctx=InstrumentationRegistry.getInstrumentation().targetContext
         val alias="dp_qa_"+UUID.randomUUID()

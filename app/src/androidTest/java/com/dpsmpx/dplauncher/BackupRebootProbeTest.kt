@@ -57,7 +57,11 @@ class BackupRebootProbeTest{
                 try{
                     assertTrue(prefs.getBoolean("periodic",false))
                     assertEquals(30,prefs.getInt("days",0))
-                    // Check the system-restored job BEFORE calling any scheduling code.
+                    // Host checks the real JobScheduler before starting this
+                    // instrumentation: Android may force-stop the target on launch.
+                    // Validate the persisted settings and idempotent reconciliation
+                    // even if instrumentation itself cancelled the registered job.
+                    AutoBackup.schedule(ctx)
                     verify()
                     assertFalse(AutoBackup.syncPeriodic(scheduler,component,30L*86400000L))
                 }finally{

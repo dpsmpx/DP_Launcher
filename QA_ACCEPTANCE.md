@@ -144,3 +144,5 @@ CI e25cbc7: API35 passed, API26 Quick Settings readiness failed (listening=true,
 c089736: both APIs SUCCESS (97 tests reported each), all four crash restore probes and debug upgrade 55→56 passed. New incremental SAF/retention safeguards and three JVM regression cases awaiting CI. Real provider behavior remains physical acceptance.
 
 bdb034c: Android CI/Device QA SUCCESS on both APIs, 97 tests reported each, four crash recoveries and debug upgrade confirmed. Added real JobScheduler change-job validation and isolated reboot probe for periodic job persistence, pending CI. Actual execution timing under Doze and OEM still open.
+
+850533d: Android CI success; API26 full QA including reboot passed, API35 ordinary instrumentation and crash probes passed but post-reboot job missing in instrumentation. Added boot reconciliation and external pre-instrumentation JobScheduler check with bounded wait. New CI pending. Job presence may be due to OS persistence or boot receiver, not proof of actual backup execution.
