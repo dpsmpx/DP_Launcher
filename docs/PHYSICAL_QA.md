@@ -83,3 +83,5 @@ Public prerelease for testing: https://github.com/dpsmpx/DP_Launcher/releases/ta
 The forced JobScheduler execution gate is distinct from P12: physical autonomous scheduling under Doze and OEM restrictions still requires observation without forcing a job.
 
 Additional emulator scenario: forced deep idle past change latency, then normal JobScheduler delivery after exit, without forcing a job. This is not a substitute for physical P12 or natural Doze entry; new scenario awaits CI.
+
+69d5100 automated deep-idle test passed on API26 and API35: change remained pending beyond minimum latency, then normal scheduler delivered after forced idle exit. This is not a physical P12 PASS. dev.57 signed candidate prepared with an extended update probe for pending changes; record the exact artifact only after successful signing and production upgrade checks.

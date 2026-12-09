@@ -36,6 +36,8 @@ class UpgradeProbeTest {
         val store=WorkspaceStore(ctx)
         val ui=ctx.getSharedPreferences("ui",Context.MODE_PRIVATE)
         val docs=BackupDocuments(ctx,store)
+        val auto=AutoBackup.config(ctx)
+        val scheduler=ctx.getSystemService(android.app.job.JobScheduler::class.java)
         // These bindings are device-local and deliberately absent from portable backups.
         val localWallpaperKeys=listOf(WallpaperLibrary.ACTIVE_SCRIPT,VideoWallpaperStore.KEY,GifWallpaperStore.KEY)
         val fixture=File(ctx.filesDir,"dp-qa-upgrade-fixture")
@@ -110,6 +112,22 @@ class UpgradeProbeTest {
                     File(fixture,"wallpaper-ids.txt").writeText(script.id+"\n"+video)
                     File(fixture,"wallpaper.png").writeBytes(png)
                     File(fixture,"wallpaper.mp4").writeBytes(clip)
+                    // Simulate a durable change whose one-shot registration was lost.
+                    // Do not schedule it until the replacement APK is installed.
+                    assertFalse(auto.getBoolean("periodic",false))
+                    assertFalse(auto.getBoolean("changes",false))
+                    assertNull(scheduler.getPendingJob(AutoBackup.PERIODIC))
+                    assertNull(scheduler.getPendingJob(AutoBackup.CHANGE))
+                    val oldAuto=org.json.JSONObject()
+                    auto.all["changes"]?.let{oldAuto.put("changes",it)}
+                    auto.all["pendingChangeToken"]?.let{oldAuto.put("pendingChangeToken",it)}
+                    check(auto.edit().putBoolean("changes",true).commit())
+                    val pending=AutoBackup.recordChange(auto)
+                    PrivateStorage.write(android.util.AtomicFile(File(fixture,"backup-pending.json")),
+                        org.json.JSONObject().put("previous",oldAuto).put("token",pending)
+                            .toString().toByteArray(),8192)
+                    assertEquals(pending,AutoBackup.pendingChange(auto))
+                    assertNull(scheduler.getPendingJob(AutoBackup.CHANGE))
                     key.configure(password)
                     PrivateStorage.write(android.util.AtomicFile(File(fixture,"encrypted.dpb")),
                         key.encrypt("QA private data").toByteArray(),1024*1024)
@@ -124,6 +142,32 @@ class UpgradeProbeTest {
                     assertEquals(store.encodeWorkspace(expected),store.encodeWorkspace(actual))
                     assertEquals(52,ui.getInt("cellDp",0))
                     assertTrue(ui.getBoolean("dockEnabled",false))
+                    val pendingState=org.json.JSONObject(String(PrivateStorage.read(
+                        android.util.AtomicFile(File(fixture,"backup-pending.json")),8192),Charsets.UTF_8))
+                    val previousAuto=pendingState.getJSONObject("previous")
+                    try{
+                        assertTrue(auto.getBoolean("changes",false))
+                        assertEquals(pendingState.getString("token"),AutoBackup.pendingChange(auto))
+                        assertNull(scheduler.getPendingJob(AutoBackup.CHANGE))
+                        AutoBackup.schedule(ctx)
+                        val repaired=requireNotNull(scheduler.getPendingJob(AutoBackup.CHANGE))
+                        assertTrue(repaired.isPersisted)
+                        assertFalse(repaired.isPeriodic)
+                        assertEquals(60000L,repaired.minLatencyMillis)
+                        assertEquals(android.content.ComponentName(ctx,BackupJob::class.java),repaired.service)
+                        AutoBackup.schedule(ctx)
+                        assertEquals(repaired,scheduler.getPendingJob(AutoBackup.CHANGE))
+                        assertEquals(pendingState.getString("token"),AutoBackup.pendingChange(auto))
+                    }finally{
+                        scheduler.cancel(AutoBackup.CHANGE)
+                        check(auto.edit().apply{
+                            if(previousAuto.has("changes"))putBoolean("changes",previousAuto.getBoolean("changes"))
+                            else remove("changes")
+                            if(previousAuto.has("pendingChangeToken"))putString("pendingChangeToken",previousAuto.getString("pendingChangeToken"))
+                            else remove("pendingChangeToken")
+                        }.commit())
+                    }
+                    assertNull(scheduler.getPendingJob(AutoBackup.CHANGE))
                     assertEquals("QA private data",BackupCrypto.decrypt(File(fixture,"encrypted.dpb").readText(),password))
                     assertEquals("QA private data after upgrade",BackupCrypto.decrypt(key.encrypt("QA private data after upgrade"),password))
                     assertTrue(runCatching{updates.verified(candidate)}.isFailure)

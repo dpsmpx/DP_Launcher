@@ -1,6 +1,6 @@
-# План развития DP Launcher
+# Матрица приёмки DP Launcher
 
-Состояние исходников: 0.1.2-dev.55 (подписанный кандидат готовится, физическая проверка ожидается). Полная историческая последовательность инкрементов находится в [архиве разработки](docs/history/IMPLEMENTATION_LEDGER.md); исходные согласованные требования — в [ТЗ](RESEARCH_AND_REQUIREMENTS.md).
+Состояние исходников: 0.1.2-dev.57 (новый подписанный кандидат готовится, физическая проверка dev.56 ожидается). Полная историческая последовательность инкрементов находится в [архиве разработки](docs/history/IMPLEMENTATION_LEDGER.md); исходные согласованные требования — в [ТЗ](RESEARCH_AND_REQUIREMENTS.md).
 
 ## Реализовано в исходниках
 
@@ -168,3 +168,5 @@ Published dev.56 exact verified artifact (run 48237563900 SUCCESS). PR #1 Androi
 7e34c69 both emulator checks green (109 reported tests each). New backup-execution gate uses actual JobScheduler force delivery, verifies resulting backup and durable acknowledgement, restores fixture. Pending CI; no natural Doze timing assertion.
 
 95c081c both APIs passed forced JobScheduler execution, 109 reported tests, real reboot and debug upgrade. Add separate deep-idle/exit autonomous delivery gate (no forced job), shared portable setting policy and pending status; new results pending.
+
+69d5100 both APIs green (110 reported tests each). Real forced job and autonomous job after forced deep idle exit verified, alongside reboot and debug update. New dev.57 signed candidate pending, includes dirty marker persistence across APK replacement and lost-job repair. Six production paths required (three public baselines × two APIs); no new results claimed until CI completes.
