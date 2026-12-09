@@ -31,13 +31,17 @@ class Workspace {
     private data class ChildKey(val parent:String,val orientation:Orientation,val visibleOnly:Boolean)
     // Access-ordered and bounded: browsing many folders cannot retain every projection.
     private val childCache=java.util.LinkedHashMap<ChildKey,List<Entry>>(64,0.75f,true)
+    private data class RowsKey(val folder:String,val orientation:Orientation,val columns:Int)
+    private val rowsCache=java.util.LinkedHashMap<RowsKey,List<FolderRow>>(8,0.75f,true)
+    private var cachedRowCount=0
+    private fun invalidateFolderProjections(){childCache.clear();rowsCache.clear();cachedRowCount=0}
     private var entrySnapshot:List<Entry>?=null
     private var deletedSnapshot:List<Entry>?=null
     private fun groupedEntries():Map<String,List<Entry>> =
         byParent ?: entries.values.groupBy{it.parent}.also{byParent=it}
     private fun invalidateEntries(){
         byParent=null
-        childCache.clear()
+        invalidateFolderProjections()
         entrySnapshot=null
         invalidateSearch()
     }
@@ -51,7 +55,7 @@ class Workspace {
         set(value){
             if(field==value)return
             field=java.util.Collections.unmodifiableSet(HashSet(value))
-            childCache.clear()
+            invalidateFolderProjections()
             invalidateSearch()
         }
     fun visible(e:Entry)=e.kind!=Kind.APP||!ProfileIdentity.secondary(e.id)||e.id in visibleProfileApps
@@ -61,7 +65,7 @@ class Workspace {
         deletedSnapshot=null
     }
     var showNew = true
-        set(value){if(field!=value){field=value;childCache.clear()}}
+        set(value){if(field!=value){field=value;invalidateFolderProjections()}}
     var locked = false
     var includeHidden = false
         set(value){
@@ -85,6 +89,19 @@ class Workspace {
         childCache[key]=result
         if(childCache.size>64)childCache.remove(childCache.keys.first())
         return result
+    }
+    /** Cache immutable flattened layouts, bounded by both key count and total rows. */
+    fun folderRows(id:String,o:Orientation,columns:Int):List<FolderRow>{
+        require(columns>0)
+        val key=RowsKey(id,o,columns)
+        rowsCache[key]?.let{return it}
+        val rows=FolderRows.build(this,id,o,columns)
+        if(rows.size>4096)return rows
+        while(rowsCache.isNotEmpty()&&(rowsCache.size>=8||cachedRowCount+rows.size>4096)){
+            cachedRowCount-=requireNotNull(rowsCache.remove(rowsCache.keys.first())).size
+        }
+        rowsCache[key]=rows;cachedRowCount+=rows.size
+        return rows
     }
     fun isArchived(id: String): Boolean {
         var p = entries[id]?.parent ?: return false

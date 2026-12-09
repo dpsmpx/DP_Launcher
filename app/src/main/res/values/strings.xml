@@ -156,6 +156,8 @@
 <string name="performance_folder_repeat">Folder preparation: repeat visit</string>
 <string name="performance_search">Search result preparation</string>
 <string name="performance_scan">Catalog scan</string>
+<string name="performance_wallpaper_work">Animated wallpaper draw work</string>
+<string name="performance_wallpaper_fps">Wallpaper draw callbacks/s (not display FPS)</string>
 <string name="performance_note">Local process-only samples. View preparation is not frame presentation time; PSS is a snapshot, not a peak.</string>
 <string name="performance_reset">Reset samples</string>
 <string name="other_profiles">Show accessible additional Android profiles</string>

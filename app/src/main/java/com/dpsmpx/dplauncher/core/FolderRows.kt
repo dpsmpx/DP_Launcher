@@ -16,11 +16,11 @@ object FolderRows {
             val apps=children.filter{it.kind!=Kind.FOLDER}
             if(apps.isNotEmpty()){
                 result.add(FolderRow.Header(folder))
-                apps.chunked(columns).forEach{result.add(FolderRow.Icons(it))}
+                apps.chunked(columns).forEach{result.add(FolderRow.Icons(java.util.Collections.unmodifiableList(it)))}
             }
             children.filter{it.kind==Kind.FOLDER}.forEach(::visit)
         }
         visit(root)
-        return result
+        return java.util.Collections.unmodifiableList(result)
     }
 }

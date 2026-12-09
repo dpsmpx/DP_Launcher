@@ -241,7 +241,7 @@ internal class WallpaperSignals(private val context:Context,private val changed:
     }
 }
 
-internal class DpWallpaperView(context:Context,private val previewScene:WallpaperScene?=null,private val privateHome:Boolean=false,private val videoOverlay:Boolean=false,private val previewScriptId:String?=null):View(context){
+internal class DpWallpaperView(context:Context,private val previewScene:WallpaperScene?=null,private val privateHome:Boolean=false,private val videoOverlay:Boolean=false,private val previewScriptId:String?=null,private val timing:FrameTiming?=null):View(context){
     private val renderer=DpWallpaperRenderer()
     private val liveData=WallpaperLiveData(context.applicationContext)
     private val dataSignals=WallpaperDataSignals(context.applicationContext){liveData.clear();invalidate()}
@@ -260,7 +260,7 @@ internal class DpWallpaperView(context:Context,private val previewScene:Wallpape
     }
     private fun active()=WallpaperPolicy.resourcesActive(homeVisible&&isShown&&windowVisibility==VISIBLE,isAttachedToWindow,power.isInteractive)
     private fun suspendFrames(){
-        removeCallbacks(nextFrame);dataSignals.stop();liveData.clear();assets.clear();gif.clear()
+        timing?.pause();removeCallbacks(nextFrame);dataSignals.stop();liveData.clear();assets.clear();gif.clear()
     }
     private fun refreshGif(){
         if(!active()){suspendFrames();return}
@@ -269,7 +269,7 @@ internal class DpWallpaperView(context:Context,private val previewScene:Wallpape
         assets.select(if(WallpaperPolicy.sceneMediaActive(media,gif.loading,gif.frame!=null))scene?.imageSlots.orEmpty() else emptySet())
     }
     private val signals=WallpaperSignals(context){
-        liveData.clear();config=readConfig();scene=previewScene ?: DpWallpaperSettings.scene(context)
+        timing?.pause();liveData.clear();config=readConfig();scene=previewScene ?: DpWallpaperSettings.scene(context)
         refreshGif();if(active())invalidate()
     }
     init{importantForAccessibility=IMPORTANT_FOR_ACCESSIBILITY_NO;isClickable=false;isFocusable=false}
@@ -293,7 +293,9 @@ internal class DpWallpaperView(context:Context,private val previewScene:Wallpape
         dataSignals.select(sources,privateVisible,shown)
         val snapshot=liveData.read(sources,privateVisible)
         if(movie!=null)movie.draw(canvas,config,elapsed) else renderer.draw(canvas,config,elapsed,scene,assets.images,snapshot.values,snapshot.conditions,videoOverlay)
-        if(animate)postDelayed(nextFrame,WallpaperPolicy.nextFrameDelay(config,SystemClock.uptimeMillis()-frameStarted))
+        val workMs=SystemClock.uptimeMillis()-frameStarted
+        timing?.record(frameStarted,workMs,animate)
+        if(animate)postDelayed(nextFrame,WallpaperPolicy.nextFrameDelay(config,workMs))
         else if(shown&&liveData.enabled(sources,privateVisible))postDelayed(nextFrame,WallpaperDataPolicy.refreshDelay(sources,privateVisible,savePower,System.currentTimeMillis()))
     }
 }

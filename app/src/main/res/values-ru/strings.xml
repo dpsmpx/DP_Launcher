@@ -156,6 +156,8 @@
 <string name="performance_folder_repeat">Подготовка папки: повторное открытие</string>
 <string name="performance_search">Подготовка результатов поиска</string>
 <string name="performance_scan">Сканирование каталога</string>
+<string name="performance_wallpaper_work">Работа отрисовки анимированных обоев</string>
+<string name="performance_wallpaper_fps">Вызовов отрисовки обоев/с (не FPS дисплея)</string>
 <string name="performance_note">Локальные измерения за текущий процесс. Подготовка View не равна времени вывода кадра; PSS — снимок, не пик.</string>
 <string name="performance_reset">Сбросить замеры</string>
 <string name="other_profiles">Показывать доступные дополнительные профили Android</string>

@@ -123,6 +123,7 @@ class HomeActivity : Activity() {
     private var recycledGrid:GridView?=null
     private var catalogDirty=true
     private val renderSamples=PerfSamples()
+    private val wallpaperTiming=FrameTiming()
     private val firstFolderSamples=PerfSamples()
     private val repeatFolderSamples=PerfSamples()
     private val seenFolders=LinkedHashSet<String>()
@@ -564,7 +565,7 @@ class HomeActivity : Activity() {
                     importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
                 }.also{wallpaperLayer.addView(it,FrameLayout.LayoutParams(-1,-1))}
             }
-            if(inside)homeScript=DpWallpaperView(this,privateHome=true,videoOverlay=video!=null).also{
+            if(inside)homeScript=DpWallpaperView(this,privateHome=true,videoOverlay=video!=null,timing=wallpaperTiming).also{
                 wallpaperLayer.addView(it,FrameLayout.LayoutParams(-1,-1))
             }
         }
@@ -766,7 +767,7 @@ class HomeActivity : Activity() {
         if(currentFolder==Workspace.ROOT&&fixedRequested()&&rootCapacity==Int.MAX_VALUE)
             root.addView(text(getString(R.string.fixed_overflow)).apply{textSize=12f})
         if(currentFolder!=Workspace.ROOT&&folderAccess(currentFolder).flat&&normalFolderOverride!=currentFolder){
-            val rows=FolderRows.build(workspace,currentFolder,orientation(),cols)
+            val rows=workspace.folderRows(currentFolder,orientation(),cols)
             val list=ListView(this).apply{
                 divider=null;dividerHeight=0;setSelector(android.R.color.transparent)
                 adapter=object:BaseAdapter(){
@@ -1628,6 +1629,8 @@ class HomeActivity : Activity() {
             sample(R.string.performance_render,renderSamples),
             sample(R.string.performance_folder_first,firstFolderSamples),
             sample(R.string.performance_folder_repeat,repeatFolderSamples),
+            sample(R.string.performance_wallpaper_work,wallpaperTiming.work),
+            getString(R.string.performance_wallpaper_fps)+": "+(wallpaperTiming.fps()?.let{String.format(java.util.Locale.getDefault(),"%.1f",it)} ?: "—"),
             sample(R.string.performance_search,searchSamples),
             sample(R.string.performance_scan,scanSamples),
             getString(R.string.performance_first_ready)+": "+(firstReadyMs?.let{"$it ms"} ?: "—"),
@@ -1635,7 +1638,7 @@ class HomeActivity : Activity() {
         )
         AlertDialog.Builder(this).setTitle(R.string.performance_title).setMessage(lines.joinToString("\n\n"))
             .setPositiveButton(android.R.string.ok,null).setNeutralButton(R.string.performance_reset){_,_->
-                renderSamples.clear();firstFolderSamples.clear();repeatFolderSamples.clear();seenFolders.clear();lastRenderedFolder=null
+                wallpaperTiming.clear();renderSamples.clear();firstFolderSamples.clear();repeatFolderSamples.clear();seenFolders.clear();lastRenderedFolder=null
                 searchSamples.clear();scanSamples.clear();createdCells=0;reusedCells=0
             }.show()
     }
