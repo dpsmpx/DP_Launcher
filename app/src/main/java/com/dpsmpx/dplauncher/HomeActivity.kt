@@ -47,6 +47,7 @@ class HomeActivity : Activity() {
     private var documentBusy=false
     private var videoConversion:VideoConversion?=null
     private var pendingFormat=InventoryFormat.JSON
+    private var pendingScriptImageId:String?=null
     private val updates by lazy{ReleaseUpdates(this)}
     private val updatePrefs by lazy{getSharedPreferences("updates",MODE_PRIVATE)}
     private val updateWorker=Executors.newSingleThreadExecutor()
@@ -304,6 +305,7 @@ class HomeActivity : Activity() {
         if(themeWasLight)setTheme(R.style.AppThemeLight)
         super.onCreate(state)
         pendingFormat=runCatching{InventoryFormat.valueOf(state?.getString("inventoryFormat") ?: "JSON")}.getOrDefault(InventoryFormat.JSON)
+        pendingScriptImageId=state?.getString("pendingScriptImageId")
         if(Build.VERSION.SDK_INT>=33){
             val callback=OnBackInvokedCallback{handleBack()}
             platformBack=callback
@@ -2196,6 +2198,7 @@ class HomeActivity : Activity() {
             outState.putInt("searchSelectionEnd",searchField?.selectionEnd ?: -1)
         }
         outState.putString("inventoryFormat",pendingFormat.name)
+        outState.putString("pendingScriptImageId",pendingScriptImageId)
         outState.putInt("pendingWidgetId",widgetShelf.pendingId())
         super.onSaveInstanceState(outState)
     }
@@ -2222,7 +2225,8 @@ class HomeActivity : Activity() {
             return
         }
         if(requestCode in 818..821){
-            if(resultCode==RESULT_OK&&!loadFailed&&!workspace.locked)data?.data?.let{importDslImage(requestCode-817,it)}
+            val scriptId=pendingScriptImageId;pendingScriptImageId=null
+            if(resultCode==RESULT_OK&&!loadFailed&&!workspace.locked)data?.data?.let{importDslImage(requestCode-817,it,scriptId)}
             return
         }
         if(requestCode==817){
@@ -2868,36 +2872,44 @@ class HomeActivity : Activity() {
             }
         }
     }
-    private fun dslImagesMenu(){
-        if(workspace.locked){documentMessage(R.string.backup_locked);return}
+    private fun dslImagesMenu(scriptId:String?=null){
+        if(workspace.locked||documentBusy){return}
+        val library=WallpaperLibrary(this)
+        val target=runCatching{scriptId ?: library.captureActiveScript()?.id}.getOrElse{documentMessage(R.string.backup_failed);return}
+        val generation=runCatching{target?.let{library.ensureImages(it)} ?: DslImageStore.generation(this)}.getOrElse{documentMessage(R.string.backup_failed);return}
         val slots=(1..4).map{slot->getString(R.string.wallpaper_image_slot,slot)+": "+getString(
-            if(DslImageStore.file(this,slot).baseFile.exists())R.string.wallpaper_on else R.string.wallpaper_off)}
-        AlertDialog.Builder(this).setTitle(R.string.wallpaper_dsl_images).setItems(slots.toTypedArray()){_,i->
+            if(DslImageStore.file(this,slot,generation).baseFile.exists())R.string.wallpaper_on else R.string.wallpaper_off)}
+        val title=library.scripts().firstOrNull{it.id==target}?.name?.let{getString(R.string.wallpaper_dsl_images)+" · "+it} ?: getString(R.string.wallpaper_dsl_images)
+        AlertDialog.Builder(this).setTitle(title).setItems(slots.toTypedArray()){_,i->
             val slot=i+1
             AlertDialog.Builder(this).setTitle(getString(R.string.wallpaper_image_slot,slot))
                 .setItems(arrayOf(getString(R.string.wallpaper_image_import),getString(R.string.wallpaper_image_remove))){_,action->
                     if(workspace.locked){documentMessage(R.string.backup_locked);return@setItems}
-                    if(action==0)pickDocument(false,817+slot,"image/*","")
-                    else{
-                        DslImageStore.remove(this,slot);DslImageStore.notifyChanged(this)
-                        dslImagesMenu()
+                    if(action==0){
+                        if(!documentBusy){pendingScriptImageId=target;pickDocument(false,817+slot,"image/*","")}
+                    }else{
+                        DslImageStore.remove(this,slot,generation);DslImageStore.notifyChanged(this)
+                        dslImagesMenu(target)
                     }
                 }.setNegativeButton(android.R.string.cancel,null).show()
         }.setNegativeButton(android.R.string.cancel,null).show()
     }
-    private fun importDslImage(slot:Int,uri:Uri){
+    private fun importDslImage(slot:Int,uri:Uri,scriptId:String?){
         if(documentBusy||workspace.locked)return
         documentBusy=true
         documentWorker.execute{
             val result=runCatching{
                 val bytes=(contentResolver.openInputStream(uri) ?: error("Cannot open image")).use(DslImageStore::read)
-                DslImageStore.save(this,slot,bytes)
+                synchronized(WallpaperLibrary.LOCK){
+                    val generation=scriptId?.let{WallpaperLibrary(this).ensureImages(it)} ?: DslImageStore.generation(this)
+                    DslImageStore.save(this,slot,bytes,generation)
+                }
             }
             runOnUiThread{
                 documentBusy=false
                 if(result.isSuccess)DslImageStore.notifyChanged(this)
                 if(isDestroyed||isFinishing)return@runOnUiThread
-                if(result.isSuccess)dslImagesMenu() else documentMessage(R.string.wallpaper_image_invalid)
+                if(result.isSuccess)dslImagesMenu(scriptId) else documentMessage(R.string.wallpaper_image_invalid)
             }
         }
     }
@@ -2939,7 +2951,7 @@ class HomeActivity : Activity() {
             .setPositiveButton(R.string.wallpaper_dsl_copy){_,_->copyWallpaperDslHelp()}
             .setNegativeButton(android.R.string.cancel,null).show()
     }
-    private fun wallpaperPreview(scene:WallpaperScene?=null):FrameLayout{
+    private fun wallpaperPreview(scene:WallpaperScene?=null,scriptId:String?=null):FrameLayout{
         val video=VideoWallpaperStore.selected(this)?.takeIf{scene!=null||DpWallpaperSettings.solid(this)==null}
         return FrameLayout(this).apply{
             if(video!=null){
@@ -2950,7 +2962,7 @@ class HomeActivity : Activity() {
                     importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
                 },FrameLayout.LayoutParams(-1,dp(300)))
             }
-            addView(DpWallpaperView(this@HomeActivity,scene,videoOverlay=video!=null),FrameLayout.LayoutParams(-1,dp(300)))
+            addView(DpWallpaperView(this@HomeActivity,scene,videoOverlay=video!=null,previewScriptId=scriptId),FrameLayout.LayoutParams(-1,dp(300)))
         }
     }
     private fun savedScriptMenu(){
@@ -2963,15 +2975,17 @@ class HomeActivity : Activity() {
                 if(workspace.locked)return@setItems
                 val script=scripts[index]
                 AlertDialog.Builder(this).setTitle(script.name).setItems(arrayOf(
-                    getString(R.string.wallpaper_dsl_apply),getString(R.string.wallpaper_library_edit),getString(R.string.wallpaper_library_delete),getString(R.string.wallpaper_library_duplicate),getString(R.string.wallpaper_preview)
+                    getString(R.string.wallpaper_dsl_apply),getString(R.string.wallpaper_library_edit),getString(R.string.wallpaper_library_delete),getString(R.string.wallpaper_library_duplicate),getString(R.string.wallpaper_preview),getString(R.string.wallpaper_dsl_images)
                 )){_,action->
                     if(workspace.locked)return@setItems
                     when(action){
                         0->if(applySavedScript(script))savedScriptMenu()
                         1->editWallpaperDsl(script)
+                        5->dslImagesMenu(script.id)
                         4->{
+                            if(runCatching{library.ensureImages(script.id)}.isFailure){documentMessage(R.string.backup_failed);return@setItems}
                             val scene=runCatching{WallpaperDsl.parse(script.source)}.getOrElse{documentMessage(R.string.wallpaper_dsl_invalid);return@setItems}
-                            AlertDialog.Builder(this).setTitle(script.name).setView(wallpaperPreview(scene))
+                            AlertDialog.Builder(this).setTitle(script.name).setView(wallpaperPreview(scene,script.id))
                                 .setNegativeButton(android.R.string.cancel,null)
                                 .setPositiveButton(R.string.wallpaper_dsl_apply){_,_->if(!workspace.locked&&applySavedScript(script))savedScriptMenu()}.show()
                         }
@@ -3041,7 +3055,8 @@ class HomeActivity : Activity() {
                 val scene=runCatching{WallpaperDsl.parse(source)}.getOrElse{
                     edit.error=getString(R.string.wallpaper_dsl_invalid)+": "+(it.message ?: "");return@setOnClickListener
                 }
-                val frame=wallpaperPreview(scene)
+                if(selected!=null&&runCatching{library.ensureImages(selected.id)}.isFailure){documentMessage(R.string.backup_failed);return@setOnClickListener}
+                val frame=wallpaperPreview(scene,selected?.id)
                 fun save(apply:Boolean){
                     if(workspace.locked){documentMessage(R.string.backup_locked);return}
                     val wasActive=selected!=null&&library.activeScript()?.id==selected.id

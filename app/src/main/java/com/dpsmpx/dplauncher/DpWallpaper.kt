@@ -241,7 +241,7 @@ internal class WallpaperSignals(private val context:Context,private val changed:
     }
 }
 
-internal class DpWallpaperView(context:Context,private val previewScene:WallpaperScene?=null,private val privateHome:Boolean=false,private val videoOverlay:Boolean=false):View(context){
+internal class DpWallpaperView(context:Context,private val previewScene:WallpaperScene?=null,private val privateHome:Boolean=false,private val videoOverlay:Boolean=false,private val previewScriptId:String?=null):View(context){
     private val renderer=DpWallpaperRenderer()
     private val liveData=WallpaperLiveData(context.applicationContext)
     private val dataSignals=WallpaperDataSignals(context.applicationContext){liveData.clear();invalidate()}
@@ -249,7 +249,7 @@ internal class DpWallpaperView(context:Context,private val previewScene:Wallpape
     private val power=context.getSystemService(PowerManager::class.java)
     private fun readConfig()=DpWallpaperSettings.read(context).let{if(previewScene!=null||videoOverlay)it.copy(solidColor=null) else it}
     private val gif=GifPlayback(context.applicationContext){refreshGif();if(active())invalidate()}
-    private val assets=DslImagePlayback(context.applicationContext){invalidate()}
+    private val assets=DslImagePlayback(context.applicationContext,previewScriptId){invalidate()}
     private var config=readConfig()
     private var scene=previewScene ?: DpWallpaperSettings.scene(context)
     private fun active()=WallpaperPolicy.resourcesActive(isShown&&windowVisibility==VISIBLE,isAttachedToWindow,power.isInteractive)

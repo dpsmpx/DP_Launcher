@@ -30,7 +30,14 @@ internal object DslImageStore{
         val base=file(context,slot,generation).baseFile
         base.exists()||File(base.path+".bak").exists()||File(base.path+".new").exists()
     }
-    fun deleteGeneration(context:Context,generation:String?){
+    @Synchronized fun copyGeneration(context:Context,from:String?,to:String){
+        require(from!=to&&idPattern.matches(to))
+        for(slot in 1..4){
+            val bytes=bytes(context,slot,from)
+            if(bytes==null)file(context,slot,to).delete() else save(context,slot,bytes,to)
+        }
+    }
+    @Synchronized fun deleteGeneration(context:Context,generation:String?){
         for(slot in 1..4)file(context,slot,generation).delete()
     }
     @Synchronized fun bytes(context:Context,slot:Int,generation:String?):ByteArray?{
@@ -66,11 +73,11 @@ internal object DslImageStore{
         try{out.write(bytes);target.finishWrite(out)}
         catch(e:Exception){target.failWrite(out);throw e}
     }
-    @Synchronized fun load(context:Context,slot:Int):Bitmap?=runCatching{
-        val bytes=file(context,slot).openRead().use(::read)
+    @Synchronized fun load(context:Context,slot:Int,generation:String?=generation(context)):Bitmap?=runCatching{
+        val bytes=file(context,slot,generation).openRead().use(::read)
         decode(bytes)
     }.getOrNull()
-    @Synchronized fun remove(context:Context,slot:Int){file(context,slot).delete()}
+    @Synchronized fun remove(context:Context,slot:Int,generation:String?=generation(context)){file(context,slot,generation).delete()}
     fun revision(context:Context)=generation(context).orEmpty()+":"+DpWallpaperSettings.prefs(context).getString(REVISION,"").orEmpty()
     fun notifyChanged(context:Context){
         DpWallpaperSettings.prefs(context).edit().putString(REVISION,java.util.UUID.randomUUID().toString()).apply()
@@ -78,14 +85,15 @@ internal object DslImageStore{
 }
 
 /** Decode only referenced slots off the UI thread; drop stale results. */
-internal class DslImagePlayback(private val context:Context,private val changed:()->Unit){
+internal class DslImagePlayback(private val context:Context,private val previewScriptId:String?=null,private val changed:()->Unit){
     private var key:Pair<Set<Int>,String>?=null
     private var generation=0L
     private var pending:java.util.concurrent.Future<*>?=null
     var images:Map<Int,Bitmap> = emptyMap()
         private set
     fun select(slots:Set<Int>){
-        val next=if(slots.isEmpty())null else slots.toSet() to DslImageStore.revision(context)
+        val imageGeneration=if(slots.isEmpty())null else previewScriptId ?: WallpaperLibrary(context).imageGeneration()
+        val next=if(slots.isEmpty())null else slots.toSet() to (imageGeneration.orEmpty()+":"+DslImageStore.revision(context))
         if(key==next)return
         clear();key=next
         if(next==null)return
@@ -94,7 +102,7 @@ internal class DslImagePlayback(private val context:Context,private val changed:
             val loaded=linkedMapOf<Int,Bitmap>()
             for(slot in next.first){
                 if(Thread.currentThread().isInterrupted)break
-                DslImageStore.load(context,slot)?.let{loaded[slot]=it}
+                DslImageStore.load(context,slot,imageGeneration)?.let{loaded[slot]=it}
             }
             if(Thread.currentThread().isInterrupted)loaded.values.forEach{it.recycle()}
             else main.post{

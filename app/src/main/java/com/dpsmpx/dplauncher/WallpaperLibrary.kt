@@ -69,8 +69,23 @@ internal class WallpaperLibrary(context:Context){
         val key=id ?: UUID.randomUUID().toString().replace("-","")
         require(id==null||obj.has(key))
         obj.put(key,JSONObject().put("name",name).put("source",source))
-        check(prefs.edit().putString("scripts",obj.toString()).commit())
+        val editor=prefs.edit().putString("scripts",obj.toString())
+        if(id==null)editor.putBoolean(imageKey(key),true)
+        check(editor.commit())
         Script(key,name,source)
+    }
+    private fun imageKey(id:String)="images."+id
+    fun ensureImages(id:String):String=synchronized(LOCK){
+        require(idPattern.matches(id)&&scripts().any{it.id==id})
+        if(!prefs.getBoolean(imageKey(id),false)){
+            // Old entries shared the legacy slots. Copy once, never delete the original.
+            DslImageStore.copyGeneration(app,DslImageStore.generation(app),id)
+            check(prefs.edit().putBoolean(imageKey(id),true).commit())
+        }
+        id
+    }
+    fun imageGeneration():String?=synchronized(LOCK){
+        activeScript()?.id?.takeIf{prefs.getBoolean(imageKey(it),false)} ?: DslImageStore.generation(app)
     }
     fun activeScript():Script? = synchronized(LOCK){
         val ui=DpWallpaperSettings.prefs(app)
@@ -81,15 +96,17 @@ internal class WallpaperLibrary(context:Context){
     fun captureActiveScript():Script? = synchronized(LOCK){
         val ui=DpWallpaperSettings.prefs(app)
         val source=ui.getString("dpWallpaperDsl",null) ?: return@synchronized null
-        activeScript()?.let{return@synchronized it}
-        // Legacy settings have only source text; migrate once, then use identity.
-        val item=scripts().firstOrNull{it.source==source}
-            ?: saveScript(null,app.getString(R.string.wallpaper_library_legacy),source)
+        activeScript()?.let{ensureImages(it.id);return@synchronized it}
+        // A source-only restore may contain different images even if its code matches.
+        // Capture as a distinct entry, preserving both versions.
+        val item=saveScript(null,app.getString(R.string.wallpaper_library_legacy),source)
+        DslImageStore.copyGeneration(app,DslImageStore.generation(app),item.id)
         check(ui.edit().putString(ACTIVE_SCRIPT,item.id).commit())
         item
     }
     fun activate(script:Script):Boolean=synchronized(LOCK){
         require(scripts().any{it==script})
+        ensureImages(script.id)
         val ui=DpWallpaperSettings.prefs(app)
         ui.edit().putString("dpWallpaperDsl",script.source).putString(ACTIVE_SCRIPT,script.id)
             .putBoolean("dpWallpaperInside",true).remove(GifWallpaperStore.KEY).remove("dpWallpaperSolid").commit()
@@ -100,8 +117,12 @@ internal class WallpaperLibrary(context:Context){
     }
     fun deleteScript(id:String):Boolean = synchronized(LOCK){
         val obj=readScripts()
+        require(idPattern.matches(id))
+        if(activeScript()?.id==id)return@synchronized false
         obj.remove(id)
-        prefs.edit().putString("scripts",obj.toString()).commit()
+        val ok=prefs.edit().putString("scripts",obj.toString()).remove(imageKey(id)).commit()
+        if(ok)DslImageStore.deleteGeneration(app,id)
+        ok
     }
     enum class Sort{RECENT,NAME,SIZE}
     var videoSort:Sort
@@ -118,7 +139,10 @@ internal class WallpaperLibrary(context:Context){
     fun videoBytes(ids:List<String>):Long=ids.sumOf{VideoWallpaperStore.file(app,it).length()}
     fun duplicateScript(id:String,name:String):Script=synchronized(LOCK){
         val original=scripts().single{it.id==id}
-        saveScript(null,name,original.source)
+        ensureImages(id)
+        val copy=saveScript(null,name,original.source)
+        DslImageStore.copyGeneration(app,id,copy.id)
+        copy
     }
     fun videoName(id:String):String=prefs.getString("video."+id,null) ?: app.getString(R.string.wallpaper_library_video_name,id.take(8))
     fun renameVideo(id:String,name:String):Boolean{

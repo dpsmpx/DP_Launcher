@@ -61,7 +61,7 @@ internal class WallpaperMediaArchive(private val context:Context){
         val video=VideoWallpaperStore.selected(context)
         require(gif==null||video==null)
         require(!settings.has("dpWallpaperSolid")||(gif==null&&video==null))
-        val generation=DslImageStore.generation(context)
+        val generation=WallpaperLibrary(context).imageGeneration()
         ZipOutputStream(BufferedOutputStream(output)).use{zip->
             fun entry(name:String,input:InputStream){
                 input.use{

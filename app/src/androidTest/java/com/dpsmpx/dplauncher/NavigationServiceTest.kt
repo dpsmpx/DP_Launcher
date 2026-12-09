@@ -299,12 +299,16 @@ class NavigationServiceTest{
                 probe.requestedOrientation=if(orientation==Configuration.ORIENTATION_LANDSCAPE)
                     ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
             }
+            var rotationReadySince=0L
             waitFor("Rotated foreground probe must have valid navigation zones"){
-                NavigationProbeActivity.instance?.let{
+                val valid=NavigationProbeActivity.instance?.let{
                     NavigationProbeActivity.resumed&&NavigationProbeActivity.focused&&
                         it.resources.configuration.orientation==orientation&&zonesFitDisplay(it)&&
-                        it.editor.text.toString()=="Rotation IME"
+                        NavigationGestureService.currentGeometryReady()&&it.editor.text.toString()=="Rotation IME"
                 }==true
+                val now=SystemClock.elapsedRealtime()
+                if(!valid){rotationReadySince=0L;false}
+                else{if(rotationReadySince==0L)rotationReadySince=now;now-rotationReadySince>=350L}
             }
             // IME insets can change while the rotated window is settling. Do not
             // infer the outcome of Back from a pre-swipe snapshot of the IME.

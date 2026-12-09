@@ -264,6 +264,7 @@ class NavigationGestureService:AccessibilityService(){
         internal var touchCancelSequence=0L;private set
         internal var lastTouchEdge:NavEdge?=null;private set
         /** Query actual window coordinates, including position-only changes after rotation. Main thread only. */
+        internal fun currentGeometryReady():Boolean=owner?.let{it.applied==it.geometry()&&it.applied!=null}==true
         internal fun currentZoneBounds():Map<NavEdge,Rect>{
             owner?.updateAttachedCount()
             return zoneBounds.mapValues{(_,r)->Rect(r)}

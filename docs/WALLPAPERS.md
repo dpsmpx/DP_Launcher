@@ -32,3 +32,5 @@ The Backup menu now offers a separate unencrypted library ZIP (schema 1): named 
 Saved video rows now include asynchronously decoded thumbnails. Thumbnails are bounded to 160×120, cached only in memory (4 MiB per open dialog), and released when the library closes; preview/playback remains separate.
 
 Saved scripts track an active local entry ID separately from portable source text. Identical-source copies are independently selectable/deletable, and a saved script can be previewed without applying it. Legacy source-only settings are linked to a saved entry on first access.
+
+Each saved DPW entry now has its own four image slots. Existing legacy shared slots are copied into older entries on first use; new scripts have empty slots. The saved-script action menu opens its own image editor and preview; duplicates copy image bytes and deletion removes only that entry's slots. Active media ZIP includes the active script's slots. Library ZIP schema 1 still exports source text and MP4 only; per-script assets will require the next archive schema.

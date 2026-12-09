@@ -78,7 +78,8 @@ jobs:
             adb shell input keyevent KEYCODE_WAKEUP
             adb shell wm dismiss-keyguard || true
             adb shell input keyevent 82 || true
-            gradle --no-daemon :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.dpDisposable=true || { bash scripts/report-ui-scale.sh || true; exit 1; }
+            gradle --no-daemon :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.dpDisposable=true || { adb logcat -d -s DPNavigationTest:I DPNavigation:W '*:S' || true; bash scripts/report-ui-scale.sh || true; exit 1; }
+            adb logcat -d -s DPNavigationTest:I DPNavigation:W '*:S' || true
             bash scripts/report-ui-scale.sh
             DP_DISPOSABLE_EMULATOR=true bash scripts/crash-restore-qa.sh
             DP_DISPOSABLE_EMULATOR=true bash scripts/emulator-benchmark.sh || echo '::warning::Emulator benchmark did not complete'

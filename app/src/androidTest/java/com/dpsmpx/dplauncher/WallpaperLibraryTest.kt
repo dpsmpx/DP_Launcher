@@ -10,6 +10,37 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class WallpaperLibraryTest{
+    @Test fun scriptImageSlotsAreIndependentAndCopied(){
+        val context=InstrumentationRegistry.getInstrumentation().targetContext
+        val library=WallpaperLibrary(context)
+        val first=library.saveScript(null,"QA images A",WallpaperDsl.EXAMPLE)
+        val second=library.saveScript(null,"QA images B",WallpaperDsl.EXAMPLE)
+        var copy:WallpaperLibrary.Script?=null
+        fun png(color:Int):ByteArray{
+            val bitmap=android.graphics.Bitmap.createBitmap(4,4,android.graphics.Bitmap.Config.ARGB_8888)
+            return try{
+                bitmap.eraseColor(color)
+                java.io.ByteArrayOutputStream().use{out->assertTrue(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG,100,out));out.toByteArray()}
+            }finally{bitmap.recycle()}
+        }
+        try{
+            val red=png(android.graphics.Color.RED);val blue=png(android.graphics.Color.BLUE)
+            DslImageStore.save(context,1,red,library.ensureImages(first.id))
+            DslImageStore.save(context,1,blue,library.ensureImages(second.id))
+            copy=library.duplicateScript(first.id,"QA images copy")
+            assertArrayEquals(red,DslImageStore.bytes(context,1,copy.id))
+            DslImageStore.remove(context,1,first.id)
+            assertNull(DslImageStore.bytes(context,1,first.id))
+            assertArrayEquals(red,DslImageStore.bytes(context,1,copy.id))
+            assertArrayEquals(blue,DslImageStore.bytes(context,1,second.id))
+            assertTrue(library.deleteScript(first.id))
+            assertFalse(DslImageStore.generationExists(context,first.id))
+        }finally{
+            library.deleteScript(first.id);library.deleteScript(second.id)
+            copy?.let{library.deleteScript(it.id)}
+        }
+    }
+
     @Test fun identicalSourcesKeepSeparateActiveIdentity(){
         val context=InstrumentationRegistry.getInstrumentation().targetContext
         val library=WallpaperLibrary(context)
