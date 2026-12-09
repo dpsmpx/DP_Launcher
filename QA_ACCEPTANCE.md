@@ -170,3 +170,5 @@ Published dev.56 exact verified artifact (run 48237563900 SUCCESS). PR #1 Androi
 95c081c both APIs passed forced JobScheduler execution, 109 reported tests, real reboot and debug upgrade. Add separate deep-idle/exit autonomous delivery gate (no forced job), shared portable setting policy and pending status; new results pending.
 
 69d5100 both APIs green (110 reported tests each). Real forced job and autonomous job after forced deep idle exit verified, alongside reboot and debug update. New dev.57 signed candidate pending, includes dirty marker persistence across APK replacement and lost-job repair. Six production paths required (three public baselines × two APIs); no new results claimed until CI completes.
+
+510bde4 API26 full QA green; API35 all ordinary tests/backup execution/Doze/reboot/crash passed, upgrade failed solely at pre-repair absence assertion (job already registered). Marker equality passed. Updated test independently exercises both existing valid registration and explicitly missing registration, retaining strict marker and job configuration assertions. New candidate CI pending.

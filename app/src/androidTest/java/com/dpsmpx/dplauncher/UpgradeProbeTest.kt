@@ -148,13 +148,30 @@ class UpgradeProbeTest {
                     try{
                         assertTrue(auto.getBoolean("changes",false))
                         assertEquals(pendingState.getString("token"),AutoBackup.pendingChange(auto))
+                        fun verifyJob(job:android.app.job.JobInfo){
+                            assertTrue(job.isPersisted)
+                            assertFalse(job.isPeriodic)
+                            assertEquals(60000L,job.minLatencyMillis)
+                            assertEquals(android.content.ComponentName(ctx,BackupJob::class.java),job.service)
+                        }
+                        // Android may bring HOME up during package replacement;
+                        // startup reconciliation can legitimately restore the job
+                        // before this instrumentation process begins.
+                        val existing=scheduler.getPendingJob(AutoBackup.CHANGE)
+                        if(existing!=null){
+                            verifyJob(existing)
+                            AutoBackup.schedule(ctx)
+                            assertEquals(existing,scheduler.getPendingJob(AutoBackup.CHANGE))
+                        }
+                        android.util.Log.i("DPUpgradeQA","Post-replacement change job already registered="+(existing!=null))
+                        // Independently exercise the missing-job path on both APIs.
+                        // This disposable emulator owns the fixture and its job.
+                        scheduler.cancel(AutoBackup.CHANGE)
                         assertNull(scheduler.getPendingJob(AutoBackup.CHANGE))
+                        assertEquals(pendingState.getString("token"),AutoBackup.pendingChange(auto))
                         AutoBackup.schedule(ctx)
                         val repaired=requireNotNull(scheduler.getPendingJob(AutoBackup.CHANGE))
-                        assertTrue(repaired.isPersisted)
-                        assertFalse(repaired.isPeriodic)
-                        assertEquals(60000L,repaired.minLatencyMillis)
-                        assertEquals(android.content.ComponentName(ctx,BackupJob::class.java),repaired.service)
+                        verifyJob(repaired)
                         AutoBackup.schedule(ctx)
                         assertEquals(repaired,scheduler.getPendingJob(AutoBackup.CHANGE))
                         assertEquals(pendingState.getString("token"),AutoBackup.pendingChange(auto))
