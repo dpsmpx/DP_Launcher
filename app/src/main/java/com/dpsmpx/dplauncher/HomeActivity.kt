@@ -110,6 +110,12 @@ class HomeActivity : Activity() {
     private var usageSnapshot=emptyMap<String,LaunchStat>()
     private lateinit var root: LinearLayout
     private lateinit var surface: FrameLayout
+    private lateinit var wallpaperLayer: FrameLayout
+    private data class HomeWallpaperKey(val video:String?,val inside:Boolean,val systemVideo:Boolean)
+    private var wallpaperKey:HomeWallpaperKey?=null
+    private var homeVideo:VideoWallpaperView?=null
+    private var homeScript:DpWallpaperView?=null
+    private var homeVideoTint:View?=null
     private val cells=linkedMapOf<Int,View>()
     private var cellEntries=emptyMap<Int,Entry>()
     private var gridScroll: ScrollView?=null
@@ -371,11 +377,25 @@ class HomeActivity : Activity() {
         if(!NotificationBadges.allowed(this)||badgeMode()==BadgeMode.OFF)NotificationBadges.replace(emptyMap())
         if(::surface.isInitialized)invalidateIcons(surface)
         if(systemVideoWasActive!=systemVideoActive()&&!settings&&!searching)render()
-        if(startedExternal){startedExternal=false; currentFolder=Workspace.ROOT; searching=false; settings=false; render()}
+        if(startedExternal){startedExternal=false;returnHome()}
         if(searching)refreshSearchResults()
-        if(ready){if(prefs.getBoolean("otherProfiles",false)){catalogDirty=true;hideSecondaryUntilScan()};refresh()}
+        if(ready){
+            if(prefs.getBoolean("otherProfiles",false)){
+                catalogDirty=true;hideSecondaryUntilScan();refresh()
+            }else if(catalogDirty||prefs.getBoolean("systemUsage",false)||
+                SystemClock.elapsedRealtime()-lastCatalogScan>=30000L)refresh()
+        }
     } }
-    override fun onNewIntent(intent:Intent){super.onNewIntent(intent); if(!loadFailed){clearGesture(); currentFolder=Workspace.ROOT; searching=false; settings=false; render();receivePin(intent) }}
+    private fun returnHome(){
+        val needsRender=!::surface.isInitialized||currentFolder!=Workspace.ROOT||searching||settings||
+            dockEnabled()&&dockMode()!=DockMode.MANUAL
+        currentFolder=Workspace.ROOT
+        if(needsRender)render() else syncHomeWallpaper(true)
+    }
+    override fun onNewIntent(intent:Intent){
+        super.onNewIntent(intent)
+        if(!loadFailed){finishGesture();returnHome();receivePin(intent)}
+    }
     override fun onPause(){ updateResumed=false;cancelContactSearch();closeInlineEditor(false);clearGesture(); super.onPause() }
     // ConstantState cache is expendable; attached ImageViews retain their own drawables.
     // UI_HIDDEN alone is not memory pressure and should not penalize ordinary HOME return.
@@ -417,6 +437,7 @@ class HomeActivity : Activity() {
     }
     private var refreshing=false
     private var pending=false
+    private var lastCatalogScan=0L
     private fun refresh(){
         if(loadFailed||isDestroyed||!callbackRegistered)return
         if(tracking||drag!=null||quickFolder!=null||inlineEditLayer!=null){refreshAfterGesture=true;return}
@@ -493,6 +514,7 @@ class HomeActivity : Activity() {
                     }
                     if(!wasReady)startupReconcileMs=SystemClock.elapsedRealtime()-reconcileStart
                     ready=true
+                    lastCatalogScan=SystemClock.elapsedRealtime()
                     if(workspace.get(currentFolder)==null && currentFolder!=Workspace.ROOT) currentFolder=Workspace.ROOT
                     if(!searching&&!settings&&(!wasReady||forced||oldVisible!=workspace.visibleProfileApps||layoutChanged||oldUsage!=usageSnapshot&&dockEnabled()&&dockMode()!=DockMode.MANUAL)){
                         val renderStart=SystemClock.elapsedRealtime()
@@ -511,35 +533,63 @@ class HomeActivity : Activity() {
     private fun label(e:Entry)=when(e.id){Workspace.NEW->getString(R.string.new_apps);Workspace.ARCHIVE->getString(R.string.archive);else->if(e.kind==Kind.APP&&ProfileIdentity.secondary(e.id))getString(R.string.profile_app_label,e.label)else e.label}
     private var systemVideoWasActive=false
     private fun systemVideoActive()=runCatching{WallpaperManager.getInstance(this).wallpaperInfo?.component?.className==DpVideoWallpaperService::class.java.name}.getOrDefault(false)
+    /** Keep the actual TextureView and script renderer attached across navigation.
+     * Only the foreground content changes. Settings/search cover the background
+     * opaquely and suspend its work without replacing the video source. */
+    private fun syncHomeWallpaper(desktop:Boolean){
+        if(!::wallpaperLayer.isInitialized)return
+        if(!desktop){
+            homeVideo?.setHomeVisible(false)
+            homeScript?.setHomeVisible(false)
+            return
+        }
+        systemVideoWasActive=systemVideoActive()
+        val inside=prefs.getBoolean("dpWallpaperInside",false)
+        val video=if(activeSolid()==null&&(inside||systemVideoWasActive))VideoWallpaperStore.selected(this) else null
+        val key=HomeWallpaperKey(video,inside,systemVideoWasActive)
+        if(wallpaperKey!=key){
+            wallpaperLayer.removeAllViews()
+            homeVideo=null;homeScript=null;homeVideoTint=null
+            wallpaperKey=key
+            wallpaperLayer.setBackgroundColor(if(video!=null&&!systemVideoWasActive)Color.BLACK else Color.TRANSPARENT)
+            if(video!=null){
+                if(!systemVideoWasActive)homeVideo=VideoWallpaperView(this,VideoWallpaperStore.file(this,video)).also{
+                    wallpaperLayer.addView(it,FrameLayout.LayoutParams(-1,-1))
+                }
+                homeVideoTint=View(this).apply{
+                    importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                }.also{wallpaperLayer.addView(it,FrameLayout.LayoutParams(-1,-1))}
+            }
+            if(inside)homeScript=DpWallpaperView(this,privateHome=true,videoOverlay=video!=null).also{
+                wallpaperLayer.addView(it,FrameLayout.LayoutParams(-1,-1))
+            }
+        }
+        homeVideoTint?.setBackgroundColor(DpWallpaperSettings.videoTint(this))
+        homeVideo?.setHomeVisible(true)
+        homeScript?.setHomeVisible(true)
+    }
     private fun resetRoot(){
         closeInlineEditor(false)
-        systemVideoWasActive=systemVideoActive()
+        overlay?.let{if(::surface.isInitialized)surface.removeView(it)}
         searchRefresh=null
         searchField=null
         cancelContactSearch()
         val desktop=!searching&&!settings
-        val inside=desktop&&prefs.getBoolean("dpWallpaperInside",false)
-        val video=if(desktop&&activeSolid()==null&&(inside||systemVideoWasActive))VideoWallpaperStore.selected(this) else null
+        val first=!::surface.isInitialized
+        if(first){
+            surface=FrameLayout(this)
+            wallpaperLayer=FrameLayout(this).apply{
+                importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            }
+            surface.addView(wallpaperLayer,FrameLayout.LayoutParams(-1,-1))
+        }else if(::root.isInitialized)surface.removeView(root)
+        syncHomeWallpaper(desktop)
+        val video=if(desktop)wallpaperKey?.video else null
         root=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setBackgroundColor(if(desktop)if(activeSolid()!=null||video!=null)Color.TRANSPARENT else backgroundTint() else if(lightUi())0xfff5f7fa.toInt() else 0xff202A34.toInt())
             setPadding(dp(6),dp(6),dp(6),dp(6)) }
-        surface=FrameLayout(this).apply{
-            if(video!=null){
-                if(!systemVideoWasActive){
-                    setBackgroundColor(Color.BLACK)
-                    addView(VideoWallpaperView(this@HomeActivity,VideoWallpaperStore.file(this@HomeActivity,video)),FrameLayout.LayoutParams(-1,-1))
-                }
-                addView(View(this@HomeActivity).apply{
-                    setBackgroundColor(DpWallpaperSettings.videoTint(this@HomeActivity))
-                    importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                },FrameLayout.LayoutParams(-1,-1))
-                if(inside)addView(DpWallpaperView(this@HomeActivity,privateHome=true,videoOverlay=true),FrameLayout.LayoutParams(-1,-1))
-            }else if(inside){
-                addView(DpWallpaperView(this@HomeActivity,privateHome=true),FrameLayout.LayoutParams(-1,-1))
-            }
-            addView(root,FrameLayout.LayoutParams(-1,-1))
-        }
+        surface.addView(root,FrameLayout.LayoutParams(-1,-1))
         cells.clear();cellEntries=emptyMap();gridScroll=null;widgetScrollGrid=null;recycledGrid=null;settingsBody=null;dockView=null;widgetView=null;inlineWidgetViews.clear();inlineWidgetHosts.clear()
-        setContentView(surface)
+        if(first)setContentView(surface)
         val currentRoot=root
         fun applyStatusBar(){
             if(root!==currentRoot||isDestroyed||!currentRoot.isAttachedToWindow)return
@@ -677,12 +727,15 @@ class HomeActivity : Activity() {
             return
         }
         val (areaWidth,areaHeight)=workspaceArea(cellDp())
-        val widgetLayout=widgetDesktop(areaWidth,areaHeight,cellDp())
+        // Folders have no desktop widget shelf/grid: skip provider lookups and root planning.
+        val atRoot=currentFolder==Workspace.ROOT
+        val widgetLayout=if(atRoot)widgetDesktop(areaWidth,areaHeight,cellDp())
+            else WidgetDesktopLayout(emptyList(),emptyList(),WorkspaceGeometry.measure(areaWidth,areaHeight,dp(cellDp())))
         val widgetRowsForRender=widgetLayout.shelf
         val metrics=widgetLayout.metrics
         val cols=metrics.columns
         val physicalCapacity=metrics.capacity
-        rootCapacity=if(fixedRequested()&&workspace.fitsRoot(orientation(),physicalCapacity))physicalCapacity else Int.MAX_VALUE
+        if(atRoot)rootCapacity=if(fixedRequested()&&workspace.fitsRoot(orientation(),physicalCapacity))physicalCapacity else Int.MAX_VALUE
         if(currentFolder!=Workspace.ROOT) root.addView(text(workspace.get(currentFolder)?.let(::label)?: "").apply{
             if(Build.VERSION.SDK_INT>=28)isAccessibilityHeading=true;minHeight=dp(48);contentDescription=getString(R.string.folder_back,text.toString())
             setOnClickListener{currentFolder=workspace.get(currentFolder)?.parent?:Workspace.ROOT;render()}
@@ -943,9 +996,15 @@ class HomeActivity : Activity() {
             profileCatalog.id(info)?.let(::recordLaunch)
         }catch(e:Exception){startedExternal=false;Toast.makeText(this,R.string.launch_error,Toast.LENGTH_SHORT).show()}
     }
+    private var cachedStatsRaw:String?=null
+    private var cachedLocalStats=emptyMap<String,LaunchStat>()
     private fun localStats():Map<String,LaunchStat>{
-        val json=runCatching{JSONObject(prefs.getString("launchStats","{}") ?: "{}")}.getOrDefault(JSONObject())
-        return json.keys().asSequence().mapNotNull{key->json.optJSONObject(key)?.let{key to LaunchStat(it.optLong("count"),it.optLong("last"))}}.toMap()
+        val raw=prefs.getString("launchStats","{}") ?: "{}"
+        if(raw==cachedStatsRaw)return cachedLocalStats
+        val json=runCatching{JSONObject(raw)}.getOrDefault(JSONObject())
+        cachedLocalStats=json.keys().asSequence().mapNotNull{key->json.optJSONObject(key)?.let{key to LaunchStat(it.optLong("count"),it.optLong("last"))}}.toMap()
+        cachedStatsRaw=raw
+        return cachedLocalStats
     }
     private fun recordLaunch(id:String){
         val old=localStats().toMutableMap();val stat=old[id]

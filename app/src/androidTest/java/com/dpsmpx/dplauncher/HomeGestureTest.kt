@@ -122,6 +122,75 @@ class HomeGestureTest{
         if(root is ViewGroup)for(i in 0 until root.childCount)findText(root.getChildAt(i),value)?.let{return it}
         return null
     }
+    @Test fun videoAndScriptStayAttachedAcrossFolderAndHomeNavigation(){
+        org.junit.Assume.assumeTrue(InstrumentationRegistry.getArguments().getString("dpDisposable")=="true")
+        val inst=InstrumentationRegistry.getInstrumentation()
+        val ctx=inst.targetContext
+        val prefs=DpWallpaperSettings.prefs(ctx)
+        val keys=listOf(VideoWallpaperStore.KEY,"dpWallpaperInside","dpWallpaperSolid","dpWallpaperStill",
+            "dpWallpaperSpeed","dpWallpaperDsl","dpWallpaperIntensity","fixedDesktop","flatFolder")
+        val old=prefs.all.filterKeys{it in keys}
+        val id=VideoWallpaperStore.stage(ctx,VideoWallpaperTest().fixture().inputStream()).first
+        var activity:HomeActivity?=null
+        try{
+            check(prefs.edit().putString(VideoWallpaperStore.KEY,id).putBoolean("dpWallpaperInside",true)
+                .remove("dpWallpaperSolid").putBoolean("dpWallpaperStill",false)
+                .putInt("dpWallpaperSpeed",100).putInt("dpWallpaperIntensity",50)
+                .putString("dpWallpaperDsl",com.dpsmpx.dplauncher.core.WallpaperDsl.MATRIX_DATA_EXAMPLE)
+                .putBoolean("fixedDesktop",false).putBoolean("flatFolder",false).commit())
+            val home=inst.startActivitySync(Intent(ctx,HomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as HomeActivity
+            activity=home
+            var player:VideoWallpaperView?=null
+            var script:DpWallpaperView?=null
+            var grid:GridView?=null
+            var cell:View?=null
+            val label=ctx.getString(R.string.folder_accessibility,ctx.getString(R.string.new_apps))
+            val deadline=SystemClock.uptimeMillis()+15000L
+            while(SystemClock.uptimeMillis()<deadline){
+                var ready=false
+                inst.runOnMainSync{
+                    val decor=home.window.decorView
+                    player=find(decor,VideoWallpaperView::class.java)
+                    script=find(decor,DpWallpaperView::class.java)
+                    grid=find(decor,GridView::class.java)
+                    cell=grid?.let{g->(0 until g.childCount).map{g.getChildAt(it)}.firstOrNull{it.contentDescription==label}}
+                    ready=player!=null&&script!=null&&cell!=null&&player!!.alpha==1f
+                }
+                if(ready)break
+                SystemClock.sleep(50)
+            }
+            inst.runOnMainSync{
+                val v=requireNotNull(player);val scene=requireNotNull(script)
+                assertEquals(1f,v.alpha,0f)
+                val g=requireNotNull(grid);val item=requireNotNull(cell)
+                val creations=v.playerCreations
+                assertTrue(creations>0)
+                val slot=g.getPositionForView(item)
+                assertTrue(slot>=0)
+                assertTrue(g.performItemClick(item,slot,slot.toLong()))
+                assertSame(v,find(home.window.decorView,VideoWallpaperView::class.java))
+                assertSame(scene,find(home.window.decorView,DpWallpaperView::class.java))
+                assertTrue(v.isAttachedToWindow);assertTrue(scene.isAttachedToWindow)
+                assertEquals(creations,v.playerCreations)
+                inst.callActivityOnNewIntent(home,Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME))
+                assertSame(v,find(home.window.decorView,VideoWallpaperView::class.java))
+                assertSame(scene,find(home.window.decorView,DpWallpaperView::class.java))
+                assertEquals(creations,v.playerCreations)
+                assertEquals(1f,v.alpha,0f)
+            }
+        }finally{
+            inst.runOnMainSync{activity?.finish()}
+            inst.waitForIdleSync()
+            check(prefs.edit().apply{
+                for(k in keys){remove(k);when(val value=old[k]){
+                    is String->putString(k,value)
+                    is Boolean->putBoolean(k,value)
+                    is Int->putInt(k,value)
+                }}
+            }.commit())
+            VideoWallpaperStore.delete(ctx,id)
+        }
+    }
     @Test fun largeFontCommandSearchKeepsFieldAndResultAccessible(){
         org.junit.Assume.assumeTrue(InstrumentationRegistry.getArguments().getString("dpDisposable")=="true")
         assertTrue(Build.HARDWARE in listOf("ranchu","goldfish")||Build.FINGERPRINT.startsWith("generic"))

@@ -252,7 +252,13 @@ internal class DpWallpaperView(context:Context,private val previewScene:Wallpape
     private val assets=DslImagePlayback(context.applicationContext,previewScriptId){invalidate()}
     private var config=readConfig()
     private var scene=previewScene ?: DpWallpaperSettings.scene(context)
-    private fun active()=WallpaperPolicy.resourcesActive(isShown&&windowVisibility==VISIBLE,isAttachedToWindow,power.isInteractive)
+    private var homeVisible=true
+    internal fun setHomeVisible(visible:Boolean){
+        if(homeVisible==visible)return
+        homeVisible=visible
+        if(visible){refreshGif();invalidate()}else suspendFrames()
+    }
+    private fun active()=WallpaperPolicy.resourcesActive(homeVisible&&isShown&&windowVisibility==VISIBLE,isAttachedToWindow,power.isInteractive)
     private fun suspendFrames(){
         removeCallbacks(nextFrame);dataSignals.stop();liveData.clear();assets.clear();gif.clear()
     }

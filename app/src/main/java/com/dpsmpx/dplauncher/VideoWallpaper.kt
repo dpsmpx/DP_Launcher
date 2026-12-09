@@ -97,33 +97,63 @@ internal class VideoWallpaperView(
     private var timeout:Runnable?=null
     private var videoW=0
     private var videoH=0
+    private var homeVisible=true
+    private var prepared=false
+    private var seeking=false
+    private var playing=false
+    private var resumeMs=0
+    private var rendered=false
+    private val releaseHandler=android.os.Handler(android.os.Looper.getMainLooper())
+    private val idleRelease=Runnable{if(!allowed())stop(remember=!preview,keepFrame=isAvailable)}
+    internal var playerCreations=0
+        private set
+    internal fun setHomeVisible(visible:Boolean){
+        if(homeVisible==visible)return
+        homeVisible=visible
+        refresh()
+    }
     init{
         surfaceTextureListener=this
-        isOpaque=false;alpha=0f
+        isOpaque=true;alpha=0f
         isClickable=false;isFocusable=false
         importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
     }
     override fun onAttachedToWindow(){super.onAttachedToWindow();signals.start();refresh()}
-    override fun onDetachedFromWindow(){signals.stop();stop();super.onDetachedFromWindow()}
+    override fun onDetachedFromWindow(){signals.stop();stop(remember=!preview);super.onDetachedFromWindow()}
     override fun onWindowVisibilityChanged(visibility:Int){super.onWindowVisibilityChanged(visibility);if(isAttachedToWindow)refresh()}
     override fun onVisibilityAggregated(isVisible:Boolean){super.onVisibilityAggregated(isVisible);if(isAttachedToWindow)refresh()}
     override fun onSurfaceTextureAvailable(texture:SurfaceTexture,width:Int,height:Int){refresh()}
     override fun onSurfaceTextureSizeChanged(texture:SurfaceTexture,width:Int,height:Int){crop()}
-    override fun onSurfaceTextureDestroyed(texture:SurfaceTexture):Boolean{stop();failed=false;return true}
+    override fun onSurfaceTextureDestroyed(texture:SurfaceTexture):Boolean{stop(remember=!preview);failed=false;return true}
     override fun onSurfaceTextureUpdated(texture:SurfaceTexture){}
     private fun allowed():Boolean{
         val config=DpWallpaperSettings.read(context)
         return (preview||(config.solidColor==null&&VideoWallpaperStore.selected(context)?.let{VideoWallpaperStore.file(context,it)==source}==true))&&
-            VideoPolicy.playing(isAttachedToWindow&&isShown&&windowVisibility==VISIBLE,
+            VideoPolicy.playing(homeVisible&&isAttachedToWindow&&isShown&&windowVisibility==VISIBLE,
             isAvailable,power.isInteractive,power.isPowerSaveMode,!preview&&config.still,if(preview)100 else config.speed)
     }
     private fun refresh(){
-        if(!allowed()){stop();failed=false;return}
-        if(failed||player!=null)return
+        releaseHandler.removeCallbacks(idleRelease)
+        if(!allowed()){
+            val config=DpWallpaperSettings.read(context)
+            val sameSource=VideoWallpaperStore.selected(context)?.let{VideoWallpaperStore.file(context,it)==source}==true
+            if(!preview&&sameSource&&power.isInteractive&&!power.isPowerSaveMode&&
+                config.solidColor==null&&!config.still&&config.speed>0&&isAvailable&&prepared){
+                player?.let{mp->
+                    if(playing)runCatching{mp.pause()}.onFailure{stop(remember=true,keepFrame=true)}
+                }
+                playing=false
+                cancelTimeout()
+                releaseHandler.postDelayed(idleRelease,8000)
+            }else stop(remember=!preview&&sameSource,keepFrame=!preview&&sameSource&&isAvailable)
+            failed=false;return
+        }
+        if(failed)return
+        player?.let{if(prepared&&!seeking&&!playing)startPrepared(it);return}
         val texture=surfaceTexture ?: return
         try{
             val mp=MediaPlayer()
-            player=mp
+            player=mp;playerCreations++
             val target=Surface(texture);output=target
             mp.setSurface(target);mp.setDataSource(source.absolutePath)
             mp.setOnVideoSizeChangedListener{current,w,h->
@@ -131,13 +161,22 @@ internal class VideoWallpaperView(
             }
             mp.setOnPreparedListener{current->
                 if(current!==player)return@setOnPreparedListener
-                if(!allowed()){stop();return@setOnPreparedListener}
-                runCatching{current.isLooping=true;current.setVolume(0f,0f);current.start()}.onFailure{fail()}
+                prepared=true
+                runCatching{
+                    current.isLooping=true;current.setVolume(0f,0f)
+                    if(resumeMs>0&&!preview){
+                        seeking=true
+                        current.seekTo(resumeMs.toLong().coerceAtMost((current.duration-1).coerceAtLeast(0).toLong()),MediaPlayer.SEEK_CLOSEST)
+                    }else if(allowed())startPrepared(current) else refresh()
+                }.onFailure{fail()}
+            }
+            mp.setOnSeekCompleteListener{current->
+                if(current===player){seeking=false;if(allowed())startPrepared(current)else refresh()}
             }
             mp.setOnInfoListener{current,what,_->
                 if(current===player&&what==MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START){
-                    if(!allowed())stop()
-                    else{cancelTimeout();alpha=1f;state(true)}
+                    if(!allowed())refresh()
+                    else{cancelTimeout();rendered=true;alpha=1f;state(true)}
                 }
                 false
             }
@@ -147,6 +186,16 @@ internal class VideoWallpaperView(
             mp.prepareAsync()
         }catch(e:Exception){fail()}
     }
+    private fun startPrepared(mp:MediaPlayer){
+        if(mp!==player||playing||!prepared||seeking||!allowed())return
+        runCatching{
+            mp.start();playing=true
+            if(!rendered&&timeout==null){
+                val task=Runnable{if(player===mp)fail()}
+                timeout=task;postDelayed(task,8000)
+            }
+        }.onFailure{fail()}
+    }
     private fun crop(){
         if(width<=0||height<=0||videoW<=0||videoH<=0)return
         val (sx,sy)=VideoPolicy.cropScale(width,height,videoW,videoH)
@@ -154,10 +203,13 @@ internal class VideoWallpaperView(
     }
     private fun cancelTimeout(){timeout?.let{removeCallbacks(it)};timeout=null}
     private fun fail(){failed=true;val hadPlayer=player!=null;stop();if(!hadPlayer)state(false)}
-    private fun stop(){
-        cancelTimeout()
-        alpha=0f
-        val old=player;player=null
+    private fun stop(remember:Boolean=false,keepFrame:Boolean=false){
+        cancelTimeout();releaseHandler.removeCallbacks(idleRelease)
+        val old=player
+        if(remember&&prepared&&!seeking&&old!=null)runCatching{resumeMs=old.currentPosition.coerceAtLeast(0)}
+        if(!remember)resumeMs=0
+        if(!keepFrame||!rendered){alpha=0f;rendered=false}
+        player=null;prepared=false;playing=false;seeking=false
         runCatching{old?.release()}
         val surface=output;output=null
         runCatching{surface?.release()}

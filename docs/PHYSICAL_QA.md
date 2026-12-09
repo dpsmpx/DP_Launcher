@@ -87,3 +87,5 @@ Additional emulator scenario: forced deep idle past change latency, then normal 
 69d5100 automated deep-idle test passed on API26 and API35: change remained pending beyond minimum latency, then normal scheduler delivered after forced idle exit. This is not a physical P12 PASS. dev.57 signed candidate prepared with an extended update probe for pending changes; record the exact artifact only after successful signing and production upgrade checks.
 
 The dev.57 attempt 510bde4 did not produce a signed artifact: API35 upgrade probe saw an already registered change job where the test expected absence. API26 upgrade and all ordinary API35 tests passed. Corrected probe checks existing registration and explicit lost-job reconstruction. No physical acceptance or new APK claimed.
+
+Owner report 2026-12-09: built-in dev.57 update succeeded; video+script stutters, folder openings slow, video restarts/flashes black on navigation. dev.58 must verify video+script, open/close folders repeatedly, HOME after another app, exit settings, screen off/on; compare latency and dropped frames. No physical PASS for these three issues yet.
