@@ -19,13 +19,21 @@ object AutoBackup {
     const val MANUAL=7413
     private const val DAY=86400000L
     private val lock=Any()
+    private val scheduleLock=Any()
+    private const val CHANGE_DELAY=60000L
     fun config(context:Context)=context.getSharedPreferences("auto_backup",Context.MODE_PRIVATE)
     private fun scheduler(context:Context)=context.getSystemService(JobScheduler::class.java)
-    fun schedule(context:Context){
+    fun schedule(context:Context)=synchronized(scheduleLock){
         val p=config(context);val s=scheduler(context)
-        if(!p.getBoolean("changes",false)&&s.getPendingJob(CHANGE)!=null)s.cancel(CHANGE)
-        val interval=if(p.getBoolean("periodic",false))p.getInt("days",1).coerceIn(1,30)*DAY else null
-        syncPeriodic(s,ComponentName(context,BackupJob::class.java),interval)
+        val snapshot=p.all
+        val component=ComponentName(context,BackupJob::class.java)
+        // Do not create a change-triggered backup merely by opening HOME.
+        // Repair an already pending incompatible job or cancel it if disabled.
+        if(snapshot["changes"]!=true||s.getPendingJob(CHANGE)!=null)
+            syncChange(s,component,snapshot["changes"]==true)
+        val interval=if(snapshot["periodic"]==true)((snapshot["days"] as? Int) ?: 1).coerceIn(1,30)*DAY else null
+        syncPeriodic(s,component,interval)
+        Unit
     }
     // Scheduling the same periodic job replaces its existing timing window.
     // HOME creation and settings refresh must not restart that window.
@@ -41,14 +49,26 @@ object AutoBackup {
             .setPeriodic(interval).setPersisted(true).build())==JobScheduler.RESULT_SUCCESS)
         return true
     }
-    fun changed(context:Context){
-        if(!config(context).getBoolean("changes",false))return
-        val s=scheduler(context)
-        if(s.getPendingJob(CHANGE)!=null)return
-        if(s.schedule(JobInfo.Builder(CHANGE,ComponentName(context,BackupJob::class.java))
-            .setMinimumLatency(60000L).setPersisted(true).build())!=JobScheduler.RESULT_SUCCESS){
-            config(context).edit().putString("lastError","schedule_failed").apply();BackupNotices.failed(context)
+    internal fun syncChange(s:JobScheduler,component:ComponentName,enabled:Boolean):Boolean{
+        val existing=s.getPendingJob(CHANGE)
+        if(!enabled){
+            if(existing==null)return false
+            s.cancel(CHANGE);return true
         }
+        if(existing!=null&&!existing.isPeriodic&&existing.isPersisted&&
+            existing.minLatencyMillis==CHANGE_DELAY&&existing.service==component)return false
+        check(s.schedule(JobInfo.Builder(CHANGE,component)
+            .setMinimumLatency(CHANGE_DELAY).setPersisted(true).build())==JobScheduler.RESULT_SUCCESS)
+        return true
+    }
+    fun changed(context:Context)=synchronized(scheduleLock){
+        if(!config(context).getBoolean("changes",false))return@synchronized
+        runCatching{syncChange(scheduler(context),ComponentName(context,BackupJob::class.java),true)}
+            .onFailure{
+                config(context).edit().putString("lastError","schedule_failed").apply()
+                runCatching{BackupNotices.failed(context)}
+            }
+        Unit
     }
     fun directory(context:Context)=File(context.filesDir,"backups").apply{mkdirs()}
     private val localName=Regex("[0-9]{13}-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.(json|dpb)")

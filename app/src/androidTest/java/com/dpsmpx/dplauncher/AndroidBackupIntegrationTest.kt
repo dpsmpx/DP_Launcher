@@ -42,6 +42,34 @@ class AndroidBackupIntegrationTest{
             if(old!=null)assertEquals(android.app.job.JobScheduler.RESULT_SUCCESS,scheduler.schedule(old))
         }
     }
+    @Test fun changeScheduleRepairsInvalidJobWithoutResettingValidWindow(){
+        org.junit.Assume.assumeTrue(InstrumentationRegistry.getArguments().getString("dpDisposable")=="true")
+        assertTrue(android.os.Build.HARDWARE in listOf("ranchu","goldfish")||
+            android.os.Build.FINGERPRINT.startsWith("generic"))
+        val ctx=InstrumentationRegistry.getInstrumentation().targetContext
+        val scheduler=ctx.getSystemService(android.app.job.JobScheduler::class.java)
+        val component=android.content.ComponentName(ctx,BackupJob::class.java)
+        val old=scheduler.getPendingJob(AutoBackup.CHANGE)
+        try{
+            scheduler.cancel(AutoBackup.CHANGE)
+            assertFalse(AutoBackup.syncChange(scheduler,component,false))
+            assertEquals(android.app.job.JobScheduler.RESULT_SUCCESS,scheduler.schedule(
+                android.app.job.JobInfo.Builder(AutoBackup.CHANGE,component).setMinimumLatency(120000L).build()))
+            assertTrue(AutoBackup.syncChange(scheduler,component,true))
+            val first=requireNotNull(scheduler.getPendingJob(AutoBackup.CHANGE))
+            assertTrue(first.isPersisted)
+            assertFalse(first.isPeriodic)
+            assertEquals(60000L,first.minLatencyMillis)
+            assertFalse(AutoBackup.syncChange(scheduler,component,true))
+            assertEquals(first,scheduler.getPendingJob(AutoBackup.CHANGE))
+            assertTrue(AutoBackup.syncChange(scheduler,component,false))
+            assertNull(scheduler.getPendingJob(AutoBackup.CHANGE))
+            assertFalse(AutoBackup.syncChange(scheduler,component,false))
+        }finally{
+            scheduler.cancel(AutoBackup.CHANGE)
+            if(old!=null)assertEquals(android.app.job.JobScheduler.RESULT_SUCCESS,scheduler.schedule(old))
+        }
+    }
     @Test fun keystoreRoundTripAndMissingKeyFailsClosed(){
         val ctx=InstrumentationRegistry.getInstrumentation().targetContext
         val alias="dp_qa_"+UUID.randomUUID()
