@@ -150,6 +150,42 @@ class WidgetBindingStateTest{
             }
         }
     }
+    @Test fun explicitPendingRepairPreservesActiveRecordsAndOtherPreferences(){
+        isolated{prefs,open->
+            val state=open()
+            assertTrue(state.begin(123,component));assertTrue(state.complete())
+            val before=prefs.getString("records",null)
+            check(prefs.edit().putInt("pending",123).putString("component",component.flattenToString())
+                .putInt("stage",1).putString("private_marker","keep").commit())
+            assertTrue(state.recordsReadable())
+            assertNull(state.cancellablePendingId())
+            assertTrue(state.discardUnverifiedPending())
+            assertFalse(state.hasPendingMetadata())
+            assertEquals(before,prefs.getString("records",null))
+            assertEquals("keep",prefs.getString("private_marker",null))
+            assertEquals(listOf(123),open().records().map{it.id})
+            assertFalse(state.discardUnverifiedPending())
+            assertTrue(state.begin(456,component))
+            // A well-formed pending ID must go through the ordinary host cancellation.
+            assertFalse(state.discardUnverifiedPending())
+            assertEquals(456,state.cancellablePendingId())
+        }
+    }
+    @Test fun repairRefusesCorruptActiveRecordsButCanClearMalformedPending(){
+        isolated{prefs,open->
+            val state=open()
+            check(prefs.edit().putString("records","broken").putString("pending","bad").commit())
+            val before=prefs.all
+            assertFalse(state.recordsReadable())
+            assertFalse(state.discardUnverifiedPending())
+            assertEquals(before,prefs.all)
+            check(prefs.edit().putString("records","[]").commit())
+            assertTrue(state.recordsReadable())
+            assertTrue(state.discardUnverifiedPending())
+            assertFalse(state.hasPendingMetadata())
+            assertEquals("[]",prefs.getString("records",null))
+        }
+    }
     @Test fun corruptRecordsCannotBeOverwritten(){
         isolated{prefs,open->
             assertTrue(prefs.edit().putString("records","not json").commit())

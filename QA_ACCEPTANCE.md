@@ -154,3 +154,5 @@ bdb034c: Android CI/Device QA SUCCESS on both APIs, 97 tests reported each, four
 9ae3c67: API35 full QA including reboot and debug upgrade SUCCESS, API26 ordinary instrumentation and crash probes passed but am start -W hung until cancelled. Added bounded non-waiting start with result marker, bounded ADB commands and polls; exact reboot gates remain. Also added initial widget draft validity and disabled accessibility checks. New CI pending.
 
 d89d641 Android CI success; Device QA still running when next increment prepared. Added widget metadata and stage/cancellation safety regressions; no new test results claimed.
+
+e517706: both APIs SUCCESS, 105 reported tests each, reboot, crash recovery and debug upgrade confirmed. Added explicit safe pending repair, active record readability gate and host ownership checks. Two additional state tests await CI; no claim of external provider acceptance.

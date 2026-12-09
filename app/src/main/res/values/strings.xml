@@ -191,6 +191,9 @@
     <string name="widget_add">Add a desktop widget</string>
     <string name="widget_none">No compatible widgets in the current profile.</string>
     <string name="widget_pending">A widget assignment is in progress. Cancel it?</string>
+    <string name="widget_records_damaged">Saved widget records cannot be read. They have been preserved. No new assignment or deletion is permitted until the records are recovered.</string>
+    <string name="widget_pending_damaged">The unfinished assignment is damaged or conflicts with an existing widget. Clear only its saved metadata? Existing widgets and unverified system bindings will not be deleted.</string>
+    <string name="widget_pending_reset">Clear unfinished assignment</string>
     <string name="widget_cancel">Cancel assignment</string>
     <string name="widget_remove">Remove widget</string>
     <string name="widget_remove_confirm">Remove this widget and its system binding?</string>

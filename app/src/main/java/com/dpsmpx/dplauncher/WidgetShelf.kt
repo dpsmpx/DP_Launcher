@@ -44,6 +44,7 @@ internal class WidgetBindingState(private val prefs:SharedPreferences){
         }
     }.getOrNull()
     fun records()=read().orEmpty()
+    fun recordsReadable()=read()!=null
     private val pendingKeys=setOf("pending","component","stage","pendingHalf")
     private data class Pending(val id:Int,val component:ComponentName,val stage:Int,val half:Boolean)
     private fun pendingState():Pending?{
@@ -105,6 +106,11 @@ internal class WidgetBindingState(private val prefs:SharedPreferences){
         return save(records+record,true)
     }
     fun clearPending()=prefs.edit().remove("pending").remove("component").remove("stage").remove("pendingHalf").commit()
+    /** Explicit repair only: never erase active records or authorize a host deletion. */
+    fun discardUnverifiedPending():Boolean{
+        if(!recordsReadable()||!hasPendingMetadata()||cancellablePendingId()!=null)return false
+        return clearPending()
+    }
     fun clearActive(id:Int):Boolean{
         val records=read() ?: return false
         if(records.none{it.id==id})return false
@@ -138,7 +144,10 @@ internal class WidgetShelf(private val activity:Activity){
     private val host by lazy{AppWidgetHost(activity,HOST_ID)}
     private var listening=false
     fun records()=state.records()
+    fun recordsReadable()=state.recordsReadable()
     fun hasPending()=state.hasPendingMetadata()
+    fun pendingNeedsRepair()=hasPending()&&recordsReadable()&&state.cancellablePendingId()==null
+    fun discardUnverifiedPending()=state.discardUnverifiedPending()
     fun hasWork()=records().isNotEmpty()||hasPending()
     fun pendingId()=state.pending()
     fun pendingRecord()=state.pendingRecord()
@@ -165,7 +174,7 @@ internal class WidgetShelf(private val activity:Activity){
         putInt(AppWidgetManager.OPTION_APPWIDGET_HOST_CATEGORY,AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN)
     }
     fun begin(info:AppWidgetProviderInfo,half:Boolean=false){
-        require(!hasPending()&&records().size<WidgetRecord.MAX_COUNT&&info.profile==Process.myUserHandle()&&
+        require(recordsReadable()&&!hasPending()&&records().size<WidgetRecord.MAX_COUNT&&info.profile==Process.myUserHandle()&&
             info.widgetCategory and AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN!=0)
         val id=host.allocateAppWidgetId()
         if(!state.begin(id,info.provider,half)){
@@ -191,13 +200,21 @@ internal class WidgetShelf(private val activity:Activity){
     }
     fun matchesRequest(code:Int)=hasPending()&&((code==BIND_REQUEST&&state.stage()==1)||(code==CONFIG_REQUEST&&state.stage()==2))
     fun commit()=pendingInfo()!=null&&state.complete()
-    fun cancelPending(){
-        val id=state.cancellablePendingId() ?: return
-        if(runCatching{host.deleteAppWidgetId(id)}.isSuccess)state.clearPending()
+    private fun ownedIds():Set<Int>?=runCatching{host.appWidgetIds.toSet()}.getOrNull()
+    fun cancelPending():Boolean{
+        val id=state.cancellablePendingId() ?: return false
+        val owned=ownedIds() ?: return false
+        // An already removed ID requires no system deletion. Never delete
+        // an ID belonging to a different host.
+        if(id in owned&&runCatching{host.deleteAppWidgetId(id)}.isFailure)return false
+        val ok=state.clearPending()
+        if(ok&&!hasWork())stop()
+        return ok
     }
     fun remove(id:Int):Boolean{
         if(records().none{it.id==id})return false
-        if(runCatching{host.deleteAppWidgetId(id)}.isFailure)return false
+        val owned=ownedIds() ?: return false
+        if(id in owned&&runCatching{host.deleteAppWidgetId(id)}.isFailure)return false
         val ok=state.clearActive(id)
         if(!hasWork())stop()
         return ok

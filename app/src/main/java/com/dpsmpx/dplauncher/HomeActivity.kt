@@ -1599,9 +1599,22 @@ class HomeActivity : Activity() {
     }
     private fun widgetMenu(){
         if(workspace.locked){documentMessage(R.string.backup_locked);return}
+        if(!widgetShelf.recordsReadable()){
+            AlertDialog.Builder(this).setTitle(R.string.widgets)
+                .setMessage(R.string.widget_records_damaged)
+                .setPositiveButton(android.R.string.ok,null).show()
+            return
+        }
         if(widgetShelf.hasPending()){
-            AlertDialog.Builder(this).setMessage(R.string.widget_pending)
-                .setPositiveButton(R.string.widget_cancel){_,_->if(!workspace.locked)widgetShelf.cancelPending()}
+            val repair=widgetShelf.pendingNeedsRepair()
+            AlertDialog.Builder(this).setTitle(R.string.widgets)
+                .setMessage(if(repair)R.string.widget_pending_damaged else R.string.widget_pending)
+                .setPositiveButton(if(repair)R.string.widget_pending_reset else R.string.widget_cancel){_,_->
+                    if(!workspace.locked){
+                        val ok=if(repair)widgetShelf.discardUnverifiedPending() else widgetShelf.cancelPending()
+                        if(ok)widgetMenu() else documentMessage(R.string.widget_failed)
+                    }
+                }
                 .setNegativeButton(android.R.string.cancel,null).show()
             return
         }

@@ -191,6 +191,9 @@
     <string name="widget_add">Добавить виджет</string>
     <string name="widget_none">В текущем профиле нет совместимых виджетов.</string>
     <string name="widget_pending">Назначение виджета не завершено. Отменить?</string>
+    <string name="widget_records_damaged">Не удалось прочитать сохранённые записи виджетов. Они сохранены без изменений. Назначение и удаление недоступны до восстановления записей.</string>
+    <string name="widget_pending_damaged">Незавершённое назначение повреждено или конфликтует с существующим виджетом. Очистить только его метаданные? Существующие виджеты и непроверенные системные привязки не будут удалены.</string>
+    <string name="widget_pending_reset">Очистить незавершённое назначение</string>
     <string name="widget_cancel">Отменить назначение</string>
     <string name="widget_remove">Удалить виджет</string>
     <string name="widget_remove_confirm">Удалить виджет и его системную привязку?</string>
