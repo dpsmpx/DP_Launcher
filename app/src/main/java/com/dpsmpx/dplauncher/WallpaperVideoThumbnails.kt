@@ -19,7 +19,8 @@ import java.util.concurrent.Executors
 
 /** Decode only attached rows, off the UI thread, with bounded memory and stale-row guards. */
 internal class WallpaperVideoThumbnails(
-    private val context:Context,private val ids:List<String>,private val labels:List<String>
+    private val context:Context,private val ids:List<String>,private val labels:List<String>,
+    private val thumbnail:(String)->Bitmap?={id->decode(VideoWallpaperStore.file(context,id))}
 ):BaseAdapter(){
     private val worker=Executors.newSingleThreadExecutor()
     private val main=Handler(Looper.getMainLooper())
@@ -27,6 +28,7 @@ internal class WallpaperVideoThumbnails(
         override fun sizeOf(key:String,value:Bitmap)=value.allocationByteCount
     }
     private var closed=false
+    private val failed=hashSetOf<String>()
     private val pending=hashMapOf<String,MutableList<ImageView>>()
     private fun dp(value:Int)=(value*context.resources.displayMetrics.density+.5f).toInt()
     override fun getCount()=ids.size
@@ -50,20 +52,20 @@ internal class WallpaperVideoThumbnails(
         val id=ids[position]
         image.tag=id
         image.setImageBitmap(cache.get(id))
-        if(!closed&&cache.get(id)==null){
+        if(!closed&&id !in failed&&cache.get(id)==null){
             val waiters=pending[id]
             if(waiters!=null)waiters.add(image)
             else{
                 pending[id]=mutableListOf(image)
                 worker.execute{
-                    val bitmap=decode(VideoWallpaperStore.file(context,id))
+                    val bitmap=runCatching{thumbnail(id)}.getOrNull()
                     main.post{
                         val targets=pending.remove(id).orEmpty()
                         if(closed){bitmap?.recycle();return@post}
                         if(bitmap!=null){
                             cache.put(id,bitmap)
                             targets.filter{it.tag==id}.forEach{it.setImageBitmap(bitmap)}
-                        }
+                        }else failed.add(id)
                     }
                 }
             }
@@ -71,7 +73,7 @@ internal class WallpaperVideoThumbnails(
         return row
     }
     fun close(){
-        closed=true;pending.clear();worker.shutdownNow();cache.evictAll()
+        closed=true;pending.clear();failed.clear();worker.shutdownNow();cache.evictAll()
     }
     companion object{
         internal fun decode(file:File):Bitmap?{

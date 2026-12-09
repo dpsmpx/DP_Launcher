@@ -166,10 +166,17 @@ class NavigationServiceTest{
             val left=zones[NavEdge.LEFT] ?: return false
             val right=zones[NavEdge.RIGHT] ?: return false
             val bottom=zones[NavEdge.BOTTOM] ?: return false
+            val visible=Rect()
+            probe.window.decorView.getWindowVisibleDisplayFrame(visible)
+            val keyboard=imeVisible(probe)
+            val bottomPositionValid=bottom.centerY()>size.y/2||
+                (keyboard&&android.os.Build.VERSION.SDK_INT<30&&visible.height()>0&&
+                    bottom.bottom<=visible.bottom+8*probe.resources.displayMetrics.density&&
+                    kotlin.math.abs(bottom.bottom-visible.bottom)<=48*probe.resources.displayMetrics.density)
             return NavigationGestureService.active&&zones.values.all{
                 it.width()>0&&it.height()>0&&it.left>=0&&it.top>=0&&it.right<=size.x&&it.bottom<=size.y
             }&&left.centerX()<size.x/2&&right.centerX()>size.x/2&&
-                bottom.centerY()>size.y/2&&bottom.left<size.x/2&&bottom.right>size.x/2
+                bottomPositionValid&&bottom.left<size.x/2&&bottom.right>size.x/2
         }
         fun swipe(edge:NavEdge,hold:Boolean=false,tap:Boolean=false,cancel:Boolean=false,aboveIme:Boolean=false){
             var bounds:Rect?=null
@@ -360,6 +367,9 @@ class NavigationServiceTest{
             if(needsSecond)rotatedBack()
             waitFor("Right-edge Back must work after rotation"){NavigationProbeActivity.instance==null}
             launchProbe()
+            waitFor("Bottom zone returns to the lower display after IME closes"){
+                NavigationProbeActivity.instance?.let{!imeVisible(it)&&zonesFitDisplay(it)}==true
+            }
             var sequence=0L
             inst.runOnMainSync{sequence=NavigationGestureService.actionSequence}
             swipe(NavEdge.BOTTOM)

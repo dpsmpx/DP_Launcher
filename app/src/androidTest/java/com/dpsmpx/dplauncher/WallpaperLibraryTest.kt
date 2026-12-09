@@ -10,6 +10,21 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class WallpaperLibraryTest{
+    @Test fun scriptThumbnailIsStaticAndBounded(){
+        val context=InstrumentationRegistry.getInstrumentation().targetContext
+        val library=WallpaperLibrary(context)
+        val item=library.saveScript(null,"QA thumbnail","DPW 1\nbackground #FF0000 #FF0000")
+        try{
+            val bitmap=requireNotNull(WallpaperScriptThumbnails.render(context,item))
+            try{
+                assertEquals(120,bitmap.width);assertEquals(160,bitmap.height)
+                val color=bitmap.getPixel(60,80)
+                assertTrue(android.graphics.Color.red(color)>200)
+                assertTrue(android.graphics.Color.green(color)<30)
+            }finally{bitmap.recycle()}
+        }finally{library.deleteScript(item.id)}
+    }
+
     @Test fun archiveV2ImagesMergeAndMalformedEntryRollsBack(){
         val context=InstrumentationRegistry.getInstrumentation().targetContext
         val library=WallpaperLibrary(context)

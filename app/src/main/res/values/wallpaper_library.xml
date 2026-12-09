@@ -23,4 +23,6 @@
     <string name="wallpaper_library_export_notice">The unencrypted ZIP contains saved scripts, their images and prepared MP4 files. Active wallpaper settings and GIF use the separate media archive.</string>
     <string name="wallpaper_library_import_notice">Import adds new copies to the library without replacing existing materials or activating wallpapers.</string>
     <string name="wallpaper_library_imported">Imported scripts: %1$d · videos: %2$d</string>
+    <string name="wallpaper_library_manager">Wallpaper library</string>
+    <string name="wallpaper_library_manager_summary">Script: %1$s\nVideo: %2$s\nScripts: %3$d · videos: %4$d · %5$s</string>
 </resources>
