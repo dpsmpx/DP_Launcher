@@ -136,6 +136,9 @@
 <string name="update_releases">Открыть GitHub Releases</string>
 <string name="update_busy">Проверка или загрузка обновления…</string>
 <string name="update_none">Совместимых новых версий нет</string>
+<string name="update_partial_none">Часть данных релизов не удалось проверить. Обновление не подтверждено; повторите проверку позже.</string>
+<string name="update_partial_available">Часть релизов не удалось проверить. Это обновление найдено, но может существовать более новая версия.</string>
+<string name="update_channel_changed">Канал обновлений изменился. Повторите проверку.</string>
 <string name="update_available">Доступно обновление</string>
 <string name="update_summary">Версия %1$s (код %2$d), %3$.1f МиБ. APK будет проверен перед установкой.</string>
 <string name="update_download">Загрузить</string>

@@ -136,6 +136,9 @@
 <string name="update_releases">Open GitHub Releases</string>
 <string name="update_busy">Checking or downloading update…</string>
 <string name="update_none">No compatible newer release found</string>
+<string name="update_partial_none">Some release metadata could not be verified. No update could be confirmed; retry later.</string>
+<string name="update_partial_available">Some releases could not be checked. This update was found, but a newer release may exist.</string>
+<string name="update_channel_changed">Update channel changed. Check again.</string>
 <string name="update_available">Update available</string>
 <string name="update_summary">Version %1$s (code %2$d), %3$.1f MiB. APK will be verified before installation.</string>
 <string name="update_download">Download</string>

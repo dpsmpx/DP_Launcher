@@ -15,6 +15,7 @@ import java.util.Locale
 
 class ReleaseUpdates(private val context:Context){
     data class Candidate(val tag:String,val version:String,val code:Long,val size:Long,val digest:String,val url:String,val prerelease:Boolean)
+    data class CheckResult(val candidate:Candidate?,val incomplete:Boolean)
     private val prefs=context.getSharedPreferences("updates",Context.MODE_PRIVATE)
     private val api="https://api.github.com/repos/"+UpdatePolicy.REPO+"/releases"
     private fun hex(bytes:ByteArray)=bytes.joinToString(""){String.format(Locale.ROOT,"%02x",it.toInt() and 255)}
@@ -77,32 +78,62 @@ class ReleaseUpdates(private val context:Context){
             }
         }
     }
-    fun findUpdate(pre:Boolean):Candidate?{
+    fun findUpdate(pre:Boolean):CheckResult{
         val code=PlatformPackage.versionCode(installed())
+        val result=scanReleases(releases(pre),pre,code){url->request(url){body(it,32768)}}
+        // A partial scan is not evidence that the latest release was checked.
+        if(!result.incomplete)prefs.edit().putLong("lastCheck",System.currentTimeMillis()).apply()
+        return result
+    }
+    /** Keep release parsing independent of live network I/O for deterministic QA. */
+    internal fun scanReleases(items:List<JSONObject>,pre:Boolean,installedCode:Long,
+        readMetadata:(String)->String):CheckResult{
         val candidates=mutableListOf<Candidate>()
-        for(r in releases(pre)){
-            if(r.optBoolean("draft")||(!pre&&r.optBoolean("prerelease")))continue
-            val tag=r.optString("tag_name")
+        var incomplete=false
+        for(r in items){
+            if(Thread.currentThread().isInterrupted)throw InterruptedException()
+            if(r.opt("draft")==true)continue
+            val tag=r.opt("tag_name") as? String ?: continue
             if(!UpdatePolicy.validTag(tag))continue
+            val draft=r.opt("draft") as? Boolean
+            val prerelease=r.opt("prerelease") as? Boolean
+            if(draft==null||prerelease==null){incomplete=true;continue}
+            // A development tag must never leak into the stable channel.
+            if(!pre&&(prerelease||tag.contains("-dev.")))continue
             val assets=r.optJSONArray("assets") ?: continue
-            fun asset(name:String):JSONObject?=(0 until assets.length()).map{assets.getJSONObject(it)}.singleOrNull{it.optString("name")==name}
-            val meta=asset(UpdatePolicy.META) ?: continue
-            val apk=asset(UpdatePolicy.APK) ?: continue
-            val mu=meta.optString("browser_download_url");val au=apk.optString("browser_download_url")
-            if(!UpdatePolicy.validAsset(mu,tag,UpdatePolicy.META)||!UpdatePolicy.validAsset(au,tag,UpdatePolicy.APK))continue
-            val raw=request(mu){body(it,32768)}
-            val m=runCatching{JSONObject(raw)}.getOrNull() ?: continue
-            val version=m.opt("versionName") as? String ?: continue
-            val remote=UpdatePolicy.integer(m.opt("versionCode")) ?: continue
-            val size=UpdatePolicy.integer(m.opt("size")) ?: continue
-            val digest=m.opt("sha256") as? String ?: continue
-            if(UpdatePolicy.integer(m.opt("schema"))!=1L||m.opt("package")!=context.packageName||m.opt("tag")!=tag||
-                m.opt("apk")!=UpdatePolicy.APK||UpdatePolicy.integer(apk.opt("size"))!=size||
-                !UpdatePolicy.validCandidate(tag,version,remote,size,digest,au,code))continue
-            candidates.add(Candidate(tag,version,remote,size,digest,au,r.optBoolean("prerelease")))
+            val entries=(0 until assets.length()).mapNotNull{assets.optJSONObject(it)}
+            val metas=entries.filter{it.opt("name")==UpdatePolicy.META}
+            val apks=entries.filter{it.opt("name")==UpdatePolicy.APK}
+            if(metas.isEmpty()&&apks.isEmpty())continue // source-only release
+            if(metas.size!=1||apks.size!=1){incomplete=true;continue}
+            val meta=metas.single();val apk=apks.single()
+            val mu=meta.opt("browser_download_url") as? String
+            val au=apk.opt("browser_download_url") as? String
+            if(mu==null||au==null||!UpdatePolicy.validAsset(mu,tag,UpdatePolicy.META)||
+                !UpdatePolicy.validAsset(au,tag,UpdatePolicy.APK)){incomplete=true;continue}
+            try{
+                val m=JSONObject(readMetadata(mu))
+                if(Thread.currentThread().isInterrupted)throw InterruptedException()
+                val version=m.get("versionName") as? String ?: error("Invalid version")
+                val remote=UpdatePolicy.integer(m.opt("versionCode")) ?: error("Invalid code")
+                val size=UpdatePolicy.integer(m.opt("size")) ?: error("Invalid size")
+                val digest=m.get("sha256") as? String ?: error("Invalid digest")
+                // Validate identity even for installed/older releases; never accept
+                // malformed metadata as evidence of a complete scan.
+                require(UpdatePolicy.integer(m.opt("schema"))==1L&&m.opt("package")==context.packageName&&
+                    m.opt("tag")==tag&&m.opt("apk")==UpdatePolicy.APK&&UpdatePolicy.integer(apk.opt("size"))==size&&
+                    UpdatePolicy.validCandidate(tag,version,remote,size,digest,au,0))
+                if(UpdatePolicy.newer(remote,installedCode))
+                    candidates.add(Candidate(tag,version,remote,size,digest,au,prerelease))
+            }catch(e:Exception){
+                if(e is InterruptedException||Thread.currentThread().isInterrupted)throw e
+                incomplete=true
+            }
         }
-        prefs.edit().putLong("lastCheck",System.currentTimeMillis()).apply()
-        return candidates.maxByOrNull{it.code}
+        // Never choose between different APKs sharing the highest versionCode.
+        val highest=candidates.maxOfOrNull{it.code}
+        val best=candidates.filter{it.code==highest}.distinct()
+        return CheckResult(best.singleOrNull(),incomplete||best.size>1)
     }
     private fun verify(candidate:Candidate,file:File){
         val actual=installed()

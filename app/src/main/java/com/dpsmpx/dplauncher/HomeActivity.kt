@@ -1583,11 +1583,20 @@ class HomeActivity : Activity() {
             runOnUiThread{
                 updateBusy=false
                 if(isDestroyed||isFinishing||!updateResumed)return@runOnUiThread
-                result.onSuccess{candidate->
-                    if(candidate==null){if(manual)documentMessage(R.string.update_none)}
-                    else if(manual||updatePrefs.getBoolean("auto",false)){
+                // The selected channel may change while the network check runs.
+                if(pre!=updatePrefs.getBoolean("pre",false)){
+                    if(manual)documentMessage(R.string.update_channel_changed)
+                    return@runOnUiThread
+                }
+                result.onSuccess{scan->
+                    val candidate=scan.candidate
+                    if(candidate==null){
+                        if(manual)documentMessage(if(scan.incomplete)R.string.update_partial_none else R.string.update_none)
+                    }else if(manual||updatePrefs.getBoolean("auto",false)){
+                        val message=getString(R.string.update_summary,candidate.version,candidate.code,candidate.size/1048576.0)+
+                            if(scan.incomplete)"\n\n"+getString(R.string.update_partial_available) else ""
                         AlertDialog.Builder(this).setTitle(R.string.update_available)
-                            .setMessage(getString(R.string.update_summary,candidate.version,candidate.code,candidate.size/1048576.0))
+                            .setMessage(message)
                             .setPositiveButton(R.string.update_download){_,_->downloadUpdate(candidate)}
                             .setNegativeButton(android.R.string.cancel,null).show()
                     }
