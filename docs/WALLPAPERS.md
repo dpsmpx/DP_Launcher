@@ -40,3 +40,5 @@ Library ZIP schema 2 now stores per-script image slots under validated manifest 
 Wallpaper settings now include a unified library overview showing active script/video, counts and video storage. It opens existing management lists, combined preview and archive operations. Script rows render static 120×160 thumbnails off the UI thread, using only their own image slots and no private live data. Existing video list uses the same bounded row-cache mechanism.
 
 Regression acceptance now includes actual export/import of a script with image and MP4, recovery of unfinished imports, and real debug-signed APK replacement preserving library metadata and media bytes. Script duplication/legacy capture stages images before publishing the entry. Rendering reads active image namespace without acquiring the archive streaming lock.
+
+On e234de3 the debug APK upgrade 54→55 and full Device QA succeeded on API 26 and 35. This confirms automated byte-for-byte retention of named DPW, images and MP4 across package replacement, not physical-device or production-signed acceptance. See PHYSICAL_QA P17–P23.

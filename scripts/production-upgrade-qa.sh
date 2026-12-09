@@ -6,6 +6,11 @@ previous="${1:?previous release directory}"
 candidate="${2:?candidate directory}"
 pkg=com.dpsmpx.dplauncher
 out=app/build/reports/production-upgrade
+case "${DP_UPGRADE_BASELINE:-stable}" in
+    stable) ;;
+    prerelease) out="$out/prerelease" ;;
+    *) echo "Unsupported baseline" >&2; exit 2 ;;
+esac
 mkdir -p "$out"
 sdk="${ANDROID_SDK_ROOT:-${ANDROID_HOME:?SDK missing}}"
 tools="$sdk/build-tools/36.0.0"

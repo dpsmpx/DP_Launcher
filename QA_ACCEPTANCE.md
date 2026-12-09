@@ -1,6 +1,6 @@
 # План развития DP Launcher
 
-Состояние исходников: 0.1.1 (системные жесты, проверка на реальных устройствах ожидается). Полная историческая последовательность инкрементов находится в [архиве разработки](docs/history/IMPLEMENTATION_LEDGER.md); исходные согласованные требования — в [ТЗ](RESEARCH_AND_REQUIREMENTS.md).
+Состояние исходников: 0.1.2-dev.55 (подписанный кандидат готовится, физическая проверка ожидается). Полная историческая последовательность инкрементов находится в [архиве разработки](docs/history/IMPLEMENTATION_LEDGER.md); исходные согласованные требования — в [ТЗ](RESEARCH_AND_REQUIREMENTS.md).
 
 ## Реализовано в исходниках
 
@@ -11,8 +11,8 @@
 | Копии, парольная защита, SAF, восстановление, инвентарь | Реализовано; реальные провайдеры/Doze подлежат проверке |
 | Темы, док, badges, доступные профили, icon packs, значки | Реализовано с системными ограничениями |
 | Виджеты | Реализовано: до четырёх, shelf и fixed/scroll grid, интерактивное редактирование, независимые размеры; физическая приёмка остаётся |
-| DPW 1, Matrix, цвет, GIF, MP4, конвертация, архив медиа | Реализовано в заявленных границах; проверка энергопотребления/кодеков |
-| Обновления | Реализован проверяемый канал GitHub; debug-signed upgrade 53→54 подтверждён на API 26/35, production-signed upgrade отдельно |
+| DPW 1, Matrix, цвет, GIF, MP4, конвертация, архив медиа | Композиция видео+DPW, библиотека v2, индивидуальные ресурсы и миниатюры прошли Device QA на API 26/35; физическая приёмка отдельно |
+| Обновления | Реализован проверяемый канал GitHub; debug-signed upgrade 54→55 с библиотекой подтверждён на API 26/35, production-signed upgrade отдельно |
 
 ## Остаточные задачи (аудит исходного ТЗ и приёмки)
  
@@ -116,3 +116,15 @@ CI №104 / QA №86 success, Signed Android release №101 success (signed и p
 ## Композиция видео + DPW и Matrix + данные
 
 Предыдущий [Android CI](https://github.com/dpsmpx/DP_Launcher/actions/runs/48181707523) success; [Device QA](https://github.com/dpsmpx/DP_Launcher/actions/runs/48181707566) API35 success, API26 failure `Rotated right-edge swipe must dispatch accepted BACK`. Для rotated test используется верхняя часть боковой зоны и IME_FLAG_NO_EXTRACT_UI в debug probe, чтобы не начинать свайп внутри landscape IME; accepted BACK по-прежнему обязателен. Это гипотеза, не подтверждённое исправление. Новый functional block: video tint default 0, отдельный portable setting; композиция video/tint/transparent DPW/icons; preview и сохранение DPW не удаляют video; Matrix + data preset с time_seconds, date, battery, charging, notification_count, notifications и next_alarm. Android renderer test проверяет неизменность пикселей базы и отрисовку фигуры при overlay; JVM проверяет layout и parse preset. Next alarm связан с clock consent и сигналом AlarmManager, notification private only HOME. Системное видео вне HOME остаётся самостоятельным system wallpaper; совместное воспроизведение только внутри лаунчера. Новый CI и физическая проверка композиции, цвета, будильника, производительности ожидаются.
+
+## Приёмка библиотеки обоев 0.1.2
+
+| Критерий | Автоматическая проверка e234de3 | Физическая проверка |
+|---|---|---|
+| Вся Device QA, API 26/35 | SUCCESS, 94 теста на каждой платформе (включая предусмотренные пропуски) | Не выполнена |
+| Реальное обновление APK 54→55, debug signer | SUCCESS на обоих API; библиотека, байты PNG/MP4, Workspace, UI, Keystore | Не выполнена для production |
+| ZIP v2 roundtrip, откат, staged recovery, v1 import | SUCCESS | Не выполнена с реальным SAF |
+| Миниатюры, независимые слоты, navigation rotation | SUCCESS | HyperOS и сторонние кодеки не проверены |
+| Signed candidate 0.1.2-dev.55 | Запрошен; не опубликован | Не выполнена |
+
+Подробные ручные критерии P17–P23: [PHYSICAL_QA](docs/PHYSICAL_QA.md).

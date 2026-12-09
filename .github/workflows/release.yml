@@ -160,6 +160,15 @@ jobs:
           mkdir -p previous
           gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir previous --pattern dp-launcher.apk --pattern dp-launcher.apk.sha256 --pattern update.json
           printf '%s\n' "$tag" > previous/tag.txt
+          # 0.1.2 must also upgrade the actual public 0.1.1 prerelease.
+          # Keep stable evidence as the publication anchor; do not overwrite it.
+          prerelease_tag=v0.1.1
+          if [[ "$tag" != "$prerelease_tag" ]]; then
+            gh api "repos/$GITHUB_REPOSITORY/releases/tags/$prerelease_tag" --jq 'select(.draft==false) | .tag_name' | grep -Fxq "$prerelease_tag"
+            mkdir -p previous-prerelease
+            gh release download "$prerelease_tag" --repo "$GITHUB_REPOSITORY" --dir previous-prerelease --pattern dp-launcher.apk --pattern dp-launcher.apk.sha256 --pattern update.json
+            printf '%s\n' "$prerelease_tag" > previous-prerelease/tag.txt
+          fi
       - name: Prepare Build Tools and KVM
         shell: bash
         run: |
@@ -183,7 +192,14 @@ jobs:
           arch: x86_64
           target: google_apis
           disable-animations: true
-          script: DP_DISPOSABLE_EMULATOR=true DP_RELEASE_SHA=${{ github.event.workflow_run.head_sha || github.sha }} bash scripts/production-upgrade-qa.sh previous candidate
+          script: |
+            export DP_DISPOSABLE_EMULATOR=true
+            export DP_RELEASE_SHA=${{ github.event.workflow_run.head_sha || github.sha }}
+            bash scripts/production-upgrade-qa.sh previous candidate
+            if [ -f previous-prerelease/tag.txt ]; then
+              adb uninstall com.dpsmpx.dplauncher
+              DP_UPGRADE_BASELINE=prerelease bash scripts/production-upgrade-qa.sh previous-prerelease candidate
+            fi
       - name: Upload production upgrade diagnostics
         if: always()
         uses: actions/upload-artifact@v4

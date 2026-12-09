@@ -1,6 +1,6 @@
 # План развития DP Launcher
 
-Состояние исходников: 0.1.2-dev.54 (стабилизация после публичного prerelease 0.1.1). Полная историческая последовательность инкрементов находится в [архиве разработки](docs/history/IMPLEMENTATION_LEDGER.md); исходные согласованные требования — в [ТЗ](RESEARCH_AND_REQUIREMENTS.md).
+Состояние исходников: 0.1.2-dev.55 (стабилизация после публичного prerelease 0.1.1). Полная историческая последовательность инкрементов находится в [архиве разработки](docs/history/IMPLEMENTATION_LEDGER.md); исходные согласованные требования — в [ТЗ](RESEARCH_AND_REQUIREMENTS.md).
 
 ## Реализовано в исходниках
 
@@ -11,8 +11,8 @@
 | Копии, парольная защита, SAF, восстановление, инвентарь | Реализовано; реальные провайдеры/Doze подлежат проверке |
 | Темы, док, badges, доступные профили, icon packs, значки | Реализовано с системными ограничениями |
 | Виджеты | Реализовано: до четырёх, shelf и fixed/scroll grid, интерактивное редактирование, независимые размеры; физическая приёмка остаётся |
-| DPW 1, Matrix, цвет, GIF, MP4, конвертация, архив медиа | Реализовано в заявленных границах; проверка энергопотребления/кодеков |
-| Обновления | Реализован проверяемый канал GitHub; debug-signed upgrade 53→54 подтверждён на API 26/35, production-signed upgrade отдельно |
+| DPW 1, Matrix, цвет, GIF, MP4, конвертация, архив медиа | Библиотека v2, композиция видео+DPW, Matrix + данные, индивидуальные изображения и миниатюры реализованы; Android QA зелёный, физическая проверка энергопотребления/кодеков остаётся |
+| Обновления | Реализован проверяемый канал GitHub; debug-signed upgrade 54→55 с библиотекой подтверждён на API 26/35, production-signed upgrade отдельно |
 
 ## Остаточные задачи (аудит исходного ТЗ и приёмки)
  
@@ -131,3 +131,5 @@ CI 667b0c2: Android CI and API35 QA success, API26 failed rotated geometry readi
 CI 879ae34: Android CI and API35 QA success, API26 failed rotation geometry check. Logged actual bottom bounds (230,88)-(410,116) on 640x320 with IME open; allow legacy IME-resized bottom near visible frame bottom, retain full lower-display requirement once IME closes and all accepted gesture assertions. Add static local-only script thumbnails, bounded shared row cache and failed-decode guard; unified library overview with active selections, counts, storage, links to script/video actions, combined preview and archive import/export. New CI pending.
 
 CI f82e7a8: Android CI and full Device QA API26/API35 success (48195667988/48195667987). Acceptance hardening: real APK replacement probe verifies saved script ID/name/source, image bytes, video ID/name/bytes; actual schema2 export/import round trip validates original materials and unchanged selection; staged crash recovery verifies no collateral deletion. Duplicate and legacy capture stage image bytes before publishing metadata, using existing pending journal. Render image namespace lookup no longer waits for archive streaming lock; archive verifies exported video byte count. New CI pending; physical device and production-signed upgrade acceptance remain open.
+
+CI e234de3: Android CI 48197202037 and Device QA 48197202114 success on API 26/35; 94 tests reported each, real debug APK replacement 54→55 verifies workspace, settings, wallpaper library and Android Keystore. Library development block complete in source and emulator acceptance. Prepare signed candidate 0.1.2-dev.55 (versionCode 55), no publication marker. Production gate retains stable v0.1.0 evidence and additionally installs/updates public v0.1.1 on each disposable emulator with separate diagnostics. Updated acceptance matrix, README and P17–P23 physical checks; no physical/production result claimed yet. Candidate CI pending.
