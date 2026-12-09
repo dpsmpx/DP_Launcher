@@ -159,11 +159,12 @@ class HomeGestureTest{
                 if(ready)break
                 SystemClock.sleep(50)
             }
+            var originalCreations=0
             inst.runOnMainSync{
                 val v=requireNotNull(player);val scene=requireNotNull(script)
                 assertEquals(1f,v.alpha,0f)
                 val g=requireNotNull(grid);val item=requireNotNull(cell)
-                val creations=v.playerCreations
+                val creations=v.playerCreations;originalCreations=creations
                 assertTrue(creations>0)
                 val slot=g.getPositionForView(item)
                 assertTrue(slot>=0)
@@ -177,6 +178,43 @@ class HomeGestureTest{
                 assertSame(scene,find(home.window.decorView,DpWallpaperView::class.java))
                 assertEquals(creations,v.playerCreations)
                 assertEquals(1f,v.alpha,0f)
+                assertTrue(v.hasCurrentFrame)
+                v.setHomeVisible(false)
+                assertTrue(v.hasDecoder)
+                v.setHomeVisible(true)
+                assertEquals(originalCreations,v.playerCreations)
+                v.setHomeVisible(false)
+            }
+            // Exercise the real idle timeout without blocking the UI thread.
+            val releaseDeadline=SystemClock.uptimeMillis()+12000L
+            var released=false
+            while(SystemClock.uptimeMillis()<releaseDeadline){
+                inst.runOnMainSync{released=!requireNotNull(player).hasDecoder}
+                if(released)break
+                SystemClock.sleep(100)
+            }
+            assertTrue("Covered video must release its decoder",released)
+            inst.runOnMainSync{
+                val v=requireNotNull(player)
+                assertTrue(v.isAttachedToWindow);assertFalse(v.hasCurrentFrame)
+                v.setHomeVisible(true)
+            }
+            val resumeDeadline=SystemClock.uptimeMillis()+12000L
+            var resumed=false
+            while(SystemClock.uptimeMillis()<resumeDeadline){
+                inst.runOnMainSync{
+                    val v=requireNotNull(player)
+                    resumed=v.hasDecoder&&v.hasCurrentFrame&&v.alpha==1f
+                }
+                if(resumed)break
+                SystemClock.sleep(100)
+            }
+            assertTrue("Released decoder must render again",resumed)
+            inst.runOnMainSync{
+                val v=requireNotNull(player)
+                assertEquals(originalCreations+1,v.playerCreations)
+                assertSame(v,find(home.window.decorView,VideoWallpaperView::class.java))
+                assertSame(script,find(home.window.decorView,DpWallpaperView::class.java))
             }
         }finally{
             inst.runOnMainSync{activity?.finish()}

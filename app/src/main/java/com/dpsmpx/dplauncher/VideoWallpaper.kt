@@ -106,7 +106,13 @@ internal class VideoWallpaperView(
     // A retained TextureView frame is not proof that the new decoder rendered.
     private var currentFrame=false
     private val releaseHandler=android.os.Handler(android.os.Looper.getMainLooper())
-    private val idleRelease=Runnable{if(!allowed())stop(remember=!preview,keepFrame=isAvailable)}
+    private var idleReleaseScheduled=false
+    private val idleRelease=Runnable{
+        idleReleaseScheduled=false
+        if(!allowed())stop(remember=!preview,keepFrame=isAvailable)
+    }
+    internal val hasDecoder:Boolean get()=player!=null
+    internal val hasCurrentFrame:Boolean get()=currentFrame
     internal var playerCreations=0
         private set
     internal fun setHomeVisible(visible:Boolean){
@@ -137,7 +143,6 @@ internal class VideoWallpaperView(
             isAvailable,power.isInteractive,power.isPowerSaveMode,!preview&&config.still,if(preview)100 else config.speed)
     }
     private fun refresh(){
-        releaseHandler.removeCallbacks(idleRelease)
         if(!allowed()){
             val config=DpWallpaperSettings.read(context)
             val sameSource=VideoWallpaperStore.selected(context)?.let{VideoWallpaperStore.file(context,it)==source}==true
@@ -148,10 +153,14 @@ internal class VideoWallpaperView(
                 }
                 playing=false
                 cancelTimeout()
-                releaseHandler.postDelayed(idleRelease,8000)
+                if(player!=null&&!idleReleaseScheduled){
+                    idleReleaseScheduled=true
+                    releaseHandler.postDelayed(idleRelease,8000)
+                }
             }else stop(remember=!preview&&sameSource,keepFrame=!preview&&sameSource&&isAvailable)
             failed=false;return
         }
+        cancelIdleRelease()
         if(failed)return
         player?.let{
             if(!prepared||seeking||!currentFrame)armTimeout(it)
@@ -215,8 +224,11 @@ internal class VideoWallpaperView(
     }
     private fun cancelTimeout(){timeout?.let{releaseHandler.removeCallbacks(it)};timeout=null}
     private fun fail(){failed=true;val hadPlayer=player!=null;stop();if(!hadPlayer)state(false)}
+    private fun cancelIdleRelease(){
+        releaseHandler.removeCallbacks(idleRelease);idleReleaseScheduled=false
+    }
     private fun stop(remember:Boolean=false,keepFrame:Boolean=false){
-        cancelTimeout();releaseHandler.removeCallbacks(idleRelease)
+        cancelTimeout();cancelIdleRelease()
         val old=player
         if(remember&&prepared&&!seeking&&old!=null)runCatching{resumeMs=old.currentPosition.coerceAtLeast(0)}
         if(!remember)resumeMs=0

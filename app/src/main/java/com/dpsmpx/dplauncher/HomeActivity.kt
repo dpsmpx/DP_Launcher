@@ -211,6 +211,7 @@ class HomeActivity : Activity() {
     private var settingsBody:LinearLayout?=null
     private var rootCapacity=Int.MAX_VALUE
     private val iconCache=LruCache<String,Drawable.ConstantState>(192)
+    private val pinnedIconCache=LruCache<String,Drawable.ConstantState>(64)
     private var iconPack:IconPack?=null
     private var loadedIconPackId=""
     private var individualIcons=emptyMap<String,IconOverride>()
@@ -305,6 +306,11 @@ class HomeActivity : Activity() {
     private fun geometry(cell:Int=cellDp()):Pair<Int,Int> = gridMetrics(cell).let{it.columns to it.capacity}
     private fun capacityFor(folder:String)=if(folder==Workspace.ROOT)rootCapacity else Int.MAX_VALUE
     private val callback=object: LauncherApps.Callback(){
+        override fun onShortcutsChanged(packageName:String,shortcuts:MutableList<android.content.pm.ShortcutInfo>,user:android.os.UserHandle){
+            if(user!=Process.myUserHandle()||!::workspace.isInitialized)return
+            pinnedIconCache.evictAll()
+            if(workspace.snapshot().any{it.kind==Kind.PINNED&&it.publisher==packageName}){catalogDirty=true;refresh()}
+        }
         override fun onPackageAdded(packageName:String,user:android.os.UserHandle){profileCatalog.scope(user)?.let{temporarilyUnavailable.remove(it+packageName)};catalogDirty=true;refresh()}
         override fun onPackageRemoved(packageName:String,user:android.os.UserHandle){profileCatalog.scope(user)?.let{temporarilyUnavailable.remove(it+packageName)};catalogDirty=true;refresh()}
         override fun onPackageChanged(packageName:String,user:android.os.UserHandle){profileCatalog.scope(user)?.let{iconCache.remove(it+packageName)};catalogDirty=true;refresh()}
@@ -373,7 +379,7 @@ class HomeActivity : Activity() {
     }
     override fun onStart(){super.onStart();activityStarted=true;if(!loadFailed&&widgetShelf.hasWork())widgetShelf.start()}
     override fun onStop(){activityStarted=false;widgetShelf.stop();super.onStop()}
-    override fun onResume(){ super.onResume();updateResumed=true; if(!loadFailed && ::workspace.isInitialized){
+    override fun onResume(){ super.onResume();updateResumed=true; pinnedIconCache.evictAll(); if(!loadFailed && ::workspace.isInitialized){
         pendingInstall?.let{candidate->
             pendingInstall=null
             if(packageManager.canRequestPackageInstalls())installUpdate(candidate)
@@ -413,11 +419,11 @@ class HomeActivity : Activity() {
         when {
             level>=android.content.ComponentCallbacks2.TRIM_MEMORY_MODERATE||
                 level==android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL -> {
-                iconCache.evictAll();releaseSearchIndex()
+                iconCache.evictAll();pinnedIconCache.evictAll();releaseSearchIndex()
             }
             level>=android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND||
                 level==android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW -> {
-                iconCache.trimToSize(48);releaseSearchIndex()
+                iconCache.trimToSize(48);pinnedIconCache.trimToSize(16);releaseSearchIndex()
             }
             // New Android versions primarily deliver UI_HIDDEN. Release only a
             // large, inactive search index; retain icon cache for normal HOME return.
@@ -428,7 +434,7 @@ class HomeActivity : Activity() {
     @Suppress("DEPRECATION")
     override fun onLowMemory(){
         super.onLowMemory()
-        iconCache.evictAll();releaseSearchIndex()
+        iconCache.evictAll();pinnedIconCache.evictAll();releaseSearchIndex()
     }
     override fun onDestroy(){ cancelContactSearch();videoConversion?.close();videoConversion=null; if(profileReceiverRegistered)unregisterReceiver(profileReceiver); NotificationBadges.unobserve(badgeObserver); if(Build.VERSION.SDK_INT>=33)platformBack?.let{onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it)}; handler.removeCallbacksAndMessages(null); if(callbackRegistered){launcher.unregisterCallback(callback);prefs.unregisterOnSharedPreferenceChangeListener(backupSettingsListener)}; worker.shutdownNow(); contactWorker.shutdownNow(); documentWorker.shutdownNow();updateWorker.shutdownNow(); super.onDestroy() }
     private fun category(info:LauncherActivityInfo):String?=when(info.applicationInfo.category){
@@ -490,7 +496,7 @@ class HomeActivity : Activity() {
                 loaded.onSuccess { (scanned,metadata) ->
                     if(includeProfiles!=prefs.getBoolean("otherProfiles",false)||packId!=selectedIconPack()||rawOverrides!=overrideRaw()||catalogDirty){pending=false;catalogDirty=true;refresh();return@runOnUiThread}
                     if(reloadPack){iconPack=nextPack;loadedIconPackId=packId;iconCache.evictAll()}
-                    if(forced||overrides!=individualIcons){iconCache.evictAll()}
+                    if(forced||overrides!=individualIcons){iconCache.evictAll();pinnedIconCache.evictAll()}
                     individualIcons=overrides;individualPacks=packs
                     val reconcileStart=SystemClock.elapsedRealtime()
                     if(!ready){
@@ -948,10 +954,14 @@ class HomeActivity : Activity() {
         })
     }
     private fun pinnedDrawable(e:Entry):Drawable?=runCatching{
+        if(!launcher.hasShortcutHostPermission()){pinnedIconCache.evictAll();return null}
+        pinnedIconCache.get(e.id)?.let{return it.newDrawable(resources).mutate()}
         val query=LauncherApps.ShortcutQuery().setPackage(e.publisher).setShortcutIds(listOf(e.payload ?: return null))
             .setQueryFlags(LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED)
         val info=launcher.getShortcuts(query,Process.myUserHandle())?.firstOrNull() ?: return null
-        launcher.getShortcutIconDrawable(info,0)
+        val drawable=launcher.getShortcutIconDrawable(info,0) ?: return null
+        drawable.constantState?.let{pinnedIconCache.put(e.id,it)}
+        drawable.mutate()
     }.getOrNull()
     private fun receivePin(intent:Intent){
         if(intent.action!=LauncherApps.ACTION_CONFIRM_PIN_SHORTCUT)return
@@ -966,6 +976,7 @@ class HomeActivity : Activity() {
                 val existed=workspace.get(id)!=null
                 if(mutate{workspace.addPinned(info.`package`,info.id,info.shortLabel?.toString() ?: info.id)}){
                     val accepted=runCatching{request.accept()}.getOrDefault(false)
+                    pinnedIconCache.remove(id)
                     if(!accepted&&!existed)mutate{workspace.deleteShortcut(id)}
                     if(!accepted)Toast.makeText(this,R.string.launch_error,Toast.LENGTH_SHORT).show()
                     render()
@@ -2615,7 +2626,7 @@ class HomeActivity : Activity() {
                         WallpaperLibrary(this).captureActiveScript()
                     }
                     restoreJournal.replace(workspace,incoming,decoded.settings,prefs)
-                    workspace=incoming;currentFolder=Workspace.ROOT
+                    pinnedIconCache.evictAll();workspace=incoming;currentFolder=Workspace.ROOT
                     runCatching{AutoBackup.changed(this)}
                     documentMessage(R.string.backup_saved)
                     if(wasLight!=lightUi())recreate() else {
