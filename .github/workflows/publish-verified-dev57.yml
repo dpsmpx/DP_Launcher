@@ -1,0 +1,97 @@
+name: Publish verified 0.1.2-dev.57 prerelease
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-verified-dev57.yml']
+permissions:
+  contents: read
+concurrency:
+  group: dp-launcher-release
+  cancel-in-progress: false
+jobs:
+  publish_verified:
+    if: github.event.before == '79e4406725c609310b0161d488a1bf321eb66ce9' && contains(github.event.head_commit.message, '[publish-verified-dev57]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SOURCE_SHA: '79e4406725c609310b0161d488a1bf321eb66ce9'
+      SIGNED_RUN: '48255590746'
+      TAG: v0.1.2-dev.57
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SOURCE_SHA }}
+          persist-credentials: false
+      - name: Require exact trusted source and completed checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "$SOURCE_SHA" ]]
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" == "$GITHUB_SHA" ]]
+          gh api "repos/$GITHUB_REPOSITORY/compare/$SOURCE_SHA...$GITHUB_SHA" --jq '.files | map(.filename) | join("\n")' | grep -Fxq '.github/workflows/publish-verified-dev57.yml'
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/compare/$SOURCE_SHA...$GITHUB_SHA" --jq '.files | length')" == 1 ]]
+          for run in 48254455531 48254455333 "$SIGNED_RUN"; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg sha "$SOURCE_SHA" --arg repo "$GITHUB_REPOSITORY" '.head_sha==$sha and .head_branch=="main" and .head_repository.full_name==$repo and .status=="completed" and .conclusion=="success"' >/dev/null
+          done
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SIGNED_RUN" | jq -e '.event=="workflow_run" and .path==".github/workflows/release.yml"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SIGNED_RUN/jobs?per_page=100" | jq -e '[.jobs[] | select(.conclusion=="success") | .name] as $ok | ["candidate_gate","signed","production_upgrade (26)","production_upgrade (35)"] | all(. as $name | $ok | index($name)!=null)' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SIGNED_RUN/artifacts?per_page=100" | jq -e '[.artifacts[] | select(.expired==false) | .id] as $ids | [16259973887,16261371276,16260953918] | all(. as $id | $ids | index($id)!=null)' >/dev/null
+      - name: Download exact signed artifact and production upgrade proofs
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh run download "$SIGNED_RUN" --repo "$GITHUB_REPOSITORY" -n dp-launcher-signed -D dist
+          gh run download "$SIGNED_RUN" --repo "$GITHUB_REPOSITORY" -n dp-launcher-production-upgrade-api26 -D proof26
+          gh run download "$SIGNED_RUN" --repo "$GITHUB_REPOSITORY" -n dp-launcher-production-upgrade-api35 -D proof35
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" == v0.1.0 ]]
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/v0.1.1" | jq -e '.prerelease and (.draft|not)' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/v0.1.2-dev.56" | jq -e '.prerelease and (.draft|not)' >/dev/null
+          for tag in v0.1.0 v0.1.1 v0.1.2-dev.56; do
+            directory="baseline-$tag"
+            mkdir -p "$directory"
+            gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir "$directory" --pattern dp-launcher.apk --pattern dp-launcher.apk.sha256 --pattern update.json
+            printf '%s\n' "$tag" > "$directory/tag.txt"
+          done
+          python3 scripts/release_evidence.py verify baseline-v0.1.0 dist "$SOURCE_SHA" "$SIGNED_RUN" proof26/evidence.json proof35/evidence.json
+          python3 scripts/release_evidence.py verify baseline-v0.1.1 dist "$SOURCE_SHA" "$SIGNED_RUN" proof26/prerelease/evidence.json proof35/prerelease/evidence.json
+          python3 scripts/release_evidence.py verify baseline-v0.1.2-dev.56 dist "$SOURCE_SHA" "$SIGNED_RUN" proof26/dev56/evidence.json proof35/dev56/evidence.json
+          jq -e --arg tag "$TAG" '.tag==$tag and .versionName=="0.1.2-dev.57" and .versionCode==57' dist/update.json >/dev/null
+          (cd dist && sha256sum --check dp-launcher.apk.sha256)
+      - name: Publish prerelease without rebuilding or changing stable
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::Release already exists; refusing overwrite"
+            exit 1
+          fi
+          if git ls-remote --exit-code origin "refs/tags/$TAG" >/dev/null; then
+            echo "::error::Tag already exists; refusing overwrite"
+            exit 1
+          else
+            [[ "$?" == 2 ]]
+          fi
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" == "$GITHUB_SHA" ]]
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" == v0.1.0 ]]
+          cat > notes.md <<'NOTES'
+          Предварительная сборка DP Launcher 0.1.2-dev.57 (Android 8.0+, versionCode 57).
+          
+          Изменения относительно dev.56:
+          - Сохранение маркера изменений при автобэкапе и повторное копирование при изменениях во время записи.
+          - Восстановление потерянных заданий резервирования, сохранение настроек после обновления APK.
+          - Индикация ожидающих изменений, паузы и ошибок планирования.
+          - Сквозная проверка JobScheduler, перезагрузки и автономного резервирования после выхода из принудительного глубокого Doze.
+          - Android CI и Device QA успешно на API 26 и 35 (110 тестов в отчёте каждой платформы).
+          - Производственные обновления с 0.1.0, 0.1.1 и 0.1.2-dev.56 прошли на обоих API.
+          
+          Опубликован исходный подписанный APK коммита 79e4406 без пересборки. Физическая приёмка HyperOS, сторонних SAF-провайдеров, TalkBack и естественного Doze остаётся открытой.
+          NOTES
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$SOURCE_SHA" --title "DP Launcher $TAG" --notes-file notes.md --prerelease --latest=false dist/dp-launcher.apk dist/dp-launcher.apk.sha256 dist/update.json
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" | jq -e '.prerelease and (.draft|not) and (([.assets[].name]|sort)==["dp-launcher.apk","dp-launcher.apk.sha256","update.json"])' >/dev/null
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq .object.sha)" == "$SOURCE_SHA" ]]
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" == v0.1.0 ]]
+          echo "Published verified prerelease: https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG" >> "$GITHUB_STEP_SUMMARY"
