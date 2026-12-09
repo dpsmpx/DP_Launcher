@@ -73,3 +73,5 @@
 Автоматизированные проверки на commit e234de3: Android CI 48197202037, Device QA 48197202114, API 26 и 35 — success, реальный debug-signed APK replacement 54→55 с проверкой байтов медиа и сохранности Keystore. Это не результат P17 для production APK. Все новые P17–P23 остаются незаполненными до проверки владельцем.
 
 Verified signed candidate for manual P01/P17–P23: [0.1.2-dev.55, commit 3039fcd](https://github.com/dpsmpx/DP_Launcher/actions/runs/48204732662/artifacts/16239080490). Both public upgrade paths passed on both emulator APIs. Record exact APK digest from archive, device and observed results; leave physical checks blank until run.
+
+Next candidate: 0.1.2-dev.56 (versionCode 56) prepared after both emulator checks of 67aba13 succeeded. New candidate signing/upgrade evidence must be recorded before using it for physical QA. Earlier 3039fcd artifact remains separate; no physical PASS inferred.

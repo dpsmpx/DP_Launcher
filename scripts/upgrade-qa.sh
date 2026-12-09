@@ -50,7 +50,7 @@ adb shell am force-stop "$pkg"
 adb install -r -t "$out/upgrade.apk" | tee "$out/upgrade-install.txt"
 grep -Fq Success "$out/upgrade-install.txt"
 run_phase verify
-echo "Debug-signed upgrade $old -> $new passed: verified APK, workspace, settings, wallpaper library and Android Keystore retained" | tee "$out/summary.txt"
+echo "Debug-signed upgrade $old -> $new passed: verified APK, workspace, settings, active wallpaper layers, wallpaper library and Android Keystore retained" | tee "$out/summary.txt"
 if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then cat "$out/summary.txt" >> "$GITHUB_STEP_SUMMARY"; fi
 # Do not upload transient APK binaries as QA artifacts.
 rm -f "$out/base.apk" "$out/test.apk" "$out/upgrade.apk"

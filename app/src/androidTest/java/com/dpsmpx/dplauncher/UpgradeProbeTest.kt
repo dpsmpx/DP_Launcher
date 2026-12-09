@@ -36,6 +36,8 @@ class UpgradeProbeTest {
         val store=WorkspaceStore(ctx)
         val ui=ctx.getSharedPreferences("ui",Context.MODE_PRIVATE)
         val docs=BackupDocuments(ctx,store)
+        // These bindings are device-local and deliberately absent from portable backups.
+        val localWallpaperKeys=listOf(WallpaperLibrary.ACTIVE_SCRIPT,VideoWallpaperStore.KEY,GifWallpaperStore.KEY)
         val fixture=File(ctx.filesDir,"dp-qa-upgrade-fixture")
         val keyName="dp_qa_upgrade_key"
         val keyPrefs="dp-qa-upgrade-key"
@@ -83,6 +85,10 @@ class UpgradeProbeTest {
                     check(fixture.mkdirs())
                     PrivateStorage.write(android.util.AtomicFile(File(fixture,"previous.json")),
                         docs.encode(store.load(),ui).toByteArray(),BackupDocuments.MAX_BYTES)
+                    val localWallpaper=org.json.JSONObject()
+                    for(k in localWallpaperKeys)ui.getString(k,null)?.let{localWallpaper.put(k,it)}
+                    PrivateStorage.write(android.util.AtomicFile(File(fixture,"wallpaper-local.json")),
+                        localWallpaper.toString().toByteArray(),8192)
                     store.save(workspace())
                     check(ui.edit().putInt("cellDp",52).putBoolean("dockEnabled",true).commit())
                     val library=WallpaperLibrary(ctx)
@@ -92,6 +98,14 @@ class UpgradeProbeTest {
                     val clip=VideoWallpaperTest().fixture()
                     val video=VideoWallpaperStore.stage(ctx,clip.inputStream()).first
                     check(library.renameVideo(video,"QA upgrade video"))
+                    check(ui.edit().putString(VideoWallpaperStore.KEY,video)
+                        .putInt("dpWallpaperVideoTint",25).commit())
+                    check(library.activate(script))
+                    assertEquals(script,library.activeScript())
+                    assertEquals(script.id,library.imageGeneration())
+                    assertEquals(video,VideoWallpaperStore.selected(ctx))
+                    assertTrue(ui.getBoolean("dpWallpaperInside",false))
+                    assertEquals(25,ui.getInt("dpWallpaperVideoTint",-1))
                     // Keep the fixture IDs and exact expected bytes across process death/package replacement.
                     File(fixture,"wallpaper-ids.txt").writeText(script.id+"\n"+video)
                     File(fixture,"wallpaper.png").writeBytes(png)
@@ -123,6 +137,16 @@ class UpgradeProbeTest {
                     assertTrue(ids[1] in library.videos())
                     assertEquals("QA upgrade video",library.videoName(ids[1]))
                     assertArrayEquals(File(fixture,"wallpaper.mp4").readBytes(),VideoWallpaperStore.file(ctx,ids[1]).readBytes())
+                    // Assert actual selected layer IDs, not just the presence of files.
+                    assertEquals(script,library.activeScript())
+                    assertEquals(script.id,library.imageGeneration())
+                    assertEquals(ids[1],VideoWallpaperStore.selected(ctx))
+                    assertTrue(ui.getBoolean("dpWallpaperInside",false))
+                    assertEquals(25,ui.getInt("dpWallpaperVideoTint",-1))
+                    assertNull(ui.getString(GifWallpaperStore.KEY,null))
+                    assertNull(ui.getString("dpWallpaperSolid",null))
+                    assertTrue(library.deactivate(ids[0]))
+                    check(ui.edit().remove(VideoWallpaperStore.KEY).commit())
                     assertTrue(library.deleteScript(ids[0]))
                     VideoWallpaperStore.delete(ctx,ids[1]);library.forgetVideo(ids[1])
                     assertFalse(VideoWallpaperStore.file(ctx,ids[1]).exists())
@@ -130,6 +154,13 @@ class UpgradeProbeTest {
                     val before=docs.decode(File(fixture,"previous.json").readText())
                     store.save(before.workspace)
                     check(docs.applySettings(ui,before.settings))
+                    val oldLocal=org.json.JSONObject(String(PrivateStorage.read(
+                        android.util.AtomicFile(File(fixture,"wallpaper-local.json")),8192),Charsets.UTF_8))
+                    check(ui.edit().apply{
+                        for(k in localWallpaperKeys){
+                            if(oldLocal.has(k))putString(k,oldLocal.getString(k))else remove(k)
+                        }
+                    }.commit())
                     KeyStore.getInstance("AndroidKeyStore").apply{load(null);deleteEntry(keyName)}
                     check(ctx.deleteSharedPreferences(keyPrefs))
                     check(fixture.deleteRecursively())

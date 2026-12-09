@@ -158,3 +158,5 @@ d89d641 Android CI success; Device QA still running when next increment prepared
 e517706: both APIs SUCCESS, 105 reported tests each, reboot, crash recovery and debug upgrade confirmed. Added explicit safe pending repair, active record readability gate and host ownership checks. Two additional state tests await CI; no claim of external provider acceptance.
 
 984acc7: API26 full QA success (107 reported tests), API35 one failure reaching final grid cell after search. Added same-folder background grid anchor and bounded settled-layout selection retries in stress test. New CI pending; exact bound cell and virtualization assertions retained.
+
+67aba13: Android CI and Device QA both green, 107 reported tests per API, reboot and debug update 55→56 passed. New candidate 0.1.2-dev.56 checks active DPW/video layer identity, tint and private binding restoration in debug update 56→57; production signing/upgrades must pass for new SHA. Not yet verified, no publication or physical acceptance claimed.
