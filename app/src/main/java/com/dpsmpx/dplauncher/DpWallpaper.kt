@@ -283,6 +283,7 @@ internal class DpWallpaperView(context:Context,private val previewScene:Wallpape
         removeCallbacks(nextFrame)
         val shown=active()
         if(!shown){suspendFrames();return}
+        val frameStarted=SystemClock.uptimeMillis()
         val movie=gif.frame
         val savePower=power.isPowerSaveMode
         val animate=(!videoOverlay||scene!=null)&&WallpaperPolicy.renderAnimated(config,shown,savePower,gif.loading,movie?.animated,scene?.animated)
@@ -292,7 +293,7 @@ internal class DpWallpaperView(context:Context,private val previewScene:Wallpape
         dataSignals.select(sources,privateVisible,shown)
         val snapshot=liveData.read(sources,privateVisible)
         if(movie!=null)movie.draw(canvas,config,elapsed) else renderer.draw(canvas,config,elapsed,scene,assets.images,snapshot.values,snapshot.conditions,videoOverlay)
-        if(animate)postDelayed(nextFrame,WallpaperPolicy.frameDelay(config))
+        if(animate)postDelayed(nextFrame,WallpaperPolicy.nextFrameDelay(config,SystemClock.uptimeMillis()-frameStarted))
         else if(shown&&liveData.enabled(sources,privateVisible))postDelayed(nextFrame,WallpaperDataPolicy.refreshDelay(sources,privateVisible,savePower,System.currentTimeMillis()))
     }
 }
@@ -351,6 +352,7 @@ class DpWallpaperService:WallpaperService(){
         private fun drawFrame(){
             if(!active()){suspendFrames();return}
             if(!surfaceHolder.surface.isValid){retrySurface();return}
+            val frameStarted=SystemClock.uptimeMillis()
             val movie=gif.frame
             val savePower=power.isPowerSaveMode
             val animate=WallpaperPolicy.renderAnimated(config,true,savePower,gif.loading,movie?.animated,scene?.animated)
@@ -367,7 +369,7 @@ class DpWallpaperService:WallpaperService(){
             if(!success){retrySurface();return}
             surfaceFailures=0
             if(active()){
-                if(animate)handler.postDelayed(frame,WallpaperPolicy.frameDelay(config))
+                if(animate)handler.postDelayed(frame,WallpaperPolicy.nextFrameDelay(config,SystemClock.uptimeMillis()-frameStarted))
                 else if(liveData.enabled(sources,false))handler.postDelayed(frame,WallpaperDataPolicy.refreshDelay(sources,false,savePower,System.currentTimeMillis()))
             }
         }

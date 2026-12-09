@@ -103,6 +103,8 @@ internal class VideoWallpaperView(
     private var playing=false
     private var resumeMs=0
     private var rendered=false
+    // A retained TextureView frame is not proof that the new decoder rendered.
+    private var currentFrame=false
     private val releaseHandler=android.os.Handler(android.os.Looper.getMainLooper())
     private val idleRelease=Runnable{if(!allowed())stop(remember=!preview,keepFrame=isAvailable)}
     internal var playerCreations=0
@@ -125,7 +127,9 @@ internal class VideoWallpaperView(
     override fun onSurfaceTextureAvailable(texture:SurfaceTexture,width:Int,height:Int){refresh()}
     override fun onSurfaceTextureSizeChanged(texture:SurfaceTexture,width:Int,height:Int){crop()}
     override fun onSurfaceTextureDestroyed(texture:SurfaceTexture):Boolean{stop(remember=!preview);failed=false;return true}
-    override fun onSurfaceTextureUpdated(texture:SurfaceTexture){}
+    override fun onSurfaceTextureUpdated(texture:SurfaceTexture){
+        if(!currentFrame&&playing)player?.let{markFrame(it)}
+    }
     private fun allowed():Boolean{
         val config=DpWallpaperSettings.read(context)
         return (preview||(config.solidColor==null&&VideoWallpaperStore.selected(context)?.let{VideoWallpaperStore.file(context,it)==source}==true))&&
@@ -149,11 +153,15 @@ internal class VideoWallpaperView(
             failed=false;return
         }
         if(failed)return
-        player?.let{if(prepared&&!seeking&&!playing)startPrepared(it);return}
+        player?.let{
+            if(!prepared||seeking||!currentFrame)armTimeout(it)
+            if(prepared&&!seeking&&!playing)startPrepared(it)
+            return
+        }
         val texture=surfaceTexture ?: return
         try{
             val mp=MediaPlayer()
-            player=mp;playerCreations++
+            player=mp;currentFrame=false;playerCreations++
             val target=Surface(texture);output=target
             mp.setSurface(target);mp.setDataSource(source.absolutePath)
             mp.setOnVideoSizeChangedListener{current,w,h->
@@ -175,14 +183,12 @@ internal class VideoWallpaperView(
             }
             mp.setOnInfoListener{current,what,_->
                 if(current===player&&what==MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START){
-                    if(!allowed())refresh()
-                    else{cancelTimeout();rendered=true;alpha=1f;state(true)}
+                    if(!allowed())refresh() else markFrame(current)
                 }
                 false
             }
             mp.setOnErrorListener{current,_,_->if(current===player)fail();true}
-            val task=Runnable{if(player===mp)fail()}
-            timeout=task;postDelayed(task,8000)
+            armTimeout(mp)
             mp.prepareAsync()
         }catch(e:Exception){fail()}
     }
@@ -190,18 +196,24 @@ internal class VideoWallpaperView(
         if(mp!==player||playing||!prepared||seeking||!allowed())return
         runCatching{
             mp.start();playing=true
-            if(!rendered&&timeout==null){
-                val task=Runnable{if(player===mp)fail()}
-                timeout=task;postDelayed(task,8000)
-            }
+            if(!currentFrame)armTimeout(mp)
         }.onFailure{fail()}
+    }
+    private fun armTimeout(mp:MediaPlayer){
+        if(timeout!=null)return
+        val task=Runnable{if(player===mp)fail()}
+        timeout=task;releaseHandler.postDelayed(task,8000)
+    }
+    private fun markFrame(mp:MediaPlayer){
+        if(mp!==player||currentFrame||!playing||!allowed())return
+        cancelTimeout();currentFrame=true;rendered=true;alpha=1f;state(true)
     }
     private fun crop(){
         if(width<=0||height<=0||videoW<=0||videoH<=0)return
         val (sx,sy)=VideoPolicy.cropScale(width,height,videoW,videoH)
         setTransform(Matrix().apply{setScale(sx,sy,width/2f,height/2f)})
     }
-    private fun cancelTimeout(){timeout?.let{removeCallbacks(it)};timeout=null}
+    private fun cancelTimeout(){timeout?.let{releaseHandler.removeCallbacks(it)};timeout=null}
     private fun fail(){failed=true;val hadPlayer=player!=null;stop();if(!hadPlayer)state(false)}
     private fun stop(remember:Boolean=false,keepFrame:Boolean=false){
         cancelTimeout();releaseHandler.removeCallbacks(idleRelease)
@@ -209,7 +221,7 @@ internal class VideoWallpaperView(
         if(remember&&prepared&&!seeking&&old!=null)runCatching{resumeMs=old.currentPosition.coerceAtLeast(0)}
         if(!remember)resumeMs=0
         if(!keepFrame||!rendered){alpha=0f;rendered=false}
-        player=null;prepared=false;playing=false;seeking=false
+        player=null;prepared=false;playing=false;seeking=false;currentFrame=false
         runCatching{old?.release()}
         val surface=output;output=null
         runCatching{surface?.release()}

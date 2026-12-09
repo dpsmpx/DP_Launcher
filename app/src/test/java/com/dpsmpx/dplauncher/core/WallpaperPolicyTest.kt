@@ -34,6 +34,17 @@ class WallpaperPolicyTest{
         assertEquals(200L,WallpaperPolicy.frameDelay(WallpaperConfig(fps=-1)))
         assertEquals(0,WallpaperPolicy.primitives(WallpaperConfig(intensity=-20)))
     }
+    @Test fun frameCadenceCompensatesWorkWithoutCatchUpBurst(){
+        val c=WallpaperConfig(fps=20)
+        assertEquals(50L,WallpaperPolicy.nextFrameDelay(c,0))
+        assertEquals(38L,WallpaperPolicy.nextFrameDelay(c,12))
+        assertEquals(8L,WallpaperPolicy.nextFrameDelay(c,49))
+        assertEquals(50L,WallpaperPolicy.nextFrameDelay(c,50))
+        assertEquals(50L,WallpaperPolicy.nextFrameDelay(c,Long.MAX_VALUE))
+        assertEquals(50L,WallpaperPolicy.nextFrameDelay(c,-1))
+        assertEquals(200L,WallpaperPolicy.nextFrameDelay(c.copy(fps=1),0))
+        assertEquals(34L,WallpaperPolicy.nextFrameDelay(c.copy(fps=100),0))
+    }
     @Test fun gifSelectionSuppressesUnusedSceneMediaAndAnimation(){
         for(media in listOf(false,true))for(loading in listOf(false,true))for(ready in listOf(false,true)){
             assertEquals(media&&!loading&&!ready,WallpaperPolicy.sceneMediaActive(media,loading,ready))

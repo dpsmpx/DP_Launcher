@@ -19,6 +19,12 @@ object WallpaperPolicy{
         val fps=config.fps.coerceIn(5,30)
         return (1000L+fps-1)/fps
     }
+    /** Start-to-start cadence when affordable; back off rather than catch up after an overrun. */
+    fun nextFrameDelay(config:WallpaperConfig,workMs:Long):Long{
+        val period=frameDelay(config)
+        val work=workMs.coerceAtLeast(0L)
+        return if(work>=period)period else (period-work).coerceAtLeast(8L)
+    }
     // GIF takes precedence over a DSL scene. During decoding keep a cheap
     // static fallback; only load scene bitmaps when GIF is absent or failed.
     fun sceneMediaActive(media:Boolean,gifLoading:Boolean,gifReady:Boolean)=media&&!gifLoading&&!gifReady
