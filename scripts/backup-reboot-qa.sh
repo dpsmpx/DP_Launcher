@@ -3,7 +3,12 @@
 set -euo pipefail
 # No individual ADB command may consume the entire matrix job timeout.
 adb(){ timeout --kill-after=5s 20s adb "$@"; }
-[[ "${DP_DISPOSABLE_EMULATOR:-}" == true && "$(adb get-serialno)" == emulator-* ]] || exit 2
+[[ "${DP_DISPOSABLE_EMULATOR:-}" == true ]] || exit 2
+serial="$(adb get-serialno)"
+[[ "$serial" == emulator-* ]] || exit 2
+export ANDROID_SERIAL="$serial"
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$here/qa-adb-reboot.sh"
 pkg=com.dpsmpx.dplauncher
 out=app/build/reports/emulator-benchmark/backup-reboot
 mkdir -p "$out"
@@ -32,7 +37,11 @@ registered(){
     [[ "$rc" == 0 && -n "$state" ]] && ! grep -Eiq 'unknown|not found|no such|error|exception|no-component|user-stopped' <<< "$state" &&
         grep -Eiq 'waiting|ready|pending|active|backing-up' <<< "$state"
 }
+stage=prepare
 diagnostics(){
+    local rc=$?
+    printf 'stage=%s exit=%s serial=%s\n' "$stage" "$rc" "$serial" | tee "$out/exit-status.txt"
+    timeout --kill-after=2s 5s adb devices -l > "$out/adb-final.txt" 2>&1 || true
     adb shell dumpsys jobscheduler > "$out/jobs-final.txt" 2>&1 || true
     adb shell dumpsys package "$pkg" > "$out/package-final.txt" 2>&1 || true
     adb logcat -d -s DPBackup:I JobScheduler:W '*:S' > "$out/boot-log.txt" 2>&1 || true
@@ -46,15 +55,14 @@ registered
 cp "$out/job-state-latest.txt" "$out/job-state-before.txt"
 adb shell dumpsys jobscheduler > "$out/jobs-before.txt"
 grep -Eq '^[[:space:]]*JOB #[^[:space:]]+/7411:.*com\.dpsmpx\.dplauncher/\.BackupJob' "$out/jobs-before.txt"
+stage=reboot
 adb reboot
-timeout 180s adb wait-for-device
-boot_deadline=$((SECONDS+180))
-while (( SECONDS < boot_deadline )); do
-    [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" == 1 ]] && break
-    sleep 1
-done
-[[ "$(adb get-serialno)" == emulator-* ]]
+stage=transport-and-boot
+sleep 2
+qa_wait_for_boot "$serial" "$out/boot-poll.txt" 180
+[[ "$(adb get-serialno)" == "$serial" ]]
 [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]
+stage=registered-job
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard || true
 adb shell input keyevent 82 || true
@@ -69,8 +77,10 @@ cat "$out/job-state-latest.txt"
 registered
 grep -Eq '^[[:space:]]*JOB #[^[:space:]]+/7411:.*com\.dpsmpx\.dplauncher/\.BackupJob' "$out/jobs-after.txt"
 cp "$out/job-state-latest.txt" "$out/job-state-after.txt"
+stage=verify
 run_phase verify
 adb shell run-as "$pkg" sh -c "'test ! -e files/qa-backup-reboot.json'"
 adb shell run-as "$pkg" rm -f "$result"
+stage=complete
 echo 'Periodic backup schedule registered after actual emulator reboot; verified without instrumentation, original settings restored' | tee "$out/summary.txt"
 if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then cat "$out/summary.txt" >> "$GITHUB_STEP_SUMMARY"; fi
