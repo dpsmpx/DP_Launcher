@@ -88,11 +88,25 @@ class BackupDocuments(private val context:Context,private val store:WorkspaceSto
         }
         return Decoded(w,settings)
     }
-    fun applySettings(prefs:SharedPreferences,values:Map<String,Any>):Boolean{
+    fun applySettings(prefs:SharedPreferences,values:Map<String,Any>):Boolean=
+        applySettingsWithIdentity(prefs,values,false,null)
+
+    /** Only the private undo journal can restore a local script ID. Portable backups never carry it. */
+    internal fun applySettingsWithIdentity(prefs:SharedPreferences,values:Map<String,Any>,restoreIdentity:Boolean,activeId:String?):Boolean{
         require(values.all{(k,v)->(k in boolKeys&&v is Boolean)||(k in intKeys&&v is Int&&v in intKeys.getValue(k))||(k in stringKeys&&v is String)}){"Unsupported backup setting"}
+        require(activeId==null||(restoreIdentity&&activeId.matches(Regex("[0-9a-f]{32}"))&&values["dpWallpaperDsl"] is String))
+        val before=prefs.all
+        val source=values["dpWallpaperDsl"] as? String
         val editor=prefs.edit()
         (boolKeys+intKeys.keys+stringKeys).forEach{editor.remove(it)}
         values.forEach{(k,v)->when(v){is Boolean->editor.putBoolean(k,v);is Int->editor.putInt(k,v);is String->editor.putString(k,v)}}
+        if(restoreIdentity){
+            if(activeId==null)editor.remove(WallpaperLibrary.ACTIVE_SCRIPT)
+            else editor.putString(WallpaperLibrary.ACTIVE_SCRIPT,activeId)
+        }else if(source==null||before["dpWallpaperDsl"]!=source){
+            // A different source must never inherit the old entry's local image identity.
+            editor.remove(WallpaperLibrary.ACTIVE_SCRIPT)
+        }
         return editor.commit()
     }
     fun read(uri:Uri):String{

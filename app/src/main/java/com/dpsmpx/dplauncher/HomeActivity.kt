@@ -2467,6 +2467,10 @@ class HomeActivity : Activity() {
                 try{
                     incoming.visibleProfileApps=workspace.visibleProfileApps
                     require(incoming.reconcile(catalogMetadata,authoritativeScopes=scanScopes,preserveIds=temporarilyUnavailable))
+                    // Preserve source-only legacy scripts before a portable restore replaces them.
+                    if(prefs.getString("dpWallpaperDsl",null)!=decoded.settings["dpWallpaperDsl"]){
+                        WallpaperLibrary(this).captureActiveScript()
+                    }
                     restoreJournal.replace(workspace,incoming,decoded.settings,prefs)
                     workspace=incoming;currentFolder=Workspace.ROOT
                     runCatching{AutoBackup.changed(this)}

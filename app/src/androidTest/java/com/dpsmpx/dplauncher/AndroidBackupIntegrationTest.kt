@@ -90,6 +90,36 @@ class AndroidBackupIntegrationTest{
             assertEquals(52,prefs.getInt("cellDp",0))
         }finally{ctx.deleteSharedPreferences(prefsName)}
     }
+    @Test fun portableBackupCannotInjectLocalScriptIdentity(){
+        val ctx=InstrumentationRegistry.getInstrumentation().targetContext
+        val docs=BackupDocuments(ctx,WorkspaceStore(ctx))
+        val name="dp_qa_restore_identity_"+UUID.randomUUID()
+        val prefs=ctx.getSharedPreferences(name,Context.MODE_PRIVATE)
+        val old=com.dpsmpx.dplauncher.core.WallpaperDsl.EXAMPLE
+        val next=com.dpsmpx.dplauncher.core.WallpaperDsl.MATRIX_DATA_EXAMPLE
+        val id="a".repeat(32)
+        try{
+            check(prefs.edit().putString("dpWallpaperDsl",old).putString(WallpaperLibrary.ACTIVE_SCRIPT,id).commit())
+            val raw=docs.encode(com.dpsmpx.dplauncher.core.Workspace(),prefs)
+            assertFalse(raw.contains(WallpaperLibrary.ACTIVE_SCRIPT))
+            val forged=org.json.JSONObject(raw)
+            forged.getJSONObject("settings").put(WallpaperLibrary.ACTIVE_SCRIPT,"b".repeat(32))
+            forged.put("localUndoWallpaperScriptId","b".repeat(32))
+            val decoded=docs.decode(forged.toString())
+            assertFalse(decoded.settings.containsKey(WallpaperLibrary.ACTIVE_SCRIPT))
+            assertTrue(docs.applySettings(prefs,decoded.settings))
+            assertEquals(id,prefs.getString(WallpaperLibrary.ACTIVE_SCRIPT,null))
+            assertTrue(docs.applySettings(prefs,mapOf("dpWallpaperDsl" to next)))
+            assertFalse(prefs.contains(WallpaperLibrary.ACTIVE_SCRIPT))
+            assertTrue(docs.applySettingsWithIdentity(prefs,mapOf("dpWallpaperDsl" to old),true,id))
+            assertEquals(id,prefs.getString(WallpaperLibrary.ACTIVE_SCRIPT,null))
+            val before=prefs.all
+            assertTrue(runCatching{docs.applySettingsWithIdentity(prefs,mapOf("dpWallpaperDsl" to old),true,"bad")}.isFailure)
+            assertEquals(before,prefs.all)
+            assertTrue(docs.applySettings(prefs,emptyMap()))
+            assertFalse(prefs.contains(WallpaperLibrary.ACTIVE_SCRIPT))
+        }finally{ctx.deleteSharedPreferences(name)}
+    }
     @Test fun safWithoutPersistedGrantFailsClosed(){
         val ctx=InstrumentationRegistry.getInstrumentation().targetContext
         val tree=Uri.parse("content://com.dpsmpx.invalid.qa/tree/no-permission")

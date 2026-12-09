@@ -138,3 +138,5 @@ Candidate 1c2e36f: Android CI and Device QA SUCCESS; signed APK artifact 1623741
 3039fcd: Android CI/Device QA and signed build successful. Production-signed 52→55 and 53→55 on API26/35 verified matching certificates, real replacement, ready HOME. Debug 55→56 verified library bytes. Artifact 16239080490. No physical QA result. New source changes require fresh CI and signed evidence if selected for publication.
 
 CI e25cbc7: API35 passed, API26 Quick Settings readiness failed (listening=true, state=UNAVAILABLE while service enabled). Added bounded tile publication retry and SystemUI panel setup correction, with diagnostic counters; awaiting both emulator results. Previous signed candidate 3039fcd remains separately verified.
+
+22aa7db: Android CI/Device QA SUCCESS on both APIs (96 tests reported each); Quick Settings lifecycle and debug update confirmed. Next increment extends real crash restore with local DPW identity retained by private undo only; new CI pending.
