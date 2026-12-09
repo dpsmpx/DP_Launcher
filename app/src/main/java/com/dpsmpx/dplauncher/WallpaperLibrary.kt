@@ -15,6 +15,7 @@ internal class WallpaperLibrary(context:Context){
         internal val LOCK=Any()
         const val ACTIVE_SCRIPT="dpWallpaperLibraryScriptId"
         private const val PENDING="import.pending"
+        private const val PENDING_SCRIPTS="import.pending.scripts"
         private val idPattern=Regex("[0-9a-f]{32}")
         fun pendingVideoIds(context:Context):Set<String>{
             val p=context.applicationContext.getSharedPreferences("wallpaper-library",Context.MODE_PRIVATE)
@@ -23,14 +24,21 @@ internal class WallpaperLibrary(context:Context){
             }
         }
     }
-    fun beginImport(ids:Set<String>)=synchronized(LOCK){
-        check(!prefs.contains(PENDING))
+    private fun pendingScriptIds():Set<String> = prefs.getStringSet(PENDING_SCRIPTS,emptySet()).orEmpty().toSet().also{ids->
+        require(ids.size<=WallpaperLibraryArchive.MAX_SCRIPTS&&ids.all{idPattern.matches(it)})
+    }
+    fun beginImport(ids:Set<String>,scriptIds:Set<String> = emptySet())=synchronized(LOCK){
+        check(!prefs.contains(PENDING)&&!prefs.contains(PENDING_SCRIPTS))
         require(ids.size<=WallpaperLibraryArchive.MAX_VIDEOS&&ids.all{idPattern.matches(it)})
         require(ids.none{VideoWallpaperStore.file(app,it).exists()})
-        check(prefs.edit().putStringSet(PENDING,ids.toSet()).commit())
+        require(scriptIds.size<=WallpaperLibraryArchive.MAX_SCRIPTS&&scriptIds.all{idPattern.matches(it)})
+        val existing=readScripts()
+        require(scriptIds.none{existing.has(it)||DslImageStore.generationExists(app,it)||DslImageStore.generation(app)==it})
+        check(prefs.edit().putStringSet(PENDING,ids.toSet()).putStringSet(PENDING_SCRIPTS,scriptIds.toSet()).commit())
     }
     fun finishImport(scripts:List<Script>,videos:Map<String,String>):Boolean=synchronized(LOCK){
         check(prefs.contains(PENDING)&&pendingVideoIds(app)==videos.keys)
+        check(pendingScriptIds()==scripts.map{it.id}.toSet())
         require(videos.keys.all{VideoWallpaperStore.file(app,it).isFile})
         val obj=readScripts()
         for(script in scripts){
@@ -41,18 +49,25 @@ internal class WallpaperLibrary(context:Context){
         }
         val editor=prefs.edit().putString("scripts",obj.toString())
         videos.forEach{(id,name)->editor.putString("video."+id,name)}
+        scripts.forEach{editor.putBoolean(imageKey(it.id),true)}
         // Single preference commit publishes both scripts and video names and releases
         // the visibility barrier for staged files. On uncertain commit never delete them.
-        editor.remove(PENDING).commit()
+        editor.remove(PENDING).remove(PENDING_SCRIPTS).commit()
     }
     fun recoverImport()=synchronized(LOCK){
-        if(!prefs.contains(PENDING))return@synchronized
+        if(!prefs.contains(PENDING)&&!prefs.contains(PENDING_SCRIPTS))return@synchronized
+        val existing=readScripts()
+        for(id in pendingScriptIds()){
+            check(!existing.has(id)&&DslImageStore.generation(app)!=id)
+            DslImageStore.deleteGeneration(app,id)
+            check(!DslImageStore.generationExists(app,id))
+        }
         for(id in pendingVideoIds(app)){
             check(id!=VideoWallpaperStore.selected(app))
             VideoWallpaperStore.delete(app,id)
             check(!VideoWallpaperStore.file(app,id).exists())
         }
-        check(prefs.edit().remove(PENDING).commit())
+        check(prefs.edit().remove(PENDING).remove(PENDING_SCRIPTS).commit())
     }
     private fun readScripts()=JSONObject(prefs.getString("scripts","{}") ?: "{}")
     fun scripts():List<Script> = synchronized(LOCK){

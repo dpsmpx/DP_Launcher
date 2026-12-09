@@ -10,6 +10,48 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class WallpaperLibraryTest{
+    @Test fun archiveV2ImagesMergeAndMalformedEntryRollsBack(){
+        val context=InstrumentationRegistry.getInstrumentation().targetContext
+        val library=WallpaperLibrary(context)
+        val before=library.scripts()
+        val bitmap=android.graphics.Bitmap.createBitmap(4,4,android.graphics.Bitmap.Config.ARGB_8888)
+        val png=try{
+            bitmap.eraseColor(android.graphics.Color.MAGENTA)
+            java.io.ByteArrayOutputStream().use{out->assertTrue(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG,100,out));out.toByteArray()}
+        }finally{bitmap.recycle()}
+        val old="a".repeat(32)
+        fun archive(schema:Int=2,broken:Boolean=false):ByteArray{
+            val out=java.io.ByteArrayOutputStream()
+            java.util.zip.ZipOutputStream(out).use{zip->
+                val script=org.json.JSONObject().put("name","QA v2").put("source",WallpaperDsl.EXAMPLE)
+                if(schema==2)script.put("id",old).put("images",org.json.JSONArray().put(org.json.JSONObject().put("slot",2).put("size",png.size)))
+                val root=org.json.JSONObject().put("type","dp-wallpaper-library").put("schema",schema)
+                    .put("scripts",org.json.JSONArray().put(script)).put("videos",org.json.JSONArray())
+                zip.putNextEntry(java.util.zip.ZipEntry("manifest.json"));zip.write(root.toString().toByteArray());zip.closeEntry()
+                if(schema==2){
+                    zip.putNextEntry(java.util.zip.ZipEntry("images/$old/2.bin"));zip.write(png);zip.closeEntry()
+                    if(broken){
+                        zip.putNextEntry(java.util.zip.ZipEntry("unexpected"));zip.write(1);zip.closeEntry()
+                    }
+                }
+            }
+            return out.toByteArray()
+        }
+        val importer=WallpaperLibraryArchive(context)
+        assertTrue(runCatching{importer.read(archive(broken=true).inputStream())}.isFailure)
+        assertEquals(before,library.scripts())
+        val result=importer.read(archive().inputStream())
+        val legacy=importer.read(archive(schema=1).inputStream())
+        try{
+            val id=result.scripts.single()
+            assertNotEquals(old,id)
+            assertArrayEquals(png,DslImageStore.bytes(context,2,library.ensureImages(id)))
+            assertNull(DslImageStore.bytes(context,1,id))
+            assertNull(DslImageStore.bytes(context,2,library.ensureImages(legacy.scripts.single())))
+            assertTrue(library.scripts().containsAll(before))
+        }finally{(result.scripts+legacy.scripts).forEach{library.deleteScript(it)}}
+    }
+
     @Test fun scriptImageSlotsAreIndependentAndCopied(){
         val context=InstrumentationRegistry.getInstrumentation().targetContext
         val library=WallpaperLibrary(context)

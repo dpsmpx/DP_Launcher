@@ -20,7 +20,7 @@
     <string name="wallpaper_library_copy_suffix">(копия)</string>
     <string name="wallpaper_library_export">Экспорт библиотеки обоев</string>
     <string name="wallpaper_library_import">Импорт библиотеки обоев</string>
-    <string name="wallpaper_library_export_notice">ZIP без шифрования содержит сохранённые скрипты и подготовленные MP4. Активные настройки и общие изображения экспортируются отдельно через архив обоев.</string>
+    <string name="wallpaper_library_export_notice">ZIP без шифрования содержит сохранённые скрипты, их изображения и подготовленные MP4. Активные настройки и GIF экспортируются отдельно через архив обоев.</string>
     <string name="wallpaper_library_import_notice">Импорт добавляет новые копии в библиотеку, не заменяя существующие материалы и не меняя активные обои.</string>
     <string name="wallpaper_library_imported">Импортировано скриптов: %1$d · видео: %2$d</string>
 </resources>

@@ -67,7 +67,7 @@ class NavigationGestureService:AccessibilityService(){
     private val displayListener=object:DisplayManager.DisplayListener{
         override fun onDisplayAdded(displayId:Int){}
         override fun onDisplayRemoved(displayId:Int){if(displayId==Display.DEFAULT_DISPLAY)removeStrips()}
-        override fun onDisplayChanged(displayId:Int){if(displayId==Display.DEFAULT_DISPLAY)refresh()}
+        override fun onDisplayChanged(displayId:Int){if(displayId==Display.DEFAULT_DISPLAY)refreshAfterGeometryChange()}
     }
     private val retry=Runnable{refresh()}
     private val listener=SharedPreferences.OnSharedPreferenceChangeListener{_,key->
@@ -116,7 +116,12 @@ class NavigationGestureService:AccessibilityService(){
         // Android asks to interrupt feedback, not to permanently disable navigation.
         refresh(force=true)
     }
-    override fun onConfigurationChanged(newConfig:Configuration){super.onConfigurationChanged(newConfig);refresh()}
+    private fun refreshAfterGeometryChange(){
+        refresh()
+        handler.removeCallbacks(retry)
+        handler.postDelayed(retry,300)
+    }
+    override fun onConfigurationChanged(newConfig:Configuration){super.onConfigurationChanged(newConfig);refreshAfterGeometryChange()}
     override fun onUnbind(intent:Intent?):Boolean{cleanup();return super.onUnbind(intent)}
     override fun onDestroy(){cleanup();super.onDestroy()}
     private fun cleanup(){
@@ -265,6 +270,7 @@ class NavigationGestureService:AccessibilityService(){
         internal var lastTouchEdge:NavEdge?=null;private set
         /** Query actual window coordinates, including position-only changes after rotation. Main thread only. */
         internal fun currentGeometryReady():Boolean=owner?.let{it.applied==it.geometry()&&it.applied!=null}==true
+        internal fun geometryDiagnostic():String=owner?.let{"applied=${it.applied} current=${it.geometry()} bounds=${currentZoneBounds()}"} ?: "no owner"
         internal fun currentZoneBounds():Map<NavEdge,Rect>{
             owner?.updateAttachedCount()
             return zoneBounds.mapValues{(_,r)->Rect(r)}

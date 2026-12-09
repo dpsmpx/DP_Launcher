@@ -300,7 +300,7 @@ class NavigationServiceTest{
                     ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
             }
             var rotationReadySince=0L
-            waitFor("Rotated foreground probe must have valid navigation zones"){
+            try{waitFor("Rotated foreground probe must have valid navigation zones"){
                 val valid=NavigationProbeActivity.instance?.let{
                     NavigationProbeActivity.resumed&&NavigationProbeActivity.focused&&
                         it.resources.configuration.orientation==orientation&&zonesFitDisplay(it)&&
@@ -309,6 +309,11 @@ class NavigationServiceTest{
                 val now=SystemClock.elapsedRealtime()
                 if(!valid){rotationReadySince=0L;false}
                 else{if(rotationReadySince==0L)rotationReadySince=now;now-rotationReadySince>=350L}
+            }}finally{
+                inst.runOnMainSync{
+                    val probe=NavigationProbeActivity.instance
+                    android.util.Log.i("DPNavigationTest","rotation expected=$orientation actual=${probe?.resources?.configuration?.orientation} resumed=${NavigationProbeActivity.resumed} focused=${NavigationProbeActivity.focused} textRetained=${probe?.editor?.text?.toString()=="Rotation IME"} fit=${probe?.let{zonesFitDisplay(it)}} ${NavigationGestureService.geometryDiagnostic()}")
+                }
             }
             // IME insets can change while the rotated window is settling. Do not
             // infer the outcome of Back from a pre-swipe snapshot of the IME.
