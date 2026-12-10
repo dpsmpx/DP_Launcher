@@ -448,5 +448,15 @@
     "ru": [
       "Уменьшена инвалидация при прокрутке папок и первом запуске приложений; кеши папок ограничены числом ссылок и освобождаются при нехватке памяти."
     ]
+  },
+  {
+    "code": 99,
+    "version": "0.1.5-dev.99",
+    "en": [
+      "Keep unaffected app icons and icon packs during package changes, merge invalidation across delayed scans, and measure desktop capacity only for new root placements."
+    ],
+    "ru": [
+      "При изменениях пакетов сохраняются незатронутые значки и наборы иконок; учитываются отложенные обновления, вместимость рабочего стола вычисляется только при размещении новых элементов."
+    ]
   }
 ]

@@ -292,7 +292,7 @@ class Workspace {
     }
     // A snapshot must be authoritative for the scanned profile. No automatic reordering.
     fun reconcile(catalog: List<CatalogItem>, authoritative: Boolean = true, rootCapacity: Int = Int.MAX_VALUE, orientation: Orientation = Orientation.PORTRAIT, authoritativeScopes:Set<String>?=null, preserveIds:Set<String> = emptySet(), rootReserved:Map<Orientation,Set<Int>> = emptyMap(), autoCategories:Boolean = true,
-                  rootReservationProvider:(()->Map<Orientation,Set<Int>>)?=null): Boolean {
+                  rootReservationProvider:(()->Map<Orientation,Set<Int>>)?=null,rootCapacityProvider:(()->Int)?=null): Boolean {
         if (!authoritative) return false
         val ids=HashSet<String>()
         for(app in catalog){
@@ -330,6 +330,9 @@ class Workspace {
                 // Removal/rename-only scans need no occupied-slot index.
                 if(sortedAdditions.isEmpty())return@transaction true
             }
+            // A fixed-grid measurement may traverse widget and panel geometry.
+            // Evaluate only when a new root placement actually needs the limit.
+            val capacity by lazy(LazyThreadSafetyMode.NONE){rootCapacityProvider?.invoke() ?: rootCapacity}
             // Allocate slots from per-parent sets; avoid rescanning the entire catalog for each app.
             val occupied=SlotOccupancy()
             fun used(parent:String,o:Orientation)=occupied.used(parent,o)
@@ -359,7 +362,7 @@ class Workspace {
                     map[app.id]=restored;reserve(restored);continue
                 }
                 if(restoreReinstalled && prior!=null && (prior.parent==ROOT||map[prior.parent]?.kind==Kind.FOLDER) &&
-                    (prior.parent!=ROOT||prior.slot(orientation)<rootCapacity) &&
+                    (prior.parent!=ROOT||prior.slot(orientation)<capacity) &&
                     prior.portrait in 0..MAX_SLOT&&prior.landscape in 0..MAX_SLOT&&
                     prior.portrait !in used(prior.parent,Orientation.PORTRAIT)&&prior.landscape !in used(prior.parent,Orientation.LANDSCAPE)){
                     val restored=prior.copy(label=app.label,unopened=true);map[app.id]=restored;reserve(restored);continue
@@ -367,7 +370,7 @@ class Workspace {
                 val category = app.category
                 val dest = if (autoCategories && (first || app.categoryKey != null) && !category.isNullOrBlank()) {
                     val target = categoryTarget(map,app)
-                    if (target !in map && next(ROOT,orientation)<rootCapacity && next(ROOT,Orientation.PORTRAIT)<=MAX_SLOT && next(ROOT,Orientation.LANDSCAPE)<=MAX_SLOT && !locked) insert(target,Kind.FOLDER,category,ROOT)
+                    if (target !in map && !locked && next(ROOT,orientation)<=MAX_SLOT && next(ROOT,Orientation.LANDSCAPE)<=MAX_SLOT && next(ROOT,orientation)<capacity) insert(target,Kind.FOLDER,category,ROOT)
                     if(map[target]?.kind==Kind.FOLDER)target else NEW
                 } else NEW
                 insert(app.id,Kind.APP,app.label,dest)

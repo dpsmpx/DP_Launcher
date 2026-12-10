@@ -101,7 +101,7 @@ class HomeActivity : Activity() {
     private var profileReceiverRegistered=false
     private val profileReceiver=object:android.content.BroadcastReceiver(){
         override fun onReceive(context:android.content.Context?,intent:Intent?){
-            catalogDirty=true;hideSecondaryUntilScan();refresh()
+            markCatalogDirty();hideSecondaryUntilScan();refresh()
         }
     }
     private fun hideSecondaryUntilScan(){
@@ -141,6 +141,11 @@ class HomeActivity : Activity() {
     private var widgetScrollGrid:WidgetScrollGrid?=null
     private var recycledGrid:GridView?=null
     private var catalogDirty=true
+    private var iconChanges=CatalogIconChanges.FULL
+    private fun markCatalogDirty(){
+        catalogDirty=true
+        iconChanges=CatalogIconChanges.FULL
+    }
     private val renderSamples=PerfSamples()
     private val wallpaperTiming=FrameTiming()
     private val firstFolderSamples=PerfSamples()
@@ -375,17 +380,35 @@ class HomeActivity : Activity() {
     }
     private fun geometry(cell:Int=cellDp()):Pair<Int,Int> = gridMetrics(cell).let{it.columns to it.capacity}
     private fun capacityFor(folder:String)=if(folder==Workspace.ROOT)rootCapacity else Int.MAX_VALUE
+    private fun packageCatalogChanged(packages:List<String>,user:android.os.UserHandle,available:Boolean?=null){
+        val scope=profileCatalog.scope(user)
+        if(scope==null)markCatalogDirty()
+        else{
+            val ids=packages.map{scope+it}
+            for(id in ids){
+                if(available==true)temporarilyUnavailable.remove(id)
+                else if(available==false)temporarilyUnavailable.add(id)
+                if(iconCache.remove(id)!=null)iconSelectiveRemovals++
+            }
+            iconChanges=iconChanges.merge(CatalogIconChanges.forIds(ids))
+            catalogDirty=true
+        }
+        // A pinned icon can change independently of the launcher activity.
+        if(user==Process.myUserHandle())pinnedIconCache.evictAll()
+        if(available==false&&user!=Process.myUserHandle())hideSecondaryUntilScan()
+        refresh()
+    }
     private val callback=object: LauncherApps.Callback(){
         override fun onShortcutsChanged(packageName:String,shortcuts:MutableList<android.content.pm.ShortcutInfo>,user:android.os.UserHandle){
             if(user!=Process.myUserHandle()||!::workspace.isInitialized)return
             pinnedIconCache.evictAll()
-            if(workspace.snapshot().any{it.kind==Kind.PINNED&&it.publisher==packageName}){catalogDirty=true;refresh()}
+            if(workspace.snapshot().any{it.kind==Kind.PINNED&&it.publisher==packageName})packageCatalogChanged(listOf(packageName),user)
         }
-        override fun onPackageAdded(packageName:String,user:android.os.UserHandle){profileCatalog.scope(user)?.let{temporarilyUnavailable.remove(it+packageName)};catalogDirty=true;refresh()}
-        override fun onPackageRemoved(packageName:String,user:android.os.UserHandle){profileCatalog.scope(user)?.let{temporarilyUnavailable.remove(it+packageName)};catalogDirty=true;refresh()}
-        override fun onPackageChanged(packageName:String,user:android.os.UserHandle){profileCatalog.scope(user)?.let{iconCache.remove(it+packageName)};catalogDirty=true;refresh()}
-        override fun onPackagesAvailable(packageNames:Array<out String>,user:android.os.UserHandle,replacing:Boolean){profileCatalog.scope(user)?.let{s->packageNames.forEach{temporarilyUnavailable.remove(s+it)}};catalogDirty=true;refresh()}
-        override fun onPackagesUnavailable(packageNames:Array<out String>,user:android.os.UserHandle,replacing:Boolean){profileCatalog.scope(user)?.let{s->packageNames.forEach{temporarilyUnavailable.add(s+it)}};catalogDirty=true;if(user!=Process.myUserHandle())hideSecondaryUntilScan();refresh()}
+        override fun onPackageAdded(packageName:String,user:android.os.UserHandle){packageCatalogChanged(listOf(packageName),user,true)}
+        override fun onPackageRemoved(packageName:String,user:android.os.UserHandle){packageCatalogChanged(listOf(packageName),user,true)}
+        override fun onPackageChanged(packageName:String,user:android.os.UserHandle){packageCatalogChanged(listOf(packageName),user)}
+        override fun onPackagesAvailable(packageNames:Array<out String>,user:android.os.UserHandle,replacing:Boolean){packageCatalogChanged(packageNames.asList(),user,true)}
+        override fun onPackagesUnavailable(packageNames:Array<out String>,user:android.os.UserHandle,replacing:Boolean){packageCatalogChanged(packageNames.asList(),user,false)}
     }
     override fun onCreate(state:Bundle?){
         val themeWasLight=getSharedPreferences("ui",MODE_PRIVATE).getString("uiTheme","DARK")=="LIGHT"
@@ -469,7 +492,7 @@ class HomeActivity : Activity() {
         if(searching)refreshSearchResults()
         if(ready){
             if(prefs.getBoolean("otherProfiles",false)){
-                catalogDirty=true;hideSecondaryUntilScan();refresh()
+                markCatalogDirty();hideSecondaryUntilScan();refresh()
             }else if(catalogDirty||prefs.getBoolean("systemUsage",false)||
                 SystemClock.elapsedRealtime()-lastCatalogScan>=30000L)refresh()
         }
@@ -535,19 +558,20 @@ class HomeActivity : Activity() {
         if(tracking||drag!=null||quickFolder!=null||inlineEditLayer!=null){refreshAfterGesture=true;return}
         if(refreshing){pending=true;return};refreshing=true
         val forced=catalogDirty;catalogDirty=false
+        val changes=iconChanges;iconChanges=CatalogIconChanges.NONE
         val scanStart=SystemClock.elapsedRealtime()
         val includeProfiles=prefs.getBoolean("otherProfiles",false)
         val packId=selectedIconPack()
         val previousPack=iconPack
-        val reloadPack=forced||packId!=loadedIconPackId
         val rawOverrides=overrideRaw()
         val previousOverrides=individualIcons
+        val reloadPack=packId!=loadedIconPackId||changes.requiresPackReload(packId,previousOverrides.values.mapNotNull{it.pack})
         val previousIndividualPacks=individualPacks
         worker.execute {
             val workerStart=SystemClock.elapsedRealtime()
             val nextPack=if(reloadPack)IconPack.load(this,packId) else previousPack
             val overrides=runCatching{IconOverrideCodec.decode(rawOverrides)}.getOrDefault(emptyMap())
-            val packs=if(forced||reloadPack||overrides!=previousOverrides){
+            val packs=if(reloadPack||overrides!=previousOverrides){
                 overrides.values.mapNotNull{it.pack}.distinct().mapNotNull{pkg->
                     val loadedPack=if(pkg==packId)nextPack else IconPack.load(this,pkg)
                     loadedPack?.let{pkg to it}
@@ -602,15 +626,26 @@ class HomeActivity : Activity() {
             runOnUiThread {
                 refreshing=false
                 if(isDestroyed||loadFailed||!callbackRegistered)return@runOnUiThread
-                if(tracking||drag!=null||quickFolder!=null||inlineEditLayer!=null){catalogDirty=catalogDirty||forced;refreshAfterGesture=true;return@runOnUiThread}
+                if(tracking||drag!=null||quickFolder!=null||inlineEditLayer!=null){
+                    catalogDirty=catalogDirty||forced;iconChanges=iconChanges.merge(changes)
+                    refreshAfterGesture=true;return@runOnUiThread
+                }
                 scanSamples.add(SystemClock.elapsedRealtime()-scanStart)
                 loaded.onSuccess { (scanned,metadata,lookup) ->
-                    if(includeProfiles!=prefs.getBoolean("otherProfiles",false)||packId!=selectedIconPack()||rawOverrides!=overrideRaw()||catalogDirty){pending=false;catalogDirty=true;refresh();return@runOnUiThread}
+                    if(includeProfiles!=prefs.getBoolean("otherProfiles",false)||packId!=selectedIconPack()||rawOverrides!=overrideRaw()||catalogDirty){
+                        pending=false;catalogDirty=true
+                        // A newer event must not discard the invalidation captured by this scan.
+                        iconChanges=iconChanges.merge(changes)
+                        refresh();return@runOnUiThread
+                    }
                     lastCategoryLookup=lookup.first
                     categoryLookupSamples.add(lookup.second)
                     if(!ready)android.util.Log.i("DPLauncherPerf","category_lookup_ms=${lookup.second} category_packages=${lookup.first.packages} category_batch_queries=${lookup.first.batchQueries} category_single_queries=${lookup.first.singleQueries} category_available=${lookup.first.available}")
-                    if(reloadPack){iconPack=nextPack;loadedIconPackId=packId;iconCache.evictAll()}
-                    if(forced||overrides!=individualIcons){iconCache.evictAll();pinnedIconCache.evictAll()}
+                    if(reloadPack){iconPack=nextPack;loadedIconPackId=packId}
+                    val resetAllIcons=reloadPack||overrides!=individualIcons||changes.full
+                    if(resetAllIcons)iconCache.evictAll()
+                    else for(id in changes.ids)if(iconCache.remove(id)!=null)iconSelectiveRemovals++
+                    if(resetAllIcons||changes.affectsPersonal())pinnedIconCache.evictAll()
                     individualIcons=overrides;individualPacks=packs
                     val reconcileStart=SystemClock.elapsedRealtime()
                     if(!ready){
@@ -631,9 +666,9 @@ class HomeActivity : Activity() {
                     val oldUsage=usageSnapshot
                     val changedIcons=ProfileScanPolicy.changedKeys(catalog,next,::primaryIconSame)
                     catalogDeltaCount+=changedIcons.size
-                    // Forced scans above still discard all resource states (package/
-                    // icon-pack changes). Ordinary scans retain unaffected icons.
-                    if(!forced&&!reloadPack&&overrides==previousOverrides){
+                    // Primary component changes and removals are independent of
+                    // package callbacks, including on periodic scans.
+                    if(!resetAllIcons){
                         for(id in changedIcons)if(iconCache.remove(id)!=null)iconSelectiveRemovals++
                     }
                     val catalogPresentationChanged=changedIcons.isNotEmpty()
@@ -648,7 +683,7 @@ class HomeActivity : Activity() {
                     recordObserved(observedIds)
                     val beforeRemoved=workspace.removedSnapshot()
                     val reconcileBegin=SystemClock.elapsedRealtime()
-                    val changed=workspace.reconcile(mergedMetadata,rootCapacity=if(fixedRequested())geometry().second else Int.MAX_VALUE,orientation=orientation(),authoritativeScopes=scanScopes,preserveIds=temporarilyUnavailable,autoCategories=prefs.getBoolean("autoCategories",true),rootReservationProvider=::categoryRootReservations)
+                    val changed=workspace.reconcile(mergedMetadata,orientation=orientation(),authoritativeScopes=scanScopes,preserveIds=temporarilyUnavailable,autoCategories=prefs.getBoolean("autoCategories",true),rootReservationProvider=::categoryRootReservations,rootCapacityProvider=::batchRootCapacity)
                     reconcileSamples.add(SystemClock.elapsedRealtime()-reconcileBegin)
                     val after=workspace.snapshot()
                     if(changed&&before===after&&wasInitialized&&beforeRemoved===workspace.removedSnapshot())reconcileNoOps++
@@ -667,7 +702,7 @@ class HomeActivity : Activity() {
                         if(!wasReady)startupRenderMs=SystemClock.elapsedRealtime()-renderStart
                     }
                     else if(searching&&(!wasReady||forced||catalogPresentationChanged||oldVisible!=workspace.visibleProfileApps||layoutChanged||oldUsage!=usageSnapshot))refreshSearchResults()
-                }.onFailure { catalogDirty=true;hideSecondaryUntilScan();Toast.makeText(this,R.string.launch_error,Toast.LENGTH_SHORT).show() }
+                }.onFailure { markCatalogDirty();hideSecondaryUntilScan();Toast.makeText(this,R.string.launch_error,Toast.LENGTH_SHORT).show() }
                 if(pending){pending=false;refresh()}
             }
         }
@@ -1199,7 +1234,7 @@ class HomeActivity : Activity() {
         val info=if(ProfileScanPolicy.mayLaunch(secondary,optedIn,visible,true))catalog[e.id]?.firstOrNull{profileCatalog.launchable(it,e.id)} else null
         if(info==null){
             if(secondary)hideSecondaryUntilScan()
-            catalogDirty=true;refresh();documentMessage(R.string.profile_unavailable);return
+            markCatalogDirty();refresh();documentMessage(R.string.profile_unavailable);return
         }
         start(info,e.id)
     }
@@ -1207,14 +1242,14 @@ class HomeActivity : Activity() {
         val entry=workspace.get(id)
         if(entry==null||!ProfileScanPolicy.mayLaunch(ProfileIdentity.secondary(id),prefs.getBoolean("otherProfiles",false),workspace.visible(entry),profileCatalog.launchable(info,id))){
             if(ProfileIdentity.secondary(id))hideSecondaryUntilScan()
-            catalogDirty=true;refresh();documentMessage(R.string.profile_unavailable);return
+            markCatalogDirty();refresh();documentMessage(R.string.profile_unavailable);return
         }
         try{
             (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(root.windowToken,0)
             startedExternal=true;launcher.startMainActivity(info.componentName,info.user,null,null)
             recordLaunch(id)
             if(workspace.get(id)?.unopened==true){mutate{workspace.markOpened(id)};if(::surface.isInitialized)invalidateIcons(surface)}
-        }catch(e:Exception){startedExternal=false;if(ProfileIdentity.secondary(id))hideSecondaryUntilScan();catalogDirty=true;refresh();Toast.makeText(this,R.string.launch_error,Toast.LENGTH_SHORT).show()}
+        }catch(e:Exception){startedExternal=false;if(ProfileIdentity.secondary(id))hideSecondaryUntilScan();markCatalogDirty();refresh();Toast.makeText(this,R.string.launch_error,Toast.LENGTH_SHORT).show()}
     }
     private var cachedStatsRaw:String?=null
     private var cachedLocalStats=emptyMap<String,LaunchStat>()
@@ -1940,11 +1975,11 @@ class HomeActivity : Activity() {
                 toggle(R.string.other_profiles,prefs.getBoolean("otherProfiles",false)){v->
                     if(v){
                         AlertDialog.Builder(this).setMessage(R.string.other_profiles_notice)
-                            .setPositiveButton(android.R.string.ok){_,_->prefs.edit().putBoolean("otherProfiles",true).apply();catalogDirty=true;refresh();showSettings()}
+                            .setPositiveButton(android.R.string.ok){_,_->prefs.edit().putBoolean("otherProfiles",true).apply();markCatalogDirty();refresh();showSettings()}
                             .setNegativeButton(android.R.string.cancel){_,_->showSettings()}.setOnCancelListener{showSettings()}.show()
                     }else{
                         prefs.edit().putBoolean("otherProfiles",false).apply()
-                        catalogDirty=true;hideSecondaryUntilScan();refresh();showSettings()
+                        markCatalogDirty();hideSecondaryUntilScan();refresh();showSettings()
                     }
                 }
                 button(R.string.profile_status){showProfileStatus()}
@@ -1998,7 +2033,7 @@ class HomeActivity : Activity() {
                     (if(summary.enumerationFailed)"\n"+getString(R.string.profile_enumeration_failed) else "")
         AlertDialog.Builder(this).setTitle(R.string.profile_status).setMessage(text)
             .setPositiveButton(android.R.string.ok,null)
-            .setNeutralButton(R.string.profile_rescan){_,_->catalogDirty=true;hideSecondaryUntilScan();refresh()}
+            .setNeutralButton(R.string.profile_rescan){_,_->markCatalogDirty();hideSecondaryUntilScan();refresh()}
             .show()
     }
     private fun applyAccessiblePreset(){
@@ -2778,7 +2813,7 @@ class HomeActivity : Activity() {
             check(prefs.edit().putString("iconOverrides",raw).commit())
         }
         if(result.isFailure){documentMessage(R.string.icon_override_failed);return}
-        iconCache.remove(id);catalogDirty=true;refresh()
+        iconCache.remove(id);markCatalogDirty();refresh()
     }
     private fun chooseIconPack(){
         worker.execute{
@@ -2793,7 +2828,7 @@ class HomeActivity : Activity() {
                     .setSingleChoiceItems(names.toTypedArray(),ids.indexOf(selected)){dialog,index->
                         prefs.edit().putString("iconPack",ids[index]).apply()
                         iconPack=null;loadedIconPackId="";iconCache.evictAll()
-                        catalogDirty=true;refresh();dialog.dismiss()
+                        markCatalogDirty();refresh();dialog.dismiss()
                     }.setNegativeButton(android.R.string.cancel,null).show()
             }
         }
@@ -3160,7 +3195,7 @@ class HomeActivity : Activity() {
                     if(wasLight!=lightUi())recreate() else {
                         if(oldPack!=selectedIconPack()||oldOverrides!=overrideRaw()){
                             iconPack=null;loadedIconPackId="";individualIcons=emptyMap();individualPacks=emptyMap()
-                            iconCache.evictAll();catalogDirty=true;refresh()
+                            iconCache.evictAll();markCatalogDirty();refresh()
                         }
                         applyOrientation();render()
                     }

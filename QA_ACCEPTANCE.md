@@ -151,3 +151,6 @@ bbc8eac: Android CI 48637805416 FAILURE (SearchModeTest.kt:71, 1 из 286); Devi
 
 ## dev.98 — экономия производных коллекций
 Dev.97 Android CI 48643257549 / Device QA 48643257526 SUCCESS. JVM tests: immutable scroll snapshots, unchanged search and other folder projections, invalid/no-op anchor rejection, LRU weight eviction and full oversized results, memory-pressure release without data loss, raw profile visibility, root-only showNew invalidation, first-open marker and targeted refresh. Новые CI/физические результаты не подтверждены.
+
+## dev.99 — invalidation and lazy capacity
+Dev.98 Android CI 48648316761 / Device QA 48648316657 SUCCESS. JVM tests: bounded scoped invalidation, event merging/retry, personal/secondary isolation, selected and individual pack dependencies (including missing packs), full reset fallback, lazy capacity on existing/new categories, locked layout and root reinstall. No new performance or CI results yet.

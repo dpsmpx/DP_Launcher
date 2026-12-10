@@ -417,6 +417,48 @@ class WorkspaceScaleTest{
         assertFalse(w.reconcile(listOf(renamed,renamed),rootReservationProvider=reservations))
         assertEquals(2,calls)
     }
+    @Test fun rootCapacityIsMeasuredOnlyWhenRootPlacementNeedsIt(){
+        val w=Workspace()
+        var calls=0
+        val measure={calls++;2}
+        val a=CatalogItem("app:a","A",null)
+        val b=CatalogItem("app:b","B","Tools","tools")
+        val c=CatalogItem("app:c","C","Tools","tools")
+        val d=CatalogItem("app:d","D","Games","games")
+        assertTrue(w.reconcile(listOf(a),rootCapacityProvider=measure))
+        assertEquals(0,calls)
+        assertTrue(w.reconcile(listOf(a,b),rootCapacityProvider=measure))
+        assertEquals(1,calls)
+        assertEquals(1,w.get("category:tools")?.portrait)
+        assertTrue(w.reconcile(listOf(a,b,c),rootCapacityProvider=measure))
+        assertEquals(1,calls)
+        assertEquals("category:tools",w.get(c.id)?.parent)
+        val before=w.snapshot()
+        assertTrue(w.reconcile(listOf(c,b,a),rootCapacityProvider=measure))
+        assertSame(before,w.snapshot())
+        assertEquals(1,calls)
+        assertTrue(w.reconcile(listOf(a,b,c,d),rootCapacityProvider=measure))
+        assertEquals(2,calls)
+        assertEquals(Workspace.NEW,w.get(d.id)?.parent)
+        assertNull(w.get("category:games"))
+        assertTrue(w.reconcile(listOf(a.copy(label="Renamed"),b),rootCapacityProvider=measure))
+        assertEquals(2,calls)
+        w.locked=true
+        assertTrue(w.reconcile(listOf(a,b,d),rootCapacityProvider=measure))
+        assertEquals(2,calls)
+    }
+    @Test fun rootReinstallChecksLazyCapacityAndFallsBackWithoutDisplacing(){
+        val w=Workspace()
+        val a=CatalogItem("app:a","A",null)
+        assertTrue(w.reconcile(listOf(a)))
+        assertTrue(w.moveInto(a.id,Workspace.ROOT))
+        assertTrue(w.reconcile(emptyList()))
+        var calls=0
+        assertTrue(w.reconcile(listOf(a),rootCapacityProvider={calls++;1}))
+        assertEquals(1,calls)
+        assertEquals(Workspace.NEW,w.get(a.id)?.parent)
+        assertTrue(w.removedSnapshot().isEmpty())
+    }
     @Test fun rejectsDuplicateOrientationSlotsAndKeepsSparseArchiveSentinel(){
         val w=Workspace()
         val before=w.snapshot()

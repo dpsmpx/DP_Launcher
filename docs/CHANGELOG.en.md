@@ -145,3 +145,8 @@ Automated emulator tests are not physical HyperOS acceptance. See [physical QA](
 
 - Reduce folder scroll and first-open invalidation, bound folder caches by retained references, and release derived workspace data under memory pressure.
 - Preserve immutable snapshots and full results; add JVM regressions. Not published.
+
+## 0.1.5-dev.99 — unreleased development
+
+- Keep unaffected app icons and icon packs during package changes, merge invalidation across delayed scans, and measure desktop capacity only for new root placements.
+- Full invalidation remains for affected icon packs, explicit rescans and uncertain profile identity. JVM regressions. Not published.
