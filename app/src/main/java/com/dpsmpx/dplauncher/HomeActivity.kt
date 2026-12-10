@@ -69,6 +69,13 @@ class HomeActivity : Activity() {
     private fun contactsEnabled()=contactPrefs.getBoolean("enabled",false)
     private fun webSearchEnabled()=contactPrefs.getBoolean("web",true)
     private fun webEngine()=WebSearchEngine.fromStored(prefs.getString("webSearchEngine",null))
+    private fun searchOrder()=SearchOrder.fromStored(prefs.getString("searchOrder",null))
+    private fun searchOrderLabel(order:SearchOrder)=order.sources.joinToString(" → "){getString(when(it){
+        SearchTarget.LOCAL->R.string.search_order_local
+        SearchTarget.CONTACT->R.string.search_mode_contacts
+        SearchTarget.WEB->R.string.search_mode_web
+        else->R.string.search_mode_full
+    })}
     private var searchIndex:SearchMatcher.Prepared?=null
     private var searchIndexEntries=emptyList<Entry>()
     private var searchIndexAliases=""
@@ -1204,6 +1211,7 @@ class HomeActivity : Activity() {
     private fun search(initialQuery:String="",selectionStart:Int=-1,selectionEnd:Int=-1){
         searching=true;settings=false;resetRoot()
         var mode=SearchMode.fromStored(contactPrefs.getString("mode",null))
+        fun order()=if(mode==SearchMode.FULL)searchOrder() else SearchOrder.LOCAL_CONTACT_WEB
         fun modeHint()=getString(when(mode){
             SearchMode.FULL->R.string.search_hint
             SearchMode.APPS->R.string.search_hint_apps
@@ -1318,7 +1326,13 @@ class HomeActivity : Activity() {
             val anchor=if(!reset&&results.childCount>0)rows.getOrNull(first)else null
             val offset=results.getChildAt(0)?.top ?: 0
             // No actionable web row is inserted above an unfinished contact query.
-            val next=localRows+contactRows+(if(contactsLoading)emptyList() else webRows)
+            val sourceOrder=order()
+            val next=sourceOrder.sources.flatMap{source->when(source){
+                SearchTarget.LOCAL->localRows
+                SearchTarget.CONTACT->contactRows
+                SearchTarget.WEB->if(contactsLoading&&sourceOrder.contactsBeforeWeb())emptyList() else webRows
+                else->emptyList()
+            }}
             // Do not trigger AbsListView's data-change layout for an identical
             // projection. Explicit queries still rebind their query-dependent labels.
             if(!reset&&rows==next)return
@@ -1358,7 +1372,7 @@ class HomeActivity : Activity() {
             val firstLocal=localRows.firstOrNull{it is SearchRow.App}
             val firstContact=contactRows.firstOrNull{it is SearchRow.Contact}
             val firstWeb=webRows.firstOrNull()
-            when(SearchSubmission.target(firstLocal!=null,firstContact!=null,firstWeb!=null,contactsLoading,contactsUnavailable)){
+            when(SearchSubmission.target(firstLocal!=null,firstContact!=null,firstWeb!=null,contactsLoading,contactsUnavailable,order())){
                 SearchTarget.LOCAL->openRow(requireNotNull(firstLocal))
                 SearchTarget.CONTACT->openRow(requireNotNull(firstContact))
                 SearchTarget.WEB->openRow(requireNotNull(firstWeb))
@@ -1429,6 +1443,13 @@ class HomeActivity : Activity() {
             val enter=event?.keyCode==KeyEvent.KEYCODE_ENTER&&event.action==KeyEvent.ACTION_UP
             if(action==android.view.inputmethod.EditorInfo.IME_ACTION_GO||enter)submit() else false
         }
+        fun selectMode(next:SearchMode){
+            mode=next
+            contactPrefs.edit().putString("mode",mode.name).apply()
+            prefix.text=mode.prefix
+            field.hint=modeHint()
+            prefix.contentDescription=getString(R.string.search_mode_description,mode.prefix)
+        }
         prefix.setOnClickListener{
             val popup=PopupMenu(this,prefix)
             SearchMode.entries.forEachIndexed{i,item->
@@ -1443,21 +1464,26 @@ class HomeActivity : Activity() {
             }
             popup.setOnMenuItemClickListener{selected->
                 val next=SearchMode.entries.getOrNull(selected.itemId) ?: return@setOnMenuItemClickListener false
-                mode=next
-                contactPrefs.edit().putString("mode",mode.name).apply()
-                prefix.text=mode.prefix
-                field.hint=modeHint()
-                prefix.contentDescription=getString(R.string.search_mode_description,mode.prefix)
+                selectMode(next)
                 field.requestFocus()
                 update(field.text.toString())
                 true
             }
             popup.show()
         }
+        var consumingPrefix=false
         field.addTextChangedListener(object:TextWatcher{
             override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int){}
-            override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int){update(s.toString())}
-            override fun afterTextChanged(s:Editable?){}
+            override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int){}
+            override fun afterTextChanged(s:Editable?){
+                if(consumingPrefix||s==null)return
+                val command=SearchMode.typedPrefix(s)
+                if(command!=null){
+                    consumingPrefix=true
+                    try{selectMode(command);s.delete(0,command.prefix.length)}finally{consumingPrefix=false}
+                }
+                update(s.toString())
+            }
         })
         searchRefresh={update(field.text.toString(),reset=false)}
         if(initialQuery.isNotEmpty())field.setText(initialQuery) else update("")
@@ -1553,6 +1579,14 @@ class HomeActivity : Activity() {
             SettingsPage.SEARCH->{
                 toggle(R.string.search_hidden,workspace.includeHidden){workspace.includeHidden=it;persist()}
                 button(R.string.search_hidden_manage){hiddenSearchDialog()}
+                button(R.string.search_order_title){
+                    val orders=SearchOrder.entries
+                    AlertDialog.Builder(this).setTitle(R.string.search_order_title)
+                        .setSingleChoiceItems(orders.map(::searchOrderLabel).toTypedArray(),orders.indexOf(searchOrder())){d,i->
+                            prefs.edit().putString("searchOrder",orders[i].name).apply();d.dismiss();showSettings()
+                        }.setNegativeButton(android.R.string.cancel,null).show()
+                }
+                body.addView(text(getString(R.string.search_order_current,searchOrderLabel(searchOrder()))))
                 button(R.string.empty_search){
                     val modes=EmptySearch.values()
                     val labels=arrayOf(getString(R.string.search_history),getString(R.string.search_recent),getString(R.string.search_frequent))

@@ -30,6 +30,30 @@ class SearchModeTest{
         assertEquals(SearchTarget.NONE,SearchSubmission.target(false,false,true,false,true))
         assertEquals(SearchTarget.NONE,SearchSubmission.target(false,false,false,false))
     }
+    @Test fun typedCommandsOnlyConsumeKnownLeadingPrefix(){
+        for(mode in SearchMode.entries){
+            assertEquals(mode,SearchMode.typedPrefix(mode.prefix))
+            assertEquals(mode,SearchMode.typedPrefix(mode.prefix.uppercase()+"query"))
+        }
+        for(text in listOf("https://example.test/apps/","app/","some apps/","/apps/","web","folder/name","")){
+            assertNull(text,SearchMode.typedPrefix(text))
+        }
+    }
+    @Test fun customSourceOrderControlsEnterAndAsyncWait(){
+        assertEquals(SearchOrder.LOCAL_CONTACT_WEB,SearchOrder.fromStored("invalid"))
+        for(order in SearchOrder.entries){
+            assertEquals(order,SearchOrder.fromStored(order.name))
+            assertEquals(3,order.sources.toSet().size)
+            assertEquals(order.sources.first(),SearchSubmission.target(true,true,true,false,order=order))
+            assertEquals(if(order.sources.first()==SearchTarget.CONTACT)SearchTarget.WAIT else order.sources.first(),
+                SearchSubmission.target(true,false,true,true,order=order))
+        }
+        assertEquals(SearchTarget.WEB,SearchSubmission.target(false,false,true,true,order=SearchOrder.WEB_CONTACT_LOCAL))
+        assertEquals(SearchTarget.WEB,SearchSubmission.target(false,false,true,false,true,SearchOrder.WEB_CONTACT_LOCAL))
+        assertEquals(SearchTarget.NONE,SearchSubmission.target(false,false,true,false,true,SearchOrder.CONTACT_WEB_LOCAL))
+        assertEquals(SearchTarget.LOCAL,SearchSubmission.target(true,false,true,false,true,SearchOrder.CONTACT_WEB_LOCAL))
+        assertEquals(SearchTarget.CONTACT,SearchSubmission.target(false,true,false,false,order=SearchOrder.WEB_LOCAL_CONTACT))
+    }
     @Test fun foldersAreOptInAndArchiveVisibilityIsPreserved(){
         val ws=Workspace()
         val folder=Entry("folder:fixture",Kind.FOLDER,"Tools",Workspace.ROOT,1,1)

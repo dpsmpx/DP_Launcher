@@ -433,4 +433,7 @@
     <string name="nav_bottom_mode">Bottom edge mode</string>
     <string name="nav_visual_setup">Tap an edge to configure its action</string>
     <string name="nav_modes_help">DP Gestures: Home on swipe, Recents on hold, optional carousel. Home or Recents mode: one upward swipe, no hold or carousel. Off releases the selected edge to Android. The master switch and Accessibility permission remain independent.</string>
+    <string name="search_order_title">Full search source priority</string>
+    <string name="search_order_local">Local results</string>
+    <string name="search_order_current">Current order: %1$s</string>
 </resources>

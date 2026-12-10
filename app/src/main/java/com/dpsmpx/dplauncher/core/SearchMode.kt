@@ -17,17 +17,38 @@ internal enum class SearchMode(val prefix:String){
     fun web(enabledInFull:Boolean)=this==WEB||(this==FULL&&enabledInFull)
     companion object{
         fun fromStored(value:String?)=entries.firstOrNull{it.name==value||it.prefix==value} ?: FULL
+        /** Only known leading commands are consumed; URLs and ordinary slash text are not. */
+        fun typedPrefix(value:CharSequence):SearchMode?=entries.firstOrNull{value.startsWith(it.prefix,ignoreCase=true)}
     }
 }
 
-/** Enter follows visible result order, with a pending provider taking precedence over Google. */
+/** Persisted source order for full/; explicit modes use the original order. */
 internal enum class SearchTarget { LOCAL, CONTACT, WEB, WAIT, NONE }
+internal enum class SearchOrder(val sources:List<SearchTarget>){
+    LOCAL_CONTACT_WEB(listOf(SearchTarget.LOCAL,SearchTarget.CONTACT,SearchTarget.WEB)),
+    LOCAL_WEB_CONTACT(listOf(SearchTarget.LOCAL,SearchTarget.WEB,SearchTarget.CONTACT)),
+    CONTACT_LOCAL_WEB(listOf(SearchTarget.CONTACT,SearchTarget.LOCAL,SearchTarget.WEB)),
+    CONTACT_WEB_LOCAL(listOf(SearchTarget.CONTACT,SearchTarget.WEB,SearchTarget.LOCAL)),
+    WEB_LOCAL_CONTACT(listOf(SearchTarget.WEB,SearchTarget.LOCAL,SearchTarget.CONTACT)),
+    WEB_CONTACT_LOCAL(listOf(SearchTarget.WEB,SearchTarget.CONTACT,SearchTarget.LOCAL));
+    fun contactsBeforeWeb()=sources.indexOf(SearchTarget.CONTACT)<sources.indexOf(SearchTarget.WEB)
+    companion object{fun fromStored(value:String?)=entries.firstOrNull{it.name==value} ?: LOCAL_CONTACT_WEB}
+}
+/** Enter respects the visible source order; never races a higher-priority pending contact. */
 internal object SearchSubmission{
-    fun target(hasLocal:Boolean,hasContact:Boolean,hasWeb:Boolean,contactsPending:Boolean,contactsUnavailable:Boolean=false):SearchTarget=when{
-        hasLocal->SearchTarget.LOCAL
-        contactsPending->SearchTarget.WAIT
-        hasContact->SearchTarget.CONTACT
-        hasWeb&&!contactsUnavailable->SearchTarget.WEB
-        else->SearchTarget.NONE
+    fun target(hasLocal:Boolean,hasContact:Boolean,hasWeb:Boolean,contactsPending:Boolean,
+        contactsUnavailable:Boolean=false,order:SearchOrder=SearchOrder.LOCAL_CONTACT_WEB):SearchTarget{
+        for(source in order.sources){
+            when(source){
+                SearchTarget.LOCAL->if(hasLocal)return source
+                SearchTarget.CONTACT->{
+                    if(contactsPending)return SearchTarget.WAIT
+                    if(hasContact)return source
+                }
+                SearchTarget.WEB->if(hasWeb&&(!contactsUnavailable||!order.contactsBeforeWeb()))return source
+                else->Unit
+            }
+        }
+        return SearchTarget.NONE
     }
 }

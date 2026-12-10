@@ -443,6 +443,20 @@ class HomeGestureTest{
                 await("Restoring search visibility restores result"){
                     activity.findViewById<ListView>(R.id.search_results)?.adapter?.count==1
                 }
+                inst.runOnMainSync{
+                    val field=activity.findViewById<EditText>(R.id.search_query)
+                    val prefix=activity.findViewById<Button>(R.id.search_mode)
+                    val results=activity.findViewById<ListView>(R.id.search_results)
+                    field.setText("apps/"+name)
+                    assertEquals("apps/",prefix.text.toString())
+                    assertEquals(name,field.text.toString())
+                    assertEquals(0,results.adapter.count)
+                    field.setText("FOLDERS/"+name)
+                    assertEquals("folders/",prefix.text.toString())
+                    assertEquals(name,field.text.toString())
+                    assertEquals(1,results.adapter.count)
+                    assertEquals("FOLDERS",prefs.getString("mode",null))
+                }
                 var recreated:HomeActivity?=null
                 try{
                     inst.runOnMainSync{

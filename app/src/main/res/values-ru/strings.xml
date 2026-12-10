@@ -433,4 +433,7 @@
     <string name="nav_bottom_mode">Режим нижнего края</string>
     <string name="nav_visual_setup">Нажмите на край макета для настройки действия</string>
     <string name="nav_modes_help">DP Gestures: свайп — Домой, удержание — Недавние, опциональная карусель. Домой или Недавние: один свайп вверх, без удержания и карусели. Отключено: край передаётся Android. Общий переключатель и системное разрешение независимы.</string>
+    <string name="search_order_title">Приоритет источников полного поиска</string>
+    <string name="search_order_local">Локальные результаты</string>
+    <string name="search_order_current">Текущий порядок: %1$s</string>
 </resources>
