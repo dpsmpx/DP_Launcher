@@ -262,7 +262,8 @@ class WorkspaceScaleTest{
         val outer=Entry("folder:archived",Kind.FOLDER,"Hidden group",Workspace.ARCHIVE,0,0,folderIcon="app:hidden")
         val inner=Entry("folder:inner",Kind.FOLDER,"Hidden subgroup",outer.id,0,0)
         val hidden=Entry("app:hidden",Kind.APP,"Hidden",inner.id,0,0,unopened=true)
-        val web=Entry(WebLink.id("https://example.com"),Kind.WEB,"Web",outer.id,1,1,payload="https://example.com")
+        val url=WebLink.normalize("https://example.com")!!
+        val web=Entry(WebLink.id(url),Kind.WEB,"Web",outer.id,1,1,payload=url)
         val old=Entry("app:old",Kind.APP,"Old",Workspace.ARCHIVE,1,1)
         val legacy=w.snapshot()+listOf(outer,inner,hidden,web,old)
         assertTrue(w.restoreLegacy(legacy,true))
