@@ -9,19 +9,19 @@ class AlphabeticalLayoutTest{
     private val ru=Locale.forLanguageTag("ru-RU")
     private fun fixture():Workspace=Workspace().apply{
         assertTrue(reconcile(listOf(CatalogItem("app:z","Яндекс",null),CatalogItem("app:a","альфа",null),CatalogItem("app:b","Бета",null),CatalogItem("app:c","Camera",null))))
-        assertTrue(createFolder("outer","Outer",Workspace.NEW))
-        assertTrue(createFolder("inner","Inner","outer"))
-        assertTrue(moveInto("app:z","outer"));assertTrue(moveInto("app:a","inner"));assertTrue(moveInto("app:b","inner"))
+        assertTrue(createFolder("outer","Outer",Workspace.ROOT))
+        assertTrue(createFolder("inner","Separate",Workspace.ROOT))
+        assertTrue(moveInto("app:z","outer"));assertTrue(moveInto("app:a","outer"));assertTrue(moveInto("app:b","outer"))
         assertTrue(createWeb("Link","https://example.com","outer"))
         assertTrue(moveInto("app:c",Workspace.ROOT))
     }
-    @Test fun extractRecursivelyInAlphabeticalOrder(){
+    @Test fun extractDirectAppsInAlphabeticalOrder(){
         val w=fixture();val before=w.snapshot()
         assertTrue(w.styleFolder("outer",123,"app:z"))
         assertTrue(w.extractAppsToDesktop("outer",p,locale=ru))
         for(o in listOf(p,l))assertEquals(listOf("app:c","app:a","app:b","app:z"),w.children(Workspace.ROOT,o).filter{it.kind==Kind.APP}.map{it.id})
         assertEquals(before.map{it.id}.toSet(),w.snapshot().map{it.id}.toSet())
-        assertEquals("outer",w.get("inner")?.parent)
+        assertEquals(Workspace.ROOT,w.get("inner")?.parent)
         assertEquals("outer",w.snapshot().single{it.kind==Kind.WEB}.parent)
         assertNull(w.get("outer")?.folderIcon)
     }

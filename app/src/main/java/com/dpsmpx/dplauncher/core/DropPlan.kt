@@ -9,8 +9,10 @@ object DropPlan {
     fun resolve(source: Entry, target: Entry?, elapsed: Long, collision: Collision): DropAction {
         if (source.id == target?.id) return DropAction.NONE
         if (target == null) return DropAction.MOVE
-        if (target.kind == Kind.FOLDER && elapsed <= COLLISION_MS) return DropAction.INTO_FOLDER
-        if (source.kind != Kind.FOLDER && target.kind != Kind.FOLDER && elapsed <= COLLISION_MS) return DropAction.CREATE_FOLDER
+        if(source.kind==Kind.FOLDER&&target.parent!=Workspace.ROOT)return DropAction.NONE
+        if(target.kind==Kind.FOLDER&&source.parent!=Workspace.ROOT&&elapsed>COLLISION_MS&&collision==Collision.SWAP)return DropAction.NONE
+        if (source.kind != Kind.FOLDER && target.kind == Kind.FOLDER && elapsed <= COLLISION_MS) return DropAction.INTO_FOLDER
+        if (source.kind != Kind.FOLDER && target.kind != Kind.FOLDER && target.parent==Workspace.ROOT && elapsed <= COLLISION_MS) return DropAction.CREATE_FOLDER
         return when(collision) {
             Collision.SWAP -> DropAction.SWAP
             Collision.APPEND_DISPLACED -> DropAction.APPEND_DISPLACED

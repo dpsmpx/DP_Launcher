@@ -3,17 +3,18 @@ package com.dpsmpx.dplauncher.core
 import org.junit.Assert.*
 import org.junit.Test
 class FolderRowsTest{
-    @Test fun groupedRowsPreserveHierarchy(){
+    @Test fun compactRowsPreserveSingleFolderPlacement(){
         val w=Workspace()
         val apps=(0 until 13).map{CatalogItem("app:"+it,"App "+it,null)}
         assertTrue(w.reconcile(apps))
-        assertTrue(w.createFolder("inner","Nested",Workspace.NEW))
-        assertTrue(w.moveInto("app:0","inner"))
+        assertTrue(w.createFolder("other","Other",Workspace.ROOT))
+        assertTrue(w.moveInto("app:0","other"))
         val before=w.snapshot()
         val rows=FolderRows.build(w,Workspace.NEW,Orientation.PORTRAIT,5)
-        assertEquals(listOf(Workspace.NEW,"inner"),rows.filterIsInstance<FolderRow.Header>().map{it.folder.id})
+        assertEquals(listOf(Workspace.NEW),rows.filterIsInstance<FolderRow.Header>().map{it.folder.id})
         val ids=rows.filterIsInstance<FolderRow.Icons>().flatMap{it.entries}.map{it.id}
-        assertEquals(13,ids.distinct().size);assertEquals(13,ids.size)
+        assertEquals(12,ids.distinct().size);assertEquals(12,ids.size)
+        assertFalse("app:0" in ids)
         assertTrue(rows.filterIsInstance<FolderRow.Icons>().all{it.entries.size<=5})
         assertEquals(before,w.snapshot())
     }

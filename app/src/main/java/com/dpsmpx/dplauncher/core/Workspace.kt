@@ -23,6 +23,9 @@ class Workspace {
     }
     private var entries = linkedMapOf<String, Entry>()
     private var removed = linkedMapOf<String, Entry>()
+    internal var legacyFoldersMigrated=false
+        private set
+    private var legacyArchivedFolders=emptySet<String>()
     var restoreReinstalled = true
     // Workspace mutations are confined to the owning thread. Cached immutable
     // projections share Entry instances; invalidate only after a committed mutation
@@ -47,8 +50,7 @@ class Workspace {
             for(e in entries.values){
                 if(e.kind!=Kind.APP||!e.unopened||!visible(e))continue
                 add(e.id)
-                var p=e.parent
-                while(p!=ROOT&&add(p)){p=entries[p]?.parent ?: break}
+                if(e.parent!=ROOT)add(e.parent)
             }
         }.also{newHighlights=it}
         return id in highlights
@@ -78,7 +80,9 @@ class Workspace {
     fun visible(e:Entry)=e.kind!=Kind.APP||!ProfileIdentity.secondary(e.id)||e.id in visibleProfileApps
     fun removedSnapshot():List<Entry> = deletedSnapshot ?: java.util.Collections.unmodifiableList(removed.values.toList()).also{deletedSnapshot=it}
     fun restoreRemoved(data:List<Entry>){
-        removed=LinkedHashMap(data.filter{it.kind==Kind.APP&&it.id !in entries&&it.portrait>=0&&it.landscape>=0}.takeLast(4000).associateBy{it.id})
+        removed=LinkedHashMap(data.filter{it.kind==Kind.APP&&it.id !in entries&&it.portrait>=0&&it.landscape>=0}.takeLast(4000).map{
+            if(it.parent in legacyArchivedFolders)it.copy(parent=ARCHIVE) else it
+        }.associateBy{it.id})
         deletedSnapshot=null
     }
     var showNew = true
@@ -120,22 +124,60 @@ class Workspace {
         rowsCache[key]=rows;cachedRowCount+=rows.size
         return rows
     }
-    fun isArchived(id: String): Boolean {
-        var p = entries[id]?.parent ?: return false
-        val seen = hashSetOf<String>()
-        while (p != ROOT && seen.add(p)) {
-            if (p == ARCHIVE) return true
-            p = entries[p]?.parent ?: return false
-        }
-        return false
-    }
+    fun isArchived(id: String): Boolean = entries[id]?.parent==ARCHIVE
     fun restore(data: List<Entry>, ready: Boolean): Boolean {
         val next = LinkedHashMap(data.associateBy { it.id })
         next[ARCHIVE]?.let { next[ARCHIVE] = it.copy(portrait=Int.MAX_VALUE-1,landscape=Int.MAX_VALUE-1) }
         if (next.size != data.size || !valid(next)) return false
         entries = next; initialized = ready; invalidateEntries(); return true
     }
-    private fun valid(map: Map<String, Entry>): Boolean {
+    /** Only persisted legacy data may contain nested folders. Validate the
+     * original graph before flattening, then validate the new flat graph.
+     * Live mutations and ordinary restore remain strict.
+     */
+    internal fun restoreLegacy(data:List<Entry>,ready:Boolean):Boolean{
+        if(data.none{it.kind==Kind.FOLDER&&it.parent!=ROOT})return restore(data,ready)
+        val old=LinkedHashMap(data.associateBy{it.id})
+        old[ARCHIVE]?.let{old[ARCHIVE]=it.copy(portrait=Int.MAX_VALUE-1,landscape=Int.MAX_VALUE-1)}
+        if(old.size!=data.size||!valid(old,legacy=true))return false
+        val archived=old.values.filter{e->
+            if(e.kind!=Kind.FOLDER||e.parent==ROOT)false else{
+                var parent=e.parent
+                while(parent!=ROOT&&parent!=ARCHIVE)parent=old.getValue(parent).parent
+                parent==ARCHIVE
+            }
+        }.mapTo(hashSetOf()){it.id}
+        val occupied=SlotOccupancy()
+        for(e in old.values)if(!(e.kind==Kind.FOLDER&&e.parent!=ROOT)&&e.parent !in archived)occupied.reserve(e)
+        val next=LinkedHashMap<String,Entry>()
+        for(e in old.values){
+            val dest=when{
+                e.kind==Kind.FOLDER&&e.parent!=ROOT->ROOT
+                e.parent in archived->ARCHIVE
+                else->null
+            }
+            if(dest==null){next[e.id]=e;continue}
+            val p=occupied.next(dest,Orientation.PORTRAIT)
+            val l=occupied.next(dest,Orientation.LANDSCAPE)
+            if(p>MAX_SLOT||l>MAX_SLOT)return false
+            val moved=e.copy(parent=dest,portrait=p,landscape=l,
+                portraitPanel=if(e.kind==Kind.FOLDER)null else e.portraitPanel,
+                landscapePanel=if(e.kind==Kind.FOLDER)null else e.landscapePanel)
+            next[e.id]=moved;occupied.reserve(moved)
+        }
+        // An icon or scroll anchor referring to a former descendant is stale.
+        for(e in next.values.toList())if(e.kind==Kind.FOLDER){
+            val icon=e.folderIcon?.takeIf{next[it]?.parent==e.id}
+            fun clean(panel:FolderPanel?)=panel?.let{
+                if(it.firstId!=null&&next[it.firstId]?.parent!=e.id)it.copy(firstId=null,firstIndex=0,offsetDp=0) else it
+            }
+            next[e.id]=e.copy(folderIcon=icon,portraitPanel=clean(e.portraitPanel),landscapePanel=clean(e.landscapePanel))
+        }
+        if(!valid(next))return false
+        entries=next;initialized=ready;legacyArchivedFolders=archived;legacyFoldersMigrated=true;invalidateEntries()
+        return true
+    }
+    private fun valid(map: Map<String, Entry>,legacy:Boolean=false): Boolean {
         if (map[NEW]?.let { it.kind == Kind.FOLDER && it.parent == ROOT } != true ||
             map[ARCHIVE]?.let { it.kind == Kind.FOLDER && it.parent == ROOT } != true || ROOT in map) return false
         // Resolve each distinct ancestor chain once per validation. Depth
@@ -171,8 +213,13 @@ class Workspace {
                 (e.kind==Kind.PINNED && (e.payload.isNullOrBlank()||e.publisher.isNullOrBlank()||WebLink.pinnedId(e.publisher,e.payload)!=e.id))) return false
             if ((e.id!=ARCHIVE&&(e.portrait>MAX_SLOT||e.landscape>MAX_SLOT)) || e.portrait < 0 || e.landscape < 0 ||
                 !slots.reserve(e)) return false
-            val parentDepth=folderDepth(e.parent)
-            if(parentDepth<0||parentDepth>=MAX_DEPTH)return false
+            if(legacy){
+                val parentDepth=folderDepth(e.parent)
+                if(parentDepth<0||parentDepth>=MAX_DEPTH)return false
+            }else{
+                if(e.kind==Kind.FOLDER&&e.parent!=ROOT)return false
+                if(e.parent!=ROOT&&map[e.parent]?.kind!=Kind.FOLDER)return false
+            }
         }
         return true
     }
@@ -334,7 +381,7 @@ class Workspace {
         }
     }
     fun createFolder(id: String, name: String, parent: String, orientation: Orientation = Orientation.PORTRAIT, capacity: Int = Int.MAX_VALUE): Boolean {
-        if (locked || id in entries || name.isBlank() || freeSlot(parent,orientation)>=capacity) return false
+        if (locked || parent!=ROOT || id in entries || name.isBlank() || freeSlot(parent,orientation)>=capacity) return false
         return transaction { add(it,id,Kind.FOLDER,name.trim(),parent); true }
     }
     fun rename(id: String, name: String): Boolean {
@@ -540,7 +587,7 @@ class Workspace {
         if (locked || source==target || folderId in entries || name.isBlank()) return false
         return transaction { map ->
             val a=map[source] ?: return@transaction false; val b=map[target] ?: return@transaction false
-            if (a.kind==Kind.FOLDER || b.kind==Kind.FOLDER) return@transaction false
+            if (a.kind==Kind.FOLDER || b.kind==Kind.FOLDER || b.parent!=ROOT) return@transaction false
             map.remove(source); map.remove(target)
             map[folderId]=Entry(folderId,Kind.FOLDER,name,b.parent,b.portrait,b.landscape)
             map[target]=b.copy(parent=folderId,portrait=0,landscape=0)
@@ -552,6 +599,7 @@ class Workspace {
         val other=if(o==Orientation.PORTRAIT) Orientation.LANDSCAPE else Orientation.PORTRAIT
         return transaction { map ->
             val source=map[id] ?: return@transaction false
+            if(source.kind==Kind.FOLDER&&parent!=ROOT)return@transaction false
             if (source.parent==parent && source.slot(o)==slot) return@transaction true
             val occupied=map.values.firstOrNull { it.parent==parent && it.slot(o)==slot }
             if (occupied?.let{!visible(it)}==true || occupied?.id==ARCHIVE || (occupied?.id==NEW && source.parent!=ROOT)) return@transaction false
@@ -560,6 +608,7 @@ class Workspace {
                 .at(o,slot).at(other,firstFree(map,parent,other))
             if (occupied!=null) when(collision) {
                 Collision.SWAP -> {
+                    if(occupied.kind==Kind.FOLDER&&source.parent!=ROOT)return@transaction false
                     map.remove(occupied.id)
                     val displaced=if(source.parent==parent) occupied.at(o,source.slot(o)) else
                         occupied.copy(parent=source.parent).at(o,source.slot(o)).at(other,firstFree(map,source.parent,other))
@@ -581,50 +630,21 @@ class Workspace {
             map[id]=moving; true
         }
     }
-    fun folderTargets(o: Orientation): List<Pair<Entry, Int>> {
-        val result=mutableListOf<Pair<Entry,Int>>()
-        val grouped=entries.values.filter{it.kind==Kind.FOLDER}.groupBy{it.parent}
-        fun visit(parent: String, depth: Int) {
-            for(e in grouped[parent].orEmpty().sortedBy{it.slot(o)}) {
-                result.add(e to depth)
-                visit(e.id,depth+1)
-            }
-        }
-        visit(ROOT,0)
-        return result
-    }
-    fun folderApps(id: String, o: Orientation, descendants: Boolean): List<Entry> {
-        val result=mutableListOf<Entry>()
-        fun visit(folder: String) {
-            for(e in children(folder,o)) {
-                if(e.kind!=Kind.FOLDER) result.add(e) else if(descendants) visit(e.id)
-            }
-        }
-        visit(id)
-        return result
-    }
+    fun folderTargets(o:Orientation):List<Pair<Entry,Int>> =
+        children(ROOT,o,false).filter{it.kind==Kind.FOLDER}.map{it to 0}
+    @Suppress("UNUSED_PARAMETER") // compatibility for existing callers; no descendant traversal
+    fun folderApps(id:String,o:Orientation,descendants:Boolean=false):List<Entry> =
+        children(id,o).filter{it.kind!=Kind.FOLDER}
     fun canMoveInto(id: String, dest: String): Boolean {
         if(locked || id==NEW || id==ARCHIVE || id==dest || (dest!=ROOT && get(dest)?.kind!=Kind.FOLDER)) return false
-        if(get(id)==null || get(id)?.parent==dest) return false
-        var p=dest
-        while(p!=ROOT) { if(p==id) return false; p=get(p)?.parent ?: return false }
+        val source=get(id) ?: return false
+        if(source.parent==dest||source.kind==Kind.FOLDER&&dest!=ROOT)return false
         return true
     }
     fun searchEntries():List<Entry>{
         return searchProjection ?: run{
-            val archived=hashSetOf<String>()
-            if(!includeHidden){
-                // Compute archived descendants once per committed catalog snapshot.
-                val children=groupedEntries()
-                val pending=ArrayDeque<String>()
-                pending.add(ARCHIVE)
-                while(pending.isNotEmpty()){
-                    val parent=pending.removeFirst()
-                    children[parent].orEmpty().forEach{if(archived.add(it.id)&&it.kind==Kind.FOLDER)pending.add(it.id)}
-                }
-            }
             java.util.Collections.unmodifiableList(entries.values.filter{
-                it.kind!=Kind.FOLDER&&visible(it)&&it.id !in archived
+                it.kind!=Kind.FOLDER&&visible(it)&&(includeHidden||it.parent!=ARCHIVE)
             }).also{searchProjection=it}
         }
     }

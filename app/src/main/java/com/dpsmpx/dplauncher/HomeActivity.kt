@@ -1829,7 +1829,6 @@ class HomeActivity : Activity() {
             }
             SettingsPage.FOLDERS->{
                 toggle(R.string.quick_enabled,prefs.getBoolean("quickEnabled",true)){prefs.edit().putBoolean("quickEnabled",it).apply()}
-                toggle(R.string.quick_descendants,prefs.getBoolean("quickDescendants",true)){prefs.edit().putBoolean("quickDescendants",it).apply()}
                 toggle(R.string.flat_folder,prefs.getBoolean("flatFolder",false)){prefs.edit().putBoolean("flatFolder",it).apply()}
                 toggle(R.string.quick_row,prefs.getBoolean("quickRow",false)){prefs.edit().putBoolean("quickRow",it).apply()}
                 button(R.string.open_new){currentFolder=Workspace.NEW;render()}
@@ -3833,13 +3832,12 @@ class HomeActivity : Activity() {
     private fun emptyMenu(){
         val options=mutableListOf(getString(R.string.settings),getString(R.string.wallpaper))
         if(!workspace.locked){
-            options.add(getString(R.string.create_folder))
-            if(currentFolder==Workspace.ROOT){options.add(getString(R.string.sort_desktop_apps));options.add(getString(R.string.widgets))}
+            if(currentFolder==Workspace.ROOT){options.add(getString(R.string.create_folder));options.add(getString(R.string.sort_desktop_apps));options.add(getString(R.string.widgets))}
             else if(workspace.extractableApps(currentFolder).isNotEmpty())options.add(getString(R.string.extract_folder_apps))
         }
         AlertDialog.Builder(this).setItems(options.toTypedArray()){_,i->when(i){
-            0->showSettings();1->wallpaper();2->nameDialog{if(mutate{workspace.createFolder(Workspace.newFolderId(),it,currentFolder,orientation(),capacityFor(currentFolder))})render()}
-            3->if(currentFolder==Workspace.ROOT)sortDesktopDialog()else extractFolderDialog(currentFolder)
+            0->showSettings();1->wallpaper();2->if(currentFolder==Workspace.ROOT)nameDialog{if(mutate{workspace.createFolder(Workspace.newFolderId(),it,Workspace.ROOT,orientation(),capacityFor(Workspace.ROOT))})render()}else extractFolderDialog(currentFolder)
+            3->if(currentFolder==Workspace.ROOT)sortDesktopDialog()
             4->if(currentFolder==Workspace.ROOT&&!workspace.locked)widgetMenu()
         }}.show()
     }
@@ -4321,7 +4319,7 @@ class HomeActivity : Activity() {
         val layer=overlayFrame()
         val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setBackground(rounded(0xDD263543.toInt()))}
         panel.addView(text(label(folder)))
-        val entries=workspace.folderApps(folder.id,orientation(),prefs.getBoolean("quickDescendants",true))
+        val entries=workspace.folderApps(folder.id,orientation())
         quickEntries=entries
         val grid=GridView(this).apply{
             numColumns=5;stretchMode=GridView.STRETCH_COLUMN_WIDTH

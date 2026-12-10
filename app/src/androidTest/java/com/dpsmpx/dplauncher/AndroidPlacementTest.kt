@@ -42,21 +42,52 @@ class AndroidPlacementTest{
             }
         }
     }
-    @Test fun nestedFolderDeletionPreservesSubtree(){
+    @Test fun flatFolderDeletionPreservesApps(){
         withStore{store->
             val w=Workspace()
             assertTrue(w.reconcile(listOf(CatalogItem("app:a","A",null),CatalogItem("app:b","B",null))))
+            assertTrue(w.moveInto("app:b",Workspace.ROOT))
             assertTrue(w.mergeApps("app:a","app:b","outer","Outer"))
-            assertTrue(w.createFolder("inner","Inner","outer"))
+            assertFalse(w.createFolder("inner","Inner","outer"))
+            assertTrue(w.createFolder("inner","Inner",Workspace.ROOT))
             assertTrue(w.moveInto("app:a","inner"))
             assertFalse(w.moveInto("outer","inner"))
             assertTrue(w.deleteFolder("outer"))
             store.save(w);val restored=store.load()
-            assertNull(restored.get("outer"));assertEquals(Workspace.NEW,restored.get("inner")?.parent)
+            assertNull(restored.get("outer"));assertEquals(Workspace.ROOT,restored.get("inner")?.parent)
             assertEquals("inner",restored.get("app:a")?.parent)
             assertEquals(Workspace.NEW,restored.get("app:b")?.parent)
             assertEquals(2,restored.snapshot().count{it.kind==Kind.APP})
         }
+    }
+    @Test fun legacyWorkspaceFileMigratesAndPersistsOnce(){
+        val base=InstrumentationRegistry.getInstrumentation().targetContext
+        val directory=File(base.cacheDir,"qa-flat-"+java.util.UUID.randomUUID()).apply{mkdirs()}
+        try{
+            val store=WorkspaceStore(object:ContextWrapper(base){override fun getFilesDir()=directory})
+            val w=Workspace()
+            assertTrue(w.createFolder("outer","Outer",Workspace.ROOT))
+            assertTrue(w.createFolder("inner","Inner",Workspace.ROOT))
+            assertTrue(w.reconcile(listOf(CatalogItem("app:a","A",null))))
+            assertTrue(w.moveInto("app:a","inner"))
+            val json=org.json.JSONObject(store.encodeWorkspace(w))
+            val entries=json.getJSONArray("entries")
+            for(i in 0 until entries.length()){
+                val e=entries.getJSONObject(i)
+                if(e.getString("id")=="inner")e.put("parent","outer").put("portrait",0).put("landscape",0)
+            }
+            val file=File(directory,"workspace.json")
+            file.writeText(json.toString())
+            val migrated=store.load()
+            assertTrue(migrated.legacyFoldersMigrated)
+            assertEquals(Workspace.ROOT,migrated.get("inner")?.parent)
+            assertEquals("inner",migrated.get("app:a")?.parent)
+            val persisted=file.readText()
+            val again=store.load()
+            assertFalse(again.legacyFoldersMigrated)
+            assertEquals(migrated.snapshot(),again.snapshot())
+            assertEquals(persisted,file.readText())
+        }finally{directory.deleteRecursively()}
     }
     @Test fun folderModesPersistAndRestore(){
         withStore{store->
@@ -73,16 +104,15 @@ class AndroidPlacementTest{
         withStore{store->
             val w=Workspace()
             assertTrue(w.reconcile(listOf(CatalogItem("app:z","Zulu",null),CatalogItem("app:a","alpha",null),CatalogItem("app:b","Beta",null))))
-            assertTrue(w.createFolder("nested","Nested",Workspace.NEW))
-            assertTrue(w.moveInto("app:a","nested"))
+            assertTrue(w.createFolder("nested","Separate",Workspace.ROOT))
             assertTrue(w.extractAppsToDesktop(Workspace.NEW,Orientation.PORTRAIT,locale=java.util.Locale.ENGLISH))
-            assertTrue(w.place("app:z",Workspace.ROOT,1,Orientation.PORTRAIT))
+            assertTrue(w.place("app:z",Workspace.ROOT,5,Orientation.PORTRAIT))
             assertTrue(w.sortDesktopApps(Orientation.PORTRAIT,locale=java.util.Locale.ENGLISH))
             store.save(w)
             val restored=store.load()
             assertEquals(listOf("app:a","app:b","app:z"),restored.children(Workspace.ROOT,Orientation.PORTRAIT).filter{it.kind==Kind.APP}.map{it.id})
             assertEquals(w.snapshot(),restored.snapshot())
-            assertEquals(Workspace.NEW,restored.get("nested")?.parent)
+            assertEquals(Workspace.ROOT,restored.get("nested")?.parent)
         }
     }
 }

@@ -33,7 +33,7 @@ class WorkspaceStore(context: Context) {
         require(root.getInt("schema")==1)
         val a=root.getJSONArray("entries");require(a.length()<=10000)
         val entries=(0 until a.length()).map { i -> decode(a.getJSONObject(i)) }
-        require(w.restore(entries,root.optBoolean("initialized")))
+        require(w.restoreLegacy(entries,root.optBoolean("initialized")))
         w.showNew=root.optBoolean("showNew",true); w.locked=root.optBoolean("locked")
         w.restoreReinstalled=root.optBoolean("restoreReinstalled",true)
         root.optJSONArray("removed")?.let{arr->require(arr.length()<=4000);w.restoreRemoved((0 until arr.length()).map{i->decode(arr.getJSONObject(i))})}
@@ -42,7 +42,11 @@ class WorkspaceStore(context: Context) {
     }
     fun load():Workspace=synchronized(IO_LOCK){
         if(!PrivateStorage.committed(file))return@synchronized Workspace()
-        try{decodeWorkspace(String(PrivateStorage.read(file,MAX_BYTES),Charsets.UTF_8))}
+        try{
+            val w=decodeWorkspace(String(PrivateStorage.read(file,MAX_BYTES),Charsets.UTF_8))
+            if(w.legacyFoldersMigrated)save(w)
+            w
+        }
         catch(e:Exception){throw IllegalStateException("Workspace recovery required",e)}
     }
     fun encodeWorkspace(w: Workspace):String {

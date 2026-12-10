@@ -35,13 +35,12 @@
 <string name="cancel_move">Перемещение отменено</string>
 <string name="launch_activity">Запустить активность</string>
 <string name="quick_enabled">Быстрый доступ свайпом вверх</string>
-<string name="quick_descendants">Быстрый доступ: все вложенные приложения</string>
 <string name="fixed_desktop">Фиксированный рабочий стол</string>
 <string name="fixed_overflow">Сетка не вмещает раскладку. Используется прокрутка без потери элементов.</string>
 <string name="independent_layout">Раздельные координаты ориентаций</string>
 <string name="cell_size">Размер ячейки</string>
 <string name="icon_size">Размер иконки</string>
-<string name="flat_folder">Показывать все вложенные приложения</string>
+<string name="flat_folder">Компактный вид папки</string>
 <string name="normal_folder">Обычный режим папки</string>
 <string name="quick_row">Быстрый ряд частых приложений</string>
 <string name="empty_search">Пустой поиск</string>
@@ -198,7 +197,7 @@
     <string name="sort_desktop_apps">Сортировать приложения по алфавиту</string>
     <string name="extract_folder_apps">Вынести приложения на рабочий стол</string>
     <string name="sort_desktop_confirm">Приложения рабочего стола будут расположены по алфавиту в текущей ориентации. Папки и ярлыки останутся на своих местах.</string>
-    <string name="extract_folder_confirm">Папка «%1$s»: %2$d приложений (включая вложенные папки) будут перенесены на рабочий стол по алфавиту. Папки и ярлыки сохранятся.</string>
+    <string name="extract_folder_confirm">Папка «%1$s»: %2$d приложений будут перенесены на рабочий стол по алфавиту. Папка и ярлыки сохранятся.</string>
     <string name="no_desktop_apps">На рабочем столе нет приложений для сортировки</string>
     <string name="no_folder_apps">Нет доступных приложений для переноса</string>
     <string name="batch_move_failed">Операция отменена: недостаточно места, раскладка заблокирована или не удалось сохранить изменения.</string>
@@ -524,7 +523,7 @@
     <string name="widget_health_entry">%1$s · ID %2$d\n%3$s</string>
     <string name="widget_health_refresh">Проверить снова</string>
     <string name="settings_about">О приложении</string>
-    <string name="about_description">DP Launcher — локальный Android-лаунчер с вложенными папками, командным поиском, жестами, виджетами, видео- и скриптовыми обоями, автономной категоризацией, резервными копиями и без обязательного аккаунта.</string>
+    <string name="about_description">DP Launcher — локальный Android-лаунчер с одноуровневыми папками, командным поиском, жестами, виджетами, видео- и скриптовыми обоями, автономной категоризацией, резервными копиями и без обязательного аккаунта.</string>
     <string name="about_categories_missing">Информация о базе категорий недоступна.</string>
     <string name="about_licenses">Лицензии источников</string>
     <string name="unopened_accessibility">%1$s, новое приложение или содержит новые приложения</string>

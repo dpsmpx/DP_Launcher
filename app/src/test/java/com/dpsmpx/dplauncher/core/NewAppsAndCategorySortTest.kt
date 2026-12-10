@@ -4,7 +4,7 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class NewAppsAndCategorySortTest {
-    @Test fun markUntilFirstLaunchAndPropagateThroughNestedFolders(){
+    @Test fun markUntilFirstLaunchAndHighlightDirectFolder(){
         val w=Workspace()
         val a=CatalogItem("a","A","Games","games")
         val b=CatalogItem("b","B","Games","games")
@@ -14,7 +14,8 @@ class NewAppsAndCategorySortTest {
         assertTrue(w.reconcile(listOf(a,b,c)))
         assertTrue(w.highlightsNew(b.id))
         assertTrue(w.highlightsNew("category:games"))
-        assertTrue(w.createFolder("folder:nested","Nested","category:games"))
+        assertFalse(w.createFolder("folder:nested","Nested","category:games"))
+        assertTrue(w.createFolder("folder:nested","Separate",Workspace.ROOT))
         assertTrue(w.moveInto(b.id,"folder:nested"))
         assertTrue(w.highlightsNew("folder:nested"))
         assertTrue(w.markOpened(b.id))

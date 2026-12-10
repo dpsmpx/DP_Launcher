@@ -68,12 +68,14 @@ class WorkspaceScaleTest{
         val renamed=w.searchEntries()
         assertEquals(withWork,renamed)
         assertTrue(renamed.none{it.kind==Kind.FOLDER})
-        assertTrue(w.moveInto(folder.id,Workspace.ARCHIVE))
+        assertFalse(w.moveInto(folder.id,Workspace.ARCHIVE))
+        assertTrue(w.moveInto(personal.id,Workspace.ARCHIVE))
+        assertTrue(w.moveInto(secondary.id,Workspace.ARCHIVE))
         assertTrue(w.searchEntries().isEmpty())
         w.includeHidden=true
         assertEquals(2,w.searchEntries().size)
         w.visibleProfileApps=emptySet()
-        assertEquals(listOf(personal),w.searchEntries())
+        assertEquals(listOf(personal.id),w.searchEntries().map{it.id})
         assertTrue(w.restore(w.snapshot().filter{it.id!=personal.id},true))
         assertTrue(w.searchEntries().isEmpty())
     }
@@ -161,32 +163,30 @@ class WorkspaceScaleTest{
     @Test fun parentIndexTracksMovesVisibilityAndRestore(){
         val w=Workspace()
         val f=Entry("folder:index",Kind.FOLDER,"Index",Workspace.ROOT,1,1)
-        val sub=Entry("folder:sub",Kind.FOLDER,"Sub",f.id,0,2)
+        val sub=Entry("folder:other",Kind.FOLDER,"Other",Workspace.ROOT,2,2)
         val a=Entry("app:a",Kind.APP,"A",f.id,2,0)
         val b=Entry("profile:fixture:10:b",Kind.APP,"B",sub.id,0,0)
         val c=Entry("app:c",Kind.APP,"C",sub.id,1,1)
         assertTrue(w.restore(w.snapshot()+listOf(f,sub,a,b,c),true))
         val initial=w.snapshot()
-        assertEquals(listOf(sub,a),w.children(f.id,Orientation.PORTRAIT))
-        assertEquals(listOf(a,sub),w.children(f.id,Orientation.LANDSCAPE))
-        assertEquals(listOf(c,a),w.folderApps(f.id,Orientation.PORTRAIT,true))
-        assertEquals(listOf(a),w.folderApps(f.id,Orientation.PORTRAIT,false))
+        assertEquals(listOf(a),w.children(f.id,Orientation.PORTRAIT))
+        assertEquals(listOf(a),w.children(f.id,Orientation.LANDSCAPE))
+        assertEquals(listOf(a),w.folderApps(f.id,Orientation.PORTRAIT))
         assertEquals(listOf(b,c),w.children(sub.id,Orientation.PORTRAIT,false))
         w.visibleProfileApps=setOf(b.id)
-        assertEquals(listOf(b,c,a),w.folderApps(f.id,Orientation.PORTRAIT,true))
-        val rows=FolderRows.build(w,f.id,Orientation.PORTRAIT,2)
-        assertEquals(listOf(a,b,c),rows.filterIsInstance<FolderRow.Icons>().flatMap{it.entries})
+        assertEquals(listOf(b,c),w.folderApps(sub.id,Orientation.PORTRAIT))
+        val rows=FolderRows.build(w,sub.id,Orientation.PORTRAIT,2)
+        assertEquals(listOf(b,c),rows.filterIsInstance<FolderRow.Icons>().flatMap{it.entries})
         assertFalse(w.moveInto(f.id,sub.id))
         assertTrue(w.moveInto(c.id,Workspace.NEW))
         assertEquals(listOf(b),w.children(sub.id,Orientation.PORTRAIT))
-        assertFalse("Installed app labels are owned by the catalog",w.rename(a.id,"Renamed"))
+        assertFalse(w.rename(a.id,"Renamed"))
         assertTrue(w.rename(sub.id,"Renamed"))
-        assertEquals("Renamed",w.children(f.id,Orientation.PORTRAIT).first().label)
-        assertEquals("A",w.children(f.id,Orientation.PORTRAIT).last().label)
+        assertEquals("Renamed",w.children(Workspace.ROOT,Orientation.PORTRAIT).last().label)
         assertTrue(w.restore(initial,true))
         assertEquals(listOf(b,c),w.children(sub.id,Orientation.PORTRAIT))
         w.showNew=false
-        assertEquals(listOf(f),w.children(Workspace.ROOT,Orientation.PORTRAIT))
+        assertEquals(listOf(f,sub),w.children(Workspace.ROOT,Orientation.PORTRAIT))
         assertTrue(w.children(Workspace.ROOT,Orientation.PORTRAIT,false).any{it.id==Workspace.ARCHIVE})
     }
     @Test fun childProjectionsReuseAndInvalidateWithoutLeakingProfiles(){
@@ -230,27 +230,70 @@ class WorkspaceScaleTest{
         val w=Workspace();w.reconcile(listOf(CatalogItem("app:a","A",null)))
         val old=w.snapshot();assertFalse(w.place("app:a",Workspace.NEW,Int.MAX_VALUE-2,Orientation.PORTRAIT));assertEquals(old,w.snapshot())
     }
-    @Test fun depthMemoizationPreservesBoundaryAndRejectsBrokenChains(){
+    @Test fun legacyDeepFoldersFlattenWithoutLosing2000Apps(){
         val w=Workspace()
         val folders=(1 until Workspace.MAX_DEPTH).map{i->
             Entry("f:$i",Kind.FOLDER,"F$i",if(i==1)Workspace.ROOT else "f:${i-1}",if(i==1)1 else 0,if(i==1)1 else 0)
         }
         val leaves=(0 until 2000).map{i->Entry("app:deep.$i",Kind.APP,"App $i",folders.last().id,i,i)}
         val base=w.snapshot()
-        assertTrue(w.restore(base+leaves+folders.reversed(),true))
+        val legacy=base+leaves+folders.reversed()
+        assertFalse(w.restore(legacy,true))
+        assertTrue(w.restoreLegacy(legacy,true))
+        assertTrue(w.legacyFoldersMigrated)
+        assertEquals(legacy.map{it.id}.toSet(),w.snapshot().map{it.id}.toSet())
+        assertTrue(w.snapshot().filter{it.kind==Kind.FOLDER}.all{it.parent==Workspace.ROOT})
+        assertEquals(leaves,w.children(folders.last().id,Orientation.PORTRAIT))
         val before=w.snapshot()
-        assertEquals(2000,w.children(folders.last().id,Orientation.PORTRAIT).size)
         val tooDeep=Entry("f:extra",Kind.FOLDER,"Extra",folders.last().id,2000,2000)
-        assertFalse(w.restore(before+tooDeep+Entry("app:overflow",Kind.APP,"Overflow",tooDeep.id,0,0),true))
+        assertFalse(w.restoreLegacy(legacy+tooDeep+Entry("app:overflow",Kind.APP,"Overflow",tooDeep.id,0,0),true))
         assertSame(before,w.snapshot())
         val cycle=folders.map{if(it.id=="f:1")it.copy(parent=folders.last().id,portrait=2000,landscape=2000)else it}
-        assertFalse(w.restore(base+leaves+cycle,true))
+        assertFalse(w.restoreLegacy(base+leaves+cycle,true))
         assertSame(before,w.snapshot())
-        assertFalse(w.restore(base+leaves+folders.dropLast(1),true))
+        assertFalse(w.restoreLegacy(base+leaves+folders.dropLast(1),true))
         assertSame(before,w.snapshot())
         val nonFolder=folders.map{if(it.id==folders.last().id)it.copy(kind=Kind.APP)else it}
-        assertFalse(w.restore(base+leaves+nonFolder,true))
+        assertFalse(w.restoreLegacy(base+leaves+nonFolder,true))
         assertSame(before,w.snapshot())
+    }
+    @Test fun archivedLegacyFoldersNeverExposeHiddenContents(){
+        val w=Workspace()
+        val outer=Entry("folder:archived",Kind.FOLDER,"Hidden group",Workspace.ARCHIVE,0,0,folderIcon="app:hidden")
+        val inner=Entry("folder:inner",Kind.FOLDER,"Hidden subgroup",outer.id,0,0)
+        val hidden=Entry("app:hidden",Kind.APP,"Hidden",inner.id,0,0,unopened=true)
+        val web=Entry(WebLink.id("https://example.com"),Kind.WEB,"Web",outer.id,1,1,payload="https://example.com")
+        val old=Entry("app:old",Kind.APP,"Old",Workspace.ARCHIVE,1,1)
+        val legacy=w.snapshot()+listOf(outer,inner,hidden,web,old)
+        assertTrue(w.restoreLegacy(legacy,true))
+        assertEquals(legacy.map{it.id}.toSet(),w.snapshot().map{it.id}.toSet())
+        assertEquals(Workspace.ROOT,w.get(outer.id)?.parent)
+        assertEquals(Workspace.ROOT,w.get(inner.id)?.parent)
+        assertEquals("Hidden group",w.get(outer.id)?.label)
+        assertNull(w.get(outer.id)?.folderIcon)
+        assertTrue(w.isArchived(hidden.id));assertTrue(w.isArchived(web.id));assertTrue(w.isArchived(old.id))
+        assertTrue(w.searchEntries().isEmpty())
+        w.includeHidden=true
+        assertEquals(setOf(hidden.id,web.id,old.id),w.searchEntries().map{it.id}.toSet())
+        w.restoreRemoved(listOf(Entry("app:removed",Kind.APP,"Removed",inner.id,9,9)))
+        assertEquals(Workspace.ARCHIVE,w.removedSnapshot().single().parent)
+        val saved=w.snapshot()
+        assertTrue(Workspace().restore(saved,true))
+    }
+    @Test fun folderCannotBeNestedThroughPlacementOrSwap(){
+        val w=Workspace()
+        assertTrue(w.reconcile(listOf(CatalogItem("app:a","A",null),CatalogItem("app:b","B",null))))
+        assertTrue(w.createFolder("folder:a","A",Workspace.ROOT))
+        assertTrue(w.createFolder("folder:b","B",Workspace.ROOT))
+        val before=w.snapshot()
+        for(o in Orientation.entries){
+            assertFalse(w.place("folder:a",Workspace.NEW,0,o))
+            assertFalse(w.place("app:a",Workspace.ROOT,w.get("folder:a")!!.slot(o),o))
+            assertFalse(w.moveInto("folder:a","folder:b",o))
+        }
+        assertFalse(w.mergeApps("app:a","app:b","folder:bad","Bad"))
+        assertSame(before,w.snapshot())
+        assertTrue(w.place("folder:a",Workspace.ROOT,w.get("folder:b")!!.portrait,Orientation.PORTRAIT))
     }
     @Test fun lazyReservationProviderOnlyRunsWhenSlotsAreNeeded(){
         val w=Workspace()
@@ -291,6 +334,6 @@ class WorkspaceScaleTest{
     @Test fun rejectsTooDeep(){
         val w=Workspace();val items=w.snapshot().toMutableList()
         for(i in 0..Workspace.MAX_DEPTH)items.add(Entry("f"+i,Kind.FOLDER,"F",if(i==0)Workspace.NEW else "f"+(i-1),0,0))
-        assertFalse(w.restore(items,true))
+        assertFalse(w.restore(items,true));assertFalse(w.restoreLegacy(items,true))
     }
 }

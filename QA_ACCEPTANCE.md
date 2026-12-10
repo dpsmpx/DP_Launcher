@@ -142,3 +142,6 @@ Dev.94 Android CI 48619297105 / Device QA 48619297178 SUCCESS (API26/35). Нов
 
 ## dev.96
 Dev.95 Android CI 48621644650 / Device QA 48621644692 SUCCESS. New JVM regressions: 2000 leaves at MAX_DEPTH with reverse ancestor ordering; over-depth, cycle, missing parent, non-folder parent rejection without replacing snapshot; duplicate slot rejection in both orientations; archive sentinel unchanged; lazy geometry reservation invocation on additions only, preserved orientation allocation. Existing validation and category regroup tests retained. New CI pending.
+
+## dev.97
+Dev.96 CI/Device QA SUCCESS. New one-level policy supersedes earlier nested-folder acceptance. Test direct create/move/merge/place/cross-parent SWAP rejection, root rearrangement, folder deletion, flat compact rows, profile visibility, archived content, both orientation slots, valid legacy graph migration (2000 leaves), malformed/cycle/over-depth refusal and atomic persistence/idempotence. Existing archived descendants must remain hidden; obsolete quickDescendants setting ignored. Physical UI and old backup migration on devices remain to be checked by CI/manual acceptance.
