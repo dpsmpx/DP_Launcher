@@ -11,14 +11,22 @@ import java.io.File
 class WorkspaceStore(context: Context) {
     companion object { val IO_LOCK=Any(); const val MAX_BYTES=8*1024*1024 }
     private val file=AtomicFile(File(context.filesDir,"workspace.json"))
+    private fun decodePanel(value:JSONObject?)=value?.let{
+        FolderPanel(it.getInt("columns"),it.getInt("rows"),
+            it.optString("firstId","").takeIf{v->v.isNotEmpty()},it.optInt("firstIndex"),it.optInt("offsetDp"))
+            .also{panel->require(panel.valid())}
+    }
+    private fun encodePanel(panel:FolderPanel)=JSONObject().put("columns",panel.columns).put("rows",panel.rows)
+        .put("firstId",panel.firstId ?: "").put("firstIndex",panel.firstIndex).put("offsetDp",panel.offsetDp)
     private fun decode(it:JSONObject)=Entry(it.getString("id"),Kind.valueOf(it.getString("kind")),it.getString("label"),
         it.getString("parent"),it.getInt("portrait"),it.getInt("landscape"),it.optInt("folderColor",0xff80cbc4.toInt()),
         it.optString("folderIcon","").takeIf{v->v.isNotEmpty()},it.optString("payload","").takeIf{v->v.isNotEmpty()},
         it.optString("publisher","").takeIf{v->v.isNotEmpty()},
-        if(it.has("folderModes")&&!it.isNull("folderModes"))it.getInt("folderModes")else null,it.optBoolean("unopened",false),it.optString("folderSymbol","").takeIf{v->v.isNotEmpty()})
+        if(it.has("folderModes")&&!it.isNull("folderModes"))it.getInt("folderModes")else null,it.optBoolean("unopened",false),it.optString("folderSymbol","").takeIf{v->v.isNotEmpty()},
+        decodePanel(it.optJSONObject("portraitPanel")),decodePanel(it.optJSONObject("landscapePanel")))
     private fun encode(it:Entry)=JSONObject().put("id",it.id).put("kind",it.kind.name)
         .put("label",it.label).put("parent",it.parent).put("portrait",it.portrait).put("landscape",it.landscape)
-        .put("folderColor",it.folderColor).put("folderIcon",it.folderIcon ?: "").put("payload",it.payload ?: "").put("publisher",it.publisher ?: "").apply{if(it.folderModes!=null)put("folderModes",it.folderModes);if(it.unopened)put("unopened",true);if(it.folderSymbol!=null)put("folderSymbol",it.folderSymbol)}
+        .put("folderColor",it.folderColor).put("folderIcon",it.folderIcon ?: "").put("payload",it.payload ?: "").put("publisher",it.publisher ?: "").apply{if(it.folderModes!=null)put("folderModes",it.folderModes);if(it.unopened)put("unopened",true);if(it.folderSymbol!=null)put("folderSymbol",it.folderSymbol);it.portraitPanel?.let{panel->put("portraitPanel",encodePanel(panel))};it.landscapePanel?.let{panel->put("landscapePanel",encodePanel(panel))}}
     fun decodeWorkspace(raw:String):Workspace {
         val w=Workspace()
         val root=JSONObject(raw)

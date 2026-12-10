@@ -17,6 +17,10 @@ object WidgetGridDraft{
         return rect.copy(columns=if(horizontal)(rect.columns+dx).coerceIn(1,maxWidth)else rect.columns,
             rows=if(vertical)(rect.rows+dy).coerceIn(1,maxHeight)else rect.rows)
     }
+    fun resizeEdge(rect:WidgetGridCell,metrics:GridMetrics,edge:GridEdge,delta:Int):WidgetGridCell{
+        val next=RectangleDraft.resize(rect.rectangle(),metrics,edge,delta)
+        return rect.copy(anchor=next.anchor,columns=next.columns,rows=next.rows)
+    }
     fun heightDp(rows:Int,cellDp:Int):Int?{
         val height=rows.toLong()*cellDp
         return height.takeIf{it in 96L..320L}?.toInt()

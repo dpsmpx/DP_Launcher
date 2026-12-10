@@ -5,7 +5,9 @@ enum class Orientation { PORTRAIT, LANDSCAPE }
 enum class Collision { SWAP, APPEND_DISPLACED, SHIFT }
 enum class Kind { APP, FOLDER, WEB, PINNED }
 data class Entry(val id: String, val kind: Kind, val label: String, val parent: String,
-                 val portrait: Int, val landscape: Int, val folderColor: Int = 0xff80cbc4.toInt(), val folderIcon: String? = null, val payload: String? = null, val publisher: String? = null, val folderModes:Int?=null, val unopened:Boolean=false, val folderSymbol:String?=null) {
+                 val portrait: Int, val landscape: Int, val folderColor: Int = 0xff80cbc4.toInt(), val folderIcon: String? = null, val payload: String? = null, val publisher: String? = null, val folderModes:Int?=null, val unopened:Boolean=false, val folderSymbol:String?=null, val portraitPanel:FolderPanel?=null, val landscapePanel:FolderPanel?=null) {
+    fun panel(o:Orientation)=if(o==Orientation.PORTRAIT)portraitPanel else landscapePanel
+    fun withPanel(o:Orientation,value:FolderPanel?)=if(o==Orientation.PORTRAIT)copy(portraitPanel=value)else copy(landscapePanel=value)
     fun slot(o: Orientation) = if (o == Orientation.PORTRAIT) portrait else landscape
     fun at(o: Orientation, slot: Int) = if (o == Orientation.PORTRAIT) copy(portrait = slot) else copy(landscape = slot)
 }
@@ -144,6 +146,7 @@ class Workspace {
         for (e in map.values) {
             if(e.folderModes!=null&&(e.kind!=Kind.FOLDER||e.folderModes !in 0..7))return false
             if(e.folderSymbol!=null&&(e.kind!=Kind.FOLDER||!FolderSymbols.valid(e.folderSymbol)))return false
+            if(listOfNotNull(e.portraitPanel,e.landscapePanel).any{e.kind!=Kind.FOLDER||e.id==ARCHIVE||!it.valid()})return false
             if ((e.kind==Kind.WEB && (e.payload==null||WebLink.normalize(e.payload)!=e.payload||WebLink.id(e.payload)!=e.id)) ||
                 (e.kind==Kind.PINNED && (e.payload.isNullOrBlank()||e.publisher.isNullOrBlank()||WebLink.pinnedId(e.publisher,e.payload)!=e.id))) return false
             if ((e.id!=ARCHIVE&&(e.portrait>MAX_SLOT||e.landscape>MAX_SLOT)) || e.portrait < 0 || e.landscape < 0 || !pslots.add(e.parent to e.portrait) ||
@@ -445,6 +448,38 @@ class Workspace {
             for((index,app) in apps.withIndex())map[app.id]=app.at(o,slots[index])
             true
         }
+    }
+    /** Edit a root folder atomically. No duplicated entries and no displaced apps.
+     * An explicit resize may not collapse any other currently expanded panel.
+     */
+    fun setFolderPanel(id:String,o:Orientation,rect:GridRectangle,metrics:GridMetrics,widgetSlots:Set<Int> = emptySet()):Boolean{
+        if(locked||id==ARCHIVE||!rect.fits(metrics))return false
+        val current=entries[id] ?: return false
+        if(current.kind!=Kind.FOLDER||current.parent!=ROOT||rect.anchor in widgetSlots)return false
+        if(entries.values.any{it.id!=id&&it.parent==ROOT&&it.slot(o)==rect.anchor})return false
+        val oldPlan=FolderPanelGeometry.plan(snapshot(),o,metrics,widgetSlots)
+        val old=current.panel(o)
+        val desired=if(rect.columns==1&&rect.rows==1)null
+            else (old ?: FolderPanel(rect.columns,rect.rows)).copy(columns=rect.columns,rows=rect.rows)
+        if(desired!=null&&!desired.valid())return false
+        return transaction{map->
+            map[id]=current.at(o,rect.anchor).withPanel(o,desired)
+            val plan=FolderPanelGeometry.plan(map.values.toList(),o,metrics,widgetSlots)
+            val otherOld=oldPlan.expanded.filter{it.id!=id}
+            if(!plan.expanded.containsAll(otherOld))return@transaction false
+            if(desired!=null&&plan.expanded.none{it.id==id&&it.rectangle==rect})return@transaction false
+            true
+        }
+    }
+    /** Scroll is presentation state, not a layout mutation; allowed when layout is locked. */
+    fun rememberFolderScroll(id:String,o:Orientation,firstId:String?,index:Int,offsetDp:Int):Boolean{
+        val e=entries[id] ?: return false
+        val panel=e.panel(o) ?: return false
+        val next=panel.copy(firstId=firstId,firstIndex=index,offsetDp=offsetDp)
+        if(!next.valid())return false
+        if(firstId!=null&&entries[firstId]?.parent!=id)return false
+        if(next==panel)return true
+        return transaction{it[id]=e.withPanel(o,next);true}
     }
     fun fitsRoot(o: Orientation, capacity: Int): Boolean =
         capacity>0 && children(ROOT,o).all { it.slot(o)<capacity }

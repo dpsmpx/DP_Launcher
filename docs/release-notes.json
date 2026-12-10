@@ -338,5 +338,15 @@
     "ru": [
       "Мастер первого запуска, добровольные разрешения с пояснениями и настройка автоматической категоризации."
     ]
+  },
+  {
+    "code": 88,
+    "version": "0.1.5-dev.88",
+    "en": [
+      "Visual-folder model: independent orientation rectangles, persistent scroll anchors, shared grid geometry, four-edge resize drafts and first-run back navigation lint fix."
+    ],
+    "ru": [
+      "Модель визуальных папок: независимые размеры, сохранение прокрутки, общая геометрия, изменение четырёх граней и исправление Lint мастера."
+    ]
   }
 ]

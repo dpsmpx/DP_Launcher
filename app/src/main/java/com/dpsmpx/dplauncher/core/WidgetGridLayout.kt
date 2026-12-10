@@ -2,8 +2,8 @@
 package com.dpsmpx.dplauncher.core
 
 data class WidgetGridCell(val id:Int,val anchor:Int,val columns:Int,val rows:Int){
-    fun slots(gridColumns:Int):List<Int> =
-        (0 until rows).flatMap{y->(0 until columns).map{x->anchor+y*gridColumns+x}}
+    fun rectangle()=GridRectangle(anchor,columns,rows)
+    fun slots(gridColumns:Int):List<Int> = rectangle().slots(gridColumns)
 }
 data class WidgetDesktopLayout(val shelf:List<WidgetRow>,val grid:List<WidgetGridCell>,val metrics:GridMetrics){
     fun ids()=(shelf.flatMap{it.cells}.map{it.id}+grid.map{it.id}).toSet()
@@ -29,10 +29,9 @@ object WidgetGridLayout{
             val span=maxOf(requested,ceilDiv(tile.minWidth,unit))
             val height=maxOf(floor,tile.minHeight,tile.preferred.coerceIn(floor,ceiling))
             val rows=ceilDiv(height,metrics.rowHeight)
-            if(span>metrics.columns-anchor%metrics.columns||rows>metrics.rows-anchor/metrics.columns)return null
             val cell=WidgetGridCell(tile.id,anchor,span,rows)
+            if(!cell.rectangle().free(metrics,used))return null
             val slots=cell.slots(metrics.columns)
-            if(slots.any{it in used||it>Workspace.MAX_SLOT})return null
             used.addAll(slots);result.add(cell)
         }
         if(result.sumOf{it.columns*it.rows}>metrics.capacity-metrics.columns)return null

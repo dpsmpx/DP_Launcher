@@ -40,8 +40,9 @@ class SetupActivity:Activity(){
     }
     override fun onSaveInstanceState(out:Bundle){out.putInt("scroll",scroll.scrollY);super.onSaveInstanceState(out)}
     override fun onResume(){super.onResume();statusUpdates.forEach{it()}}
-    @Suppress("DEPRECATION")
-    override fun onBackPressed(){complete()}
+    @android.annotation.SuppressLint("GestureBackNavigation")
+    @Deprecated("API 26–32 fallback; API 33+ uses OnBackInvokedDispatcher")
+    override fun onBackPressed(){if(Build.VERSION.SDK_INT<33)complete()}
     private fun complete(){
         getSharedPreferences("setup",MODE_PRIVATE).edit().putBoolean("completed",true).apply()
         setResult(RESULT_OK)
