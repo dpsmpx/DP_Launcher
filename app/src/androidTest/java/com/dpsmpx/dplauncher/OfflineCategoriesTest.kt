@@ -50,6 +50,51 @@ class OfflineCategoriesTest {
         assertEquals(category,known("failed"))
     }
 
+    @Test fun batchCachePreservesConfirmedMissesAndRetriesFailedReads(){
+        val cache=OfflineCategoryCache(4)
+        val tools=OfflineCategory("tools","Tools","Инструменты")
+        assertEquals(mapOf("known" to tools),cache.findBatch(listOf("known","missing")){mapOf("known" to tools)})
+        assertEquals(mapOf("known" to tools),cache.findBatch(listOf("missing","known")){error("cached keys must not query")})
+        assertTrue(runCatching{cache.findBatch(listOf("failed")){error("batch failure")}}.isFailure)
+        assertEquals(2,cache.size())
+        assertEquals(mapOf("failed" to tools),cache.findBatch(listOf("failed")){mapOf("failed" to tools)})
+        cache.findBatch(listOf("other","last")){emptyMap()}
+        assertEquals(4,cache.size())
+        cache.clear()
+        val resolved=cache.findBatch(listOf("during-clear")){
+            cache.clear()
+            mapOf("during-clear" to tools)
+        }
+        assertEquals(mapOf("during-clear" to tools),resolved)
+        assertEquals(0,cache.size())
+        assertTrue(runCatching{cache.findBatch(List(129){it.toString()}){emptyMap()}}.isFailure)
+        assertTrue(runCatching{cache.findBatch(listOf("a","a")){emptyMap()}}.isFailure)
+    }
+
+    @Test fun bundledBatchLookupMatchesSingleQueriesAndReusesWarmCache(){
+        val context=InstrumentationRegistry.getInstrumentation().targetContext
+        val names=listOf("org.fdroid.fdroid","ORG.FDROID.FDROID")+(0 until 260).map{"org.dp.fixture.absent.p"+it}
+        OfflineCategories.open(context).use{db->
+            val expected=names.mapNotNull{key->db.find(key)?.let{key to it}}.toMap()
+            assertNotNull(expected["org.fdroid.fdroid"])
+            assertFalse(expected.containsKey("ORG.FDROID.FDROID"))
+            OfflineCategories.clearCache()
+            val cold=db.findAll(names+names.take(4))
+            assertEquals(expected,cold.matches)
+            assertEquals(names.size,cold.stats.packages)
+            assertEquals(3,cold.stats.batchQueries)
+            assertEquals(0,cold.stats.singleQueries)
+            assertTrue(cold.stats.available)
+            val warm=db.findAll(names.reversed())
+            assertEquals(expected,warm.matches)
+            assertEquals(0,warm.stats.batchQueries)
+            assertEquals(0,warm.stats.singleQueries)
+            val empty=db.findAll(emptyList())
+            assertTrue(empty.matches.isEmpty())
+            assertEquals(0,empty.stats.batchQueries)
+        }
+    }
+
     @Test fun extractionRepairsInvalidSameSizeFileAndRetainsLastGoodOnFailure(){
         val ctx=InstrumentationRegistry.getInstrumentation().targetContext
         val directory=java.io.File(ctx.cacheDir,"category-fixture-"+java.util.UUID.randomUUID()).apply{mkdirs()}

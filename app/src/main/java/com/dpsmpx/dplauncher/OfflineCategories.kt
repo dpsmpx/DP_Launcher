@@ -29,23 +29,78 @@ internal class OfflineCategoryCache(private val capacity:Int=2048){
         synchronized(this){if(generation==before)values[key]=value}
         return value
     }
+    /** One immutable lookup batch. Confirmed misses are stored as null, but a
+     * failed reader must not publish any of its pending keys. */
+    fun findBatch(keys:List<String>,read:(List<String>)->Map<String,OfflineCategory>):Map<String,OfflineCategory>{
+        require(keys.size<=128&&keys.size==keys.toSet().size)
+        val hits=LinkedHashMap<String,OfflineCategory>()
+        val pending=ArrayList<String>()
+        val before=synchronized(this){
+            for(key in keys){
+                if(values.containsKey(key))values[key]?.let{hits[key]=it}
+                else pending.add(key)
+            }
+            generation
+        }
+        if(pending.isEmpty())return hits
+        val found=read(pending)
+        synchronized(this){
+            for(key in pending){
+                val value=found[key]
+                if(generation==before)values[key]=value
+                if(value!=null)hits[key]=value
+            }
+        }
+        return hits
+    }
     @Synchronized fun clear(){values.clear();generation++}
     @Synchronized fun size()=values.size
 }
 
 internal class OfflineCategories private constructor(private val db:SQLiteDatabase?,private val cache:OfflineCategoryCache?):Closeable {
     private var loggedFailure=false
-    fun find(packageName:String):OfflineCategory? {
+    data class LookupStats(val packages:Int,val batchQueries:Int,val singleQueries:Int,val available:Boolean)
+    data class BatchResult(val matches:Map<String,OfflineCategory>,val stats:LookupStats)
+    private fun logFailure(e:Exception){
+        if(!loggedFailure){
+            loggedFailure=true
+            android.util.Log.w("DPLauncher","Category lookup failed; using Android fallback",e)
+        }
+    }
+    fun find(packageName:String):OfflineCategory?=findOne(packageName){}
+    private fun findOne(packageName:String,onQuery:()->Unit):OfflineCategory? {
         val database=db ?: return null
         return try{
-            requireNotNull(cache).find(packageName){query(database,packageName)}
-        }catch(e:Exception){
-            if(!loggedFailure){
-                loggedFailure=true
-                android.util.Log.w("DPLauncher","Category lookup failed; using Android fallback",e)
+            requireNotNull(cache).find(packageName){onQuery();query(database,packageName)}
+        }catch(e:Exception){logFailure(e);null}
+    }
+    /** Only installed package IDs are looked up. Each SQL statement uses at
+     * most 128 bound parameters, including on the oldest supported Android.
+     */
+    fun findAll(packageNames:Iterable<String>):BatchResult{
+        val names=packageNames.distinct()
+        val database=db ?: return BatchResult(emptyMap(),LookupStats(names.size,0,0,false))
+        val matches=LinkedHashMap<String,OfflineCategory>()
+        var batches=0
+        var singles=0
+        for(keys in names.chunked(128)){
+            if(Thread.currentThread().isInterrupted)throw InterruptedException()
+            try{
+                matches.putAll(requireNotNull(cache).findBatch(keys){pending->
+                    batches++
+                    queryBatch(database,pending)
+                })
+            }catch(e:Exception){
+                // Retain individual-query semantics when a batch fails. A
+                // failing read is never treated as a confirmed negative hit.
+                logFailure(e)
+                for(key in keys){
+                    if(Thread.currentThread().isInterrupted)throw InterruptedException()
+                    findOne(key){singles++}?.let{matches[key]=it}
+                }
             }
-            null
         }
+        return BatchResult(matches,LookupStats(names.size,batches,singles,true))
     }
     override fun close(){db?.close()}
     companion object {
@@ -60,6 +115,17 @@ internal class OfflineCategories private constructor(private val db:SQLiteDataba
             db.rawQuery("SELECT c.folder_key,c.label_en,c.label_ru FROM apps a JOIN categories c USING(category_id) WHERE a.package_name=? AND c.key<>'unknown'",arrayOf(packageName)).use{
                 if(it.moveToFirst())OfflineCategory(it.getString(0),it.getString(1),it.getString(2)) else null
             }
+        private fun queryBatch(db:SQLiteDatabase,keys:List<String>):Map<String,OfflineCategory>{
+            require(keys.isNotEmpty()&&keys.size<=128)
+            val marks=keys.joinToString(","){"?"}
+            val sql="SELECT a.package_name,c.folder_key,c.label_en,c.label_ru FROM apps a JOIN categories c USING(category_id) WHERE a.package_name IN ($marks) AND c.key<>'unknown'"
+            return db.rawQuery(sql,keys.toTypedArray()).use{cursor->
+                buildMap{
+                    while(cursor.moveToNext())put(cursor.getString(0),
+                        OfflineCategory(cursor.getString(1),cursor.getString(2),cursor.getString(3)))
+                }
+            }
+        }
         fun clearCache()=synchronized(cacheLock){sharedCache.clear()}
         private fun cacheFor(target:File,replaced:Boolean):OfflineCategoryCache=synchronized(cacheLock){
             val next=Stamp(target.absolutePath,target.length(),target.lastModified())

@@ -90,6 +90,8 @@ class HomeActivity : Activity() {
     private var startupReconcileMs=0L
     private var startupRenderMs=0L
     private var startupCatalogDetail=LongArray(5)
+    private var lastCategoryLookup:OfflineCategories.LookupStats?=null
+    private val categoryLookupSamples=PerfSamples()
     private var firstReadyMs:Long?=null
     private val profileCatalog by lazy{ProfileCatalog(this,launcher)}
     private var scanScopes=emptySet<String>()
@@ -554,12 +556,20 @@ class HomeActivity : Activity() {
             val loaded=runCatching {
                 val scan=profileCatalog.scan(includeProfiles)
                 scanEnd=SystemClock.elapsedRealtime()
-                val metadata=OfflineCategories.open(this).use { categories ->
-                    val russian=resources.configuration.locales[0].language=="ru"
-                    scan.apps.map{(id,a)->
+                // An unavailable or empty platform scan must not trigger
+                // a 124 MB extraction that cannot classify any app.
+                val lookupStart=SystemClock.elapsedRealtime()
+                val lookup=if(scan.apps.isEmpty())OfflineCategories.BatchResult(emptyMap(),
+                    OfflineCategories.LookupStats(0,0,0,false))
+                else OfflineCategories.open(this).use{categories->
+                    categories.findAll(scan.apps.values.map{it.first().componentName.packageName})
+                }
+                val lookupMs=SystemClock.elapsedRealtime()-lookupStart
+                val russian=resources.configuration.locales[0].language=="ru"
+                val metadata=scan.apps.map{(id,a)->
                         val info=a.first()
                         val label=runCatching{info.label.toString()}.getOrDefault(info.componentName.packageName)
-                        val found=categories.find(info.componentName.packageName)
+                        val found=lookup.matches[info.componentName.packageName]
                         val group=when(found?.key){
                             "games"->"games" to getString(R.string.games)
                             "music_audio","video_players","photography"->"media" to getString(R.string.media)
@@ -580,9 +590,8 @@ class HomeActivity : Activity() {
                             else->null
                         }else null
                         CatalogItem(id,label,group?.second?:androidCategory(info),group?.first?:fallbackKey)
-                    }
                 }
-                scan to metadata
+                Triple(scan,metadata,lookup.stats to lookupMs)
             }
             val metadataEnd=SystemClock.elapsedRealtime()
             val usage=if(allowUsage)runCatching{systemUsage.read(loaded.getOrNull()?.first?.apps?.keys?.filter{!ProfileIdentity.secondary(it)}?.toSet() ?: emptySet())}.getOrDefault(emptyMap())else emptyMap()
@@ -592,8 +601,11 @@ class HomeActivity : Activity() {
                 if(isDestroyed||loadFailed||!callbackRegistered)return@runOnUiThread
                 if(tracking||drag!=null||quickFolder!=null||inlineEditLayer!=null){catalogDirty=catalogDirty||forced;refreshAfterGesture=true;return@runOnUiThread}
                 scanSamples.add(SystemClock.elapsedRealtime()-scanStart)
-                loaded.onSuccess { (scanned,metadata) ->
+                loaded.onSuccess { (scanned,metadata,lookup) ->
                     if(includeProfiles!=prefs.getBoolean("otherProfiles",false)||packId!=selectedIconPack()||rawOverrides!=overrideRaw()||catalogDirty){pending=false;catalogDirty=true;refresh();return@runOnUiThread}
+                    lastCategoryLookup=lookup.first
+                    categoryLookupSamples.add(lookup.second)
+                    if(!ready)android.util.Log.i("DPLauncherPerf","category_lookup_ms=${lookup.second} category_packages=${lookup.first.packages} category_batch_queries=${lookup.first.batchQueries} category_single_queries=${lookup.first.singleQueries} category_available=${lookup.first.available}")
                     if(reloadPack){iconPack=nextPack;loadedIconPackId=packId;iconCache.evictAll()}
                     if(forced||overrides!=individualIcons){iconCache.evictAll();pinnedIconCache.evictAll()}
                     individualIcons=overrides;individualPacks=packs
@@ -2013,6 +2025,9 @@ class HomeActivity : Activity() {
             getString(R.string.performance_wallpaper_fps)+": "+(wallpaperTiming.fps()?.let{String.format(java.util.Locale.getDefault(),"%.1f",it)} ?: "—"),
             sample(R.string.performance_search,searchSamples),
             sample(R.string.performance_scan,scanSamples),
+            sample(R.string.performance_category_lookup,categoryLookupSamples),
+            lastCategoryLookup?.let{getString(R.string.performance_category_queries,it.packages,it.batchQueries,it.singleQueries)+
+                if(it.available)"" else " · "+getString(R.string.performance_category_unavailable)} ?: getString(R.string.performance_category_lookup)+": —",
             sample(R.string.performance_reconcile,reconcileSamples),
             getString(R.string.performance_reconcile_noops,reconcileNoOps),
             getString(R.string.performance_icon_cache,iconCache.size(),
@@ -2026,7 +2041,7 @@ class HomeActivity : Activity() {
         AlertDialog.Builder(this).setTitle(R.string.performance_title).setMessage(lines.joinToString("\n\n"))
             .setPositiveButton(android.R.string.ok,null).setNeutralButton(R.string.performance_reset){_,_->
                 wallpaperTiming.clear();renderSamples.clear();firstFolderSamples.clear();repeatFolderSamples.clear();seenFolders.clear();lastRenderedFolder=null
-                searchSamples.clear();scanSamples.clear();reconcileSamples.clear();reconcileNoOps=0;createdCells=0;reusedCells=0;resetIconDiagnostics()
+                searchSamples.clear();scanSamples.clear();categoryLookupSamples.clear();lastCategoryLookup=null;reconcileSamples.clear();reconcileNoOps=0;createdCells=0;reusedCells=0;resetIconDiagnostics()
             }.show()
     }
     private fun languageMenu(){

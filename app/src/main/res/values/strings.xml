@@ -159,6 +159,9 @@
 <string name="performance_folder_repeat">Folder preparation: repeat visit</string>
 <string name="performance_search">Search result preparation</string>
 <string name="performance_scan">Catalog scan</string>
+<string name="performance_category_lookup">Offline category lookup</string>
+<string name="performance_category_queries">Last category lookup: %1$d distinct packages, %2$d batch SQL queries, %3$d single SQL queries</string>
+<string name="performance_category_unavailable">Database not used</string>
 <string name="performance_reconcile">Workspace reconciliation</string>
 <string name="performance_reconcile_noops">Unchanged workspace reconciliations: %1$d</string>
 <string name="performance_icon_cache">App icon cache: %1$d entries, %2$d hits, %3$d misses</string>

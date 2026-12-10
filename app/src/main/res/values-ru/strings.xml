@@ -159,6 +159,9 @@
 <string name="performance_folder_repeat">Подготовка папки: повторное открытие</string>
 <string name="performance_search">Подготовка результатов поиска</string>
 <string name="performance_scan">Сканирование каталога</string>
+<string name="performance_category_lookup">Поиск категорий в офлайн-базе</string>
+<string name="performance_category_queries">Последний поиск категорий: %1$d уникальных пакетов, %2$d пакетных SQL-запросов, %3$d одиночных SQL-запросов</string>
+<string name="performance_category_unavailable">База не использовалась</string>
 <string name="performance_reconcile">Согласование рабочего стола с каталогом</string>
 <string name="performance_reconcile_noops">Согласования без изменений рабочего стола: %1$d</string>
 <string name="performance_icon_cache">Кеш значков приложений: %1$d записей, %2$d попаданий, %3$d промахов</string>

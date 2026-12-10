@@ -136,3 +136,6 @@ Dev.92 Android CI и Device QA зелёные. Новые проверки: LRU 
 
 ## dev.94
 Dev.93 CI/Device QA SUCCESS. Новые тесты: потоковый headerless неизвестный первый ряд, missing/multiple archive CSV, атомарный rollback при недостаточной полноте partition, duplicate input, stable same-source priority, bounded normalization cache и schema unknown CHECK, duplicate TSV columns. APK контроль dev.93 сохранён, добавлена проверка per-part metadata и итоговой атрибуции. Новый CI не подтверждён. Синтетическая/сборочная оптимизация не является физическим benchmark.
+
+## dev.95
+Dev.94 Android CI 48619297105 / Device QA 48619297178 SUCCESS (API26/35). Новые Android регрессии: 262 уникальных ключа и повторяющиеся ID, три cold batch SQL-запроса, zero warm queries, сравнение с одиночным поиском, точный case, empty result, cache failure/retry, eviction, generation invalidation, reject duplicate/oversize batch. Существующие проверки извлечения/целостности сохранены. Измерения времени и числа запросов на реальных устройствах остаются открытыми.
