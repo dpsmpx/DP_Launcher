@@ -166,9 +166,27 @@ class Workspace {
         if(initialized&&catalog.all{app->entries[app.id]?.let{it.kind==Kind.APP&&it.label==app.label}==true}&&
             entries.values.none(::shouldRemove))return true
         val first = !initialized
+        // Only new entries require sorted slot allocation. Updating existing labels
+        // does not change order or geometry; preserve the first-install path.
+        val additions=if(first)catalog else catalog.filter{it.id !in entries}
+        val sortedAdditions=additions.map{it to it.label.lowercase(java.util.Locale.ROOT)}
+            .sortedWith(compareBy({it.second},{it.first.id})).map{it.first}
         val remembered=LinkedHashMap(removed)
         val ok = transaction { map ->
-            map.values.filter(::shouldRemove).forEach { remembered[it.id]=it; map.remove(it.id) }
+            val iterator=map.entries.iterator()
+            while(iterator.hasNext()){
+                val e=iterator.next().value
+                if(shouldRemove(e)){remembered[e.id]=e;iterator.remove()}
+            }
+            if(!first){
+                for(app in catalog){
+                    val old=map[app.id] ?: continue
+                    if(old.kind!=Kind.APP)return@transaction false
+                    if(old.label!=app.label)map[app.id]=old.copy(label=app.label)
+                }
+                // Removal/rename-only scans need no occupied-slot index.
+                if(sortedAdditions.isEmpty())return@transaction true
+            }
             // Allocate slots from per-parent sets; avoid rescanning the entire catalog for each app.
             val occupied=mutableMapOf<Pair<String,Orientation>,MutableSet<Int>>()
             val cursors=mutableMapOf<Pair<String,Orientation>,Int>()
@@ -190,7 +208,7 @@ class Workspace {
                 val e=Entry(id,kind,label,parent,next(parent,Orientation.PORTRAIT),next(parent,Orientation.LANDSCAPE))
                 map[id]=e;reserve(e)
             }
-            for (app in catalog.sortedWith(compareBy({ it.label.lowercase(java.util.Locale.ROOT) }, { it.id }))) {
+            for (app in sortedAdditions) {
                 val old = map[app.id]
                 if (old != null) { if (old.kind != Kind.APP) return@transaction false; if(old.label!=app.label)map[app.id] = old.copy(label=app.label); continue }
                 val prior=remembered.remove(app.id)
@@ -211,8 +229,14 @@ class Workspace {
         }
         if (ok) {
             initialized = true
-            val nextRemoved=LinkedHashMap(remembered.entries.toList().takeLast(4000).associate{it.key to it.value})
-            removed=nextRemoved;deletedSnapshot=null
+            if(remembered!=removed){
+                // Keep insertion order and the latest 4000 records without copying
+                // the unchanged removal history on a label-only refresh.
+                val excess=(remembered.size-4000).coerceAtLeast(0)
+                val iterator=remembered.entries.iterator()
+                repeat(excess){iterator.next();iterator.remove()}
+                removed=remembered;deletedSnapshot=null
+            }
         }
         return ok
     }

@@ -95,6 +95,45 @@ class WorkspaceScaleTest{
         assertNotSame(old,w.searchEntries(true))
         assertNull(w.get(folder.id))
     }
+    @Test fun incrementalReconcilePreservesSlotsAndRemovalSnapshot(){
+        for(size in listOf(50,200,500,2000)){
+            val w=Workspace()
+            val apps=(0 until size).map{CatalogItem("app:pkg.$it","App $it",null)}
+            assertTrue(w.reconcile(apps))
+            assertTrue(w.reconcile(apps.drop(1)))
+            val removed=w.removedSnapshot()
+            val previous=w.snapshot().associateBy{it.id}
+            val renamed=apps.drop(1).map{if(it.id=="app:pkg.1")it.copy(label="Renamed")else it}
+            val start=System.nanoTime()
+            assertTrue(w.reconcile(renamed.reversed()))
+            val renameMs=(System.nanoTime()-start)/1_000_000.0
+            assertSame(removed,w.removedSnapshot())
+            val additions=listOf(CatalogItem("app:new.b","Zebra",null),CatalogItem("app:new.a","Alpha",null))
+            val addedAt=System.nanoTime()
+            assertTrue(w.reconcile(renamed+additions))
+            val addMs=(System.nanoTime()-addedAt)/1_000_000.0
+            for((id,entry) in previous){
+                val actual=w.get(id)!!
+                assertEquals(entry.parent,actual.parent)
+                assertEquals(entry.portrait,actual.portrait)
+                assertEquals(entry.landscape,actual.landscape)
+            }
+            assertTrue(w.get("app:new.a")!!.portrait<w.get("app:new.b")!!.portrait)
+            assertTrue(w.get("app:new.a")!!.landscape<w.get("app:new.b")!!.landscape)
+            assertEquals("Renamed",w.get("app:pkg.1")!!.label)
+            assertSame(removed,w.removedSnapshot())
+            println("DP_RECONCILE_SCALE size=$size rename_ms=$renameMs add_two_ms=$addMs")
+        }
+    }
+    @Test fun incrementalReconcileRejectsNonAppCollisionAtomically(){
+        val w=Workspace()
+        val app=CatalogItem("app:a","A",null)
+        assertTrue(w.reconcile(listOf(app)))
+        assertTrue(w.createFolder("folder:collision","Folder",Workspace.ROOT))
+        val before=w.snapshot()
+        assertFalse(w.reconcile(listOf(app.copy(label="Changed"),CatalogItem("folder:collision","Bad",null))))
+        assertSame(before,w.snapshot())
+    }
     @Test fun noOpReconcileRespectsScopesLabelsAndPreservedIds(){
         val w=Workspace()
         val personal=CatalogItem("app:personal","Personal",null)

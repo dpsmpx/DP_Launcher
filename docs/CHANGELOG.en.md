@@ -1,5 +1,9 @@
 # DP Launcher changelog
 
+## 0.1.5-dev.82 (versionCode 82)
+
+- Sort only new catalog entries during incremental reconciliation; skip slot allocation indexes for removal/rename-only scans. Reuse unchanged removal history and usage/preference snapshots. Separate reconciliation timing and no-op diagnostics, bilingual UI and synthetic scale regressions. Not published.
+
 ## 0.1.5-dev.81 (versionCode 81)
 
 - Reuse the profile enumeration snapshot, check quiet/locked state after scanning and reduce intermediate collections. Detect primary-component changes, selectively invalidate icon states on ordinary scans and preserve personal cache when hiding secondary profiles. Bilingual cache and catalog-delta diagnostics, JVM and Android regressions. Not published.

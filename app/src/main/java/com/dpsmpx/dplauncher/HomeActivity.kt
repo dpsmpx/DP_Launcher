@@ -148,6 +148,10 @@ class HomeActivity : Activity() {
     private var lastRenderedFolder:String?=null
     private val searchSamples=PerfSamples()
     private val scanSamples=PerfSamples()
+    private val reconcileSamples=PerfSamples()
+    private val observedPreference=RawPreferenceSnapshot<Map<String,Long>>()
+    private val usageMergeCache=UsageSnapshotCache()
+    private var reconcileNoOps=0L
     private var createdCells=0L
     private var reusedCells=0L
     private var dockView:View?=null
@@ -450,6 +454,7 @@ class HomeActivity : Activity() {
     // UI_HIDDEN alone is not memory pressure and should not penalize ordinary HOME return.
     private fun releaseSearchIndex(){
         searchIndex=null;searchIndexEntries=emptyList();searchIndexAliases=""
+        observedPreference.clear();usageMergeCache.clear()
     }
     @Suppress("DEPRECATION")
     override fun onTrimMemory(level:Int){
@@ -563,12 +568,20 @@ class HomeActivity : Activity() {
                     val catalogPresentationChanged=changedIcons.isNotEmpty()
                     catalog=next
                     catalogMetadata=mergedMetadata
-                    usageSnapshot=if(prefs.getBoolean("systemUsage",false)&&systemUsage.allowed())usage else emptyMap()
+                    val currentUsage=if(prefs.getBoolean("systemUsage",false)&&systemUsage.allowed())usage else emptyMap()
+                    // Stable snapshots also preserve the merged-statistics cache.
+                    if(currentUsage!=usageSnapshot)usageSnapshot=currentUsage
                     val before=workspace.snapshot(); val wasInitialized=workspace.initialized
-                    recordObserved(next.keys+before.filter{it.kind==Kind.APP&&it.id !in next&&(!ProfileIdentity.removable(it.id,scanScopes,temporarilyUnavailable))}.map{it.id})
+                    val observedIds=LinkedHashSet(next.keys)
+                    for(e in before)if(e.kind==Kind.APP&&e.id !in next&&!ProfileIdentity.removable(e.id,scanScopes,temporarilyUnavailable))observedIds.add(e.id)
+                    recordObserved(observedIds)
                     val beforeRemoved=workspace.removedSnapshot()
+                    val reconcileBegin=SystemClock.elapsedRealtime()
                     val changed=workspace.reconcile(mergedMetadata,rootCapacity=if(fixedRequested())geometry().second else Int.MAX_VALUE,orientation=orientation(),authoritativeScopes=scanScopes,preserveIds=temporarilyUnavailable)
-                    var layoutChanged=changed&&before!=workspace.snapshot()
+                    reconcileSamples.add(SystemClock.elapsedRealtime()-reconcileBegin)
+                    val after=workspace.snapshot()
+                    if(changed&&before===after&&wasInitialized&&beforeRemoved===workspace.removedSnapshot())reconcileNoOps++
+                    var layoutChanged=changed&&before!==after&&before!=after
                     if(changed && (layoutChanged||!wasInitialized||beforeRemoved!=workspace.removedSnapshot()) && !persist()){
                         workspace.restore(before,wasInitialized);workspace.restoreRemoved(beforeRemoved)
                         layoutChanged=false
@@ -1102,20 +1115,22 @@ class HomeActivity : Activity() {
         val old=localStats().toMutableMap();val stat=old[id]
         old[id]=LaunchStat((stat?.count?:0)+1,System.currentTimeMillis())
         val json=JSONObject();old.forEach{(key,value)->json.put(key,JSONObject().put("count",value.count).put("last",value.last))}
-        prefs.edit().putString("launchStats",json.toString()).apply()
+        val raw=json.toString()
+        prefs.edit().putString("launchStats",raw).apply()
+        cachedStatsRaw=raw;cachedLocalStats=java.util.Collections.unmodifiableMap(old)
     }
     private fun stats():Map<String,LaunchStat>{
         val local=localStats()
-        if(!prefs.getBoolean("systemUsage",false)||!systemUsage.allowed())return local
-        return (local.keys+usageSnapshot.keys).associateWith{id->
-            val a=local[id];val b=usageSnapshot[id]
-            // Do not add two overlapping counts.
-            LaunchStat(maxOf(a?.count ?: 0,b?.count ?: 0),maxOf(a?.last ?: 0,b?.last ?: 0))
+        if(!prefs.getBoolean("systemUsage",false)||!systemUsage.allowed()){
+            usageMergeCache.clear();return local
         }
+        return usageMergeCache.get(local,usageSnapshot)
     }
     private fun observed():Map<String,Long>{
-        val data=runCatching{JSONObject(prefs.getString("observed","{}") ?: "{}")}.getOrDefault(JSONObject())
-        return data.keys().asSequence().associateWith{data.optLong(it)}
+        return observedPreference.get(prefs.getString("observed","{}") ?: "{}"){raw->
+            val data=runCatching{JSONObject(raw)}.getOrDefault(JSONObject())
+            data.keys().asSequence().associateWith{data.optLong(it)}
+        }
     }
     private fun recordObserved(ids:Set<String>){
         val old=observed()
@@ -1123,7 +1138,9 @@ class HomeActivity : Activity() {
         val now=System.currentTimeMillis()
         val next=ids.associateWith{old[it] ?: now}
         val data=JSONObject();next.forEach{(id,t)->data.put(id,t)}
-        prefs.edit().putString("observed",data.toString()).apply()
+        val raw=data.toString()
+        prefs.edit().putString("observed",raw).apply()
+        observedPreference.get(raw){next}
     }
     private fun aliases():Map<String,List<String>>{
         val data=runCatching{JSONObject(prefs.getString("aliases","{}") ?: "{}")}.getOrDefault(JSONObject())
@@ -1874,6 +1891,8 @@ class HomeActivity : Activity() {
             getString(R.string.performance_wallpaper_fps)+": "+(wallpaperTiming.fps()?.let{String.format(java.util.Locale.getDefault(),"%.1f",it)} ?: "—"),
             sample(R.string.performance_search,searchSamples),
             sample(R.string.performance_scan,scanSamples),
+            sample(R.string.performance_reconcile,reconcileSamples),
+            getString(R.string.performance_reconcile_noops,reconcileNoOps),
             getString(R.string.performance_icon_cache,iconCache.size(),
                 (iconCache.hitCount()-iconHitBaseline).coerceAtLeast(0),(iconCache.missCount()-iconMissBaseline).coerceAtLeast(0)),
             getString(R.string.performance_pinned_cache,pinnedIconCache.size(),
@@ -1885,7 +1904,7 @@ class HomeActivity : Activity() {
         AlertDialog.Builder(this).setTitle(R.string.performance_title).setMessage(lines.joinToString("\n\n"))
             .setPositiveButton(android.R.string.ok,null).setNeutralButton(R.string.performance_reset){_,_->
                 wallpaperTiming.clear();renderSamples.clear();firstFolderSamples.clear();repeatFolderSamples.clear();seenFolders.clear();lastRenderedFolder=null
-                searchSamples.clear();scanSamples.clear();createdCells=0;reusedCells=0;resetIconDiagnostics()
+                searchSamples.clear();scanSamples.clear();reconcileSamples.clear();reconcileNoOps=0;createdCells=0;reusedCells=0;resetIconDiagnostics()
             }.show()
     }
     private fun languageMenu(){

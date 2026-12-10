@@ -44,3 +44,36 @@ internal class FrameTiming{
     fun fps():Double?=if(size==0||total<=0)null else size*1000.0/total
     fun clear(){pause();work.clear();size=0;next=0;total=0}
 }
+
+/** Single raw-preference snapshot. Always compare the current value so restore,
+ * edits and settings replacement cannot leave stale decoded data.
+ * UI-thread only; callers must treat the value as read-only.
+ */
+internal class RawPreferenceSnapshot<T:Any>{
+    private var key:String?=null
+    private var value:T?=null
+    fun get(raw:String,decode:(String)->T):T{
+        if(raw==key)value?.let{return it}
+        return decode(raw).also{key=raw;value=it}
+    }
+    fun clear(){key=null;value=null}
+}
+
+/** Merge overlapping local/system usage counts without double-counting. */
+internal class UsageSnapshotCache{
+    private var local:Map<String,LaunchStat>?=null
+    private var system:Map<String,LaunchStat>?=null
+    private var merged:Map<String,LaunchStat>?=null
+    fun get(a:Map<String,LaunchStat>,b:Map<String,LaunchStat>):Map<String,LaunchStat>{
+        if(b.isEmpty())return a
+        if(a.isEmpty())return b
+        if(a===local&&b===system)merged?.let{return it}
+        val next=LinkedHashMap(a)
+        for((id,stat) in b){
+            val old=next[id]
+            next[id]=if(old==null)stat else LaunchStat(maxOf(old.count,stat.count),maxOf(old.last,stat.last))
+        }
+        return java.util.Collections.unmodifiableMap(next).also{local=a;system=b;merged=it}
+    }
+    fun clear(){local=null;system=null;merged=null}
+}

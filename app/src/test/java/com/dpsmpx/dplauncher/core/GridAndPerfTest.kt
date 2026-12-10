@@ -21,3 +21,33 @@ class GridAndPerfTest{
     }
     @Test fun percentiles(){val p=PerfSamples(100);(1L..100L).forEach(p::add);assertEquals(PerfSamples.Summary(100,50,95,100),p.summary())}
 }
+
+class PreferenceSnapshotPerfTest{
+    @Test fun rawSnapshotReusesOnlyExactCurrentPreference(){
+        val cache=RawPreferenceSnapshot<List<String>>()
+        var decodes=0
+        fun read(raw:String)=cache.get(raw){decodes++;listOf(it)}
+        val first=read("old")
+        assertSame(first,read("old"))
+        assertEquals(1,decodes)
+        assertEquals(listOf("new"),read("new"))
+        assertNotSame(first,read("old"))
+        assertEquals(3,decodes)
+        cache.clear()
+        assertEquals(listOf("old"),read("old"))
+        assertEquals(4,decodes)
+    }
+    @Test fun mergedUsageCachePreservesMaximumAndSnapshotIdentity(){
+        val a=mapOf("a" to LaunchStat(10,20),"local" to LaunchStat(1,2))
+        val b=mapOf("a" to LaunchStat(3,50),"system" to LaunchStat(5,6))
+        val cache=UsageSnapshotCache()
+        val first=cache.get(a,b)
+        assertEquals(mapOf("a" to LaunchStat(10,50),"local" to LaunchStat(1,2),"system" to LaunchStat(5,6)),first)
+        assertSame(first,cache.get(a,b))
+        assertSame(a,cache.get(a,emptyMap()))
+        assertSame(b,cache.get(emptyMap(),b))
+        assertEquals(LaunchStat(15,50),cache.get(a+("a" to LaunchStat(15,20)),b)["a"])
+        cache.clear()
+        assertNotSame(first,cache.get(a,b))
+    }
+}
