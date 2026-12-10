@@ -159,6 +159,9 @@
 <string name="performance_folder_repeat">Подготовка папки: повторное открытие</string>
 <string name="performance_search">Подготовка результатов поиска</string>
 <string name="performance_scan">Сканирование каталога</string>
+<string name="performance_icon_cache">Кеш значков приложений: %1$d записей, %2$d попаданий, %3$d промахов</string>
+<string name="performance_pinned_cache">Кеш значков ярлыков: %1$d записей, %2$d попаданий, %3$d промахов</string>
+<string name="performance_catalog_delta">Добавления, удаления или смена основного компонента: %1$d; выборочных удалений из кеша: %2$d</string>
 <string name="performance_wallpaper_work">Работа отрисовки анимированных обоев</string>
 <string name="performance_wallpaper_fps">Вызовов отрисовки обоев/с (не FPS дисплея)</string>
 <string name="performance_note">Локальные измерения за текущий процесс. Подготовка View не равна времени вывода кадра; PSS — снимок, не пик.</string>

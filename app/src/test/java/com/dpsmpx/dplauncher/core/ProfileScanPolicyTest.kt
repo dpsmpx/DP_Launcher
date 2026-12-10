@@ -19,6 +19,36 @@ class ProfileScanPolicyTest{
         assertEquals(scanned,ProfileScanPolicy.merge(scanned,previous,ProfileScanState.UNAVAILABLE,emptySet()))
         assertEquals(mapOf(work to "new work"),ProfileScanPolicy.merge(scanned,previous,ProfileScanState.READY,setOf(personal)))
     }
+    @Test fun catalogDeltaDetectsAddRemoveAndPrimaryComponentChange(){
+        val before=linkedMapOf("app:a" to listOf("A"),"app:b" to listOf("B"),
+            "app:c" to listOf("C"),work to listOf("W"))
+        val next=linkedMapOf("app:a" to listOf("A","Alternate"),"app:b" to listOf("Other"),
+            "app:d" to listOf("D"),work to listOf("W"))
+        assertEquals(setOf("app:b","app:c","app:d"),
+            ProfileScanPolicy.changedKeys(before,next){a,b->a.firstOrNull()==b.firstOrNull()})
+        assertTrue(ProfileScanPolicy.changedKeys(before,before){a,b->a==b}.isEmpty())
+    }
+    @Test fun catalogDeltaKeepsProfilesWithSamePackageSeparate(){
+        val before=mapOf(personal to "A",work to "A")
+        assertEquals(setOf(work),ProfileScanPolicy.changedKeys(before,mapOf(personal to "A")){a,b->a==b})
+        assertEquals(setOf(personal),ProfileScanPolicy.changedKeys(before,mapOf(personal to "B",work to "A")){a,b->a==b})
+    }
+    @Test fun catalogDeltaAndMergeScaleWithoutLosingStableIds(){
+        for(size in listOf(50,200,500,2000)){
+            val previous=(0 until size).associate{"app:fixture.$it" to "Component$it"}
+            val next=previous.toMutableMap().apply{
+                remove("app:fixture.0");put("app:fixture.1","Changed");put("app:new","New")
+            }
+            val merged=ProfileScanPolicy.merge(next,previous,ProfileScanState.READY,emptySet())
+            assertEquals(next,merged)
+            assertEquals(setOf("app:fixture.0","app:fixture.1","app:new"),
+                ProfileScanPolicy.changedKeys(previous,merged){a,b->a==b})
+            assertEquals(size,merged.size)
+            val retained=ProfileScanPolicy.merge(emptyMap(),previous,ProfileScanState.UNAVAILABLE,setOf("app:fixture.0"))
+            assertEquals(size-1,retained.size)
+            assertEquals(setOf("app:fixture.0"),ProfileScanPolicy.changedKeys(previous,retained){a,b->a==b})
+        }
+    }
     @Test fun launchPolicyRequiresVisibleReadyExactOptIn(){
         for(secondary in listOf(false,true))for(optedIn in listOf(false,true))
         for(visible in listOf(false,true))for(ready in listOf(false,true)){

@@ -1,5 +1,9 @@
 # DP Launcher changelog
 
+## 0.1.5-dev.81 (versionCode 81)
+
+- Reuse the profile enumeration snapshot, check quiet/locked state after scanning and reduce intermediate collections. Detect primary-component changes, selectively invalidate icon states on ordinary scans and preserve personal cache when hiding secondary profiles. Bilingual cache and catalog-delta diagnostics, JVM and Android regressions. Not published.
+
 ## 0.1.5-dev.80 (versionCode 80)
 
 - Bounded local query/mode LRU, normalized alias deduplication and immutable result snapshots. No contact or network cache, no result truncation. Reference ranking and cold/warm synthetic benchmarks for 50–2000 entries; not published.

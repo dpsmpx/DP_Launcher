@@ -35,5 +35,14 @@ class ProfileCatalogTest{
         assertEquals(reference,scan.apps.mapValues{(_,items)->items.map{it.componentName.className}})
         assertTrue(scan.authoritativeScopes.all{it==ProfileIdentity.PERSONAL})
         assertFalse(scan.apps.keys.any{it==ProfileIdentity.PERSONAL+context.packageName})
+        val repeated=catalog.scan(false)
+        val changed=com.dpsmpx.dplauncher.core.ProfileScanPolicy.changedKeys(scan.apps,repeated.apps){a,b->
+            a.firstOrNull()?.componentName==b.firstOrNull()?.componentName
+        }
+        // Compare with the direct result rather than assuming no system package changes.
+        val expected=(scan.apps.keys+repeated.apps.keys).filter{id->
+            scan.apps[id]?.firstOrNull()?.componentName!=repeated.apps[id]?.firstOrNull()?.componentName
+        }.toSet()
+        assertEquals(expected,changed)
     }
 }

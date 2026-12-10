@@ -12,8 +12,22 @@ internal data class ProfileScanSummary(val personal:ProfileScanState=ProfileScan
 internal object ProfileScanPolicy{
     /** Keep personal cached entries during non-authoritative scans; secondary data is fail-closed. */
     fun <T> merge(scanned:Map<String,T>,previous:Map<String,T>,personal:ProfileScanState,unavailable:Set<String>):Map<String,T>{
-        val retained=if(personal==ProfileScanState.READY)emptyMap() else previous.filterKeys{it.startsWith(ProfileIdentity.PERSONAL)}
-        return (retained+scanned).filterKeys{it !in unavailable}
+        val merged=LinkedHashMap<String,T>()
+        if(personal!=ProfileScanState.READY)for((id,value) in previous){
+            if(id.startsWith(ProfileIdentity.PERSONAL)&&id !in unavailable)merged[id]=value
+        }
+        for((id,value) in scanned)if(id !in unavailable)merged[id]=value
+        return merged
+    }
+    /** A component change can occur even if the package IDs remain identical. */
+    fun <T:Any> changedKeys(previous:Map<String,T>,next:Map<String,T>,same:(T,T)->Boolean):Set<String>{
+        val changed=linkedSetOf<String>()
+        for((id,before) in previous){
+            val after=next[id]
+            if(after==null||!same(before,after))changed.add(id)
+        }
+        for(id in next.keys)if(id !in previous)changed.add(id)
+        return changed
     }
     fun mayLaunch(secondary:Boolean,optedIn:Boolean,visible:Boolean,ready:Boolean)=visible&&ready&&(!secondary||optedIn)
 }

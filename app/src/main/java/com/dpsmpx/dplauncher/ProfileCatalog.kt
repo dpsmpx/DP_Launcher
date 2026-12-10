@@ -25,8 +25,12 @@ class ProfileCatalog(private val context:Context,private val launcher:LauncherAp
     }
     fun id(info:LauncherActivityInfo):String?=scope(info.user)?.let{it+info.componentName.packageName}
     internal fun state(user:UserHandle):ProfileScanState=runCatching{
+        val visible=user==Process.myUserHandle()||user in launcher.profiles
+        scanState(user,visible)
+    }.getOrDefault(ProfileScanState.UNAVAILABLE)
+    private fun scanState(user:UserHandle,visible:Boolean):ProfileScanState=runCatching{
         when{
-            user!=Process.myUserHandle()&&user !in launcher.profiles->ProfileScanState.UNAVAILABLE
+            !visible->ProfileScanState.UNAVAILABLE
             user!=Process.myUserHandle()&&users.isQuietModeEnabled(user)->ProfileScanState.QUIET
             !users.isUserUnlocked(user)->ProfileScanState.LOCKED
             else->ProfileScanState.READY
@@ -38,28 +42,35 @@ class ProfileCatalog(private val context:Context,private val launcher:LauncherAp
     internal fun scan(include:Boolean):Scan{
         val own=Process.myUserHandle()
         val result=if(include)runCatching{launcher.profiles} else Result.success(emptyList<UserHandle>())
-        val profiles=result.getOrDefault(emptyList())
+        val profiles=result.getOrDefault(emptyList()).toSet()
         var personal=ProfileScanState.UNAVAILABLE
         val secondary=mutableListOf<ProfileScanState>()
         fun report(user:UserHandle,state:ProfileScanState){if(user==own)personal=state else secondary.add(state)}
         val found=linkedMapOf<String,List<LauncherActivityInfo>>()
         val authoritative=linkedSetOf<String>()
-        for(user in (listOf(own)+profiles).distinct()){
+        for(user in linkedSetOf(own).apply{addAll(profiles)}){
             val scope=scope(user)
             if(scope==null){report(user,ProfileScanState.UNAVAILABLE);continue}
-            val state=state(user)
+            // Reuse the enumeration snapshot within this scan. Launches still recheck
+            // live profile membership, quiet mode, unlock and component availability.
+            val state=scanState(user,user==own||user in profiles)
             if(state!=ProfileScanState.READY){report(user,state);continue}
             val list=runCatching{launcher.getActivityList(null,user)}.getOrNull()
             if(list==null){report(user,ProfileScanState.UNAVAILABLE);continue}
-            if(list.any{it.user!=user}){report(user,ProfileScanState.UNAVAILABLE);continue}
-            report(user,if(list.isEmpty())ProfileScanState.EMPTY else ProfileScanState.READY)
             val grouped=linkedMapOf<String,MutableList<LauncherActivityInfo>>()
+            var foreign=false
             for(info in list){
-                if(info.user!=user)continue
+                if(info.user!=user){foreign=true;break}
                 val pkg=info.componentName.packageName
                 if(pkg==context.packageName)continue
                 grouped.getOrPut(scope+pkg){ArrayList(1)}.add(info)
             }
+            if(foreign){report(user,ProfileScanState.UNAVAILABLE);continue}
+            // Quiet/lock transitions during the platform query must not publish
+            // stale profile data. The live launch check is still independent.
+            val after=scanState(user,user==own||user in profiles)
+            if(after!=ProfileScanState.READY){report(user,after);continue}
+            report(user,if(list.isEmpty())ProfileScanState.EMPTY else ProfileScanState.READY)
             // Avoid intermediate filtered lists, copied groups and singleton sorts.
             for(items in grouped.values)if(items.size>1)items.sortBy{it.componentName.className}
             // Empty results are not proof of mass uninstall.

@@ -159,6 +159,9 @@
 <string name="performance_folder_repeat">Folder preparation: repeat visit</string>
 <string name="performance_search">Search result preparation</string>
 <string name="performance_scan">Catalog scan</string>
+<string name="performance_icon_cache">App icon cache: %1$d entries, %2$d hits, %3$d misses</string>
+<string name="performance_pinned_cache">Shortcut icon cache: %1$d entries, %2$d hits, %3$d misses</string>
+<string name="performance_catalog_delta">Catalog additions, removals or primary changes: %1$d; selective icon evictions: %2$d</string>
 <string name="performance_wallpaper_work">Animated wallpaper draw work</string>
 <string name="performance_wallpaper_fps">Wallpaper draw callbacks/s (not display FPS)</string>
 <string name="performance_note">Local process-only samples. View preparation is not frame presentation time; PSS is a snapshot, not a peak.</string>

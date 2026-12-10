@@ -109,8 +109,10 @@ class HomeActivity : Activity() {
         profileScanCompleted=false
         catalog=catalog.filterKeys{!ProfileIdentity.secondary(it)}
         catalogMetadata=catalogMetadata.filterNot{ProfileIdentity.secondary(it.id)}
+        // Profile visibility changes must not expose stale secondary icons.
+        // Personal icon states remain valid until a global resource invalidation.
+        for(id in iconCache.snapshot().keys)if(ProfileIdentity.secondary(id))iconCache.remove(id)
         refreshSearchResults()
-        iconCache.evictAll()
         if(ready&&!settings&&!searching){finishGesture();render()}
     }
     private var currentFolder=Workspace.ROOT
@@ -230,6 +232,22 @@ class HomeActivity : Activity() {
     private var rootCapacity=Int.MAX_VALUE
     private val iconCache=LruCache<String,Drawable.ConstantState>(192)
     private val pinnedIconCache=LruCache<String,Drawable.ConstantState>(64)
+    private var iconHitBaseline=0
+    private var iconMissBaseline=0
+    private var pinnedHitBaseline=0
+    private var pinnedMissBaseline=0
+    private var catalogDeltaCount=0L
+    private var iconSelectiveRemovals=0L
+    private fun resetIconDiagnostics(){
+        iconHitBaseline=iconCache.hitCount();iconMissBaseline=iconCache.missCount()
+        pinnedHitBaseline=pinnedIconCache.hitCount();pinnedMissBaseline=pinnedIconCache.missCount()
+        catalogDeltaCount=0;iconSelectiveRemovals=0
+    }
+    private fun primaryIconSame(before:List<LauncherActivityInfo>,after:List<LauncherActivityInfo>):Boolean{
+        val a=before.firstOrNull() ?: return after.isEmpty()
+        val b=after.firstOrNull() ?: return false
+        return a.componentName==b.componentName&&a.user==b.user
+    }
     private var iconPack:IconPack?=null
     private var loadedIconPackId=""
     private var individualIcons=emptyMap<String,IconOverride>()
@@ -525,14 +543,24 @@ class HomeActivity : Activity() {
                             metadataEnd-scanEnd,workerEnd-metadataEnd,reconcileStart-workerEnd)
                     }
                     val next=ProfileScanPolicy.merge(scanned.apps,catalog,scanned.summary.personal,temporarilyUnavailable)
-                    val mergedMetadata=(catalogMetadata.filter{it.id in next&&it.id !in scanned.apps}+metadata.filter{it.id in next})
+                    val mergedMetadata=buildList{
+                        for(item in catalogMetadata)if(item.id in next&&item.id !in scanned.apps)add(item)
+                        for(item in metadata)if(item.id in next)add(item)
+                    }
                     profileSummary=scanned.summary;profileScanCompleted=true
                     val oldVisible=workspace.visibleProfileApps
                     scanScopes=scanned.authoritativeScopes
                     workspace.visibleProfileApps=next.keys.filter(ProfileIdentity::secondary).toSet()
                     val wasReady=ready
                     val oldUsage=usageSnapshot
-                    if(catalog.keys!=next.keys)iconCache.evictAll()
+                    val changedIcons=ProfileScanPolicy.changedKeys(catalog,next,::primaryIconSame)
+                    catalogDeltaCount+=changedIcons.size
+                    // Forced scans above still discard all resource states (package/
+                    // icon-pack changes). Ordinary scans retain unaffected icons.
+                    if(!forced&&!reloadPack&&overrides==previousOverrides){
+                        for(id in changedIcons)if(iconCache.remove(id)!=null)iconSelectiveRemovals++
+                    }
+                    val catalogPresentationChanged=changedIcons.isNotEmpty()
                     catalog=next
                     catalogMetadata=mergedMetadata
                     usageSnapshot=if(prefs.getBoolean("systemUsage",false)&&systemUsage.allowed())usage else emptyMap()
@@ -549,12 +577,12 @@ class HomeActivity : Activity() {
                     ready=true
                     lastCatalogScan=SystemClock.elapsedRealtime()
                     if(workspace.get(currentFolder)==null && currentFolder!=Workspace.ROOT) currentFolder=Workspace.ROOT
-                    if(!searching&&!settings&&(!wasReady||forced||oldVisible!=workspace.visibleProfileApps||layoutChanged||oldUsage!=usageSnapshot&&dockEnabled()&&dockMode()!=DockMode.MANUAL)){
+                    if(!searching&&!settings&&(!wasReady||forced||catalogPresentationChanged||oldVisible!=workspace.visibleProfileApps||layoutChanged||oldUsage!=usageSnapshot&&dockEnabled()&&dockMode()!=DockMode.MANUAL)){
                         val renderStart=SystemClock.elapsedRealtime()
                         render(preserveGrid=wasReady)
                         if(!wasReady)startupRenderMs=SystemClock.elapsedRealtime()-renderStart
                     }
-                    else if(searching&&(!wasReady||forced||oldVisible!=workspace.visibleProfileApps||layoutChanged||oldUsage!=usageSnapshot))refreshSearchResults()
+                    else if(searching&&(!wasReady||forced||catalogPresentationChanged||oldVisible!=workspace.visibleProfileApps||layoutChanged||oldUsage!=usageSnapshot))refreshSearchResults()
                 }.onFailure { catalogDirty=true;hideSecondaryUntilScan();Toast.makeText(this,R.string.launch_error,Toast.LENGTH_SHORT).show() }
                 if(pending){pending=false;refresh()}
             }
@@ -1846,13 +1874,18 @@ class HomeActivity : Activity() {
             getString(R.string.performance_wallpaper_fps)+": "+(wallpaperTiming.fps()?.let{String.format(java.util.Locale.getDefault(),"%.1f",it)} ?: "—"),
             sample(R.string.performance_search,searchSamples),
             sample(R.string.performance_scan,scanSamples),
+            getString(R.string.performance_icon_cache,iconCache.size(),
+                (iconCache.hitCount()-iconHitBaseline).coerceAtLeast(0),(iconCache.missCount()-iconMissBaseline).coerceAtLeast(0)),
+            getString(R.string.performance_pinned_cache,pinnedIconCache.size(),
+                (pinnedIconCache.hitCount()-pinnedHitBaseline).coerceAtLeast(0),(pinnedIconCache.missCount()-pinnedMissBaseline).coerceAtLeast(0)),
+            getString(R.string.performance_catalog_delta,catalogDeltaCount,iconSelectiveRemovals),
             getString(R.string.performance_first_ready)+": "+(firstReadyMs?.let{"$it ms"} ?: "—"),
             getString(R.string.performance_note)
         )
         AlertDialog.Builder(this).setTitle(R.string.performance_title).setMessage(lines.joinToString("\n\n"))
             .setPositiveButton(android.R.string.ok,null).setNeutralButton(R.string.performance_reset){_,_->
                 wallpaperTiming.clear();renderSamples.clear();firstFolderSamples.clear();repeatFolderSamples.clear();seenFolders.clear();lastRenderedFolder=null
-                searchSamples.clear();scanSamples.clear();createdCells=0;reusedCells=0
+                searchSamples.clear();scanSamples.clear();createdCells=0;reusedCells=0;resetIconDiagnostics()
             }.show()
     }
     private fun languageMenu(){
