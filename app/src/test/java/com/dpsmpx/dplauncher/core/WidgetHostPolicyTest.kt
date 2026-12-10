@@ -12,6 +12,35 @@ class WidgetHostPolicyTest{
         assertEquals(WidgetBindingHealth.PROVIDER_UNAVAILABLE,WidgetBindingHealth.resolve(7,setOf(7),false))
         assertEquals(WidgetBindingHealth.READY,WidgetBindingHealth.resolve(7,setOf(7),true))
     }
+    @Test fun providerIdentityMismatchIsDistinctAndNeverAuthorizesDeletion(){
+        val a="pkg/.First";val b="pkg/.Second"
+        assertEquals(WidgetBindingHealth.PROVIDER_CHANGED,WidgetBindingHealth.resolve(7,setOf(7),true,false))
+        assertEquals(WidgetBindingHealth.PROVIDER_UNAVAILABLE,WidgetBindingHealth.resolve(7,setOf(7),false,false))
+        assertTrue(WidgetProviderIdentity.matches(null,a))
+        assertTrue(WidgetProviderIdentity.matches(a,a))
+        assertFalse(WidgetProviderIdentity.matches(a,b))
+        assertFalse(WidgetProviderIdentity.matches("",a))
+        assertFalse(WidgetProviderIdentity.matches(null,""))
+        assertTrue(WidgetProviderIdentity.mayDelete(a,a))
+        assertTrue(WidgetProviderIdentity.mayDelete(a,null))
+        assertTrue(WidgetProviderIdentity.mayDelete(null,null))
+        assertFalse(WidgetProviderIdentity.mayDelete(a,b))
+        assertFalse(WidgetProviderIdentity.mayDelete("",null))
+        assertFalse(WidgetProviderIdentity.mayDelete(null,""))
+    }
+    @Test fun onlyLatestViewMayPublishAndRemovalRevokesIt(){
+        val epochs=WidgetViewEpoch()
+        val first=epochs.activate(7)
+        val other=epochs.activate(8)
+        val second=epochs.activate(7)
+        assertFalse(epochs.isCurrent(7,first))
+        assertTrue(epochs.isCurrent(7,second))
+        assertTrue(epochs.isCurrent(8,other))
+        epochs.forget(7)
+        assertFalse(epochs.isCurrent(7,second))
+        assertTrue(epochs.isCurrent(8,other))
+        assertFalse(epochs.isCurrent(7,epochs.activate(8)))
+    }
     @Test fun measuredPixelsBecomePositiveDpAndInvalidGeometryIsRejected(){
         assertEquals(WidgetSizeDp(120,80),WidgetSizeDp.fromPixels(360,240,3f))
         assertEquals(WidgetSizeDp(1,1),WidgetSizeDp.fromPixels(1,1,3f))

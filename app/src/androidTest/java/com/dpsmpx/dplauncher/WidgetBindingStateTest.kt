@@ -186,6 +186,38 @@ class WidgetBindingStateTest{
             assertEquals("[]",prefs.getString("records",null))
         }
     }
+    @Test fun providerPinIsDurableAcrossEditMoveAndExplicitRemoval(){
+        isolated{_,open->
+            val state=open()
+            val second=ComponentName("test.other","test.other.Widget")
+            assertTrue(state.begin(123,component));assertTrue(state.complete())
+            assertTrue(state.begin(456,second));assertTrue(state.complete())
+            assertEquals(component.flattenToString(),open().providerIdentity(123))
+            assertEquals(second.flattenToString(),open().providerIdentity(456))
+            assertTrue(open().update(WidgetRecord(123,192,true)))
+            assertTrue(open().move(456,-1))
+            assertEquals(component.flattenToString(),open().providerIdentity(123))
+            assertTrue(open().clearActive(123))
+            assertNull(open().providerIdentity(123))
+            assertEquals(second.flattenToString(),open().providerIdentity(456))
+            assertTrue(open().begin(123,second));assertTrue(open().complete())
+            assertEquals(second.flattenToString(),open().providerIdentity(123))
+        }
+    }
+    @Test fun legacyAndDamagedPinsAreNotConfused(){
+        isolated{prefs,open->
+            assertTrue(prefs.edit().putInt("active",91).putInt("height",192).commit())
+            assertNull(open().providerIdentity(91))
+            assertTrue(prefs.edit().putInt("provider_identity_91",42).commit())
+            assertEquals("",open().providerIdentity(91))
+            assertTrue(prefs.edit().putString("provider_identity_91","invalid").commit())
+            assertEquals("",open().providerIdentity(91))
+            assertTrue(open().update(WidgetRecord(91,192)))
+            assertEquals("",open().providerIdentity(91))
+            assertTrue(open().clearActive(91))
+            assertNull(open().providerIdentity(91))
+        }
+    }
     @Test fun corruptRecordsCannotBeOverwritten(){
         isolated{prefs,open->
             assertTrue(prefs.edit().putString("records","not json").commit())

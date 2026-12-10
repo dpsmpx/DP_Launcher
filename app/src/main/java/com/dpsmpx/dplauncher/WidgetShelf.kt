@@ -16,6 +16,8 @@ import com.dpsmpx.dplauncher.core.WidgetRecord
 import com.dpsmpx.dplauncher.core.WidgetBindingHealth
 import com.dpsmpx.dplauncher.core.WidgetSizeDp
 import com.dpsmpx.dplauncher.core.WidgetSizeDelivery
+import com.dpsmpx.dplauncher.core.WidgetProviderIdentity
+import com.dpsmpx.dplauncher.core.WidgetViewEpoch
 import android.os.Build
 import android.util.SizeF
 import org.json.JSONArray
@@ -85,10 +87,24 @@ internal class WidgetBindingState(private val prefs:SharedPreferences){
             record.landscapeHalf?.let{put("landscapeHalf",it)}
         })}
     }.toString()
-    private fun save(records:List<WidgetRecord>,clearPending:Boolean=false):Boolean{
+    private fun providerKey(id:Int)="provider_identity_$id"
+    /** Legacy records have no pin. A damaged pin is never treated as legacy. */
+    fun providerIdentity(id:Int):String?{
+        val key=providerKey(id)
+        val snapshot=prefs.all
+        if(!snapshot.containsKey(key))return null
+        val raw=snapshot[key] as? String ?: return ""
+        val component=ComponentName.unflattenFromString(raw) ?: return ""
+        return if(component.packageName.isNotBlank()&&component.className.isNotBlank()&&
+            raw==component.flattenToString())raw else ""
+    }
+    private fun save(records:List<WidgetRecord>,clearPending:Boolean=false,
+                     pin:Pair<Int,String>?=null,removedId:Int?=null):Boolean{
         if(records.size>WidgetRecord.MAX_COUNT||records.any{!it.valid()}||records.map{it.id}.distinct().size!=records.size)return false
         val editor=prefs.edit().putString("records",encode(records)).remove("active").remove("height")
         if(clearPending)editor.remove("pending").remove("component").remove("stage").remove("pendingHalf")
+        pin?.let{editor.putString(providerKey(it.first),it.second)}
+        removedId?.let{editor.remove(providerKey(it))}
         return editor.commit()
     }
     fun begin(id:Int,component:ComponentName,half:Boolean=false):Boolean{
@@ -108,7 +124,7 @@ internal class WidgetBindingState(private val prefs:SharedPreferences){
         val pending=pendingState() ?: return false
         val record=WidgetRecord(pending.id,160,pending.half)
         if(!record.valid()||records.any{it.id==record.id})return false
-        return save(records+record,true)
+        return save(records+record,true,pin=record.id to pending.component.flattenToString())
     }
     fun clearPending()=prefs.edit().remove("pending").remove("component").remove("stage").remove("pendingHalf").commit()
     /** Explicit repair only: never erase active records or authorize a host deletion. */
@@ -119,7 +135,7 @@ internal class WidgetBindingState(private val prefs:SharedPreferences){
     fun clearActive(id:Int):Boolean{
         val records=read() ?: return false
         if(records.none{it.id==id})return false
-        return save(records.filterNot{it.id==id})
+        return save(records.filterNot{it.id==id},removedId=id)
     }
     fun update(record:WidgetRecord):Boolean{
         val records=read() ?: return false
@@ -148,6 +164,7 @@ internal class WidgetShelf(private val activity:Activity){
     private val manager by lazy{AppWidgetManager.getInstance(activity)}
     private val host by lazy{AppWidgetHost(activity,HOST_ID)}
     private var listening=false
+    private val viewEpoch=WidgetViewEpoch()
     fun records()=state.records()
     fun recordsReadable()=state.recordsReadable()
     fun hasPending()=state.hasPendingMetadata()
@@ -172,10 +189,15 @@ internal class WidgetShelf(private val activity:Activity){
     }.getOrDefault(emptyList())
     fun currentProvider(component:ComponentName)=providers().firstOrNull{it.provider==component}
     fun label(info:AppWidgetProviderInfo)=runCatching{info.loadLabel(activity.packageManager)}.getOrDefault(info.provider.className)
+    private fun identity(info:AppWidgetProviderInfo):String=
+        if(info.profile==Process.myUserHandle()&&info.widgetCategory and AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN!=0)
+            info.provider.flattenToString() else ""
     private fun localInfo(id:Int):AppWidgetProviderInfo?{
         if(id<=0)return null
-        return runCatching{manager.getAppWidgetInfo(id)?.takeIf{it.profile==Process.myUserHandle()&&it.widgetCategory and AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN!=0}}.getOrNull()
+        return runCatching{manager.getAppWidgetInfo(id)?.takeIf{identity(it).isNotBlank()}}.getOrNull()
     }
+    private fun matchesIdentity(id:Int,info:AppWidgetProviderInfo)=
+        WidgetProviderIdentity.matches(state.providerIdentity(id),identity(info))
     data class Binding(val record:WidgetRecord,val health:WidgetBindingHealth,val info:AppWidgetProviderInfo?)
     fun bindings():List<Binding>{
         val records=records()
@@ -183,12 +205,13 @@ internal class WidgetShelf(private val activity:Activity){
         val owned=ownedIds()
         return records.map{record->
             val info=if(owned!=null&&record.id in owned)localInfo(record.id) else null
-            Binding(record,WidgetBindingHealth.resolve(record.id,owned,info!=null),info)
+            val matches=info!=null&&matchesIdentity(record.id,info)
+            Binding(record,WidgetBindingHealth.resolve(record.id,owned,info!=null,matches),info?.takeIf{matches})
         }
     }
     fun info(id:Int):AppWidgetProviderInfo?{
         if(records().none{it.id==id}||id !in (ownedIds() ?: return null))return null
-        return localInfo(id)
+        return localInfo(id)?.takeIf{matchesIdentity(id,it)}
     }
     fun pendingInfo():AppWidgetProviderInfo?{
         val id=pendingId()
@@ -228,12 +251,24 @@ internal class WidgetShelf(private val activity:Activity){
     fun matchesRequest(code:Int)=hasPending()&&((code==BIND_REQUEST&&state.stage()==1)||(code==CONFIG_REQUEST&&state.stage()==2))
     fun commit()=pendingInfo()!=null&&state.complete()
     private fun ownedIds():Set<Int>?=runCatching{host.appWidgetIds.toSet()}.getOrNull()
+    /** Delete only an owned ID whose current provider agrees with the durable pin.
+     * A failed system query is not equivalent to an unbound ID.
+     * A mismatch permits explicit local cleanup, never system deletion.
+     */
+    private fun deleteIfVerified(id:Int,owned:Set<Int>,expected:String?):Boolean{
+        if(id !in owned)return true
+        val current=runCatching{manager.getAppWidgetInfo(id)?.let(::identity)}
+        if(current.isFailure)return false
+        if(!WidgetProviderIdentity.mayDelete(expected,current.getOrNull()))return true
+        return runCatching{host.deleteAppWidgetId(id)}.isSuccess
+    }
     fun cancelPending():Boolean{
         val id=state.cancellablePendingId() ?: return false
         val owned=ownedIds() ?: return false
         // An already removed ID requires no system deletion. Never delete
         // an ID belonging to a different host.
-        if(id in owned&&runCatching{host.deleteAppWidgetId(id)}.isFailure)return false
+        val expected=state.component()?.flattenToString() ?: return false
+        if(!deleteIfVerified(id,owned,expected))return false
         val ok=state.clearPending()
         if(ok&&!hasWork())stop()
         return ok
@@ -241,8 +276,9 @@ internal class WidgetShelf(private val activity:Activity){
     fun remove(id:Int):Boolean{
         if(records().none{it.id==id})return false
         val owned=ownedIds() ?: return false
-        if(id in owned&&runCatching{host.deleteAppWidgetId(id)}.isFailure)return false
+        if(!deleteIfVerified(id,owned,state.providerIdentity(id)))return false
         val ok=state.clearActive(id)
+        if(ok)viewEpoch.forget(id)
         if(!hasWork())stop()
         return ok
     }
@@ -250,11 +286,14 @@ internal class WidgetShelf(private val activity:Activity){
         val info=info(id) ?: return null
         return runCatching{
             val view=host.createView(activity,id,info)
+            val token=viewEpoch.activate(id)
             val delivery=WidgetSizeDelivery()
             fun publishSize(w:Int,h:Int){
-                if(!view.isAttachedToWindow)return
+                if(!view.isAttachedToWindow||!viewEpoch.isCurrent(id,token))return
                 val size=WidgetSizeDp.fromPixels(w,h,view.resources.displayMetrics.density) ?: return
                 if(!delivery.needs(size))return
+                // A provider can disappear or change between creation and layout.
+                if(this@WidgetShelf.info(id)?.provider!=info.provider)return
                 val modern=Build.VERSION.SDK_INT>=31&&runCatching{
                     view.updateAppWidgetSize(options(),listOf(SizeF(size.width.toFloat(),size.height.toFloat())))
                 }.isSuccess

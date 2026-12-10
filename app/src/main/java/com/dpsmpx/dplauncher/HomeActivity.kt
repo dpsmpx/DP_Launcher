@@ -2032,6 +2032,7 @@ class HomeActivity : Activity() {
         WidgetBindingHealth.HOST_UNAVAILABLE->R.string.widget_health_host_unavailable
         WidgetBindingHealth.NOT_OWNED->R.string.widget_health_not_owned
         WidgetBindingHealth.PROVIDER_UNAVAILABLE->R.string.widget_health_provider_unavailable
+        WidgetBindingHealth.PROVIDER_CHANGED->R.string.widget_health_provider_changed
     }
     private fun widgetHealthDialog(){
         val bindings=widgetShelf.bindings()

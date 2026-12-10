@@ -228,5 +228,15 @@
     "ru": [
       "Диагностика привязок виджетов, проверка принадлежности хосту, восстановление прослушивания и передача фактических размеров на Android 12+."
     ]
+  },
+  {
+    "code": 77,
+    "version": "0.1.5-dev.77",
+    "en": [
+      "New widget bindings retain provider identity; mismatched providers and stale host views cannot display or receive size updates, with safer removal and diagnostics."
+    ],
+    "ru": [
+      "Новые привязки сохраняют идентичность провайдера; подмена провайдера и устаревшие представления блокируются, улучшены безопасное удаление и диагностика."
+    ]
   }
 ]

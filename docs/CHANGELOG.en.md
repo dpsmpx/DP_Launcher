@@ -113,3 +113,9 @@
 - **dev.58–56:** Persistent backgrounds, folder performance and diagnostics, durable automatic backup change marker and rescheduling, video/script library, Matrix + data, search and widget stabilization.
 
 Automated emulator tests are not physical HyperOS acceptance. See [physical QA](PHYSICAL_QA.md), [update mechanism](UPDATES.md), and [earlier development history](history/ROADMAP_THROUGH_DEV58.md). Development increments are not public releases until published. [All releases](https://github.com/dpsmpx/DP_Launcher/releases).
+
+## 0.1.5-dev.77 — unreleased development
+
+- New widget bindings atomically pin the provider component; layout edits retain the pin. A mismatched provider cannot be displayed. Legacy bindings without a pin remain supported.
+- Cancellation/removal verifies host ownership and provider identity, never deletes a mismatched system binding, and preserves state if a system query fails.
+- Only the latest host view may send dimensions, after revalidating its provider. Bilingual diagnostics and JVM/Android regression tests. Dev.76 CI and Device QA SUCCESS; dev.77 checks pending. No release.

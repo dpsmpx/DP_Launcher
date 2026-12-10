@@ -511,6 +511,7 @@
     <string name="widget_health_host_unavailable">Widget host unavailable</string>
     <string name="widget_health_not_owned">Binding ID no longer belongs to this host</string>
     <string name="widget_health_provider_unavailable">Provider unavailable</string>
+    <string name="widget_health_provider_changed">Provider identity changed; binding not displayed</string>
     <string name="widget_health_count">%1$d of %2$d bindings available</string>
     <string name="widget_health_listening">Widget host listening</string>
     <string name="widget_health_not_listening">Widget host not listening</string>
