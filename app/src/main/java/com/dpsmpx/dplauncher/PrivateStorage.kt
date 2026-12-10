@@ -23,8 +23,39 @@ internal object PrivateStorage {
         return out.toByteArray()
     }
 
-    fun read(file:AtomicFile,limit:Int):ByteArray =
-        file.openRead().use{readBounded(it,limit)}
+    /** FileInputStream size is taken after AtomicFile has recovered its backup.
+     * Allocate exactly once and reject a short or growing file rather than
+     * returning a partial snapshot. Unknown-length streams use readBounded. */
+    fun read(file:AtomicFile,limit:Int):ByteArray {
+        require(limit>0)
+        return file.openRead().use{input->
+            val size=input.channel.size()
+            require(size in 0..limit.toLong()){"Storage size limit exceeded"}
+            val bytes=ByteArray(size.toInt())
+            var offset=0
+            while(offset<bytes.size){
+                val count=input.read(bytes,offset,bytes.size-offset)
+                check(count>0){"Storage changed during read"}
+                offset+=count
+            }
+            check(input.read()==-1){"Storage changed during read"}
+            bytes
+        }
+    }
+
+    /** Compare every byte, including EOF, without allocating a second copy of
+     * the committed file. This is not a hash or a size-only verification. */
+    internal fun matches(input:InputStream,expected:ByteArray):Boolean{
+        val buffer=ByteArray(8192)
+        var offset=0
+        while(offset<expected.size){
+            val count=input.read(buffer,0,minOf(buffer.size,expected.size-offset))
+            if(count<=0)return false
+            for(i in 0 until count)if(buffer[i]!=expected[offset+i])return false
+            offset+=count
+        }
+        return input.read()==-1
+    }
 
     fun write(file:AtomicFile,bytes:ByteArray,limit:Int,beforeCommit:()->Unit={}){
         require(bytes.size in 1..limit)
@@ -36,6 +67,6 @@ internal object PrivateStorage {
             beforeCommit()
         }catch(e:Exception){file.failWrite(stream);throw e}
         file.finishWrite(stream)
-        check(read(file,limit).contentEquals(bytes)){"Committed file verification failed"}
+        check(file.openRead().use{matches(it,bytes)}){"Committed file verification failed"}
     }
 }

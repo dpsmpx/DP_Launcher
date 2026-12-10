@@ -95,6 +95,29 @@ class OfflineCategoriesTest {
         }
     }
 
+    @Test fun manifestCacheUsesIdentityAndNeverCachesFailedReads(){
+        val cache=OfflineCategories.Companion.ManifestCache()
+        val a=Any();val b=Any()
+        val manifest=OfflineCategories.Companion.Manifest("a".repeat(64),100)
+        var reads=0
+        assertEquals(manifest,cache.get(a){reads++;manifest})
+        assertEquals(manifest,cache.get(a){error("cached")})
+        assertTrue(runCatching{cache.get(b){reads++;error("failed")}}.isFailure)
+        assertEquals(manifest,cache.get(a){error("previous successful owner")})
+        val next=manifest.copy(bytes=200)
+        assertEquals(next,cache.get(b){reads++;next})
+        assertEquals(next,cache.get(b){error("cached")})
+        assertEquals(3,reads)
+    }
+    @Test fun manifestParserRejectsInvalidAndOversizedAssets(){
+        fun parse(raw:String)=OfflineCategories.parseManifest(raw.byteInputStream())
+        val valid=org.json.JSONObject().put("schema",1).put("sha256","a".repeat(64)).put("bytes",123)
+        assertEquals(123L,parse(valid.toString()).bytes)
+        assertTrue(runCatching{parse(valid.put("schema",2).toString())}.isFailure)
+        assertTrue(runCatching{parse(valid.put("schema",1).put("sha256","bad").toString())}.isFailure)
+        assertTrue(runCatching{parse(valid.put("sha256","a".repeat(64)).put("bytes",0).toString())}.isFailure)
+        assertTrue(runCatching{parse(" ".repeat(64*1024)+valid.put("bytes",123).toString())}.isFailure)
+    }
     @Test fun extractionRepairsInvalidSameSizeFileAndRetainsLastGoodOnFailure(){
         val ctx=InstrumentationRegistry.getInstrumentation().targetContext
         val directory=java.io.File(ctx.cacheDir,"category-fixture-"+java.util.UUID.randomUUID()).apply{mkdirs()}

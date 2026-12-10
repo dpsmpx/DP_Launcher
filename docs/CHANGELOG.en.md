@@ -150,3 +150,8 @@ Automated emulator tests are not physical HyperOS acceptance. See [physical QA](
 
 - Keep unaffected app icons and icon packs during package changes, merge invalidation across delayed scans, and measure desktop capacity only for new root placements.
 - Full invalidation remains for affected icon packs, explicit rescans and uncertain profile identity. JVM regressions. Not published.
+
+## 0.1.5-dev.100 — unreleased development
+
+- Batch folder scroll saves, reduce memory during atomic storage reads and verification, and reuse the bundled category manifest without skipping database validation.
+- Retain exact byte verification and fsync; roll back the anchor batch if saving fails. JVM and Android regressions. Not published.

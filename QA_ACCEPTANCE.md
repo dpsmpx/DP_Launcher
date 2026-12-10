@@ -154,3 +154,6 @@ Dev.97 Android CI 48643257549 / Device QA 48643257526 SUCCESS. JVM tests: immuta
 
 ## dev.99 — invalidation and lazy capacity
 Dev.98 Android CI 48648316761 / Device QA 48648316657 SUCCESS. JVM tests: bounded scoped invalidation, event merging/retry, personal/secondary isolation, selected and individual pack dependencies (including missing packs), full reset fallback, lazy capacity on existing/new categories, locked layout and root reinstall. No new performance or CI results yet.
+
+## dev.100 — bounded storage and batched scroll
+Dev.99 Android CI 48651709998 / Device QA 48651710066 SUCCESS. New tests: exact private file read, recovery, limits, fragmented streams, corruption and EOF checks, manifest identity and retry/bounds, folder anchor batch persistence once, no-op/invalid anchors, rollback and independent orientations. CI and physical performance measurements pending.

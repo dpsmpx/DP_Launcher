@@ -46,6 +46,38 @@ class AndroidStorageTest{
             assertArrayEquals(original,PrivateStorage.read(file,8))
         }finally{temp.deleteRecursively()}
     }
+    @Test fun streamingVerificationChecksEveryByteAndExactEof(){
+        val expected=ByteArray(20000){(it%251).toByte()}
+        assertTrue(PrivateStorage.matches(expected.inputStream(),expected))
+        for(index in listOf(0,8191,8192,expected.lastIndex)){
+            val corrupt=expected.copyOf();corrupt[index]=(corrupt[index].toInt() xor 1).toByte()
+            assertFalse(PrivateStorage.matches(corrupt.inputStream(),expected))
+        }
+        assertFalse(PrivateStorage.matches(expected.copyOf(expected.size-1).inputStream(),expected))
+        assertFalse(PrivateStorage.matches((expected+byteArrayOf(0)).inputStream(),expected))
+        assertTrue(PrivateStorage.matches(byteArrayOf().inputStream(),byteArrayOf()))
+        val fragmented=object:java.io.ByteArrayInputStream(expected){
+            override fun read(b:ByteArray,off:Int,len:Int)=super.read(b,off,minOf(len,7))
+        }
+        assertTrue(PrivateStorage.matches(fragmented,expected))
+    }
+    @Test fun exactPrivateReadHandlesLimitsEmptyAndAtomicRecovery(){
+        val base=InstrumentationRegistry.getInstrumentation().targetContext
+        val temp=File(base.cacheDir,"qa-exact-"+java.util.UUID.randomUUID()).apply{mkdirs()}
+        try{
+            val target=File(temp,"data")
+            val file=android.util.AtomicFile(target)
+            val data=ByteArray(32769){(it%127).toByte()}
+            PrivateStorage.write(file,data,data.size)
+            assertArrayEquals(data,PrivateStorage.read(file,data.size))
+            assertTrue(runCatching{PrivateStorage.read(file,data.size-1)}.isFailure)
+            File(temp,"data.bak").writeBytes(data)
+            target.writeText("interrupted")
+            assertArrayEquals(data,PrivateStorage.read(file,data.size))
+            target.writeBytes(byteArrayOf())
+            assertArrayEquals(byteArrayOf(),PrivateStorage.read(file,1))
+        }finally{temp.deleteRecursively()}
+    }
     @Test fun oversizedWorkspaceAndCorruptJournalFailClosed(){
         val base=InstrumentationRegistry.getInstrumentation().targetContext
         val id="qa-corrupt-"+java.util.UUID.randomUUID()

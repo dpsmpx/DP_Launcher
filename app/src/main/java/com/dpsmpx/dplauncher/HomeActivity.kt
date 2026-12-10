@@ -748,7 +748,20 @@ class HomeActivity : Activity() {
         homeVideo?.setHomeVisible(true)
         homeScript?.setHomeVisible(true)
     }
-    private fun flushFolderPanels(){folderPanelViews.values.forEach{it.flushScroll()}}
+    private var collectedFolderScrolls:MutableList<FolderScrollUpdate>?=null
+    private fun saveFolderScroll(update:FolderScrollUpdate){
+        val batch=collectedFolderScrolls
+        if(batch!=null)batch.add(update)
+        else FolderScrollCommit.apply(workspace,listOf(update),::persist)
+    }
+    private fun flushFolderPanels(){
+        if(folderPanelViews.isEmpty()||collectedFolderScrolls!=null)return
+        val batch=ArrayList<FolderScrollUpdate>()
+        collectedFolderScrolls=batch
+        try{folderPanelViews.values.forEach{it.flushScroll()}}
+        finally{collectedFolderScrolls=null}
+        if(batch.isNotEmpty())FolderScrollCommit.apply(workspace,batch,::persist)
+    }
     private fun resetRoot(){
         cancelWidgetPress();flushFolderPanels();folderPanelViews.clear()
         closeInlineEditor(false)
@@ -914,10 +927,7 @@ class HomeActivity : Activity() {
             {child,recycled->icon(child,recycled as? BadgeIcon,42)},workspace::highlightsNew,::open,
             {workspace.get(entry.id)?.let(::open)},{if(!workspace.locked&&!startInlineFolderEdit(entry.id))folderPanelSizeDialog(entry.id)},
             {id,index,offset->
-                if(workspace.get(entry.id)?.panel(o)!=null){
-                    val before=workspace.snapshot();val initialized=workspace.initialized
-                    if(workspace.rememberFolderScroll(entry.id,o,id,index,offset)&&!persist())workspace.restore(before,initialized)
-                }
+                saveFolderScroll(FolderScrollUpdate(entry.id,o,id,index,offset))
             })
         folderPanelViews[entry.id]=view
         inlineWidgetViews.add(view)

@@ -111,6 +111,29 @@ internal class OfflineCategories private constructor(private val db:SQLiteDataba
         private var sharedCache=OfflineCategoryCache()
         private val filename=Regex("categories-[0-9a-f]{64}\\.sqlite")
         private val shaPattern=Regex("[0-9a-f]{64}")
+        internal data class Manifest(val digest:String,val bytes:Long)
+        // The bundled asset is immutable for the running APK. Cache only a
+        // successful parse and only for the same AssetManager identity.
+        internal class ManifestCache{
+            private var owner:java.lang.ref.WeakReference<Any>?=null
+            private var value:Manifest?=null
+            @Synchronized fun get(assets:Any,read:()->Manifest):Manifest{
+                if(owner?.get()===assets)value?.let{return it}
+                val next=read()
+                owner=java.lang.ref.WeakReference(assets)
+                value=next
+                return next
+            }
+        }
+        private val manifestCache=ManifestCache()
+        internal fun parseManifest(input:InputStream):Manifest{
+            val json=JSONObject(String(PrivateStorage.readBounded(input,64*1024),Charsets.UTF_8))
+            require(json.getInt("schema")==1)
+            val digest=json.getString("sha256")
+            val bytes=json.getLong("bytes")
+            require(shaPattern.matches(digest)&&bytes>0)
+            return Manifest(digest,bytes)
+        }
         private fun query(db:SQLiteDatabase,packageName:String):OfflineCategory? =
             db.rawQuery("SELECT c.folder_key,c.label_en,c.label_ru FROM apps a JOIN categories c USING(category_id) WHERE a.package_name=? AND c.key<>'unknown'",arrayOf(packageName)).use{
                 if(it.moveToFirst())OfflineCategory(it.getString(0),it.getString(1),it.getString(2)) else null
@@ -185,10 +208,10 @@ internal class OfflineCategories private constructor(private val db:SQLiteDataba
             OfflineCategories(database,cache)
         }
         fun open(context:Context):OfflineCategories = try{
-            val manifest=context.assets.open("category_manifest.json").bufferedReader().use{JSONObject(it.readText())}
-            require(manifest.getInt("schema")==1)
-            openExtracted(File(context.noBackupFilesDir,"categories"),manifest.getString("sha256"),manifest.getLong("bytes")){
-                context.assets.open("dp_app_categories.sqlite")
+            val assets=context.assets
+            val manifest=manifestCache.get(assets){assets.open("category_manifest.json").use(::parseManifest)}
+            openExtracted(File(context.noBackupFilesDir,"categories"),manifest.digest,manifest.bytes){
+                assets.open("dp_app_categories.sqlite")
             }
         }catch(e:Exception){
             if(e is InterruptedException)Thread.currentThread().interrupt()

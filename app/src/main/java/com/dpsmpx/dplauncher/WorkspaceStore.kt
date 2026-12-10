@@ -59,9 +59,9 @@ class WorkspaceStore(context: Context) {
         return root.toString()
     }
     fun save(w:Workspace)=synchronized(IO_LOCK){
-        val raw=encodeWorkspace(w)
-        // Keep writer limits consistent with the decoder before replacing the old file.
+        // Reject out-of-range snapshots before allocating their JSON encoding.
         require(w.snapshot().size<=10000&&w.removedSnapshot().size<=4000)
+        val raw=encodeWorkspace(w)
         PrivateStorage.write(file,raw.toByteArray(Charsets.UTF_8),MAX_BYTES)
     }
 }
