@@ -289,6 +289,11 @@ class HomeActivity : Activity() {
     private var originalBackground:android.graphics.drawable.Drawable?=null
     private var refreshAfterGesture=false
     private val prefs by lazy { getSharedPreferences("ui",MODE_PRIVATE) }
+    private var setupPending=false
+    private fun openSetup(){
+        setupPending=true
+        startActivityForResult(Intent(this,SetupActivity::class.java),SetupActivity.REQUEST)
+    }
     private val backupSettingsListener=android.content.SharedPreferences.OnSharedPreferenceChangeListener{_,key->
         if(BackupDocuments.isPortableSetting(key))runCatching{AutoBackup.changed(this)}
     }
@@ -403,7 +408,10 @@ class HomeActivity : Activity() {
         // The recovered settings and package callbacks are already in place.
         // The worker can scan while the main thread builds the first frame;
         // its UI completion is posted and cannot run before onCreate returns.
-        refresh()
+        val firstSetup=SetupPolicy.shouldOffer(workspace.initialized,SetupActivity.completed(this),
+            intent?.action==Intent.ACTION_MAIN,state?.getBoolean("setupPending")==true)
+        setupPending=firstSetup
+        if(!firstSetup)refresh()
         val initialUiStart=SystemClock.elapsedRealtime()
         widgetShelf.recover(state?.getInt("pendingWidgetId",-1) ?: -1)
         applyOrientation()
@@ -416,10 +424,12 @@ class HomeActivity : Activity() {
         runCatching{installedHistory.observe(updates.installedCode(),updates.version())}
         receivePin(intent)
         runCatching{AutoBackup.schedule(this)}
+        if(firstSetup&&state?.getBoolean("setupPending")!=true)openSetup()
     }
     override fun onStart(){super.onStart();activityStarted=true;if(!loadFailed&&widgetShelf.hasWork())widgetShelf.start()}
     override fun onStop(){activityStarted=false;widgetShelf.stop();super.onStop()}
     override fun onResume(){ super.onResume();updateResumed=true; pinnedIconCache.evictAll(); if(!loadFailed && ::workspace.isInitialized){
+        if(setupPending)return
         if(activityStarted&&widgetShelf.hasWork()&&!widgetShelf.isListening())widgetShelf.start()
         pendingInstall?.let{candidate->
             pendingInstall=null
@@ -492,7 +502,7 @@ class HomeActivity : Activity() {
     private var pending=false
     private var lastCatalogScan=0L
     private fun refresh(){
-        if(loadFailed||isDestroyed||!callbackRegistered)return
+        if(loadFailed||isDestroyed||!callbackRegistered||setupPending)return
         if(tracking||drag!=null||quickFolder!=null||inlineEditLayer!=null){refreshAfterGesture=true;return}
         if(refreshing){pending=true;return};refreshing=true
         val forced=catalogDirty;catalogDirty=false
@@ -600,7 +610,7 @@ class HomeActivity : Activity() {
                     recordObserved(observedIds)
                     val beforeRemoved=workspace.removedSnapshot()
                     val reconcileBegin=SystemClock.elapsedRealtime()
-                    val changed=workspace.reconcile(mergedMetadata,rootCapacity=if(fixedRequested())geometry().second else Int.MAX_VALUE,orientation=orientation(),authoritativeScopes=scanScopes,preserveIds=temporarilyUnavailable,rootReserved=categoryRootReservations())
+                    val changed=workspace.reconcile(mergedMetadata,rootCapacity=if(fixedRequested())geometry().second else Int.MAX_VALUE,orientation=orientation(),authoritativeScopes=scanScopes,preserveIds=temporarilyUnavailable,rootReserved=categoryRootReservations(),autoCategories=prefs.getBoolean("autoCategories",true))
                     reconcileSamples.add(SystemClock.elapsedRealtime()-reconcileBegin)
                     val after=workspace.snapshot()
                     if(changed&&before===after&&wasInitialized&&beforeRemoved===workspace.removedSnapshot())reconcileNoOps++
@@ -1704,6 +1714,7 @@ class HomeActivity : Activity() {
             SettingsPage.WORKSPACE->{
                 button(R.string.accessible_preset){applyAccessiblePreset()}
                 button(R.string.sort_desktop_apps){sortDesktopDialog()}
+                toggle(R.string.setup_auto_categories,prefs.getBoolean("autoCategories",true)){prefs.edit().putBoolean("autoCategories",it).apply()}
                 toggle(R.string.locked,workspace.locked){workspace.locked=it;persist();showSettings()}
                 toggle(R.string.show_new,workspace.showNew){mutate{workspace.setNewVisible(it) && (!it||!fixedRequested()||workspace.fitsRoot(orientation(),geometry().second))};showSettings()}
                 toggle(R.string.fixed_desktop,fixedRequested()){v->
@@ -1849,6 +1860,7 @@ class HomeActivity : Activity() {
                 }
             }
             SettingsPage.SYSTEM->{
+                button(R.string.setup_title){openSetup()}
                 button(R.string.app_language){languageMenu()}
                 button(R.string.nav_title){NavigationSettings.show(this)}
                 toggle(R.string.other_profiles,prefs.getBoolean("otherProfiles",false)){v->
@@ -2772,11 +2784,13 @@ class HomeActivity : Activity() {
         outState.putString("inventoryFormat",pendingFormat.name)
         outState.putString("pendingScriptImageId",pendingScriptImageId)
         outState.putInt("pendingWidgetId",widgetShelf.pendingId())
+        outState.putBoolean("setupPending",setupPending)
         super.onSaveInstanceState(outState)
     }
     @Deprecated("Native SAF activity result")
     override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?){
         super.onActivityResult(requestCode,resultCode,data)
+        if(requestCode==SetupActivity.REQUEST){setupPending=false;recreate();return}
         if(WidgetShelf.isWidgetRequest(requestCode)){
             widgetResult(requestCode,resultCode,data);return
         }

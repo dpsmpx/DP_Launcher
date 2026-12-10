@@ -50,6 +50,7 @@
         </receiver>
         <provider android:name=".BackupShareProvider" android:authorities="${applicationId}.backupshare" android:exported="false" android:grantUriPermissions="true"/>
         <provider android:name=".UpdateProvider" android:authorities="${applicationId}.update" android:exported="false" android:grantUriPermissions="true"/>
+        <activity android:name=".SetupActivity" android:exported="false"/>
         <activity android:name=".HomeActivity" android:exported="true" android:launchMode="singleTask" android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.content.pm.action.CONFIRM_PIN_SHORTCUT"/>

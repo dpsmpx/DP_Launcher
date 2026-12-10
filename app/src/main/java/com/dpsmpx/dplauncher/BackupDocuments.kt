@@ -13,7 +13,7 @@ class BackupDocuments(private val context:Context,private val store:WorkspaceSto
     companion object {
         const val MAX_BYTES=8*1024*1024
         // Permission-dependent settings and search/usage history are deliberately excluded.
-        private val boolKeys=setOf("quickEnabled","quickDescendants","flatFolder","quickRow","fixedDesktop","independentLayout","extendedSearch","recommendUnused","edgeAuto","hideStatus","dockEnabled","dpWallpaperInside","dpWallpaperStill")
+        private val boolKeys=setOf("autoCategories","quickEnabled","quickDescendants","flatFolder","quickRow","fixedDesktop","independentLayout","extendedSearch","recommendUnused","edgeAuto","hideStatus","dockEnabled","dpWallpaperInside","dpWallpaperStill")
         private val intKeys=mapOf("cellDp" to 40..72,"iconDp" to 20..40,"unusedDays" to 1..365,"edgeLeft" to 0..48,"edgeRight" to 0..48,"wallpaperDim" to 0..100,"dpWallpaperVideoTint" to 0..100,"dpWallpaperFps" to 5..30,"dpWallpaperSpeed" to 0..200,"dpWallpaperIntensity" to 0..100)
         private val stringKeys=setOf("webSearchEngine","searchOrder","emptySearch","aliases","workspaceTint","orientationMode","dockMode","dockIds","uiTheme","iconPack","iconOverrides","dpWallpaperPreset","dpWallpaperPalette","dpWallpaperDsl","dpWallpaperSolid")
         internal fun isPortableSetting(key:String?)=key!=null&&(key in boolKeys||key in intKeys||key in stringKeys)

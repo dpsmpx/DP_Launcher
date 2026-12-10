@@ -172,7 +172,7 @@ class Workspace {
         map[id] = Entry(id, kind, label, parent, firstFree(map,parent,Orientation.PORTRAIT), firstFree(map,parent,Orientation.LANDSCAPE))
     }
     // A snapshot must be authoritative for the scanned profile. No automatic reordering.
-    fun reconcile(catalog: List<CatalogItem>, authoritative: Boolean = true, rootCapacity: Int = Int.MAX_VALUE, orientation: Orientation = Orientation.PORTRAIT, authoritativeScopes:Set<String>?=null, preserveIds:Set<String> = emptySet(), rootReserved:Map<Orientation,Set<Int>> = emptyMap()): Boolean {
+    fun reconcile(catalog: List<CatalogItem>, authoritative: Boolean = true, rootCapacity: Int = Int.MAX_VALUE, orientation: Orientation = Orientation.PORTRAIT, authoritativeScopes:Set<String>?=null, preserveIds:Set<String> = emptySet(), rootReserved:Map<Orientation,Set<Int>> = emptyMap(), autoCategories:Boolean = true): Boolean {
         if (!authoritative) return false
         val ids = catalog.mapTo(hashSetOf()) { it.id }
         if(ids.size!=catalog.size)return false
@@ -240,7 +240,7 @@ class Workspace {
                     val restored=prior.copy(label=app.label,unopened=true);map[app.id]=restored;reserve(restored);continue
                 }
                 val category = app.category
-                val dest = if ((first || app.categoryKey != null) && !category.isNullOrBlank()) {
+                val dest = if (autoCategories && (first || app.categoryKey != null) && !category.isNullOrBlank()) {
                     val target = categoryTarget(map,app)
                     if (target !in map && next(ROOT,orientation)<rootCapacity && next(ROOT,Orientation.PORTRAIT)<=MAX_SLOT && next(ROOT,Orientation.LANDSCAPE)<=MAX_SLOT && !locked) insert(target,Kind.FOLDER,category,ROOT)
                     if(map[target]?.kind==Kind.FOLDER)target else NEW
