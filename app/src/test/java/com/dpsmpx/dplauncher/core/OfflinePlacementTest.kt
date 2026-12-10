@@ -26,7 +26,7 @@ class OfflinePlacementTest {
     @Test fun legacyFolderIsReused(){
         val w=Workspace()
         val a=CatalogItem("com.example.first","First","Games")
-        val b=CatalogItem("com.example.second","Second","Games","games")
+        val b=CatalogItem("com.example.second","Second","Игры","games")
         assertTrue(w.reconcile(listOf(a)))
         assertTrue(w.reconcile(listOf(a,b)))
         assertEquals("category:Games",w.get(b.id)?.parent)

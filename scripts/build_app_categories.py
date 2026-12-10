@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """DP Launcher standalone Android package/category database builder.
-Python 3.10+ standard library only. Never touches the launcher repository.
+Python 3.10+ standard library only. Generates a standalone database at the requested output path.
 Default: fetch public datasets, merge, verify, atomically write SQLite. --foss adds F-Droid and IzzyOnDroid plus exact Komi repository matches.
 --seed-db: reuse the supplied verified starter database. --seed-only: no large archives.
 --local-appgoblin: optionally supply a more recent licensed .tsv.xz export.

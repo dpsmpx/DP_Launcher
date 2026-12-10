@@ -536,7 +536,7 @@ class HomeActivity : Activity() {
                             "news_magazines"->"news" to getString(R.string.news)
                             "productivity"->"productivity" to getString(R.string.productivity)
                             null->null
-                            else->found.key to if(russian)found.ru else found.en
+                            else->found?.let{it.key to if(russian)it.ru else it.en}
                         }
                         val fallbackKey=when(info.applicationInfo.category){
                             ApplicationInfo.CATEGORY_GAME->"games"

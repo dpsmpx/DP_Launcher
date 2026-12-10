@@ -44,6 +44,11 @@ def main():
                   'https://www.apache.org/licenses/LICENSE-2.0',
                   'Exact package matches: '+meta.get('komi_exact_package_matches','unavailable'),
                   'Source warnings: '+meta.get('input_warnings','[]')])
+    lines.extend(['','Input SHA-256 fingerprints:'])
+    for path in sorted(a.cache_dir.iterdir()):
+        if path.is_file() and not path.name.endswith('.part'):
+            with path.open('rb') as binary:
+                lines.append(path.name+' '+hashlib.file_digest(binary,'sha256').hexdigest())
     (a.output_dir/'category_sources.txt').write_text('\n'.join(lines)+'\n',encoding='utf-8')
     licenses=[]
     for sid,*_ in sources:
@@ -52,5 +57,7 @@ def main():
     licenses.append('\n===== Komi Store / Apache-2.0 =====\n'+download('https://www.apache.org/licenses/LICENSE-2.0.txt',a.cache_dir).read_text(encoding='utf-8'))
     (a.output_dir/'category_licenses.txt').write_text('\n'.join(licenses),encoding='utf-8')
     print('\n'.join(lines))
-    print('DP_CATEGORY_DB',n,db.stat().st_size,hashlib.file_digest(db.open('rb'),'sha256').hexdigest())
+    with db.open('rb') as binary:
+        digest=hashlib.file_digest(binary,'sha256').hexdigest()
+    print('DP_CATEGORY_DB',n,db.stat().st_size,digest)
 if __name__=='__main__':main()

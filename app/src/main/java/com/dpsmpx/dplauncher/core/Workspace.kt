@@ -221,12 +221,16 @@ class Workspace {
                 val category = app.category
                 val dest = if ((first || app.categoryKey != null) && !category.isNullOrBlank()) {
                     val id = "category:" + (app.categoryKey ?: category)
-                    val legacy = "category:" + category
-                    val target = when {
-                        map[id]?.kind == Kind.FOLDER -> id
-                        map[legacy]?.kind == Kind.FOLDER -> legacy
-                        else -> id
-                    }
+                    val legacy = when(app.categoryKey){
+                        "games"->listOf("Games","Игры")
+                        "media"->listOf("Media","Медиа")
+                        "social"->listOf("Communication","Общение")
+                        "productivity"->listOf("Productivity","Продуктивность")
+                        "maps"->listOf("Maps","Карты")
+                        "news"->listOf("News","Новости")
+                        else->emptyList()
+                    }.plus(category).map{"category:"+it}.firstOrNull{map[it]?.kind==Kind.FOLDER}
+                    val target = if(map[id]?.kind==Kind.FOLDER)id else legacy ?: id
                     if (target !in map && next(ROOT,orientation)<rootCapacity && !locked) insert(target,Kind.FOLDER,category,ROOT)
                     if(map[target]?.kind==Kind.FOLDER)target else NEW
                 } else NEW
