@@ -13,3 +13,5 @@ Swipe right on HOME for settings, down from a blank desktop area to search; long
 [User guide](USER_GUIDE.md) · [Updates](UPDATES.md) · [Wallpapers](WALLPAPERS.md) · [Privacy](DATA_AND_PRIVACY.md) · [Development](DEVELOPMENT.md) · [Roadmap](../ROADMAP.md) · [Changelog](CHANGELOG.md).
 
 Since dev.97, folders can only exist on the desktop. Legacy nested folders are promoted to free desktop slots; existing archived items remain archived, with former archived folder names retained as empty desktop folders. Folder compact view and quick access show direct contents only.
+
+With reinstall-position restoration enabled, archived apps stay in Unused even when their former slot is occupied. Free coordinates are chosen independently for each orientation; disabling restoration preserves normal new-app placement.

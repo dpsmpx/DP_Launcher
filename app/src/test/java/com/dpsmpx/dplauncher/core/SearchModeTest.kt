@@ -67,15 +67,43 @@ class SearchModeTest{
     @Test fun foldersNeverAppearAndArchiveVisibilityIsPreserved(){
         val ws=Workspace()
         val folder=Entry("folder:fixture",Kind.FOLDER,"Tools",Workspace.ROOT,1,1)
-        val hidden=Entry("folder:hidden",Kind.FOLDER,"Hidden",Workspace.ARCHIVE,0,0)
-        assertTrue(ws.restore(ws.snapshot()+listOf(folder,hidden),true))
+        assertTrue(ws.restore(ws.snapshot()+folder,true))
         assertFalse(ws.searchEntries().any{it.kind==Kind.FOLDER})
         val inside=Entry("app:inside",Kind.APP,"Tools",folder.id,0,0)
-        val archived=Entry("app:archived",Kind.APP,"Tools",hidden.id,0,0)
+        val archived=Entry("app:archived",Kind.APP,"Tools",Workspace.ARCHIVE,0,0)
         assertTrue(ws.restore(ws.snapshot()+listOf(inside,archived),true))
         assertEquals(listOf(inside),ws.searchEntries())
         ws.includeHidden=true
         assertEquals(setOf(inside,archived),ws.searchEntries().toSet())
         assertTrue(ws.search("Tools").none{it.kind==Kind.FOLDER})
+        assertEquals(setOf(inside.id,archived.id),ws.search("Tools").map{it.id}.toSet())
+        ws.includeHidden=false
+        assertEquals(listOf(inside),ws.searchEntries())
+        assertEquals(listOf(inside),ws.search("Tools"))
+    }
+    @Test fun migratedArchiveRemainsHiddenAcrossEverySearchMode(){
+        val ws=Workspace()
+        val folder=Entry("folder:legacy",Kind.FOLDER,"Tools",Workspace.ARCHIVE,0,0)
+        val app=Entry("app:hidden",Kind.APP,"Tools",folder.id,0,0)
+        val url=requireNotNull(WebLink.normalize("example.com"))
+        val web=Entry(WebLink.id(url),Kind.WEB,"Tools",folder.id,1,1,payload=url)
+        val profile=Entry("profile:fixture:10:com.example.tools",Kind.APP,"Tools",folder.id,2,2)
+        val legacy=ws.snapshot()+listOf(folder,app,web,profile)
+        assertFalse(ws.restore(legacy,true))
+        assertTrue(ws.restoreLegacy(legacy,true))
+        assertEquals(Workspace.ROOT,ws.get(folder.id)?.parent)
+        for(e in listOf(app,web,profile))assertTrue(ws.isArchived(e.id))
+        for(mode in SearchMode.entries)assertTrue(SearchMatcher.prepare(ws.searchEntries()).searchMode("Tools",mode).isEmpty())
+        ws.includeHidden=true
+        val prepared=SearchMatcher.prepare(ws.searchEntries())
+        assertEquals(setOf(app.id,web.id),prepared.searchMode("Tools",SearchMode.FULL).map{it.id}.toSet())
+        assertEquals(listOf(app.id),prepared.searchMode("Tools",SearchMode.APPS).map{it.id})
+        assertEquals(listOf(web.id),prepared.searchMode("Tools",SearchMode.WEB).map{it.id})
+        assertEquals(listOf(web.id),prepared.searchMode("Tools",SearchMode.SHORTCUTS).map{it.id})
+        assertTrue(prepared.searchMode("Tools",SearchMode.CONTACTS).isEmpty())
+        ws.visibleProfileApps=setOf(profile.id)
+        assertEquals(setOf(app.id,profile.id),SearchMatcher.prepare(ws.searchEntries()).searchMode("Tools",SearchMode.APPS).map{it.id}.toSet())
+        ws.includeHidden=false
+        assertTrue(ws.searchEntries().isEmpty())
     }
 }

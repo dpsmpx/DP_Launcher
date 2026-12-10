@@ -129,7 +129,7 @@ class Workspace {
         val next = LinkedHashMap(data.associateBy { it.id })
         next[ARCHIVE]?.let { next[ARCHIVE] = it.copy(portrait=Int.MAX_VALUE-1,landscape=Int.MAX_VALUE-1) }
         if (next.size != data.size || !valid(next)) return false
-        entries = next; initialized = ready; invalidateEntries(); return true
+        entries = next; initialized = ready; legacyArchivedFolders=emptySet(); legacyFoldersMigrated=false; invalidateEntries(); return true
     }
     /** Only persisted legacy data may contain nested folders. Validate the
      * original graph before flattening, then validate the new flat graph.
@@ -332,6 +332,17 @@ class Workspace {
                 val old = map[app.id]
                 if (old != null) { if (old.kind != Kind.APP) return@transaction false; if(old.label!=app.label)map[app.id] = old.copy(label=app.label); continue }
                 val prior=remembered.remove(app.id)
+                // An archived app must not become visible merely because a
+                // migration or another archived item occupied its remembered slot.
+                if(restoreReinstalled&&prior?.parent==ARCHIVE){
+                    val p=prior.portrait.takeIf{it in 0..MAX_SLOT&&it !in used(ARCHIVE,Orientation.PORTRAIT)}
+                        ?: next(ARCHIVE,Orientation.PORTRAIT)
+                    val l=prior.landscape.takeIf{it in 0..MAX_SLOT&&it !in used(ARCHIVE,Orientation.LANDSCAPE)}
+                        ?: next(ARCHIVE,Orientation.LANDSCAPE)
+                    if(p>MAX_SLOT||l>MAX_SLOT)return@transaction false
+                    val restored=prior.copy(label=app.label,portrait=p,landscape=l,unopened=true)
+                    map[app.id]=restored;reserve(restored);continue
+                }
                 if(restoreReinstalled && prior!=null && (prior.parent==ROOT||map[prior.parent]?.kind==Kind.FOLDER) &&
                     (prior.parent!=ROOT||prior.slot(orientation)<rootCapacity) &&
                     prior.portrait in 0..MAX_SLOT&&prior.landscape in 0..MAX_SLOT&&

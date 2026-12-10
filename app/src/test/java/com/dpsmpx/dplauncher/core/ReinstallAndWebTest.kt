@@ -19,6 +19,73 @@ class ReinstallAndWebTest {
         val w=Workspace();w.reconcile(listOf(a));w.moveInto(a.id,Workspace.ROOT);w.reconcile(emptyList());w.restoreReinstalled=false
         w.reconcile(listOf(a));assertEquals(Workspace.NEW,w.get(a.id)?.parent)
     }
+    @Test fun archivedReinstallKeepsFreeOrientationAndNeverBecomesVisible(){
+        val w=Workspace()
+        assertTrue(w.reconcile(listOf(a,b)))
+        assertTrue(w.moveInto(a.id,Workspace.ARCHIVE))
+        assertTrue(w.reconcile(listOf(b)))
+        val prior=w.removedSnapshot().single()
+        assertTrue(w.moveInto(b.id,Workspace.ARCHIVE))
+        assertTrue(w.place(b.id,Workspace.ARCHIVE,1,Orientation.LANDSCAPE))
+        assertTrue(w.reconcile(listOf(a,b)))
+        val restored=requireNotNull(w.get(a.id))
+        assertEquals(Workspace.ARCHIVE,restored.parent)
+        assertEquals(1,restored.portrait)
+        assertEquals(prior.landscape,restored.landscape)
+        assertTrue(restored.unopened)
+        assertTrue(w.removedSnapshot().isEmpty())
+        assertTrue(w.searchEntries().isEmpty())
+        w.includeHidden=true
+        assertEquals(setOf(a.id,b.id),w.searchEntries().map{it.id}.toSet())
+    }
+    @Test fun migratedRemovalHistoryCannotExposeArchivedAppOnSlotCollision(){
+        val w=Workspace()
+        val folder=Entry("folder:legacy",Kind.FOLDER,"Archived group",Workspace.ARCHIVE,0,0)
+        val live=Entry(b.id,Kind.APP,b.label,folder.id,0,0)
+        assertTrue(w.restoreLegacy(w.snapshot()+listOf(folder,live),true))
+        w.restoreRemoved(listOf(Entry(a.id,Kind.APP,a.label,folder.id,0,0)))
+        assertEquals(Workspace.ARCHIVE,w.removedSnapshot().single().parent)
+        assertTrue(w.reconcile(listOf(a,b)))
+        assertTrue(w.isArchived(a.id))
+        assertTrue(w.isArchived(b.id))
+        assertEquals(1,w.get(a.id)?.portrait)
+        assertEquals(1,w.get(a.id)?.landscape)
+        assertTrue(w.searchEntries().isEmpty())
+        val copy=Workspace()
+        assertTrue(copy.restore(w.snapshot(),true))
+        assertTrue(copy.isArchived(a.id))
+    }
+    @Test fun fullArchiveRejectsReinstallWithoutChangingState(){
+        val w=Workspace()
+        val full=(0..Workspace.MAX_SLOT).map{i->Entry("app:archive.$i",Kind.APP,"Archived $i",Workspace.ARCHIVE,i,i)}
+        assertTrue(w.restore(w.snapshot()+full,true))
+        w.restoreRemoved(listOf(Entry(a.id,Kind.APP,a.label,Workspace.ARCHIVE,0,0)))
+        val entries=w.snapshot();val removed=w.removedSnapshot()
+        val catalog=full.map{CatalogItem(it.id,it.label,null)}+a
+        assertFalse(w.reconcile(catalog))
+        assertSame(entries,w.snapshot())
+        assertSame(removed,w.removedSnapshot())
+        assertNull(w.get(a.id))
+    }
+    @Test fun explicitDisabledRestoreStillPlacesReinstallInNew(){
+        val w=Workspace()
+        assertTrue(w.reconcile(listOf(a)))
+        assertTrue(w.moveInto(a.id,Workspace.ARCHIVE))
+        assertTrue(w.reconcile(emptyList()))
+        w.restoreReinstalled=false
+        assertTrue(w.reconcile(listOf(a)))
+        assertEquals(Workspace.NEW,w.get(a.id)?.parent)
+    }
+    @Test fun flatRestoreClearsLegacyMigrationMetadata(){
+        val w=Workspace()
+        val folder=Entry("folder:legacy",Kind.FOLDER,"Hidden",Workspace.ARCHIVE,0,0)
+        assertTrue(w.restoreLegacy(w.snapshot()+folder,true))
+        assertTrue(w.legacyFoldersMigrated)
+        assertTrue(w.restore(w.snapshot(),true))
+        assertFalse(w.legacyFoldersMigrated)
+        w.restoreRemoved(listOf(Entry(a.id,Kind.APP,a.label,folder.id,0,0)))
+        assertEquals(folder.id,w.removedSnapshot().single().parent)
+    }
     @Test fun webValidation(){
         assertEquals("https://example.com/",WebLink.normalize("EXAMPLE.COM"))
         assertNull(WebLink.normalize("javascript:alert(1)"));assertNull(WebLink.normalize("https://u:p@example.com"))

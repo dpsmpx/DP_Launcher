@@ -145,3 +145,6 @@ Dev.95 Android CI 48621644650 / Device QA 48621644692 SUCCESS. New JVM regressio
 
 ## dev.97
 Dev.96 CI/Device QA SUCCESS. New one-level policy supersedes earlier nested-folder acceptance. Test direct create/move/merge/place/cross-parent SWAP rejection, root rearrangement, folder deletion, flat compact rows, profile visibility, archived content, both orientation slots, valid legacy graph migration (2000 leaves), malformed/cycle/over-depth refusal and atomic persistence/idempotence. Existing archived descendants must remain hidden; obsolete quickDescendants setting ignored. Physical UI and old backup migration on devices remain to be checked by CI/manual acceptance.
+
+## dev.97 — повторный CI
+bbc8eac: Android CI 48637805416 FAILURE (SearchModeTest.kt:71, 1 из 286); Device QA 48637805448 SUCCESS. Flat fixture заменяет запрещённую вложенную папку прямым archive entry; отдельная legacy fixture проверяет строгий отказ обычного restore, migration, FULL/APPS/WEB/SHORTCUTS/CONTACTS, профильную видимость и повторное скрытие. Новые reinstall regressions: коллизия только одной ориентации, мигрировавшая removal history, заполненный архив (rollback), отключённое восстановление, сброс legacy metadata. Критерии не ослаблены; результаты нового CI не подтверждены.
