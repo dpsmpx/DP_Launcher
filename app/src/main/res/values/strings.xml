@@ -618,4 +618,6 @@
     <string name="folder_panel_columns">Columns</string>
     <string name="folder_panel_rows">Rows</string>
     <string name="folder_panel_hint">A 1 × 1 folder is an ordinary icon. Larger sizes show a scrollable list. Move the folder to a free area if there is not enough space.</string>
+    <string name="folder_panel_collapse">Collapse</string>
+    <string name="folder_panel_editor_hint">Drag an edge to resize, or the center to move. The cross collapses the folder without deleting its apps.</string>
 </resources>

@@ -618,4 +618,6 @@
     <string name="folder_panel_columns">Столбцы</string>
     <string name="folder_panel_rows">Строки</string>
     <string name="folder_panel_hint">Размер 1 × 1 — обычная иконка. Больший размер показывает прокручиваемый список. Если места недостаточно, переместите папку на свободный участок.</string>
+    <string name="folder_panel_collapse">Свернуть</string>
+    <string name="folder_panel_editor_hint">Потяните за грань для изменения размера или за центр для перемещения. Крестик сворачивает папку без удаления приложений.</string>
 </resources>

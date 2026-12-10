@@ -71,6 +71,47 @@ class WidgetInlineEditorTest{
             assertFalse(view.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN,android.view.KeyEvent.KEYCODE_TAB)))
         }
     }
+    @Test fun fourEdgesAndCrossUseTheSameDraft(){
+        val inst=InstrumentationRegistry.getInstrumentation()
+        inst.runOnMainSync{
+            val initial=WidgetGridCell(1,13,3,2)
+            val metrics=GridMetrics(6,30,50,0)
+            var removed=0
+            val view=WidgetInlineEditorView(inst.targetContext,initial,true,true,
+                {WidgetInlineGeometry(0f,0f,600f,RectF(0f,0f,600f,400f),metrics)},
+                {},remove={removed++}){true}
+            view.layout(0,0,600,400)
+            fun gesture(x:Float,y:Float,dx:Float,dy:Float,cancel:Boolean=true){
+                val down=SystemClock.uptimeMillis()
+                fun event(action:Int,a:Float,b:Float){
+                    val ev=MotionEvent.obtain(down,SystemClock.uptimeMillis(),action,a,b,0)
+                    try{assertTrue(view.dispatchTouchEvent(ev))}finally{ev.recycle()}
+                }
+                event(MotionEvent.ACTION_DOWN,x,y);event(MotionEvent.ACTION_MOVE,x+dx,y+dy)
+                if(cancel)event(MotionEvent.ACTION_CANCEL,x+dx,y+dy)else event(MotionEvent.ACTION_UP,x+dx,y+dy)
+            }
+            // Initial bounds: (100,100)–(400,200).
+            gesture(101f,150f,-100f,0f,false)
+            assertEquals(initial.copy(anchor=12,columns=4),view.draft)
+            gesture(1f,150f,100f,0f,false)
+            assertEquals(initial,view.draft)
+            gesture(250f,101f,0f,-50f,false)
+            assertEquals(initial.copy(anchor=7,rows=3),view.draft)
+            gesture(250f,51f,0f,50f,false)
+            assertEquals(initial,view.draft)
+            gesture(399f,150f,100f,0f,false)
+            assertEquals(initial.copy(columns=4),view.draft)
+            gesture(499f,150f,-100f,0f,false)
+            assertEquals(initial,view.draft)
+            gesture(250f,199f,0f,50f,false)
+            assertEquals(initial.copy(rows=3),view.draft)
+            gesture(250f,249f,0f,-50f,false)
+            assertEquals(initial,view.draft)
+            gesture(399f,101f,0f,0f,false)
+            assertEquals(1,removed)
+            assertEquals(initial,view.draft)
+        }
+    }
     @Test fun liveCoordinatesResizeCancelAndScrollOutside(){
         val inst=InstrumentationRegistry.getInstrumentation()
         inst.runOnMainSync{

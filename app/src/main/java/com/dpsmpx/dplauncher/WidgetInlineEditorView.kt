@@ -9,6 +9,7 @@ import android.graphics.RectF
 import android.view.MotionEvent
 import android.view.View
 import com.dpsmpx.dplauncher.core.GridMetrics
+import com.dpsmpx.dplauncher.core.GridEdge
 import com.dpsmpx.dplauncher.core.WidgetGridCell
 import com.dpsmpx.dplauncher.core.WidgetGridDraft
 import kotlin.math.roundToInt
@@ -30,6 +31,7 @@ internal data class WidgetInlineGeometry(val left:Float,val top:Float,val width:
 internal class WidgetInlineEditorView(context:Context,initial:WidgetGridCell,
     private val horizontal:Boolean,private val vertical:Boolean,
     private val geometry:()->WidgetInlineGeometry?,private val scrollByPixels:(Int)->Unit,
+    private val remove:(()->Unit)?=null,
     private val changed:(WidgetGridCell)->Boolean):View(context){
     private val paint=Paint(Paint.ANTI_ALIAS_FLAG)
     var draft=initial
@@ -42,6 +44,8 @@ internal class WidgetInlineEditorView(context:Context,initial:WidgetGridCell,
     private var y0=0f
     private var top0=0f
     private var resizing=false
+    private var edge:GridEdge?=null
+    private var removing=false
     private var scrolling=false
     private var lastY=0f
     init{
@@ -63,6 +67,24 @@ internal class WidgetInlineEditorView(context:Context,initial:WidgetGridCell,
         if(delta!=0f){scrollByPixels(delta.roundToInt());invalidate()}
     }
     private fun handle(g:WidgetInlineGeometry)=minOf(g.cellWidth*.7f,32*resources.displayMetrics.density)
+    private fun edgeAt(g:WidgetInlineGeometry,box:RectF,x:Float,y:Float):GridEdge?{
+        val size=handle(g)*.65f
+        val candidates=mutableListOf<Pair<GridEdge,Float>>()
+        if(horizontal&&y in box.top..box.bottom){
+            candidates.add(GridEdge.LEFT to kotlin.math.abs(x-box.left))
+            candidates.add(GridEdge.RIGHT to kotlin.math.abs(x-box.right))
+        }
+        if(vertical&&x in box.left..box.right){
+            candidates.add(GridEdge.TOP to kotlin.math.abs(y-box.top))
+            candidates.add(GridEdge.BOTTOM to kotlin.math.abs(y-box.bottom))
+        }
+        return candidates.filter{it.second<=size}.minByOrNull{it.second}?.first
+    }
+    private fun cross(g:WidgetInlineGeometry,box:RectF):RectF{
+        val size=minOf(handle(g),box.width()*.4f,box.height()*.4f)
+        // Keep the right-edge delete control above the middle resize handle.
+        return RectF(box.right-size,box.top,box.right,box.top+size)
+    }
     private fun update(next:WidgetGridCell){
         if(next!=draft){draft=next;valid=changed(next);accessible.changed()}
         invalidate()
@@ -80,10 +102,26 @@ internal class WidgetInlineEditorView(context:Context,initial:WidgetGridCell,
         paint.color=if(valid)0xff6ce2d1.toInt()else 0xffff7676.toInt()
         canvas.drawRect(box,paint)
         paint.style=Paint.Style.FILL
-        if(horizontal||vertical){
-            paint.color=Color.WHITE
-            val size=handle(g)
-            canvas.drawRect(box.right-size,box.bottom-size,box.right,box.bottom,paint)
+        paint.color=Color.WHITE
+        val size=handle(g)
+        val half=size*.5f
+        val thickness=maxOf(2f,3*resources.displayMetrics.density)
+        if(horizontal){
+            canvas.drawRoundRect(box.left,box.centerY()-half,box.left+thickness*2,box.centerY()+half,thickness,thickness,paint)
+            canvas.drawRoundRect(box.right-thickness*2,box.centerY()-half,box.right,box.centerY()+half,thickness,thickness,paint)
+        }
+        if(vertical){
+            canvas.drawRoundRect(box.centerX()-half,box.top,box.centerX()+half,box.top+thickness*2,thickness,thickness,paint)
+            canvas.drawRoundRect(box.centerX()-half,box.bottom-thickness*2,box.centerX()+half,box.bottom,thickness,thickness,paint)
+        }
+        if(horizontal||vertical)canvas.drawRect(box.right-size,box.bottom-size,box.right,box.bottom,paint)
+        if(remove!=null){
+            val hit=cross(g,box)
+            paint.color=0xffa63232.toInt();canvas.drawRoundRect(hit,thickness,thickness,paint)
+            paint.color=Color.WHITE;paint.strokeWidth=thickness
+            val inset=hit.width()*.27f
+            canvas.drawLine(hit.left+inset,hit.top+inset,hit.right-inset,hit.bottom-inset,paint)
+            canvas.drawLine(hit.right-inset,hit.top+inset,hit.left+inset,hit.bottom-inset,paint)
         }
         canvas.restore()
     }
@@ -96,22 +134,39 @@ internal class WidgetInlineEditorView(context:Context,initial:WidgetGridCell,
                 if(g==null||!g.viewport.contains(event.x,event.y))return true
                 pointer=event.getPointerId(0);x0=event.x;y0=event.y;lastY=y0;top0=g.top
                 val box=g.rect(draft)
-                scrolling=!box.contains(x0,y0)
-                start=if(scrolling)null else draft
+                removing=remove!=null&&cross(g,box).contains(x0,y0)
                 val size=handle(g)
-                resizing=!scrolling&&(horizontal||vertical)&&x0>=box.right-size&&y0>=box.bottom-size
+                // Keep the existing diagonal corner grip; four individual edges
+                // are independent handles and keep their opposite edge fixed.
+                resizing=!removing&&box.contains(x0,y0)&&(horizontal||vertical)&&x0>=box.right-size&&y0>=box.bottom-size
+                edge=if(removing||resizing)null else edgeAt(g,box,x0,y0)
+                scrolling=!removing&&!box.contains(x0,y0)&&edge==null
+                start=if(scrolling||removing)null else draft
             }
             MotionEvent.ACTION_MOVE,MotionEvent.ACTION_UP->{
                 val index=event.findPointerIndex(pointer)
                 if(g==null||index<0){cancelGesture();return true}
                 val x=event.getX(index);val y=event.getY(index)
+                if(removing){
+                    if(event.actionMasked==MotionEvent.ACTION_UP){
+                        val hit=cross(g,g.rect(draft))
+                        val invoke=hit.contains(x,y)&&kotlin.math.abs(x-x0)<handle(g)&&kotlin.math.abs(y-y0)<handle(g)
+                        cancelGesture()
+                        if(invoke)remove?.invoke()
+                    }
+                    return true
+                }
                 if(scrolling){
                     scrollByPixels((lastY-y).roundToInt());lastY=y;invalidate()
                 }else start?.let{original->
                     val dx=((x-x0)/g.cellWidth).roundToInt()
                     val dy=((y-y0+top0-g.top)/g.metrics.rowHeight).roundToInt()
-                    update(if(resizing)WidgetGridDraft.resize(original,g.metrics,dx,dy,horizontal,vertical)
-                        else WidgetGridDraft.move(original,g.metrics,dx,dy))
+                    val active=edge
+                    update(when{
+                        resizing->WidgetGridDraft.resize(original,g.metrics,dx,dy,horizontal,vertical)
+                        active!=null->WidgetGridDraft.resizeEdge(original,g.metrics,active,if(active==GridEdge.LEFT||active==GridEdge.RIGHT)dx else dy)
+                        else->WidgetGridDraft.move(original,g.metrics,dx,dy)
+                    })
                 }
                 if(event.actionMasked==MotionEvent.ACTION_UP){
                     if(x==x0&&y==y0)performClick()
@@ -123,7 +178,7 @@ internal class WidgetInlineEditorView(context:Context,initial:WidgetGridCell,
         return true
     }
     private fun cancelGesture(){
-        start?.let(::update);start=null;pointer=-1;scrolling=false;resizing=false
+        start?.let(::update);start=null;pointer=-1;scrolling=false;resizing=false;edge=null;removing=false
     }
     override fun onDetachedFromWindow(){
         cancelGesture()

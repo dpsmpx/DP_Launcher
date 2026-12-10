@@ -19,6 +19,23 @@ data class FolderPanelPlan(val expanded:List<FolderPanelPlacement>,val collapsed
     fun reserved(gridColumns:Int)=expanded.flatMap{it.rectangle.slots(gridColumns)}.toSet()
 }
 object FolderPanelGeometry{
+    /** A preview is pure: do not modify workspace, or write to storage, on each drag. */
+    fun proposed(entries:List<Entry>,id:String,o:Orientation,rect:GridRectangle,metrics:GridMetrics,
+                 widgetSlots:Set<Int> = emptySet()):Entry?{
+        if(id==Workspace.ARCHIVE||!rect.fits(metrics)||rect.anchor in widgetSlots)return null
+        val current=entries.firstOrNull{it.id==id} ?: return null
+        if(current.kind!=Kind.FOLDER||current.parent!=Workspace.ROOT)return null
+        if(entries.any{it.id!=id&&it.parent==Workspace.ROOT&&it.slot(o)==rect.anchor})return null
+        val desired=if(rect.columns==1&&rect.rows==1)null
+            else (current.panel(o) ?: FolderPanel(rect.columns,rect.rows)).copy(columns=rect.columns,rows=rect.rows)
+        if(desired!=null&&!desired.valid())return null
+        val next=current.at(o,rect.anchor).withPanel(o,desired)
+        val oldPlan=plan(entries,o,metrics,widgetSlots)
+        val nextPlan=plan(entries.map{if(it.id==id)next else it},o,metrics,widgetSlots)
+        if(!nextPlan.expanded.containsAll(oldPlan.expanded.filter{it.id!=id}))return null
+        if(desired!=null&&nextPlan.expanded.none{it.id==id&&it.rectangle==rect})return null
+        return next
+    }
     /** Preserve all root anchor slots, including invisible profiles and hidden New.
      * System widgets have priority. Conflicting desired panels stay ordinary icons,
      * without mutating their persisted size; later geometry may restore expansion.

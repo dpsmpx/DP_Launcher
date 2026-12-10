@@ -358,5 +358,15 @@
     "ru": [
       "Визуальные папки со списками на рабочем столе, общая сетка, сохранение прокрутки и выбор размера."
     ]
+  },
+  {
+    "code": 90,
+    "version": "0.1.5-dev.90",
+    "en": [
+      "Shared inline four-edge editor for visual folders and grid widgets, long-press entry, collapse/remove control and validated drafts."
+    ],
+    "ru": [
+      "Общий редактор четырёх граней визуальных папок и виджетов, вход удержанием, сворачивание/удаление и проверка черновиков."
+    ]
   }
 ]

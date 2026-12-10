@@ -453,23 +453,9 @@ class Workspace {
      * An explicit resize may not collapse any other currently expanded panel.
      */
     fun setFolderPanel(id:String,o:Orientation,rect:GridRectangle,metrics:GridMetrics,widgetSlots:Set<Int> = emptySet()):Boolean{
-        if(locked||id==ARCHIVE||!rect.fits(metrics))return false
-        val current=entries[id] ?: return false
-        if(current.kind!=Kind.FOLDER||current.parent!=ROOT||rect.anchor in widgetSlots)return false
-        if(entries.values.any{it.id!=id&&it.parent==ROOT&&it.slot(o)==rect.anchor})return false
-        val oldPlan=FolderPanelGeometry.plan(snapshot(),o,metrics,widgetSlots)
-        val old=current.panel(o)
-        val desired=if(rect.columns==1&&rect.rows==1)null
-            else (old ?: FolderPanel(rect.columns,rect.rows)).copy(columns=rect.columns,rows=rect.rows)
-        if(desired!=null&&!desired.valid())return false
-        return transaction{map->
-            map[id]=current.at(o,rect.anchor).withPanel(o,desired)
-            val plan=FolderPanelGeometry.plan(map.values.toList(),o,metrics,widgetSlots)
-            val otherOld=oldPlan.expanded.filter{it.id!=id}
-            if(!plan.expanded.containsAll(otherOld))return@transaction false
-            if(desired!=null&&plan.expanded.none{it.id==id&&it.rectangle==rect})return@transaction false
-            true
-        }
+        if(locked)return false
+        val next=FolderPanelGeometry.proposed(snapshot(),id,o,rect,metrics,widgetSlots) ?: return false
+        return transaction{it[id]=next;true}
     }
     /** Scroll is presentation state, not a layout mutation; allowed when layout is locked. */
     fun rememberFolderScroll(id:String,o:Orientation,firstId:String?,index:Int,offsetDp:Int):Boolean{
