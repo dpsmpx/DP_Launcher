@@ -6,7 +6,7 @@ import org.junit.Test
 
 class SearchModeTest{
     @Test fun prefixesAndSourceFilters(){
-        assertEquals(listOf("full/","apps/","contacts/","web/","folders/","shortcuts/"),SearchMode.entries.map{it.prefix})
+        assertEquals(listOf("full/","apps/","contacts/","web/","shortcuts/"),SearchMode.entries.map{it.prefix})
         for(mode in SearchMode.entries){
             assertEquals(mode,SearchMode.fromStored(mode.name))
             assertEquals(mode,SearchMode.fromStored(mode.prefix))
@@ -15,7 +15,10 @@ class SearchModeTest{
         assertEquals(setOf(Kind.APP),Kind.entries.filter{SearchMode.APPS.allows(it)}.toSet())
         assertEquals(setOf(Kind.WEB),Kind.entries.filter{SearchMode.WEB.allows(it)}.toSet())
         assertEquals(setOf(Kind.WEB,Kind.PINNED),Kind.entries.filter{SearchMode.SHORTCUTS.allows(it)}.toSet())
-        assertEquals(setOf(Kind.FOLDER),Kind.entries.filter{SearchMode.FOLDERS.allows(it)}.toSet())
+        assertEquals(SearchMode.FULL,SearchMode.fromStored("FOLDERS"))
+        assertEquals(SearchMode.FULL,SearchMode.fromStored("folders/"))
+        assertNull(SearchMode.typedPrefix("folders/ Tools"))
+        assertTrue(SearchMode.entries.none{it.allows(Kind.FOLDER)})
         assertFalse(SearchMode.CONTACTS.allows(Kind.APP))
         assertTrue(SearchMode.CONTACTS.contacts(false))
         assertFalse(SearchMode.FULL.contacts(false))
@@ -40,7 +43,7 @@ class SearchModeTest{
         }
     }
     @Test fun commandSeparatorWhitespaceIsConsumedButQueryTextRemains(){
-        val text="FOLDERS/  Tools / Work"
+        val text="SHORTCUTS/  Tools / Work"
         val mode=requireNotNull(SearchMode.typedPrefix(text))
         assertEquals("Tools / Work",text.substring(SearchMode.prefixLength(text,mode)))
         assertEquals(5,SearchMode.prefixLength("apps/",SearchMode.APPS))
@@ -61,14 +64,18 @@ class SearchModeTest{
         assertEquals(SearchTarget.LOCAL,SearchSubmission.target(true,false,true,false,true,SearchOrder.CONTACT_WEB_LOCAL))
         assertEquals(SearchTarget.CONTACT,SearchSubmission.target(false,true,false,false,order=SearchOrder.WEB_LOCAL_CONTACT))
     }
-    @Test fun foldersAreOptInAndArchiveVisibilityIsPreserved(){
+    @Test fun foldersNeverAppearAndArchiveVisibilityIsPreserved(){
         val ws=Workspace()
         val folder=Entry("folder:fixture",Kind.FOLDER,"Tools",Workspace.ROOT,1,1)
         val hidden=Entry("folder:hidden",Kind.FOLDER,"Hidden",Workspace.ARCHIVE,0,0)
         assertTrue(ws.restore(ws.snapshot()+listOf(folder,hidden),true))
         assertFalse(ws.searchEntries().any{it.kind==Kind.FOLDER})
-        assertEquals(listOf(folder),ws.searchEntries(includeFolders=true).filter{it.kind==Kind.FOLDER})
+        val inside=Entry("app:inside",Kind.APP,"Tools",folder.id,0,0)
+        val archived=Entry("app:archived",Kind.APP,"Tools",hidden.id,0,0)
+        assertTrue(ws.restore(ws.snapshot()+listOf(inside,archived),true))
+        assertEquals(listOf(inside),ws.searchEntries())
         ws.includeHidden=true
-        assertEquals(setOf(folder,hidden),ws.searchEntries(includeFolders=true).filter{it.kind==Kind.FOLDER}.toSet())
+        assertEquals(setOf(inside,archived),ws.searchEntries().toSet())
+        assertTrue(ws.search("Tools").none{it.kind==Kind.FOLDER})
     }
 }

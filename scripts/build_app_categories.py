@@ -50,28 +50,30 @@ CREATE TABLE metadata(key TEXT PRIMARY KEY,value TEXT NOT NULL) WITHOUT ROWID;
 CREATE VIEW app_categories AS SELECT a.package_name,c.key AS category,c.folder_key,c.label_en,c.label_ru,f.class_name AS fine_category,s.name AS source FROM apps a JOIN categories c USING(category_id) JOIN sources s ON s.source_id=a.source_id LEFT JOIN fine_classes f USING(package_name);
 ''')
     db.executemany('INSERT INTO sources(source_id,name,license,url,notes) VALUES(?,?,?,?,?)',[(i,*s) for i,s in SOURCES.items()])
-    db.executemany('INSERT INTO metadata VALUES(?,?)',[('schema','1'),('purpose','Offline Android package-name classification for DP Launcher'),('package_case','case sensitive'),('category_precedence','known categories override unknown; archive has lowest known-category priority; otherwise higher source_id wins; retain uncategorized package IDs'),('fine_class_policy','AndroCatSet labels independent of broad category; conflicting fine annotations omitted'),('license_policy','Retain source notices. Verify applicable dataset rights before public distribution; AppGoblin attribution required.')])
+    db.executemany('INSERT INTO metadata VALUES(?,?)',[('schema','1'),('purpose','Offline Android package-name classification for DP Launcher'),('package_case','case sensitive'),('category_precedence','classified packages only; archive has lowest known-category priority; otherwise higher source_id wins'),('fine_class_policy','AndroCatSet labels independent of broad category; conflicting fine annotations omitted'),('license_policy','Retain source notices. Verify applicable dataset rights before public distribution; AppGoblin attribution required.')])
 
 class Loader:
-    def __init__(self,db): self.db=db; self.ids={}; self.counts=Counter(); self.invalid=Counter()
+    def __init__(self,db): self.db=db; self.ids={}; self.counts=Counter(); self.invalid=Counter(); self.uncategorized=Counter(); self.input_rows=Counter()
     def cid(self,k):
         if k not in self.ids:
             en,ru=LABELS.get(k,(k.replace('_',' ').title(),k.replace('_',' ')))
             folder='games' if k.startswith('game_') else k
             self.ids[k]=self.db.execute('INSERT INTO categories(key,folder_key,label_en,label_ru) VALUES(?,?,?,?)',(k,folder,en,ru)).lastrowid
         return self.ids[k]
-    def add(self,rows,source,keep_unknown=False,min_rows=0):
-        buf=[]; fine=[]; count=0; invalid=0
+    def add(self,rows,source,min_rows=0):
+        buf=[]; fine=[]; count=0; invalid=0; unknown=0; valid=0
         before_ids=self.ids.copy()
         def flush():
-            self.db.executemany('INSERT INTO apps VALUES(?,?,?) ON CONFLICT(package_name) DO UPDATE SET category_id=excluded.category_id,source_id=excluded.source_id WHERE (excluded.category_id != (SELECT category_id FROM categories WHERE key=\'unknown\') OR NOT EXISTS (SELECT 1 FROM categories WHERE key=\'unknown\') OR apps.category_id=excluded.category_id) AND ((CASE WHEN excluded.source_id=10 THEN 0 ELSE excluded.source_id END)>(CASE WHEN apps.source_id=10 THEN 0 ELSE apps.source_id END) OR apps.category_id=(SELECT category_id FROM categories WHERE key=\'unknown\'))',buf)
+            self.db.executemany('INSERT INTO apps VALUES(?,?,?) ON CONFLICT(package_name) DO UPDATE SET category_id=excluded.category_id,source_id=excluded.source_id WHERE (CASE WHEN excluded.source_id=10 THEN 0 ELSE excluded.source_id END)>(CASE WHEN apps.source_id=10 THEN 0 ELSE apps.source_id END)',buf)
             self.db.executemany('INSERT OR IGNORE INTO fine_classes VALUES(?,?,?)',fine)
             buf.clear();fine.clear()
         self.db.execute('SAVEPOINT source_input')
         try:
             for p,c,*rest in rows:
-                p=str(p or '').strip();k=category(c) or ('unknown' if keep_unknown else None)
-                if not PACKAGE.fullmatch(p) or not k or len(p)>255: invalid+=1;continue
+                p=str(p or '').strip();k=category(c)
+                if not PACKAGE.fullmatch(p) or len(p)>255: invalid+=1;continue
+                valid+=1
+                if not k:unknown+=1;continue
                 buf.append((p,self.cid(k),source)); count+=1
                 if rest and rest[0] and p not in CONFLICT_FINE: fine.append((p,str(rest[0])[:100],source))
                 if len(buf)>=25000:flush()
@@ -82,8 +84,8 @@ class Loader:
         except BaseException:
             self.db.execute('ROLLBACK TO source_input');self.db.execute('RELEASE source_input')
             self.ids=before_ids;raise
-        self.counts[source]+=count;self.invalid[source]+=invalid
-        print(f'{SOURCES[source][0]}: {count:,} accepted rows; {invalid:,} invalid/uncategorized skipped',flush=True)
+        self.counts[source]+=count;self.invalid[source]+=invalid;self.uncategorized[source]+=unknown;self.input_rows[source]+=valid
+        print(f'{SOURCES[source][0]}: {count:,} classified rows; {unknown:,} uncategorized rows skipped; {invalid:,} invalid IDs',flush=True)
         return count
 
 def download(url,cache):
@@ -202,7 +204,7 @@ def add_foss(loader,cache,run):
     for sid,url,minimum in ((8,IZZY_URL,100),(9,FDROID_URL,1000),(10,FDROID_ARCHIVE_URL,100)):
         def load(sid=sid,url=url,minimum=minimum):
             rows=fdroid_apps(download(url,cache))
-            count=loader.add(fdroid_rows(rows),sid,keep_unknown=True,min_rows=minimum)
+            count=loader.add(fdroid_rows(rows),sid,min_rows=minimum)
             if sid!=10:
                 for a in rows:
                     if not isinstance(a,dict):continue
@@ -268,20 +270,18 @@ def build(args):
             run('AndroCatSet',lambda:loader.add(andro_csv(download(ANDRO_URL,args.cache_dir)),3))
         if not args.seed_only:
             for i in range(1,4):
-                name=f'Part{i}.csv.tar.gz';run(name,lambda name=name:loader.add(play_tar(download(PLAY_BASE+name,args.cache_dir)),2,keep_unknown=True))
-            for sid,name in [(4,'store_apps_metrics.tsv.xz'),(5,'store_apps.tsv.xz'),(6,'live_store_apps.tsv.xz')]:
-                # The ID-only dump may not include categories. Its omission is explicit.
-                if sid==5:
-                    try: n=loader.add(appgoblin(download(GOBLIN_BASE+name,args.cache_dir),allow_uncategorized=True),sid,keep_unknown=True);successes.append(name) if n else errors.append(name+': no usable categories')
-                    except Exception as exc: errors.append(name+': '+str(exc));print('OPTIONAL',errors[-1],flush=True)
-                else:run(name,lambda sid=sid,name=name:loader.add(appgoblin(download(GOBLIN_BASE+name,args.cache_dir)),sid,keep_unknown=True))
+                name=f'Part{i}.csv.tar.gz';run(name,lambda name=name:loader.add(play_tar(download(PLAY_BASE+name,args.cache_dir)),2))
+            # The ID-only dump cannot improve classification; do not download it.
+            for sid,name in [(4,'store_apps_metrics.tsv.xz'),(6,'live_store_apps.tsv.xz')]:
+                run(name,lambda sid=sid,name=name:loader.add(appgoblin(download(GOBLIN_BASE+name,args.cache_dir)),sid))
         for path in args.local_appgoblin:run(str(path),lambda path=path:loader.add(appgoblin(path),7))
         if args.foss:add_foss(loader,args.cache_dir,run)
         n=db.execute('SELECT count(*) FROM apps').fetchone()[0]
         if n==0:raise ValueError('No classified apps; refusing empty database')
         db.execute('DELETE FROM sources WHERE accepted_rows=0')
         db.execute('DELETE FROM categories WHERE category_id NOT IN (SELECT category_id FROM apps)')
-        db.executemany('INSERT INTO metadata VALUES(?,?)',[('build_scope','starter only' if args.seed_only else 'merged public snapshots'),('completed_inputs',json.dumps(successes)),('input_warnings',json.dumps(errors)),('unique_packages',str(n)),('unknown_packages',str(db.execute("SELECT count(*) FROM apps JOIN categories USING(category_id) WHERE key='unknown'").fetchone()[0]))]);db.commit()
+        db.executemany('INSERT INTO metadata VALUES(?,?)',[('build_scope','starter only' if args.seed_only else 'merged public snapshots'),('completed_inputs',json.dumps(successes)),('input_warnings',json.dumps(errors)),('unique_packages',str(n)),('unknown_packages','0'),('uncategorized_input_rows',json.dumps(loader.uncategorized,sort_keys=True)),('valid_input_rows',json.dumps(loader.input_rows,sort_keys=True))]);db.commit()
+        if db.execute("SELECT 1 FROM categories WHERE key='unknown'").fetchone():raise ValueError('Unclassified rows in final catalog')
         if db.execute('PRAGMA foreign_key_check').fetchone():raise ValueError('foreign key check failed')
         db.execute('VACUUM'); assert db.execute('PRAGMA integrity_check').fetchone()==('ok',)
         result={'packages':n,'categories':db.execute('SELECT count(*) FROM categories').fetchone()[0],'fine_classes':db.execute('SELECT count(*) FROM fine_classes').fetchone()[0],'warnings':errors}

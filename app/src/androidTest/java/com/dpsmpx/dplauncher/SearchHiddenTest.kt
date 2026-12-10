@@ -18,6 +18,8 @@ class SearchHiddenTest{
         val hidden=SearchHidden(ctx)
         try{
             hidden.clear()
+            assertFalse(hidden.hide(SearchHidden.app("folder:legacy"),"Old folder"))
+            assertFalse(hidden.hide(SearchHidden.app("system:new"),"New"))
             val app=SearchHidden.app("app:example.test")
             val contact=SearchHidden.contact(PhoneHit("Demo","+1 202 555 0100"))
             assertEquals(contact,SearchHidden.contact(PhoneHit("Demo","+12025550100")))

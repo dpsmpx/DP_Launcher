@@ -36,13 +36,16 @@ def main():
         assert any('SEARCH a USING PRIMARY KEY' in row[3] for row in plan),plan
         meta=dict(con.execute('SELECT key,value FROM metadata'))
         completed=set(json.loads(meta['completed_inputs']))
-        required={f'Part{i}.csv.tar.gz' for i in (1,2,3)} | {'store_apps.tsv.xz'}
+        required={f'Part{i}.csv.tar.gz' for i in (1,2,3)}
         if not required.issubset(completed):raise SystemExit('Missing full input: '+str(sorted(required-completed)))
-        if counts.get(2,0)<2200000:raise SystemExit('Google Play dataset appears incomplete')
-        unknown=int(meta['unknown_packages'])
+        if json.loads(meta['valid_input_rows']).get('2',0)<2200000:raise SystemExit('Google Play dataset appears incomplete')
+        if int(meta['unknown_packages'])!=0 or con.execute("SELECT 1 FROM categories WHERE key='unknown'").fetchone():
+            raise SystemExit('Unclassified rows must not be packaged')
+        if counts.get(2,0)<1000000:raise SystemExit('Google Play classified coverage unexpectedly small')
+        skipped=sum(json.loads(meta['uncategorized_input_rows']).values())
         assert con.execute("SELECT 1 FROM apps WHERE package_name='org.fdroid.fdroid'").fetchone()
-    lines=[f'Offline category database: {n:,} unique packages ({n-unknown:,} classified; {unknown:,} unknown); {db.stat().st_size:,} bytes.',
-           'Package/category facts normalized and deduplicated by DP Launcher. No APKs, icons or app descriptions included.','']
+    lines=[f'Offline category database: {n:,} classified unique packages; {db.stat().st_size:,} bytes.',
+           f'Uncategorized input rows skipped: {skipped:,} (not unique package count); ID-only dump not downloaded.','Package/category facts normalized and deduplicated by DP Launcher. No APKs, icons or app descriptions included.','']
     for sid,name,license,url,notes,count in sources:
         lines.extend([f'{name} — {license}',url,notes,f'Accepted input rows: {count:,}',LICENSES[sid],''])
     lines.append(f'F-Droid archive accepted rows: {counts.get(10,0):,} (optional; active classifications take precedence).')

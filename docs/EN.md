@@ -3,7 +3,7 @@
 Local-first Android HOME replacement, Android 8.0+ (API 26), Kotlin, GPL-3.0-only, Russian/English. No account required.
 
 - Single desktop, nested folders, New/Unused containers, drag gestures, shortcuts and dock.
-- Command search for apps, folders, contacts and links; select Google, Yandex, Bing, DuckDuckGo or Brave Search under search settings. Queries open in the external browser, not an embedded results view.
+- Command search for apps, contacts and links (not folders); select Google, Yandex, Bing, DuckDuckGo or Brave Search under search settings. Queries open in the external browser, not an embedded results view.
 - Native widgets, icon packs, themes and optional accessibility-based navigation.
 - DPW 1, Matrix, GIF and muted video, layered HOME wallpaper, separate local media library.
 - Manual/automatic backups, encryption, inventory and verified GitHub updates.

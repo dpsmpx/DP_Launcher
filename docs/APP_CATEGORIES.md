@@ -45,3 +45,6 @@ F-Droid's archive index is an optional additional input, subject to the same met
 
 ## dev.91 CI measurements
 Android CI 48589497222: 4,236,736 unique package IDs, 3,456,988 classified and 779,748 unknown; F-Droid archive accepted 5,542 rows (not 5,542 unique additions). SQLite 153,329,664 bytes; debug APK 67,077,608 bytes. All mandatory catalog and ZIP validation checks passed. These measurements describe the particular CI snapshot, not a reproducible guarantee for future upstream downloads.
+
+## dev.92 — classified packages only
+The generator skips uncategorized rows before SQL insertion; the ID-only AppGoblin dump is no longer downloaded. Source files remain untouched. Input row totals (including unknown categories, excluding invalid package IDs) still gate complete Google Play CSV coverage, with an additional classified coverage check. The packaged database must contain zero unknown category rows; Android metadata and New remain the fallback for absent IDs. Skipped input counts are not unique package counts. Existing digest-based extraction replaces the old larger database only after the new database opens successfully. Actual APK size awaits CI.

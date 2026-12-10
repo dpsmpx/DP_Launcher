@@ -370,14 +370,12 @@
     <string name="search_mode_apps">Apps</string>
     <string name="search_mode_contacts">Contacts</string>
     <string name="search_mode_web">Web</string>
-    <string name="search_mode_folders">Folders</string>
     <string name="search_mode_shortcuts">Shortcuts</string>
     <string name="search_contacts_loading">Searching contacts…</string>
     <string name="search_contacts_unavailable">Contacts unavailable. Choose a web result explicitly if needed.</string>
     <string name="search_hint_apps">App name</string>
     <string name="search_hint_contacts">Name or phone</string>
     <string name="search_hint_web">Query or address</string>
-    <string name="search_hint_folders">Folder name</string>
     <string name="search_hint_shortcuts">Shortcut name</string>
     <string name="widget_move_left">Move left</string>
     <string name="widget_move_right">Move right</string>

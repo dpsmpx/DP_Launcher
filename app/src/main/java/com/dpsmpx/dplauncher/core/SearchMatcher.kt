@@ -35,7 +35,7 @@ object SearchMatcher {
         val pkg:Term? by lazy(LazyThreadSafetyMode.PUBLICATION){packageName?.let{term(normalize(it))}}
     }
     class Prepared internal constructor(entries:List<Entry>,aliases:Map<String,List<String>>,private val extended:Boolean){
-        private val index=entries.map{e->
+        private val index=entries.asSequence().filter{it.kind!=Kind.FOLDER}.map{e->
             val name=term(normalize(e.label))
             val a=aliases[e.id].orEmpty().map(::normalize).distinct().map(::term)
             val pkg=when{
@@ -45,7 +45,7 @@ object SearchMatcher {
                 else->null
             }
             Indexed(e,name,a,extended,pkg)
-        }.sortedWith(compareBy<Indexed>({it.name.text},{it.entry.id}))
+        }.sortedWith(compareBy<Indexed>({it.name.text},{it.entry.id})).toList()
         // Rank is bounded by the matching rules: direct/alias 0..5,
         // alternate keyboard 10..14, transliteration 20..24, package 30..34.
         // Ties already have the original normalized-name/id order.

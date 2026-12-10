@@ -4,13 +4,12 @@ package com.dpsmpx.dplauncher.core
 /** Prefixes are stable commands, independent of the UI language. */
 internal enum class SearchMode(val prefix:String){
     FULL("full/"), APPS("apps/"), CONTACTS("contacts/"), WEB("web/"),
-    FOLDERS("folders/"), SHORTCUTS("shortcuts/");
+    SHORTCUTS("shortcuts/");
     fun allows(kind:Kind)=when(this){
-        FULL->true
+        FULL->kind!=Kind.FOLDER
         APPS->kind==Kind.APP
         CONTACTS->false
         WEB->kind==Kind.WEB
-        FOLDERS->kind==Kind.FOLDER
         SHORTCUTS->kind==Kind.PINNED||kind==Kind.WEB
     }
     fun contacts(enabledInFull:Boolean)=this==CONTACTS||(this==FULL&&enabledInFull)

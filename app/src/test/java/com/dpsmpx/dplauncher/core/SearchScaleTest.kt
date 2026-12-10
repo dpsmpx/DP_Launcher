@@ -15,7 +15,7 @@ class SearchScaleTest{
             }.shuffled(kotlin.random.Random(42))
             val aliases=entries.filterIndexed{i,_->i%5==0}.associate{it.id to listOf("Memo","Camera Tool","Консоль")}
             for(extended in listOf(false,true)){
-                val before=ReferenceSearchMatcher.prepare(entries,aliases,extended)
+                val before=ReferenceSearchMatcher.prepare(entries.filter{it.kind!=Kind.FOLDER},aliases,extended)
                 val after=SearchMatcher.prepare(entries,aliases,extended)
                 for(q in queries){
                     val expected=before.search(q)
@@ -70,7 +70,7 @@ class SearchScaleTest{
     @Test fun coldAndWarmBroadSearchTiming(){
         for(size in listOf(50,200,500,2000)){
             val entries=(0 until size).map{i->
-                Entry("folder:bench:$i",Kind.FOLDER,"Common prefix $i",Workspace.ROOT,i,i)
+                Entry("app:bench.$i",Kind.APP,"Common prefix $i",Workspace.ROOT,i,i)
             }
             val begin=System.nanoTime()
             val prepared=SearchMatcher.prepare(entries)

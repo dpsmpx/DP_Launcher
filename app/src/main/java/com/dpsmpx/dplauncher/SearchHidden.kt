@@ -12,12 +12,13 @@ internal class SearchHidden(context:Context){
     private val prefs=context.getSharedPreferences("search_hidden_results",Context.MODE_PRIVATE)
     fun entries():Map<String,String>{
         val data=runCatching{JSONObject(prefs.getString("items","{}").orEmpty())}.getOrDefault(JSONObject())
-        return data.keys().asSequence().take(LIMIT).mapNotNull{key->
+        return data.keys().asSequence().filterNot{it.startsWith("app:folder:")||it.startsWith("app:system:")}.take(LIMIT).mapNotNull{key->
             val label=data.opt(key) as? String
             if(key.length<=1024&&label!=null)key to label else null
         }.toMap()
     }
     fun hide(key:String,label:String):Boolean{
+        if(key.startsWith("app:folder:")||key.startsWith("app:system:"))return false
         val next=entries().toMutableMap()
         if(key !in next&&next.size>=LIMIT)return false
         next[key]=label.take(256)

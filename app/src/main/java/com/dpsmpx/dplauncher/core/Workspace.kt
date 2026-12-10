@@ -65,12 +65,8 @@ class Workspace {
         entrySnapshot=null
         invalidateSearch()
     }
-    private var searchWithFolders:List<Entry>?=null
-    private var searchWithoutFolders:List<Entry>?=null
-    private fun invalidateSearch(){
-        searchWithFolders=null
-        searchWithoutFolders=null
-    }
+    private var searchProjection:List<Entry>?=null
+    private fun invalidateSearch(){searchProjection=null}
     var visibleProfileApps:Set<String> = emptySet()
         set(value){
             if(field==value)return
@@ -579,8 +575,8 @@ class Workspace {
         while(p!=ROOT) { if(p==id) return false; p=get(p)?.parent ?: return false }
         return true
     }
-    fun searchEntries(includeFolders:Boolean=false):List<Entry>{
-        val all=searchWithFolders ?: run{
+    fun searchEntries():List<Entry>{
+        return searchProjection ?: run{
             val archived=hashSetOf<String>()
             if(!includeHidden){
                 // Compute archived descendants once per committed catalog snapshot.
@@ -593,13 +589,9 @@ class Workspace {
                 }
             }
             java.util.Collections.unmodifiableList(entries.values.filter{
-                visible(it)&&it.id!=NEW&&it.id!=ARCHIVE&&it.id !in archived
-            }).also{searchWithFolders=it}
+                it.kind!=Kind.FOLDER&&visible(it)&&it.id !in archived
+            }).also{searchProjection=it}
         }
-        if(includeFolders)return all
-        return searchWithoutFolders ?: java.util.Collections.unmodifiableList(
-            all.filter{it.kind!=Kind.FOLDER}
-        ).also{searchWithoutFolders=it}
     }
     fun search(query:String,aliases:Map<String,List<String>> = emptyMap(),extended:Boolean=true):List<Entry> =
         SearchMatcher.search(query,searchEntries(),aliases,extended)

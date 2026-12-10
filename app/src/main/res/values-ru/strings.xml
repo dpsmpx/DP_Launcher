@@ -370,14 +370,12 @@
     <string name="search_mode_apps">Приложения</string>
     <string name="search_mode_contacts">Контакты</string>
     <string name="search_mode_web">Интернет</string>
-    <string name="search_mode_folders">Папки</string>
     <string name="search_mode_shortcuts">Ярлыки</string>
     <string name="search_contacts_loading">Поиск контактов…</string>
     <string name="search_contacts_unavailable">Контакты недоступны. При необходимости выберите веб-результат вручную.</string>
     <string name="search_hint_apps">Название приложения</string>
     <string name="search_hint_contacts">Имя или номер</string>
     <string name="search_hint_web">Запрос или адрес</string>
-    <string name="search_hint_folders">Название папки</string>
     <string name="search_hint_shortcuts">Название ярлыка</string>
     <string name="widget_move_left">Переместить влево</string>
     <string name="widget_move_right">Переместить вправо</string>

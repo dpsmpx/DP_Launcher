@@ -1245,7 +1245,7 @@ class HomeActivity : Activity() {
     }
     private fun aliases():Map<String,List<String>>{
         val data=runCatching{JSONObject(prefs.getString("aliases","{}") ?: "{}")}.getOrDefault(JSONObject())
-        return data.keys().asSequence().associateWith{id->
+        return data.keys().asSequence().filter{!it.startsWith("folder:")&&!it.startsWith("system:")}.associateWith{id->
             val a=data.optJSONArray(id) ?: JSONArray()
             (0 until a.length()).map{a.optString(it)}.filter{it.isNotBlank()}
         }
@@ -1262,7 +1262,7 @@ class HomeActivity : Activity() {
         }.setNegativeButton(android.R.string.cancel,null).show()
     }
     private fun matches(q:String,mode:SearchMode):List<Entry>{
-        val entries=workspace.searchEntries(includeFolders=true)
+        val entries=workspace.searchEntries()
         val raw=prefs.getString("aliases","{}").orEmpty()
         val extended=prefs.getBoolean("extendedSearch",true)
         // Workspace returns the same immutable projection until a committed
@@ -1308,7 +1308,7 @@ class HomeActivity : Activity() {
         object ContactUnavailable:SearchRow
     }
     private fun hiddenKey(row:SearchRow):String?=when(row){
-        is SearchRow.App->SearchHidden.app(row.entry.id)
+        is SearchRow.App->if(row.entry.kind==Kind.FOLDER)null else SearchHidden.app(row.entry.id)
         is SearchRow.History->SearchHidden.history(row.query)
         is SearchRow.Contact->SearchHidden.contact(row.hit)
         is SearchRow.Web->SearchHidden.web(row.url)
@@ -1437,14 +1437,15 @@ class HomeActivity : Activity() {
     }
     private fun search(initialQuery:String="",selectionStart:Int=-1,selectionEnd:Int=-1){
         searching=true;settings=false;resetRoot()
-        var mode=SearchMode.fromStored(contactPrefs.getString("mode",null))
+        val storedMode=contactPrefs.getString("mode",null)
+        var mode=SearchMode.fromStored(storedMode)
+        if(storedMode!=null&&storedMode!=mode.name)contactPrefs.edit().putString("mode",mode.name).apply()
         fun order()=if(mode==SearchMode.FULL)searchOrder() else SearchOrder.LOCAL_CONTACT_WEB
         fun modeHint()=getString(when(mode){
             SearchMode.FULL->R.string.search_hint
             SearchMode.APPS->R.string.search_hint_apps
             SearchMode.CONTACTS->R.string.search_hint_contacts
             SearchMode.WEB->R.string.search_hint_web
-            SearchMode.FOLDERS->R.string.search_hint_folders
             SearchMode.SHORTCUTS->R.string.search_hint_shortcuts
         })
         val field=EditText(this).apply {
@@ -1596,7 +1597,7 @@ class HomeActivity : Activity() {
             pendingEnter=false
             when(item){
                 is SearchRow.History->{field.setText(item.query);field.setSelection(field.length())}
-                is SearchRow.App->{remember(field.text.toString().trim());open(item.entry)}
+                is SearchRow.App->{if(item.entry.kind!=Kind.FOLDER){remember(field.text.toString().trim());open(item.entry)}}
                 is SearchRow.Contact->dialContact(item.hit,false)
                 is SearchRow.Web->openSearchIntent(Intent(Intent.ACTION_VIEW,Uri.parse(item.url)).addCategory(Intent.CATEGORY_BROWSABLE))
                 SearchRow.ContactPermission->enableContactSearch()
@@ -1633,7 +1634,7 @@ class HomeActivity : Activity() {
                 val emptyMode=runCatching{EmptySearch.valueOf(prefs.getString("emptySearch","HISTORY") ?: "HISTORY")}.getOrDefault(EmptySearch.HISTORY)
                 if(mode==SearchMode.FULL&&emptyMode==EmptySearch.HISTORY)localRows=history().filterNot{SearchHidden.history(it) in excluded}.map{SearchRow.History(it)}
                 else if(mode!=SearchMode.CONTACTS&&mode!=SearchMode.WEB){
-                    val entries=workspace.searchEntries(includeFolders=true).filter{mode.allows(it.kind)&&SearchHidden.app(it.id) !in excluded}
+                    val entries=workspace.searchEntries().filter{mode.allows(it.kind)&&SearchHidden.app(it.id) !in excluded}
                     localRows=if(emptyMode==EmptySearch.HISTORY)
                         entries.sortedBy{SearchMatcher.normalize(it.label)}.take(30).map{SearchRow.App(it)}
                     else UsageRanking.rank(entries,stats(),emptyMode==EmptySearch.FREQUENT,30).map{SearchRow.App(it)}
@@ -1706,7 +1707,6 @@ class HomeActivity : Activity() {
                     SearchMode.APPS->R.string.search_mode_apps
                     SearchMode.CONTACTS->R.string.search_mode_contacts
                     SearchMode.WEB->R.string.search_mode_web
-                    SearchMode.FOLDERS->R.string.search_mode_folders
                     SearchMode.SHORTCUTS->R.string.search_mode_shortcuts
                 })).apply{isCheckable=true;isChecked=item==mode}
             }

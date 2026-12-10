@@ -378,5 +378,15 @@
     "ru": [
       "Дополнительный архив F-Droid без перезаписи известных категорий, атомарная проверка импорта, снижение удерживаемых метаданных и синхронизация QA меню поиска."
     ]
+  },
+  {
+    "code": 92,
+    "version": "0.1.5-dev.92",
+    "en": [
+      "Classified-only offline database, no folder results or folder search command, smaller search projection and updated regressions."
+    ],
+    "ru": [
+      "В офлайн-базе только приложения с категорией; папки и их команда исключены из поиска, уменьшен индекс, обновлены регрессии."
+    ]
   }
 ]

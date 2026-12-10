@@ -243,11 +243,12 @@ class HomeGestureTest{
         val store=WorkspaceStore(ctx)
         val original=store.load()
         val fixture=store.decodeWorkspace(store.encodeWorkspace(original))
-        val name="DpLargeFontFolder"
+        val name="DpLargeFontShortcut"
+        assertTrue(fixture.createWeb(name,"https://large-font.example.test/"))
         assertTrue(fixture.createFolder(Workspace.newFolderId(),name,Workspace.ROOT))
         try{
             store.save(fixture)
-            check(prefs.edit().putString("mode","FOLDERS").commit())
+            check(prefs.edit().putString("mode","SHORTCUTS").commit())
             shell("settings --user current put system font_scale 2.0")
             val deadline=SystemClock.uptimeMillis()+10000
             while(ctx.resources.configuration.fontScale<1.9f&&SystemClock.uptimeMillis()<deadline)SystemClock.sleep(100)
@@ -346,7 +347,7 @@ class HomeGestureTest{
     /** Exercises real prefix PopupMenu, query filtering, and the IME Go path.
      * Synthetic folder is confined to the disposable emulator and removed in finally.
      */
-    @Test fun commandSearchSwitchesModeRecreatesAndEnterOpensFirstFolder(){
+    @Test fun commandSearchSwitchesModeRecreatesAndEnterOpensFirstShortcut(){
         org.junit.Assume.assumeTrue(InstrumentationRegistry.getArguments().getString("dpDisposable")=="true")
         assertTrue("Fixture must never change physical-device workspace",
             Build.HARDWARE in listOf("ranchu","goldfish")||Build.FINGERPRINT.startsWith("generic"))
@@ -360,11 +361,13 @@ class HomeGestureTest{
         val store=WorkspaceStore(ctx)
         val original=store.load()
         val fixture=store.decodeWorkspace(store.encodeWorkspace(original))
-        val name="DpSearchFolder"+java.util.UUID.randomUUID().toString().take(8)
-        val id=Workspace.newFolderId()
+        val name="DpSearchShortcut"+java.util.UUID.randomUUID().toString().take(8)
+        val url="https://search-fixture.example.test/"+name
+        val id=com.dpsmpx.dplauncher.core.WebLink.id(url)
         val hidden=SearchHidden(ctx)
         val hiddenKey=SearchHidden.app(id)
-        assertTrue(fixture.createFolder(id,name,Workspace.ROOT))
+        assertTrue(fixture.createFolder(Workspace.newFolderId(),name,Workspace.ROOT))
+        assertTrue(fixture.createWeb(name,url))
         fun await(label:String,condition:()->Boolean){
             val deadline=SystemClock.uptimeMillis()+10000
             do{
@@ -376,12 +379,12 @@ class HomeGestureTest{
             fail(label)
         }
         val oldFlags=automation.serviceInfo.flags
-        fun chooseFolderMode(activity:HomeActivity){
+        fun chooseShortcutMode(activity:HomeActivity){
             val deadline=SystemClock.uptimeMillis()+15000
             var recovered=false
             var opened=false
             do{
-                if(opened&&QaWindows.clickText(automation,ctx.packageName,"folders/"))return
+                if(opened&&QaWindows.clickText(automation,ctx.packageName,"shortcuts/"))return
                 if(!recovered&&QaWindows.closeStockLauncherAnr(automation)){
                     recovered=true
                     opened=false
@@ -401,24 +404,27 @@ class HomeGestureTest{
                 SystemClock.sleep(100)
             }while(SystemClock.uptimeMillis()<deadline)
             val root=automation.rootInActiveWindow
-            try{fail("Could not select folders/ from the real popup; active package="+root?.packageName)}
+            try{fail("Could not select shortcuts/ from the real popup; active package="+root?.packageName)}
             finally{root?.recycle()}
         }
         try{
             automation.serviceInfo=automation.serviceInfo.apply{flags=flags or android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS}
             store.save(fixture)
-            prefs.edit().putString("mode","APPS").commit()
+            prefs.edit().putString("mode","FOLDERS").commit()
             exercise(false){activity->
                 inst.runOnMainSync{
                     val prefix=activity.findViewById<Button>(R.id.search_mode)
                     val field=activity.findViewById<EditText>(R.id.search_query)
+                    assertEquals("full/",prefix.text.toString())
+                    assertEquals("FULL",prefs.getString("mode",null))
+                    field.setText("apps/"+name)
                     assertEquals("apps/",prefix.text.toString())
-                    field.setText(name)
-                    assertEquals("Apps mode excludes folders",0,activity.findViewById<ListView>(R.id.search_results).adapter.count)
+                    assertEquals(name,field.text.toString())
+                    assertEquals("Apps mode excludes folders and shortcuts",0,activity.findViewById<ListView>(R.id.search_results).adapter.count)
                 }
-                chooseFolderMode(activity)
-                await("Folder mode must preserve query and show one matching folder"){
-                    activity.findViewById<Button>(R.id.search_mode)?.text.toString()=="folders/"&&
+                chooseShortcutMode(activity)
+                await("Shortcut mode must preserve query and exclude same-named folder"){
+                    activity.findViewById<Button>(R.id.search_mode)?.text.toString()=="shortcuts/"&&
                         activity.findViewById<EditText>(R.id.search_query)?.text.toString()==name&&
                         activity.findViewById<ListView>(R.id.search_results)?.adapter?.count==1
                 }
@@ -435,7 +441,7 @@ class HomeGestureTest{
                     if(!hiddenClicked)SystemClock.sleep(80)
                 }while(!hiddenClicked&&SystemClock.uptimeMillis()<hideDeadline)
                 assertTrue("Hide must be reachable from long-press menu",hiddenClicked)
-                await("Hidden folder must disappear immediately"){
+                await("Hidden shortcut must disappear immediately"){
                     activity.findViewById<ListView>(R.id.search_results)?.adapter?.count==0&&hiddenKey in hidden.entries()
                 }
                 inst.runOnMainSync{
@@ -454,11 +460,11 @@ class HomeGestureTest{
                     assertEquals("apps/",prefix.text.toString())
                     assertEquals(name,field.text.toString())
                     assertEquals(0,results.adapter.count)
-                    field.setText("FOLDERS/  "+name)
-                    assertEquals("folders/",prefix.text.toString())
+                    field.setText("SHORTCUTS/  "+name)
+                    assertEquals("shortcuts/",prefix.text.toString())
                     assertEquals(name,field.text.toString())
                     assertEquals(1,results.adapter.count)
-                    assertEquals("FOLDERS",prefs.getString("mode",null))
+                    assertEquals("SHORTCUTS",prefs.getString("mode",null))
                     val clear=(field.parent as android.widget.LinearLayout).getChildAt(1)
                     assertTrue(clear.performClick());assertEquals("",field.text.toString())
                     assertFalse(clear.isEnabled);field.setText(name)
@@ -468,8 +474,8 @@ class HomeGestureTest{
                 try{
                     inst.runOnMainSync{
                         val field=activity.findViewById<EditText>(R.id.search_query)
-                        assertEquals(ctx.getString(R.string.search_hint_folders),field.hint.toString())
-                        assertEquals("FOLDERS",prefs.getString("mode",null))
+                        assertEquals(ctx.getString(R.string.search_hint_shortcuts),field.hint.toString())
+                        assertEquals("SHORTCUTS",prefs.getString("mode",null))
                         field.requestFocus()
                         field.setSelection(2,6)
                         activity.recreate()
@@ -486,17 +492,23 @@ class HomeGestureTest{
                     inst.runOnMainSync{
                         val field=restored.findViewById<EditText>(R.id.search_query)
                         assertEquals(name,field.text.toString())
-                        assertEquals("folders/",restored.findViewById<Button>(R.id.search_mode).text.toString())
-                        assertEquals(ctx.getString(R.string.search_hint_folders),field.hint.toString())
+                        assertEquals("shortcuts/",restored.findViewById<Button>(R.id.search_mode).text.toString())
+                        assertEquals(ctx.getString(R.string.search_hint_shortcuts),field.hint.toString())
                         assertEquals(2,field.selectionStart)
                         assertEquals(6,field.selectionEnd)
                         assertTrue("Restored input receives focus",field.hasFocus())
-                        field.onEditorAction(EditorInfo.IME_ACTION_GO)
                     }
-                    await("IME Go after recreation must open the first folder"){
-                        restored.findViewById<EditText>(R.id.search_query)==null&&
-                            findText(restored.window.decorView,name)!=null
+                    // Capture the real launch intent and block external browsing on the emulator.
+                    val filter=android.content.IntentFilter(Intent.ACTION_VIEW).apply{
+                        addCategory(Intent.CATEGORY_BROWSABLE)
+                        addDataScheme("https")
+                        addDataAuthority("search-fixture.example.test",null)
                     }
+                    val monitor=inst.addMonitor(filter,null,true)
+                    try{
+                        inst.runOnMainSync{restored.findViewById<EditText>(R.id.search_query).onEditorAction(EditorInfo.IME_ACTION_GO)}
+                        await("IME Go after recreation must dispatch the first shortcut"){monitor.hits==1}
+                    }finally{inst.removeMonitor(monitor)}
                 }finally{
                     inst.runOnMainSync{recreated?.finish()}
                     inst.waitForIdleSync()
@@ -504,7 +516,7 @@ class HomeGestureTest{
             }
             exercise(false){activity->
                 inst.runOnMainSync{
-                    assertEquals("folders/",activity.findViewById<Button>(R.id.search_mode).text.toString())
+                    assertEquals("shortcuts/",activity.findViewById<Button>(R.id.search_mode).text.toString())
                 }
             }
         }finally{
@@ -515,10 +527,10 @@ class HomeGestureTest{
             if(oldHistory==null)ui.edit().remove("history").commit() else ui.edit().putString("history",oldHistory).commit()
         }
     }
-    /** Large synthetic folder catalog, not 2000 installed APKs. Diagnostic timings
+    /** Large synthetic shortcut catalog inside a folder, not 2000 installed APKs. Diagnostic timings
      * are main-thread preparation times, not display presentation or device SLA.
      */
-    @Test fun largeFolderSearchAndGridRemainVirtualized(){
+    @Test fun largeShortcutSearchAndFolderGridRemainVirtualized(){
         org.junit.Assume.assumeTrue(InstrumentationRegistry.getArguments().getString("dpDisposable")=="true")
         assertTrue(Build.HARDWARE in listOf("ranchu","goldfish")||Build.FINGERPRINT.startsWith("generic"))
         val inst=InstrumentationRegistry.getInstrumentation()
@@ -537,7 +549,8 @@ class HomeGestureTest{
         fun name(i:Int)=prefix+i.toString().padStart(4,'0')
         assertTrue(fixture.createFolder(parent,parentName,Workspace.ROOT))
         val children=(0 until 2000).map{i->
-            com.dpsmpx.dplauncher.core.Entry("folder:"+token+":"+i,com.dpsmpx.dplauncher.core.Kind.FOLDER,name(i),parent,i,i,folderModes=0)
+            val url="https://scale.example.test/"+token+"/"+i
+            com.dpsmpx.dplauncher.core.Entry(com.dpsmpx.dplauncher.core.WebLink.id(url),com.dpsmpx.dplauncher.core.Kind.WEB,name(i),parent,i,i,payload=url)
         }
         assertTrue(fixture.restore(fixture.snapshot().map{if(it.id==parent)it.copy(folderModes=0)else it}+children,true))
         fun await(label:String,condition:()->Boolean){
@@ -553,7 +566,7 @@ class HomeGestureTest{
         }
         try{
             store.save(fixture)
-            assertTrue(prefs.edit().putString("mode","FOLDERS").commit())
+            assertTrue(prefs.edit().putString("mode","SHORTCUTS").commit())
             exercise(false){activity->
                 val samples=mutableListOf<Long>()
                 var broadQueryUs=0L
@@ -630,13 +643,23 @@ class HomeGestureTest{
                         samples.add((SystemClock.elapsedRealtimeNanos()-start)/1000)
                         assertTrue(list.adapter.count>=1)
                         val first=list.adapter.getView(0,null,list)
-                        assertNotNull("Exact folder must rank first",findText(first,name(i*49)))
+                        assertNotNull("Exact shortcut must rank first",findText(first,name(i*49)))
                     }
                     field.setText(parentName)
-                    assertEquals(1,list.adapter.count)
+                    assertEquals("Folder is not a search result",0,list.adapter.count)
+                    inst.callActivityOnNewIntent(activity,Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME))
+                }
+                await("Parent folder is reachable on the actual desktop"){
+                    val grid=find(activity.window.decorView,GridView::class.java) ?: return@await false
+                    val item=(0 until grid.childCount).map{grid.getChildAt(it)}.firstOrNull{
+                        it.contentDescription==ctx.getString(R.string.folder_accessibility,parentName)
+                    } ?: return@await false
+                    val slot=grid.getPositionForView(item)
+                    if(slot<0)return@await false
                     val start=SystemClock.elapsedRealtimeNanos()
-                    field.onEditorAction(EditorInfo.IME_ACTION_GO)
+                    val opened=grid.performItemClick(item,slot,slot.toLong())
                     openFolderUs=(SystemClock.elapsedRealtimeNanos()-start)/1000
+                    opened
                 }
                 await("Large folder grid is laid out"){
                     val grid=find(activity.window.decorView,GridView::class.java)
@@ -652,7 +675,7 @@ class HomeGestureTest{
                         val last=if(index in 0 until grid.childCount)grid.getChildAt(index)else null
                         gridState="first=${grid.firstVisiblePosition} last=${grid.lastVisiblePosition} children=$gridChildren count=${grid.count} layoutRequested=${grid.isLayoutRequested}"
                         val reached=grid.firstVisiblePosition<=1999&&grid.lastVisiblePosition>=1999&&gridChildren in 1 until 2000&&
-                            last?.contentDescription==ctx.getString(R.string.folder_accessibility,name(1999))
+                            last?.contentDescription==name(1999)
                         // A pending IME/catalog layout can invalidate a selection request.
                         // Retry only on a settled grid, and still require the actual bound cell.
                         val now=SystemClock.uptimeMillis()
