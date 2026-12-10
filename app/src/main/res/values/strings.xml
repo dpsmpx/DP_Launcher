@@ -410,4 +410,27 @@
     <string name="nav_feedback_choose">Slide sideways to select. Move down from any height and release to open; move up and release to cancel.</string>
     <string name="nav_full_width">Bottom gestures work across the available bottom edge. The handle is decorative; hiding it does not disable gestures or action hints.</string>
     <string name="nav_carousel_loading">Loading recent apps…</string>
+    <string name="search_hide_result">Hide</string>
+    <string name="search_edit_aliases">Edit aliases</string>
+    <string name="search_hidden_manage">Hidden search results</string>
+    <string name="search_hidden_empty">No hidden search results.</string>
+    <string name="search_hidden_restore_all">Restore all</string>
+    <string name="search_hidden_restore_confirm">Restore all hidden search results?</string>
+    <string name="search_hidden_limit">Hidden result limit reached. Restore an item first.</string>
+    <string name="search_hidden_url">Hidden direct web address</string>
+    <string name="search_hidden_web">Hidden web search</string>
+    <string name="nav_action_back">Back</string>
+    <string name="nav_action_home">Home</string>
+    <string name="nav_action_recents">Recents</string>
+    <string name="nav_action_off">Off</string>
+    <string name="nav_mode_dp">DP Gestures</string>
+    <string name="nav_preview_screen">Screen</string>
+    <string name="nav_preview_left">Left: %1$s</string>
+    <string name="nav_preview_right">Right: %1$s</string>
+    <string name="nav_preview_bottom">Bottom: %1$s</string>
+    <string name="nav_preview_left_title">Left edge action</string>
+    <string name="nav_preview_right_title">Right edge action</string>
+    <string name="nav_bottom_mode">Bottom edge mode</string>
+    <string name="nav_visual_setup">Tap an edge to configure its action</string>
+    <string name="nav_modes_help">DP Gestures: Home on swipe, Recents on hold, optional carousel. Home or Recents mode: one upward swipe, no hold or carousel. Off releases the selected edge to Android. The master switch and Accessibility permission remain independent.</string>
 </resources>

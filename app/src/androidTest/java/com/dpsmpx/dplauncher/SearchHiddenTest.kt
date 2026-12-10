@@ -1,0 +1,40 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package com.dpsmpx.dplauncher
+
+import android.content.Context
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.dpsmpx.dplauncher.core.PhoneHit
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class SearchHiddenTest{
+    @Test fun persistedExclusionsAreIndependentOfWorkspaceAndRestorable(){
+        val ctx=InstrumentationRegistry.getInstrumentation().targetContext
+        val prefs=ctx.getSharedPreferences("search_hidden_results",Context.MODE_PRIVATE)
+        val old=prefs.getString("items",null)
+        val hidden=SearchHidden(ctx)
+        try{
+            hidden.clear()
+            val app=SearchHidden.app("app:example.test")
+            val contact=SearchHidden.contact(PhoneHit("Demo","+1 202 555 0100"))
+            assertEquals(contact,SearchHidden.contact(PhoneHit("Demo","+12025550100")))
+            assertNotEquals(contact,SearchHidden.contact(PhoneHit("Other","+12025550100")))
+            assertNotEquals(SearchHidden.history("same"),SearchHidden.web("same"))
+            assertTrue(hidden.hide(app,"Example"))
+            assertTrue(hidden.hide(contact,"Demo"))
+            assertTrue(hidden.hide(SearchHidden.web("https://example.test/"),"Web"))
+            assertEquals(3,SearchHidden(ctx).entries().size)
+            assertFalse(prefs.getString("items","").orEmpty().contains("12025550100"))
+            hidden.restore(app)
+            assertFalse(SearchHidden(ctx).entries().containsKey(app))
+            assertTrue(SearchHidden(ctx).entries().containsKey(contact))
+            hidden.clear()
+            assertTrue(SearchHidden(ctx).entries().isEmpty())
+        }finally{
+            if(old==null)prefs.edit().remove("items").commit() else prefs.edit().putString("items",old).commit()
+        }
+    }
+}

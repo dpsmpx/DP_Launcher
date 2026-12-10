@@ -360,6 +360,8 @@ class HomeGestureTest{
         val fixture=store.decodeWorkspace(store.encodeWorkspace(original))
         val name="DpSearchFolder"+java.util.UUID.randomUUID().toString().take(8)
         val id=Workspace.newFolderId()
+        val hidden=SearchHidden(ctx)
+        val hiddenKey=SearchHidden.app(id)
         assertTrue(fixture.createFolder(id,name,Workspace.ROOT))
         fun await(label:String,condition:()->Boolean){
             val deadline=SystemClock.uptimeMillis()+10000
@@ -410,6 +412,37 @@ class HomeGestureTest{
                         activity.findViewById<EditText>(R.id.search_query)?.text.toString()==name&&
                         activity.findViewById<ListView>(R.id.search_results)?.adapter?.count==1
                 }
+                // Exercise the real long-press menu and the search-only filter.
+                inst.runOnMainSync{
+                    val list=activity.findViewById<ListView>(R.id.search_results)
+                    assertTrue(list.onItemLongClickListener.onItemLongClick(list,list.getChildAt(0),0,list.adapter.getItemId(0)))
+                }
+                val hideText=ctx.getString(R.string.search_hide_result)
+                val hideDeadline=SystemClock.uptimeMillis()+10000
+                var hiddenClicked=false
+                do{
+                    val root=automation.rootInActiveWindow
+                    val nodes=root?.findAccessibilityNodeInfosByText(hideText).orEmpty()
+                    try{
+                        for(node in nodes){
+                            var current:AccessibilityNodeInfo?=node
+                            while(current!=null){
+                                if(current.isClickable&&current.performAction(AccessibilityNodeInfo.ACTION_CLICK)){hiddenClicked=true;break}
+                                current=current.parent
+                            }
+                            if(hiddenClicked)break
+                        }
+                    }finally{for(node in nodes)node.recycle();root?.recycle()}
+                    if(!hiddenClicked)SystemClock.sleep(80)
+                }while(!hiddenClicked&&SystemClock.uptimeMillis()<hideDeadline)
+                assertTrue("Hide must be reachable from long-press menu",hiddenClicked)
+                await("Hidden folder must disappear immediately"){
+                    activity.findViewById<ListView>(R.id.search_results)?.adapter?.count==0&&hiddenKey in hidden.entries()
+                }
+                inst.runOnMainSync{hidden.restore(hiddenKey);activity.refreshSearchResults()}
+                await("Restoring search visibility restores result"){
+                    activity.findViewById<ListView>(R.id.search_results)?.adapter?.count==1
+                }
                 var recreated:HomeActivity?=null
                 try{
                     inst.runOnMainSync{
@@ -454,6 +487,7 @@ class HomeGestureTest{
                 }
             }
         }finally{
+            hidden.restore(hiddenKey)
             store.save(original)
             if(oldMode==null)prefs.edit().remove("mode").commit() else prefs.edit().putString("mode",oldMode).commit()
             if(oldHistory==null)ui.edit().remove("history").commit() else ui.edit().putString("history",oldHistory).commit()

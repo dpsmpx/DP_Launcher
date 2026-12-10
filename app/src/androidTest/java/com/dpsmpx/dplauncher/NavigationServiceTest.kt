@@ -97,6 +97,7 @@ class NavigationServiceTest{
         val oldHaptic=prefs.all["haptic"]
         val oldFeedback=prefs.all["feedback"]
         val oldIndicator=prefs.all["indicator"]
+        val oldActions=listOf("leftAction","rightAction","bottomMode").associateWith{prefs.all[it]}
         val oldLegacyWidths=listOf("homeWidth","recentsWidth","carouselWidth").associateWith{prefs.all[it]}
         val oldCarousel=prefs.all["carouselEnabled"]
         val serviceComponent=ComponentName(context,NavigationGestureService::class.java)
@@ -264,7 +265,8 @@ class NavigationServiceTest{
         try{
             setEnabled(false)
             inst.runOnMainSync{prefs.edit().putBoolean("feedback",true).putBoolean("indicator",true).putBoolean("carouselEnabled",false)
-                .putInt("homeWidth",120).putInt("recentsWidth",120).putInt("carouselWidth",120).apply()}
+                .putInt("homeWidth",120).putInt("recentsWidth",120).putInt("carouselWidth",120)
+                .putString("leftAction","BACK").putString("rightAction","BACK").putString("bottomMode","DP").apply()}
             // Emulator hardware keyboards must not suppress the software IME.
             write("show_ime_with_hard_keyboard","1")
             write("enabled_accessibility_services",(existing+component).distinct().joinToString(":"))
@@ -471,6 +473,25 @@ class NavigationServiceTest{
             }
             waitFor("Rightmost bottom Home must leave foreground"){!NavigationProbeActivity.resumed}
             finishProbe()
+            // Simple presets release disabled side zones, and Recents does not require holding.
+            inst.runOnMainSync{prefs.edit().putString("leftAction","OFF").putString("rightAction","OFF").putString("bottomMode","RECENTS").apply()}
+            waitFor("Only bottom overlay attached in Recents-only profile"){
+                NavigationGestureService.active&&NavigationGestureService.currentZoneBounds().keys==setOf(NavEdge.BOTTOM)
+            }
+            launchProbe()
+            inst.runOnMainSync{sequence=NavigationGestureService.actionSequence}
+            swipe(NavEdge.BOTTOM,bottomFraction=0.25f)
+            waitFor("Simple upward swipe dispatches RECENTS"){
+                NavigationGestureService.actionSequence>sequence&&NavigationGestureService.lastAction==NavAction.RECENTS&&NavigationGestureService.lastActionAccepted
+            }
+            waitFor("Simple Recents takes focus"){!NavigationProbeActivity.focused}
+            finishProbe()
+            inst.runOnMainSync{prefs.edit().putString("bottomMode","OFF").apply()}
+            waitFor("All disabled edges release every window"){
+                NavigationGestureService.connected&&!NavigationGestureService.active&&NavigationGestureService.currentZoneBounds().isEmpty()
+            }
+            inst.runOnMainSync{prefs.edit().putString("leftAction","BACK").putString("rightAction","BACK").putString("bottomMode","DP").apply()}
+            waitFor("Restore default DP profile"){NavigationGestureService.active&&NavigationGestureService.currentZoneBounds().size==3}
             setEnabled(false)
             waitFor("Pausing must detach every overlay while keeping service connected"){
                 NavigationGestureService.connected&&!NavigationGestureService.active&&NavigationGestureService.attachedZoneCount==0
@@ -630,6 +651,7 @@ class NavigationServiceTest{
                     if(oldFeedback is Boolean)putBoolean("feedback",oldFeedback)else remove("feedback")
                     if(oldIndicator is Boolean)putBoolean("indicator",oldIndicator)else remove("indicator")
                     for((key,value) in oldLegacyWidths){if(value is Int)putInt(key,value)else remove(key)}
+                    for((key,value) in oldActions){if(value is String)putString(key,value)else remove(key)}
                     if(oldCarousel is Boolean)putBoolean("carouselEnabled",oldCarousel)else remove("carouselEnabled")
                 }.apply()
             }

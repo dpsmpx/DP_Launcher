@@ -410,4 +410,27 @@
     <string name="nav_feedback_choose">В сторону — выбор. Вниз с любой высоты и отпустить — открыть; вверх и отпустить — отменить.</string>
     <string name="nav_full_width">Нижние жесты работают по всей доступной ширине края. Полоска декоративная: её скрытие не отключает жесты и подсказки.</string>
     <string name="nav_carousel_loading">Загрузка недавних приложений…</string>
+    <string name="search_hide_result">Скрыть</string>
+    <string name="search_edit_aliases">Изменить псевдонимы</string>
+    <string name="search_hidden_manage">Скрытые результаты поиска</string>
+    <string name="search_hidden_empty">Нет скрытых результатов поиска.</string>
+    <string name="search_hidden_restore_all">Восстановить все</string>
+    <string name="search_hidden_restore_confirm">Восстановить все скрытые результаты поиска?</string>
+    <string name="search_hidden_limit">Достигнут лимит скрытых результатов. Сначала восстановите один из них.</string>
+    <string name="search_hidden_url">Скрытый прямой веб-адрес</string>
+    <string name="search_hidden_web">Скрытый веб-поиск</string>
+    <string name="nav_action_back">Назад</string>
+    <string name="nav_action_home">Домой</string>
+    <string name="nav_action_recents">Недавние</string>
+    <string name="nav_action_off">Отключено</string>
+    <string name="nav_mode_dp">DP Gestures</string>
+    <string name="nav_preview_screen">Экран</string>
+    <string name="nav_preview_left">Слева: %1$s</string>
+    <string name="nav_preview_right">Справа: %1$s</string>
+    <string name="nav_preview_bottom">Снизу: %1$s</string>
+    <string name="nav_preview_left_title">Действие левого края</string>
+    <string name="nav_preview_right_title">Действие правого края</string>
+    <string name="nav_bottom_mode">Режим нижнего края</string>
+    <string name="nav_visual_setup">Нажмите на край макета для настройки действия</string>
+    <string name="nav_modes_help">DP Gestures: свайп — Домой, удержание — Недавние, опциональная карусель. Домой или Недавние: один свайп вверх, без удержания и карусели. Отключено: край передаётся Android. Общий переключатель и системное разрешение независимы.</string>
 </resources>

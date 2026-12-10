@@ -12,10 +12,10 @@ import com.dpsmpx.dplauncher.core.SearchSources
 /** Reads local phone rows only while a user is actively searching. No disk cache. */
 internal object ContactSearch{
     fun allowed(context:Context)=context.checkSelfPermission(Manifest.permission.READ_CONTACTS)==PackageManager.PERMISSION_GRANTED
-    fun find(context:Context,query:String,signal:CancellationSignal):List<PhoneHit>{
+    fun find(context:Context,query:String,signal:CancellationSignal,excluded:(PhoneHit)->Boolean={false}):List<PhoneHit>{
         signal.throwIfCanceled()
         if(!allowed(context)||query.trim().length<2)return emptyList()
-        val matches=SearchSources.TopContacts(query)
+        val matches=SearchSources.TopContacts(query,excluded=excluded)
         context.contentResolver.query(Phone.CONTENT_URI,
             arrayOf(Phone.DISPLAY_NAME_PRIMARY,Phone.NUMBER),null,null,null,signal)?.use{cursor->
             var scanned=0

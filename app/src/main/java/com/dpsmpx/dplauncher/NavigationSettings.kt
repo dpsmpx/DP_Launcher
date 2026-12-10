@@ -13,6 +13,11 @@ import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
+import com.dpsmpx.dplauncher.core.BottomMode
+import com.dpsmpx.dplauncher.core.SideMode
 
 internal object NavigationSettings{
     fun show(activity:Activity){
@@ -39,6 +44,62 @@ internal object NavigationSettings{
                 }.show()
             }
         }
+        fun sideLabel(mode:SideMode)=activity.getString(when(mode){
+            SideMode.BACK->R.string.nav_action_back
+            SideMode.HOME->R.string.nav_action_home
+            SideMode.RECENTS->R.string.nav_action_recents
+            SideMode.OFF->R.string.nav_action_off
+        })
+        fun bottomLabel(mode:BottomMode)=activity.getString(when(mode){
+            BottomMode.DP->R.string.nav_mode_dp
+            BottomMode.HOME->R.string.nav_action_home
+            BottomMode.RECENTS->R.string.nav_action_recents
+            BottomMode.OFF->R.string.nav_action_off
+        })
+        val mock=LinearLayout(activity).apply{
+            orientation=LinearLayout.VERTICAL;setPadding(dp,dp,dp,dp)
+            background=GradientDrawable().apply{setColor(Color.rgb(28,39,53));cornerRadius=dp.toFloat();setStroke(2,Color.rgb(112,139,163))}
+        }
+        val screen=LinearLayout(activity).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
+        val left=Button(activity).apply{isAllCaps=false;minWidth=0;setPadding(4,4,4,4)}
+        val right=Button(activity).apply{isAllCaps=false;minWidth=0;setPadding(4,4,4,4)}
+        val center=TextView(activity).apply{
+            setText(R.string.nav_preview_screen);setTextColor(Color.WHITE);gravity=Gravity.CENTER
+            textSize=13f;setPadding(4,dp*3,4,dp*3)
+        }
+        val bottom=Button(activity).apply{isAllCaps=false;minWidth=0}
+        screen.addView(left,LinearLayout.LayoutParams(0,-2,1.3f))
+        screen.addView(center,LinearLayout.LayoutParams(0,-2,1f))
+        screen.addView(right,LinearLayout.LayoutParams(0,-2,1.3f))
+        mock.addView(screen,LinearLayout.LayoutParams(-1,-2))
+        mock.addView(bottom,LinearLayout.LayoutParams(-1,-2))
+        fun updateMock(){
+            val profile=NavigationPrefs.profile(activity)
+            left.text=activity.getString(R.string.nav_preview_left,sideLabel(profile.left))
+            right.text=activity.getString(R.string.nav_preview_right,sideLabel(profile.right))
+            bottom.text=activity.getString(R.string.nav_preview_bottom,bottomLabel(profile.bottom))
+            left.alpha=if(profile.left==SideMode.OFF)0.6f else 1f
+            right.alpha=if(profile.right==SideMode.OFF)0.6f else 1f
+            bottom.alpha=if(profile.bottom==BottomMode.OFF)0.6f else 1f
+        }
+        fun chooseSide(key:String,title:Int){
+            val values=SideMode.entries
+            AlertDialog.Builder(activity).setTitle(title).setSingleChoiceItems(
+                values.map(::sideLabel).toTypedArray(),values.indexOf(SideMode.fromStored(prefs.getString(key,null)))){d,i->
+                prefs.edit().putString(key,values[i].name).apply();d.dismiss();updateMock()
+            }.setNegativeButton(android.R.string.cancel,null).show()
+        }
+        fun chooseBottom(){
+            val values=BottomMode.entries
+            AlertDialog.Builder(activity).setTitle(R.string.nav_bottom_mode).setSingleChoiceItems(
+                values.map(::bottomLabel).toTypedArray(),values.indexOf(NavigationPrefs.profile(activity).bottom)){d,i->
+                prefs.edit().putString("bottomMode",values[i].name).apply();d.dismiss();updateMock()
+            }.setNegativeButton(android.R.string.cancel,null).show()
+        }
+        left.setOnClickListener{chooseSide("leftAction",R.string.nav_preview_left_title)}
+        right.setOnClickListener{chooseSide("rightAction",R.string.nav_preview_right_title)}
+        bottom.setOnClickListener{chooseBottom()}
+        updateMock()
         text(R.string.nav_intro)
         fun statusId()=if(NavigationGestureService.active)R.string.nav_active else if(NavigationGestureService.connected)R.string.nav_connected else R.string.nav_disconnected
         val status=text(statusId())
@@ -49,14 +110,17 @@ internal object NavigationSettings{
             setOnCheckedChangeListener{_,checked->if(!syncing)NavigationPrefs.setEnabled(activity,checked)}
         }
         panel.addView(enabled)
+        text(R.string.nav_visual_setup)
+        panel.addView(mock,LinearLayout.LayoutParams(-1,-2))
+        text(R.string.nav_modes_help)
         button(R.string.nav_accessibility){open(Settings.ACTION_ACCESSIBILITY_SETTINGS)}
         text(R.string.nav_manual)
         button(R.string.nav_system_settings){open("com.android.settings.NAVIGATION_MODE_SETTINGS", "android.settings.GESTURE_NAVIGATION_SETTINGS",Settings.ACTION_SETTINGS)}
-        text(R.string.nav_left_zone)
+        text(R.string.nav_preview_left_title)
         choice(R.string.nav_edge_width,"edgeDp",intArrayOf(8,14,18,24),14)
         choice(R.string.nav_zone_height,"leftHeight",intArrayOf(40,50,68,80),68,"%")
         choice(R.string.nav_distance,"thresholdDp",intArrayOf(32,44,56,64),44)
-        text(R.string.nav_right_zone)
+        text(R.string.nav_preview_right_title)
         choice(R.string.nav_edge_width,"rightEdgeDp",intArrayOf(8,14,18,24),NavigationPrefs.width(activity))
         choice(R.string.nav_zone_height,"rightHeight",intArrayOf(40,50,68,80),68,"%")
         choice(R.string.nav_distance,"rightDistance",intArrayOf(32,44,56,64),NavigationPrefs.threshold(activity))
@@ -88,6 +152,7 @@ internal object NavigationSettings{
                 if(!dialog.isShowing||activity.isFinishing||activity.isDestroyed)return
                 val next=statusId()
                 if(last!=next){status.setText(next);last=next}
+                updateMock()
                 val requested=NavigationPrefs.enabled(activity)
                 if(enabled.isChecked!=requested){
                     syncing=true
