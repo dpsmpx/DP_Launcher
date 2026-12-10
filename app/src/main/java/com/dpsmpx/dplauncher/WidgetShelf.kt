@@ -161,32 +161,40 @@ internal class WidgetShelf(private val activity:Activity){
     fun providers():List<AppWidgetProviderInfo> = runCatching{
         manager.getInstalledProvidersForProfile(Process.myUserHandle())
             .filter{it.profile==Process.myUserHandle()&&it.widgetCategory and AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN!=0}
+            .distinctBy{it.provider}
             .sortedWith(compareBy<AppWidgetProviderInfo>{label(it).lowercase(java.util.Locale.ROOT)}.thenBy{it.provider.flattenToString()})
     }.getOrDefault(emptyList())
+    fun currentProvider(component:ComponentName)=providers().firstOrNull{it.provider==component}
     fun label(info:AppWidgetProviderInfo)=runCatching{info.loadLabel(activity.packageManager)}.getOrDefault(info.provider.className)
     private fun localInfo(id:Int):AppWidgetProviderInfo?{
         if(id<=0)return null
-        return runCatching{manager.getAppWidgetInfo(id)?.takeIf{it.profile==Process.myUserHandle()}}.getOrNull()
+        return runCatching{manager.getAppWidgetInfo(id)?.takeIf{it.profile==Process.myUserHandle()&&it.widgetCategory and AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN!=0}}.getOrNull()
     }
     fun info(id:Int)=localInfo(id).takeIf{records().any{record->record.id==id}}
-    fun pendingInfo()=localInfo(pendingId())?.takeIf{it.provider==state.component()}
+    fun pendingInfo():AppWidgetProviderInfo?{
+        val id=pendingId()
+        if(id<=0||id !in (ownedIds() ?: return null))return null
+        return localInfo(id)?.takeIf{it.provider==state.component()}
+    }
     private fun options()=Bundle().apply{
         putInt(AppWidgetManager.OPTION_APPWIDGET_HOST_CATEGORY,AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN)
     }
     fun begin(info:AppWidgetProviderInfo,half:Boolean=false){
         require(recordsReadable()&&!hasPending()&&records().size<WidgetRecord.MAX_COUNT&&info.profile==Process.myUserHandle()&&
             info.widgetCategory and AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN!=0)
+        val current=requireNotNull(currentProvider(info.provider)){"Widget provider unavailable"}
         val id=host.allocateAppWidgetId()
-        if(!state.begin(id,info.provider,half)){
+        if(!state.begin(id,current.provider,half)){
             runCatching{host.deleteAppWidgetId(id)}
             error("Widget state not durable")
         }
         // A false result must go through the Android consent activity.
-        manager.bindAppWidgetIdIfAllowed(id,info.provider,options())
+        manager.bindAppWidgetIdIfAllowed(id,current.provider,options())
     }
     @Suppress("DEPRECATION")
     fun requestBind(){
         val provider=requireNotNull(state.component())
+        check(currentProvider(provider)!=null&&pendingId() in (ownedIds() ?: emptySet()))
         check(state.stage(1))
         activity.startActivityForResult(Intent(AppWidgetManager.ACTION_APPWIDGET_BIND).apply{
             putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,pendingId())

@@ -1046,6 +1046,11 @@ class HomeActivity : Activity() {
         start(info,e.id)
     }
     private fun start(info:LauncherActivityInfo,id:String){
+        val entry=workspace.get(id)
+        if(entry==null||!ProfileScanPolicy.mayLaunch(ProfileIdentity.secondary(id),prefs.getBoolean("otherProfiles",false),workspace.visible(entry),profileCatalog.launchable(info,id))){
+            if(ProfileIdentity.secondary(id))hideSecondaryUntilScan()
+            catalogDirty=true;refresh();documentMessage(R.string.profile_unavailable);return
+        }
         try{
             (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(root.windowToken,0)
             startedExternal=true;launcher.startMainActivity(info.componentName,info.user,null,null)
@@ -2022,20 +2027,49 @@ class HomeActivity : Activity() {
         if(widgetShelf.records().size>=WidgetRecord.MAX_COUNT){documentMessage(R.string.widget_limit);return}
         val providers=widgetShelf.providers()
         if(providers.isEmpty()){documentMessage(R.string.widget_none);return}
-        val labels=providers.map{widgetShelf.label(it)+" ("+it.provider.packageName+")"}.toTypedArray()
-        AlertDialog.Builder(this).setTitle(R.string.widget_add).setItems(labels){_,i->
-            if(workspace.locked)return@setItems
-            val info=providers[i]
-            val widths=arrayOf(getString(R.string.widget_full_width),getString(R.string.widget_half_width))
-            AlertDialog.Builder(this).setTitle(R.string.widget_width).setItems(widths) widthChoice@{_,choice->
-                if(workspace.locked)return@widthChoice
-                val half=choice==1
-                val proposed=widgetTile(WidgetRecord(-1,160,half),info,cellDp())
-                if(!widgetFits(widgetShelf.records(),proposed)){documentMessage(R.string.widget_no_space);return@widthChoice}
-                runCatching{widgetShelf.begin(info,half);advanceWidget()}.onFailure{
-                    widgetShelf.cancelPending();documentMessage(R.string.widget_failed)
-                }
-            }.setNegativeButton(android.R.string.cancel,null).show()
+        val baseLabels=providers.map{widgetShelf.label(it)+" ("+it.provider.packageName+")"}
+        val duplicates=baseLabels.groupingBy{it}.eachCount()
+        val labels=baseLabels.mapIndexed{i,label->if((duplicates[label] ?: 0)>1)label+" · "+providers[i].provider.shortClassName else label}
+        val keys=providers.mapIndexed{i,info->WidgetProviderSearch.Item(i,labels[i],info.provider.className)}
+        val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(16),dp(8),dp(16),0)}
+        val query=EditText(this).apply{setSingleLine(true);hint=getString(R.string.widget_search);contentDescription=hint}
+        val summary=TextView(this)
+        val results=ListView(this)
+        panel.addView(query);panel.addView(summary);panel.addView(results,LinearLayout.LayoutParams(-1,minOf(dp(280),(resources.displayMetrics.heightPixels*0.36f).toInt()).coerceAtLeast(dp(96))))
+        val adapter=ArrayAdapter<String>(this,android.R.layout.simple_list_item_1,ArrayList<String>())
+        results.adapter=adapter
+        var shown=emptyList<Int>()
+        fun filter(){
+            shown=WidgetProviderSearch.filter(keys,query.text.toString())
+            adapter.clear();adapter.addAll(shown.map{labels[it]});adapter.notifyDataSetChanged()
+            summary.text=getString(R.string.widget_search_count,shown.size,providers.size)
+        }
+        query.addTextChangedListener(object:android.text.TextWatcher{
+            override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int){}
+            override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int){filter()}
+            override fun afterTextChanged(s:android.text.Editable?){}
+        })
+        filter()
+        val dialog=AlertDialog.Builder(this).setTitle(R.string.widget_add).setView(panel).setNegativeButton(android.R.string.cancel,null).create()
+        results.setOnItemClickListener{_,_,position,_->
+            if(!workspace.locked)shown.getOrNull(position)?.let{index->
+                dialog.dismiss();chooseWidgetWidth(providers[index])
+            }
+        }
+        dialog.show()
+    }
+    private fun chooseWidgetWidth(selected:android.appwidget.AppWidgetProviderInfo){
+        val widths=arrayOf(getString(R.string.widget_full_width),getString(R.string.widget_half_width))
+        AlertDialog.Builder(this).setTitle(R.string.widget_width).setItems(widths) widthChoice@{_,choice->
+            if(workspace.locked)return@widthChoice
+            val info=widgetShelf.currentProvider(selected.provider)
+            if(info==null){documentMessage(R.string.widget_provider_changed);return@widthChoice}
+            val half=choice==1
+            val proposed=widgetTile(WidgetRecord(-1,160,half),info,cellDp())
+            if(!widgetFits(widgetShelf.records(),proposed)){documentMessage(R.string.widget_no_space);return@widthChoice}
+            runCatching{widgetShelf.begin(info,half);advanceWidget()}.onFailure{
+                widgetShelf.cancelPending();documentMessage(R.string.widget_failed)
+            }
         }.setNegativeButton(android.R.string.cancel,null).show()
     }
     private fun editWidgetDialog(id:Int){
@@ -2422,7 +2456,9 @@ class HomeActivity : Activity() {
     private fun widgetResult(requestCode:Int,resultCode:Int,data:Intent?){
         if(!widgetShelf.matchesRequest(requestCode))return
         val id=data?.getIntExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID,widgetShelf.pendingId()) ?: widgetShelf.pendingId()
-        if(loadFailed||resultCode!=RESULT_OK||id!=widgetShelf.pendingId()||workspace.locked||widgetShelf.pendingInfo()==null){
+        // A delayed result for another binding must not cancel the current request.
+        if(!WidgetProviderSearch.matchesPendingResult(widgetShelf.pendingId(),id))return
+        if(loadFailed||resultCode!=RESULT_OK||workspace.locked||widgetShelf.pendingInfo()==null){
             widgetShelf.cancelPending();return
         }
         runCatching{
@@ -3812,7 +3848,7 @@ class HomeActivity : Activity() {
             "aliases"->{render();editAliases(e);return}
             "icon"->{render();editAppIcon(e);return}
             "info"->{render();catalog[e.id]?.firstOrNull()?.let{runCatching{launcher.startAppDetailsActivity(it.componentName,it.user,null,null)}};return}
-            "activity"->{render();catalog[e.id]?.getOrNull(target.activity)?.let(::start);return}
+            "activity"->{render();val info=catalog[e.id]?.getOrNull(target.activity);if(info!=null)start(info,e.id) else documentMessage(R.string.profile_unavailable);return}
             "remove"->{
                 if(e.kind==Kind.FOLDER)ok=mutate{workspace.deleteFolder(e.id)}
                 else if(e.kind==Kind.WEB||e.kind==Kind.PINNED)ok=mutate{workspace.deleteShortcut(e.id)}

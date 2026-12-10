@@ -85,6 +85,13 @@ class WidgetGridHostTest{
             assertTrue(state.update(WidgetRecord(id,96,true)))
             val home=inst.startActivitySync(Intent(ctx,HomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as HomeActivity
             activity=home
+            inst.runOnMainSync{
+                val shelf=WidgetShelf(home)
+                val providers=shelf.providers()
+                assertEquals(providers.size,providers.map{it.provider}.toSet().size)
+                assertEquals(component,shelf.currentProvider(component)?.provider)
+                assertNull(shelf.currentProvider(ComponentName("dp.missing","dp.missing.Widget")))
+            }
             await("Real bound widget appears in shelf"){
                 val view=find(home.window.decorView)
                 view!=null&&view.isShown&&view.width>0&&view.height>0&&view.parent !is GridLayout

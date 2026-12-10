@@ -1,5 +1,10 @@
 # DP Launcher changelog
 
+## 0.1.5-dev.75 (versionCode 75)
+
+- Fix alternate activity launch compilation and enforce the exact-profile launch check for explicit component selection.
+- Searchable widget picker with stable provider identities, duplicate-label disambiguation, result count and compact sizing. Revalidate providers and host-owned pending IDs; ignore stale results for another binding. Dev.74 CI failed; dev.75 is not published.
+
 ## 0.1.5-dev.74 (versionCode 74)
 
 - Profile scan diagnostics and manual rescan. Preserve personal catalog cache on incomplete scans and hide inaccessible secondary profiles without removing saved placement.
