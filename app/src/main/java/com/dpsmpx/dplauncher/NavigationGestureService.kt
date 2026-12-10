@@ -52,6 +52,7 @@ import com.dpsmpx.dplauncher.core.NavEdge
 import com.dpsmpx.dplauncher.core.NavGesture
 import com.dpsmpx.dplauncher.core.NavigationProfile
 import com.dpsmpx.dplauncher.core.NavigationAvailability
+import com.dpsmpx.dplauncher.core.NavigationScreenPolicy
 import com.dpsmpx.dplauncher.core.NavigationTuning
 import com.dpsmpx.dplauncher.core.BottomMode
 import com.dpsmpx.dplauncher.core.SideMode
@@ -90,6 +91,30 @@ class NavigationGestureService:AccessibilityService(){
     private val touchOwnership=GestureOwnership<View>()
     private var displayRegistered=false
     private var screenAllowed=false
+    private var lastScreenReady:Boolean?=null
+    private fun ownsService()=owner===this&&connected
+    private fun interactive()=runCatching{power.isInteractive}.getOrDefault(false)
+    private fun unlocked()=runCatching{!keyguard.isKeyguardLocked}.getOrDefault(false)
+    private fun displayOn()=runCatching{
+        displayManager.getDisplay(Display.DEFAULT_DISPLAY)?.state==Display.STATE_ON
+    }.getOrDefault(false)
+    private fun shouldObserveScreen()=NavigationScreenPolicy.observe(ownsService(),NavigationPrefs.enabled(this),
+        NavigationPrefs.profile(this).edges().isNotEmpty(),screenAllowed,interactive())
+    private val screenObserver=object:Runnable{
+        override fun run(){
+            if(!shouldObserveScreen())return
+            // Keyguard may settle without another display or USER_PRESENT event.
+            // No app/IME window contents or input are queried.
+            if(screenReady()!=lastScreenReady){
+                refresh()
+                NavigationPrefs.refreshTile(this@NavigationGestureService)
+            }else scheduleScreenObservation()
+        }
+    }
+    private fun scheduleScreenObservation(){
+        handler.removeCallbacks(screenObserver)
+        if(shouldObserveScreen())handler.postDelayed(screenObserver,750)
+    }
     private val accessibility by lazy{getSystemService(AccessibilityManager::class.java)}
     private var explorationRegistered=false
     private val displayManager by lazy{getSystemService(DisplayManager::class.java)}
@@ -199,16 +224,21 @@ class NavigationGestureService:AccessibilityService(){
     }
     private var applied:Geometry?=null
     private val displayListener=object:DisplayManager.DisplayListener{
-        override fun onDisplayAdded(displayId:Int){}
-        override fun onDisplayRemoved(displayId:Int){if(displayId==Display.DEFAULT_DISPLAY)removeStrips()}
-        override fun onDisplayChanged(displayId:Int){if(displayId==Display.DEFAULT_DISPLAY)refreshAfterGeometryChange()}
+        override fun onDisplayAdded(displayId:Int){if(displayId==Display.DEFAULT_DISPLAY&&ownsService())refreshAfterGeometryChange()}
+        override fun onDisplayRemoved(displayId:Int){
+            if(displayId==Display.DEFAULT_DISPLAY&&ownsService()){
+                lastScreenReady=false;removeStrips();scheduleScreenObservation();NavigationPrefs.refreshTile(this@NavigationGestureService)
+            }
+        }
+        override fun onDisplayChanged(displayId:Int){if(displayId==Display.DEFAULT_DISPLAY&&ownsService())refreshAfterGeometryChange()}
     }
-    private val retry=Runnable{refresh();NavigationPrefs.refreshTile(this)}
+    private val retry=Runnable{if(ownsService()){refresh();NavigationPrefs.refreshTile(this)}}
     private val explorationListener=AccessibilityManager.TouchExplorationStateChangeListener{
         // Never intercept TalkBack exploration or replay touches while it is active.
         if(owner===this&&connected){updateTapEvents();refresh();NavigationPrefs.refreshTile(this)}
     }
     private val listener=SharedPreferences.OnSharedPreferenceChangeListener{_,key->
+        if(!ownsService())return@OnSharedPreferenceChangeListener
         // Haptic and unrelated preferences must not cancel an ongoing swipe.
         if(key==null||key in setOf("enabled","leftAction","rightAction","bottomMode","edgeDp","rightEdgeDp","leftHeight","rightHeight","thresholdDp","rightDistance","homeHeight","homeDistance","recentsHeight","recentsDistance","carouselHeight","carouselDistance","holdMs","carouselEnabled"))refresh()
         if(key=="tapThrough"&&replaying)finishReplay(replayToken)
@@ -219,9 +249,13 @@ class NavigationGestureService:AccessibilityService(){
     }
     private val screen=object:BroadcastReceiver(){
         override fun onReceive(context:Context?,intent:Intent?){
+            if(!ownsService())return
             handler.removeCallbacks(retry)
             when(intent?.action){
-                Intent.ACTION_SCREEN_OFF->{screenAllowed=false;removeStrips()}
+                Intent.ACTION_SCREEN_OFF->{
+                    screenAllowed=false;lastScreenReady=false
+                    handler.removeCallbacks(screenObserver);removeStrips()
+                }
                 Intent.ACTION_SCREEN_ON,Intent.ACTION_USER_PRESENT->{
                     screenAllowed=true;refresh()
                     // Screen and keyguard state may settle just after the broadcast.
@@ -233,10 +267,12 @@ class NavigationGestureService:AccessibilityService(){
     }
     override fun onServiceConnected(){
         super.onServiceConnected()
+        owner?.takeIf{it!==this}?.cleanup()
         owner=this
         lastAction=null;lastActionAccepted=false
         connected=true
-        screenAllowed=power.isInteractive
+        lastScreenReady=null
+        screenAllowed=interactive()
         if(!registered){
             config.registerOnSharedPreferenceChangeListener(listener)
             val filter=IntentFilter().apply{
@@ -263,13 +299,14 @@ class NavigationGestureService:AccessibilityService(){
         if(info.eventTypes!=wanted){info.eventTypes=wanted;setServiceInfo(info)}
     }
     override fun onAccessibilityEvent(event:AccessibilityEvent?){
-        if(event?.eventType==AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED)windowEpoch++
+        if(ownsService()&&event?.eventType==AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED)windowEpoch++
     }
     override fun onInterrupt(){
         // Android asks to interrupt feedback, not to permanently disable navigation.
-        refresh(force=true)
+        if(ownsService())refresh(force=true)
     }
     private fun refreshAfterGeometryChange(){
+        if(!ownsService())return
         refresh()
         handler.removeCallbacks(retry)
         handler.postDelayed(retry,300)
@@ -278,8 +315,9 @@ class NavigationGestureService:AccessibilityService(){
     override fun onUnbind(intent:Intent?):Boolean{cleanup();return super.onUnbind(intent)}
     override fun onDestroy(){cleanup();recentWorker.shutdownNow();super.onDestroy()}
     private fun cleanup(){
-        screenAllowed=false
+        screenAllowed=false;lastScreenReady=null
         handler.removeCallbacks(retry)
+        handler.removeCallbacks(screenObserver)
         if(explorationRegistered){accessibility.removeTouchExplorationStateChangeListener(explorationListener);explorationRegistered=false}
         if(displayRegistered){displayManager.unregisterDisplayListener(displayListener);displayRegistered=false}
         if(registered){
@@ -300,7 +338,12 @@ class NavigationGestureService:AccessibilityService(){
         if(owner===this){attachedZoneCount=0;zoneBounds=emptyMap()}
         for(view in old)runCatching{wm.removeViewImmediate(view)}
     }
-    private fun screenReady()=screenAllowed&&power.isInteractive&&!keyguard.isKeyguardLocked
+    private fun screenReady()=NavigationScreenPolicy.ready(screenAllowed,interactive(),unlocked(),displayOn())
+    private fun screenBounds(view:View):Rect?{
+        if(!view.isAttachedToWindow||view.width<=0||view.height<=0)return null
+        val xy=IntArray(2);view.getLocationOnScreen(xy)
+        return Rect(xy[0],xy[1],xy[0]+view.width,xy[1]+view.height)
+    }
     private fun usable()=NavigationAvailability.canAttach(owner===this&&connected,NavigationPrefs.enabled(this),
         NavigationPrefs.profile(this).edges().isNotEmpty(),accessibility.isTouchExplorationEnabled,screenReady())
     private fun readiness()=NavigationAvailability.resolve(owner===this&&connected,NavigationPrefs.enabled(this),
@@ -324,6 +367,7 @@ class NavigationGestureService:AccessibilityService(){
     private fun relayTap(source:View,px:Float,py:Float,epoch:Long){
         if(replaying||!usable()||!tapEnabled()||touchOwnership.busy||source !in strips.values||epoch!=windowEpoch){replayStatus="initial guard";return}
         val g=applied ?: return
+        val initialBounds=screenBounds(source) ?: return
         if(!px.isFinite()||!py.isFinite()||px<0||py<0||px>=g.width||py>=g.height)return
         val token=++replayToken
         replaying=true;replayStatus="preparing"
@@ -342,6 +386,7 @@ class NavigationGestureService:AccessibilityService(){
         source.postOnAnimation{handler.postDelayed(replay@{
             if(token!=replayToken||!replaying)return@replay
             if(!usable()||!tapEnabled()||epoch!=windowEpoch||applied!=g||geometry()!=g||
+                screenBounds(source)!=initialBounds||source !in strips.values||
                 SystemClock.uptimeMillis()-start>250||touchOwnership.busy){
                 replayStatus=if(epoch!=windowEpoch)"window changed" else "dispatch guard"
                 finishReplay(token);return@replay
@@ -372,6 +417,9 @@ class NavigationGestureService:AccessibilityService(){
             area("home"),area("recents"),area("carousel"),NavigationTuning.hold(config.getInt("holdMs",300)),config.getBoolean("carouselEnabled",false),NavigationPrefs.profile(this))
     }
     private fun refresh(force:Boolean=false){
+        if(!ownsService())return
+        lastScreenReady=screenReady()
+        scheduleScreenObservation()
         if(!usable()){removeStrips();return}
         val next=geometry() ?: run{removeStrips();return}
         // Keep a live gesture when notifications/config callbacks leave geometry unchanged.
@@ -407,13 +455,7 @@ class NavigationGestureService:AccessibilityService(){
         val previousCount=attachedZoneCount
         attachedZoneCount=strips.values.count{it.isAttachedToWindow}
         // Screen coordinates describe only our own overlay windows, never other applications.
-        zoneBounds=strips.mapNotNull{(edge,view)->
-            if(!view.isAttachedToWindow||view.width<=0||view.height<=0)null
-            else{
-                val xy=IntArray(2);view.getLocationOnScreen(xy)
-                edge to Rect(xy[0],xy[1],xy[0]+view.width,xy[1]+view.height)
-            }
-        }.toMap()
+        zoneBounds=strips.mapNotNull{(edge,view)->screenBounds(view)?.let{edge to it}}.toMap()
         if(previousCount!=attachedZoneCount)NavigationPrefs.refreshTile(this)
     }
     private fun addStrip(edge:NavEdge,width:Int,height:Int,gravity:Int,geometry:Geometry){
@@ -437,6 +479,8 @@ class NavigationGestureService:AccessibilityService(){
         var pointer=-1
         val tap=EdgeTap(ViewConfiguration.get(this).scaledTouchSlop.toFloat().coerceAtLeast(1f))
         var tapEpoch=0L
+        var touchBounds:Rect?=null
+        fun sameTouchBounds()=touchBounds!=null&&screenBounds(view)==touchBounds
         val density=geometry.density
         fun feedback(state:BottomFeedback){
             if(state.phase==BottomPhase.CAROUSEL&&!cardsRequested){
@@ -446,7 +490,7 @@ class NavigationGestureService:AccessibilityService(){
             }
             showBottom(geometry.profile.feedback(state),config.getBoolean("feedback",true))
         }
-        fun clearLocal(){pointer=-1;tap.cancel();gesture.cancel();bottom.cancel()}
+        fun clearLocal(){pointer=-1;touchBounds=null;tap.cancel();gesture.cancel();bottom.cancel()}
         fun finishStream(){
             if(touchOwnership.owns(view))stopFeedback()
             clearLocal();touchOwnership.end(view)
@@ -475,6 +519,13 @@ class NavigationGestureService:AccessibilityService(){
                 finishStream();return@setOnTouchListener true
             }
             if(replaying){finishStream();finishReplay(replayToken);return@setOnTouchListener true}
+            // IME/rotation/insets can reposition a strip without changing display dimensions.
+            // Never interpret coordinates from two different window positions as one gesture.
+            if(pointer>=0&&event.actionMasked!=MotionEvent.ACTION_DOWN&&!sameTouchBounds()){
+                invalidateStream()
+                if(event.actionMasked==MotionEvent.ACTION_UP||event.actionMasked==MotionEvent.ACTION_CANCEL)finishStream()
+                return@setOnTouchListener true
+            }
             val x=event.rawX/density;val y=event.rawY/density
             val now=SystemClock.uptimeMillis()
             if(event.actionMasked==MotionEvent.ACTION_DOWN){touchDownSequence++;lastTouchEdge=edge}
@@ -484,6 +535,8 @@ class NavigationGestureService:AccessibilityService(){
                     clearLocal()
                     if(!touchOwnership.begin(v)){stopFeedback();return@setOnTouchListener true}
                     stopFeedback();pointer=event.getPointerId(0)
+                    touchBounds=screenBounds(v)
+                    if(touchBounds==null){invalidateStream();return@setOnTouchListener true}
                     tapEpoch=windowEpoch;tap.down(event.rawX,event.rawY,event.eventTime)
                     if(edge==NavEdge.BOTTOM){
                         fun inArea(a:Area)=event.y>=v.height-dp(a.height)
@@ -491,7 +544,9 @@ class NavigationGestureService:AccessibilityService(){
                         bottom.down(x,y,now,geometry.profile.bottomZones(inArea(geometry.home),inArea(geometry.recents),canCarousel))
                         val tick=object:Runnable{
                             override fun run(){
-                                if(pointer<0||strips[edge]!==v||!usable()||!touchOwnership.owns(v)){clearLocal();return}
+                                if(pointer<0||strips[edge]!==v||!usable()||!touchOwnership.owns(v)||!sameTouchBounds()){
+                                    invalidateStream();return
+                                }
                                 feedback(bottom.tick(SystemClock.uptimeMillis()))
                                 handler.postDelayed(this,60)
                             }
@@ -564,7 +619,10 @@ class NavigationGestureService:AccessibilityService(){
             override fun onViewAttachedToWindow(v:View){updateAttachedCount()}
             override fun onViewDetachedFromWindow(v:View){finishStream();updateAttachedCount()}
         })
-        view.addOnLayoutChangeListener{_,_,_,_,_,_,_,_,_->updateAttachedCount()}
+        view.addOnLayoutChangeListener{_,_,_,_,_,_,_,_,_->
+            if(pointer>=0&&!sameTouchBounds())invalidateStream()
+            updateAttachedCount()
+        }
         strips[edge]=view
         wm.addView(view,params)
     }

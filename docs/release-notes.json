@@ -248,5 +248,15 @@
     "ru": [
       "Попытки привязки виджетов используют сохраняемые уникальные коды результатов для изоляции запоздалых ответов; усилена валидация и добавлены тесты."
     ]
+  },
+  {
+    "code": 79,
+    "version": "0.1.5-dev.79",
+    "en": [
+      "Safer screen-lock and wake transitions, cancellation when gesture windows move, and lifecycle-safe deferred search submission."
+    ],
+    "ru": [
+      "Безопасная блокировка и пробуждение экрана, отмена жестов при смещении зон и отложенного поиска при паузе Activity."
+    ]
   }
 ]

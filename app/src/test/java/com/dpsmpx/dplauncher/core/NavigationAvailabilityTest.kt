@@ -17,6 +17,27 @@ class NavigationAvailabilityTest{
             if(connected&&requested&&zones&&exploration)assertEquals(NavigationAvailability.TOUCH_EXPLORATION,state)
         }
     }
+    @Test fun screenRequiresAllFourIndependentSignals(){
+        for(signal in listOf(false,true))for(interactive in listOf(false,true))
+        for(unlocked in listOf(false,true))for(displayOn in listOf(false,true)){
+            assertEquals(signal&&interactive&&unlocked&&displayOn,
+                NavigationScreenPolicy.ready(signal,interactive,unlocked,displayOn))
+        }
+    }
+    @Test fun observationIsLimitedToEnabledInteractiveSessions(){
+        for(connected in listOf(false,true))for(requested in listOf(false,true))
+        for(zones in listOf(false,true))for(signal in listOf(false,true))for(interactive in listOf(false,true)){
+            assertEquals(connected&&requested&&zones&&signal&&interactive,
+                NavigationScreenPolicy.observe(connected,requested,zones,signal,interactive))
+        }
+    }
+    @Test fun wakeBeforeKeyguardDismissalIsNotReady(){
+        assertFalse(NavigationScreenPolicy.ready(false,false,false,false))
+        assertFalse(NavigationScreenPolicy.ready(true,true,false,true))
+        assertFalse(NavigationScreenPolicy.ready(true,true,true,false))
+        assertTrue(NavigationScreenPolicy.ready(true,true,true,true))
+        assertFalse(NavigationScreenPolicy.ready(false,true,true,true))
+    }
     @Test fun explorationSuspendsAndResumesWithoutChangingUserIntent(){
         fun state(exploration:Boolean,screen:Boolean,attached:Boolean,requested:Boolean=true)=
             NavigationAvailability.resolve(true,requested,true,exploration,screen,attached)

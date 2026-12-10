@@ -636,6 +636,28 @@ class NavigationServiceTest{
                     NavigationGestureService.zoneBounds.size==3
             }
             screenCycleStarted=false
+            inst.runOnMainSync{
+                assertTrue("Temporary lock must preserve user preference",NavigationPrefs.enabled(context))
+                assertFalse("No tap replay may survive screen off",NavigationGestureService.replayInProgress())
+            }
+            // A second cycle with user navigation paused must not re-enable overlays on wake.
+            setEnabled(false)
+            screenCycleStarted=true
+            shell("input keyevent KEYCODE_SLEEP")
+            waitFor("Paused service must remain detached during sleep"){
+                !power.isInteractive&&NavigationGestureService.connected&&
+                    NavigationGestureService.attachedZoneCount==0&&!NavigationPrefs.enabled(context)
+            }
+            wakeAndDismiss()
+            waitFor("Wake must preserve explicit pause"){
+                NavigationGestureService.availability()==NavigationAvailability.PAUSED&&
+                    NavigationGestureService.attachedZoneCount==0&&!NavigationGestureService.active&&!NavigationPrefs.enabled(context)
+            }
+            screenCycleStarted=false
+            setEnabled(true)
+            waitFor("Explicit resume restores all configured zones"){
+                NavigationGestureService.active&&NavigationGestureService.currentZoneBounds().size==3
+            }
             launchProbe()
             swipe(NavEdge.RIGHT)
             waitFor("Back must still work after Quick Settings and screen cycle"){NavigationProbeActivity.instance==null}

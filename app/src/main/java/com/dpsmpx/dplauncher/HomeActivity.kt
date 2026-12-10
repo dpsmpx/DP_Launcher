@@ -427,7 +427,7 @@ class HomeActivity : Activity() {
         super.onNewIntent(intent)
         if(!loadFailed){finishGesture();returnHome();receivePin(intent)}
     }
-    override fun onPause(){ updateResumed=false;cancelContactSearch();closeInlineEditor(false);clearGesture(); super.onPause() }
+    override fun onPause(){ updateResumed=false;searchCancelSubmission?.invoke();cancelContactSearch();closeInlineEditor(false);clearGesture(); super.onPause() }
     // ConstantState cache is expendable; attached ImageViews retain their own drawables.
     // UI_HIDDEN alone is not memory pressure and should not penalize ordinary HOME return.
     private fun releaseSearchIndex(){

@@ -19,3 +19,13 @@ internal enum class NavigationAvailability{
             resolve(connected,requested,hasZones,touchExploration,screenAllowed,false)==WAITING
     }
 }
+
+/** No overlays during screen-off, keyguard, doze, missing display or an uncertain query.
+ * Observe only an interactive, user-enabled session with configured zones.
+ */
+internal object NavigationScreenPolicy{
+    fun ready(screenSignal:Boolean,interactive:Boolean,unlocked:Boolean,displayOn:Boolean)=
+        screenSignal&&interactive&&unlocked&&displayOn
+    fun observe(connected:Boolean,requested:Boolean,hasZones:Boolean,screenSignal:Boolean,interactive:Boolean)=
+        connected&&requested&&hasZones&&screenSignal&&interactive
+}

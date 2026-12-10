@@ -481,7 +481,7 @@
     <string name="nav_action_not_observed">Последнее системное действие: не зафиксировано.</string>
     <string name="nav_action_accepted">Последнее системное действие: %1$s — принято Android.</string>
     <string name="nav_action_rejected">Последнее системное действие: %1$s — отклонено Android.</string>
-    <string name="nav_exploration_help">При сенсорном исследовании Android (например, TalkBack) DP освобождает все жестовые зоны. Положение переключателя сохраняется.</string>
+    <string name="nav_exploration_help">При сенсорном исследовании Android (например, TalkBack), выключенном, заблокированном или недоступном экране DP освобождает все жестовые зоны. Положение переключателя сохраняется.</string>
     <string name="nav_status_exploration">Навигация временно приостановлена: активно сенсорное исследование Android.</string>
     <string name="nav_status_locked">Навигация временно приостановлена: экран выключен или заблокирован.</string>
     <string name="nav_tap_status_exploration">Пропуск нажатий: пауза при сенсорном исследовании.</string>

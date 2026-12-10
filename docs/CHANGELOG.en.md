@@ -1,5 +1,10 @@
 # DP Launcher changelog
 
+## 0.1.5-dev.79 (versionCode 79)
+
+- Guard navigation overlays with interactive, unlocked and default-display ON state; recover from delayed unlock without changing user intent. Observe only enabled interactive sessions and ignore stale service callbacks.
+- Cancel gestures and tap replay when their overlay moves; cancel deferred search submission on Activity pause. JVM and device regressions. Dev.78 CI passed; dev.79 is not published.
+
 ## 0.1.5-dev.78 (versionCode 78)
 
 - Persist a unique bind/configure result-code pair per widget attempt; reject stale stages, malformed explicit IDs and damaged request metadata. Add JVM and Android state regressions. Dev.77 CI and device QA passed; dev.78 is not published.
