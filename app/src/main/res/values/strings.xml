@@ -506,4 +506,14 @@
     <string name="widget_search">Search widgets</string>
     <string name="widget_search_count">%1$d of %2$d providers</string>
     <string name="widget_provider_changed">The widget provider is no longer available. Open the picker again.</string>
+    <string name="widget_health_title">Widget status</string>
+    <string name="widget_health_ready">Binding available</string>
+    <string name="widget_health_host_unavailable">Widget host unavailable</string>
+    <string name="widget_health_not_owned">Binding ID no longer belongs to this host</string>
+    <string name="widget_health_provider_unavailable">Provider unavailable</string>
+    <string name="widget_health_count">%1$d of %2$d bindings available</string>
+    <string name="widget_health_listening">Widget host listening</string>
+    <string name="widget_health_not_listening">Widget host not listening</string>
+    <string name="widget_health_entry">%1$s · ID %2$d\n%3$s</string>
+    <string name="widget_health_refresh">Check again</string>
 </resources>

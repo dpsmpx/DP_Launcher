@@ -13,6 +13,11 @@ import android.os.Bundle
 import android.os.Process
 import android.view.View
 import com.dpsmpx.dplauncher.core.WidgetRecord
+import com.dpsmpx.dplauncher.core.WidgetBindingHealth
+import com.dpsmpx.dplauncher.core.WidgetSizeDp
+import com.dpsmpx.dplauncher.core.WidgetSizeDelivery
+import android.os.Build
+import android.util.SizeF
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -157,6 +162,7 @@ internal class WidgetShelf(private val activity:Activity){
         if(hasPending()&&(pendingId()<=0||savedPendingId!=pendingId()))cancelPending()
     }
     fun start(){if(!listening&&hasWork())runCatching{host.startListening();listening=true}}
+    fun isListening()=listening
     fun stop(){if(listening){runCatching{host.stopListening()};listening=false}}
     fun providers():List<AppWidgetProviderInfo> = runCatching{
         manager.getInstalledProvidersForProfile(Process.myUserHandle())
@@ -170,7 +176,20 @@ internal class WidgetShelf(private val activity:Activity){
         if(id<=0)return null
         return runCatching{manager.getAppWidgetInfo(id)?.takeIf{it.profile==Process.myUserHandle()&&it.widgetCategory and AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN!=0}}.getOrNull()
     }
-    fun info(id:Int)=localInfo(id).takeIf{records().any{record->record.id==id}}
+    data class Binding(val record:WidgetRecord,val health:WidgetBindingHealth,val info:AppWidgetProviderInfo?)
+    fun bindings():List<Binding>{
+        val records=records()
+        if(records.isEmpty())return emptyList()
+        val owned=ownedIds()
+        return records.map{record->
+            val info=if(owned!=null&&record.id in owned)localInfo(record.id) else null
+            Binding(record,WidgetBindingHealth.resolve(record.id,owned,info!=null),info)
+        }
+    }
+    fun info(id:Int):AppWidgetProviderInfo?{
+        if(records().none{it.id==id}||id !in (ownedIds() ?: return null))return null
+        return localInfo(id)
+    }
     fun pendingInfo():AppWidgetProviderInfo?{
         val id=pendingId()
         if(id<=0||id !in (ownedIds() ?: return null))return null
@@ -231,21 +250,25 @@ internal class WidgetShelf(private val activity:Activity){
         val info=info(id) ?: return null
         return runCatching{
             val view=host.createView(activity,id,info)
-            var sentSize:Pair<Int,Int>?=null
-            view.addOnLayoutChangeListener{_,left,top,right,bottom,_,_,_,_->
-                val w=right-left;val h=bottom-top
-                if(w>0&&h>0){
-                    val density=activity.resources.displayMetrics.density
-                    val width=(w/density).toInt().coerceAtLeast(1)
-                    val height=(h/density).toInt().coerceAtLeast(1)
-                    val size=width to height
-                    if(size!=sentSize){
-                        @Suppress("DEPRECATION")
-                        runCatching{view.updateAppWidgetSize(options(),width,height,width,height)}
-                            .onSuccess{sentSize=size}
-                    }
-                }
+            val delivery=WidgetSizeDelivery()
+            fun publishSize(w:Int,h:Int){
+                if(!view.isAttachedToWindow)return
+                val size=WidgetSizeDp.fromPixels(w,h,view.resources.displayMetrics.density) ?: return
+                if(!delivery.needs(size))return
+                val modern=Build.VERSION.SDK_INT>=31&&runCatching{
+                    view.updateAppWidgetSize(options(),listOf(SizeF(size.width.toFloat(),size.height.toFloat())))
+                }.isSuccess
+                @Suppress("DEPRECATION")
+                val accepted=modern||runCatching{
+                    view.updateAppWidgetSize(options(),size.width,size.height,size.width,size.height)
+                }.isSuccess
+                if(accepted)delivery.delivered(size)
             }
+            view.addOnLayoutChangeListener{_,left,top,right,bottom,_,_,_,_->publishSize(right-left,bottom-top)}
+            view.addOnAttachStateChangeListener(object:View.OnAttachStateChangeListener{
+                override fun onViewAttachedToWindow(v:View){publishSize(v.width,v.height)}
+                override fun onViewDetachedFromWindow(v:View){}
+            })
             view
         }.getOrNull()
     }

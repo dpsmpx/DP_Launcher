@@ -184,8 +184,10 @@ class HomeActivity : Activity() {
         val budget=minOf(h/2,h-requiredRows*dp(cell))
         return WidgetShelfLayout.plan(w,budget,dp(96),dp(320),tiles)
     }
-    private fun widgetTiles(records:List<WidgetRecord>,cell:Int)=records.mapNotNull{record->
-        widgetShelf.info(record.id)?.let{widgetTile(record,it,cell)}
+    private fun widgetTiles(records:List<WidgetRecord>,cell:Int):List<WidgetTile>{
+        if(records.isEmpty())return emptyList()
+        val info=widgetShelf.bindings().associate{it.record.id to it.info}
+        return records.mapNotNull{record->info[record.id]?.let{widgetTile(record,it,cell)}}
     }
     private fun widgetDesktop(w:Int,h:Int,cell:Int,tiles:List<WidgetTile>):WidgetDesktopLayout{
         val size=dp(cell)
@@ -397,6 +399,7 @@ class HomeActivity : Activity() {
     override fun onStart(){super.onStart();activityStarted=true;if(!loadFailed&&widgetShelf.hasWork())widgetShelf.start()}
     override fun onStop(){activityStarted=false;widgetShelf.stop();super.onStop()}
     override fun onResume(){ super.onResume();updateResumed=true; pinnedIconCache.evictAll(); if(!loadFailed && ::workspace.isInitialized){
+        if(activityStarted&&widgetShelf.hasWork()&&!widgetShelf.isListening())widgetShelf.start()
         pendingInstall?.let{candidate->
             pendingInstall=null
             if(packageManager.canRequestPackageInstalls())installUpdate(candidate)
@@ -2008,20 +2011,43 @@ class HomeActivity : Activity() {
                 .setNegativeButton(android.R.string.cancel,null).show()
             return
         }
-        val records=widgetShelf.records()
-        val labels=mutableListOf(getString(R.string.widget_add))
-        labels.addAll(records.map{record->
-            val info=widgetShelf.info(record.id)
-            val name=info?.let{widgetShelf.label(it)} ?: getString(R.string.widget_unavailable)
+        val bindings=widgetShelf.bindings()
+        val labels=mutableListOf(getString(R.string.widget_add),getString(R.string.widget_health_title))
+        labels.addAll(bindings.map{binding->
+            val record=binding.record
+            val info=binding.info
+            val name=info?.let{widgetShelf.label(it)} ?: getString(widgetHealthLabel(binding.health))
             val width=getString(if(record.half(orientation()))R.string.widget_half_width else R.string.widget_full_width)
             val placement=if(record.slot(orientation())!=null)" · "+getString(R.string.widget_grid_requested) else ""
             "$name · $width$placement"
         })
         AlertDialog.Builder(this).setTitle(R.string.widgets).setItems(labels.toTypedArray()){_,index->
             if(!workspace.locked){
-                if(index==0)addWidgetDialog() else editWidgetDialog(records[index-1].id)
+                when(index){0->addWidgetDialog();1->widgetHealthDialog();else->bindings.getOrNull(index-2)?.let{editWidgetDialog(it.record.id)}}
             }
         }.setNegativeButton(android.R.string.cancel,null).show()
+    }
+    private fun widgetHealthLabel(health:WidgetBindingHealth)=when(health){
+        WidgetBindingHealth.READY->R.string.widget_health_ready
+        WidgetBindingHealth.HOST_UNAVAILABLE->R.string.widget_health_host_unavailable
+        WidgetBindingHealth.NOT_OWNED->R.string.widget_health_not_owned
+        WidgetBindingHealth.PROVIDER_UNAVAILABLE->R.string.widget_health_provider_unavailable
+    }
+    private fun widgetHealthDialog(){
+        val bindings=widgetShelf.bindings()
+        val message=getString(R.string.widget_health_count,bindings.count{it.health==WidgetBindingHealth.READY},bindings.size)+
+            "\n"+getString(if(widgetShelf.isListening())R.string.widget_health_listening else R.string.widget_health_not_listening)+
+            "\n\n"+bindings.joinToString("\n\n"){binding->
+                val name=binding.info?.let{widgetShelf.label(it)} ?: getString(R.string.widget_unavailable)
+                getString(R.string.widget_health_entry,name,binding.record.id,getString(widgetHealthLabel(binding.health)))
+            }
+        AlertDialog.Builder(this).setTitle(R.string.widget_health_title).setMessage(message)
+            .setPositiveButton(android.R.string.ok,null)
+            .setNeutralButton(R.string.widget_health_refresh){_,_->
+                if(activityStarted&&widgetShelf.hasWork())widgetShelf.start()
+                if(!searching&&!settings&&inlineEditLayer==null&&!tracking&&drag==null&&quickFolder==null)render(preserveGrid=true)
+                widgetHealthDialog()
+            }.show()
     }
     private fun addWidgetDialog(){
         if(widgetShelf.records().size>=WidgetRecord.MAX_COUNT){documentMessage(R.string.widget_limit);return}

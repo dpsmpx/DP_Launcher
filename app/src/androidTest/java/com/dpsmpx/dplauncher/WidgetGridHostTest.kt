@@ -91,6 +91,11 @@ class WidgetGridHostTest{
                 assertEquals(providers.size,providers.map{it.provider}.toSet().size)
                 assertEquals(component,shelf.currentProvider(component)?.provider)
                 assertNull(shelf.currentProvider(ComponentName("dp.missing","dp.missing.Widget")))
+                val binding=shelf.bindings().single()
+                assertEquals(id,binding.record.id)
+                assertEquals(WidgetBindingHealth.READY,binding.health)
+                assertEquals(component,binding.info?.provider)
+                assertNull(shelf.info(-1))
             }
             await("Real bound widget appears in shelf"){
                 val view=find(home.window.decorView)
@@ -113,6 +118,13 @@ class WidgetGridHostTest{
                 val options=manager.getAppWidgetOptions(id)
                 options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)>0&&
                     options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT)>0
+            }
+            if(Build.VERSION.SDK_INT>=31){
+                await("Responsive widget options contain a positive measured size"){
+                    @Suppress("DEPRECATION")
+                    val sizes=manager.getAppWidgetOptions(id).get(AppWidgetManager.OPTION_APPWIDGET_SIZES) as? List<*>
+                    sizes?.filterIsInstance<android.util.SizeF>()?.any{it.width>0f&&it.height>0f}==true
+                }
             }
             // Edit a real host on the actual desktop, not the modal miniature.
             var columns=0

@@ -218,5 +218,15 @@
     "ru": [
       "Поиск виджетов, безопасная привязка и обработка устаревших результатов; исправлена сборка запуска альтернативных компонентов."
     ]
+  },
+  {
+    "code": 76,
+    "version": "0.1.5-dev.76",
+    "en": [
+      "Widget binding diagnostics, active host ownership checks, listening recovery and responsive measured widget sizes on Android 12+."
+    ],
+    "ru": [
+      "Диагностика привязок виджетов, проверка принадлежности хосту, восстановление прослушивания и передача фактических размеров на Android 12+."
+    ]
   }
 ]

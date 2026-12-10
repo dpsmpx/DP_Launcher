@@ -1,5 +1,10 @@
 # DP Launcher changelog
 
+## 0.1.5-dev.76 (versionCode 76)
+
+- Validate active widget ownership, preserve unavailable binding placement and report host/provider/ID health. Batch ownership checks for layout and retry host listening on resume.
+- Send measured responsive widget sizes on Android 12+ with legacy fallback, reject invalid geometry and suppress repeated successful size updates. Add JVM and device tests. Dev.75 CI and Device QA passed; dev.76 is not published.
+
 ## 0.1.5-dev.75 (versionCode 75)
 
 - Fix alternate activity launch compilation and enforce the exact-profile launch check for explicit component selection.

@@ -506,4 +506,14 @@
     <string name="widget_search">Поиск виджетов</string>
     <string name="widget_search_count">%1$d из %2$d провайдеров</string>
     <string name="widget_provider_changed">Провайдер виджета больше недоступен. Откройте список заново.</string>
+    <string name="widget_health_title">Состояние виджетов</string>
+    <string name="widget_health_ready">Привязка доступна</string>
+    <string name="widget_health_host_unavailable">Хост виджетов недоступен</string>
+    <string name="widget_health_not_owned">ID привязки больше не принадлежит хосту</string>
+    <string name="widget_health_provider_unavailable">Провайдер недоступен</string>
+    <string name="widget_health_count">Доступно привязок: %1$d из %2$d</string>
+    <string name="widget_health_listening">Хост принимает обновления</string>
+    <string name="widget_health_not_listening">Хост не принимает обновления</string>
+    <string name="widget_health_entry">%1$s · ID %2$d\n%3$s</string>
+    <string name="widget_health_refresh">Проверить снова</string>
 </resources>
