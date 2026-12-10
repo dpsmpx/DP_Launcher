@@ -21,6 +21,7 @@ import android.view.InputDevice
 import android.view.MotionEvent
 import android.graphics.Rect
 import com.dpsmpx.dplauncher.core.NavEdge
+import com.dpsmpx.dplauncher.core.NavigationAvailability
 import com.dpsmpx.dplauncher.core.NavAction
 import android.content.pm.PackageManager
 import android.view.accessibility.AccessibilityManager
@@ -288,11 +289,11 @@ class NavigationServiceTest{
             // Android may already set this itself when enabling a component.
             if(read("accessibility_enabled")!="1")write("accessibility_enabled","1")
             waitFor("Android must connect the service without active overlays"){
-                NavigationGestureService.connected&&!NavigationGestureService.active&&NavigationGestureService.attachedZoneCount==0
+                NavigationGestureService.availability()==NavigationAvailability.PAUSED&&NavigationGestureService.connected&&!NavigationGestureService.active&&NavigationGestureService.attachedZoneCount==0
             }
             setEnabled(true)
             waitFor("All three real overlay windows must attach"){
-                NavigationGestureService.active&&NavigationGestureService.attachedZoneCount==3
+                NavigationGestureService.availability()==NavigationAvailability.ACTIVE&&NavigationGestureService.active&&NavigationGestureService.attachedZoneCount==3
             }
             // Unrelated changes and haptic feedback must not recreate live windows.
             var generation=0L
@@ -530,7 +531,7 @@ class NavigationServiceTest{
             finishProbe()
             inst.runOnMainSync{prefs.edit().putString("bottomMode","OFF").apply()}
             waitFor("All disabled edges release every window"){
-                NavigationGestureService.connected&&!NavigationGestureService.active&&NavigationGestureService.currentZoneBounds().isEmpty()
+                NavigationGestureService.availability()==NavigationAvailability.NO_ZONES&&NavigationGestureService.connected&&!NavigationGestureService.active&&NavigationGestureService.currentZoneBounds().isEmpty()
             }
             inst.runOnMainSync{prefs.edit().putString("leftAction","BACK").putString("rightAction","BACK").putString("bottomMode","DP").apply()}
             waitFor("Restore default DP profile"){NavigationGestureService.active&&NavigationGestureService.currentZoneBounds().size==3}
@@ -625,7 +626,7 @@ class NavigationServiceTest{
             screenCycleStarted=true
             shell("input keyevent KEYCODE_SLEEP")
             waitFor("Screen off must detach all zones without revoking accessibility"){
-                !power.isInteractive&&NavigationGestureService.connected&&
+                NavigationGestureService.availability()==NavigationAvailability.SCREEN_LOCKED&& !power.isInteractive&&NavigationGestureService.connected&&
                     !NavigationGestureService.active&&NavigationGestureService.attachedZoneCount==0&&
                     NavigationGestureService.zoneBounds.isEmpty()
             }

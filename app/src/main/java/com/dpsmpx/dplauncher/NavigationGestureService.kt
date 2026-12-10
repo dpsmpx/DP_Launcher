@@ -51,6 +51,7 @@ import com.dpsmpx.dplauncher.core.NavAction
 import com.dpsmpx.dplauncher.core.NavEdge
 import com.dpsmpx.dplauncher.core.NavGesture
 import com.dpsmpx.dplauncher.core.NavigationProfile
+import com.dpsmpx.dplauncher.core.NavigationAvailability
 import com.dpsmpx.dplauncher.core.NavigationTuning
 import com.dpsmpx.dplauncher.core.BottomMode
 import com.dpsmpx.dplauncher.core.SideMode
@@ -89,6 +90,8 @@ class NavigationGestureService:AccessibilityService(){
     private val touchOwnership=GestureOwnership<View>()
     private var displayRegistered=false
     private var screenAllowed=false
+    private val accessibility by lazy{getSystemService(AccessibilityManager::class.java)}
+    private var explorationRegistered=false
     private val displayManager by lazy{getSystemService(DisplayManager::class.java)}
     private val handler=Handler(Looper.getMainLooper())
     private data class Area(val height:Int,val distance:Int)
@@ -200,7 +203,11 @@ class NavigationGestureService:AccessibilityService(){
         override fun onDisplayRemoved(displayId:Int){if(displayId==Display.DEFAULT_DISPLAY)removeStrips()}
         override fun onDisplayChanged(displayId:Int){if(displayId==Display.DEFAULT_DISPLAY)refreshAfterGeometryChange()}
     }
-    private val retry=Runnable{refresh()}
+    private val retry=Runnable{refresh();NavigationPrefs.refreshTile(this)}
+    private val explorationListener=AccessibilityManager.TouchExplorationStateChangeListener{
+        // Never intercept TalkBack exploration or replay touches while it is active.
+        if(owner===this&&connected){updateTapEvents();refresh();NavigationPrefs.refreshTile(this)}
+    }
     private val listener=SharedPreferences.OnSharedPreferenceChangeListener{_,key->
         // Haptic and unrelated preferences must not cancel an ongoing swipe.
         if(key==null||key in setOf("enabled","leftAction","rightAction","bottomMode","edgeDp","rightEdgeDp","leftHeight","rightHeight","thresholdDp","rightDistance","homeHeight","homeDistance","recentsHeight","recentsDistance","carouselHeight","carouselDistance","holdMs","carouselEnabled"))refresh()
@@ -221,6 +228,7 @@ class NavigationGestureService:AccessibilityService(){
                     handler.postDelayed(retry,250)
                 }
             }
+            NavigationPrefs.refreshTile(this@NavigationGestureService)
         }
     }
     override fun onServiceConnected(){
@@ -244,13 +252,14 @@ class NavigationGestureService:AccessibilityService(){
             displayManager.registerDisplayListener(displayListener,handler)
             displayRegistered=true
         }
+        if(!explorationRegistered)explorationRegistered=accessibility.addTouchExplorationStateChangeListener(explorationListener)
         updateTapEvents()
         refresh()
         NavigationPrefs.refreshTile(this)
     }
     private fun updateTapEvents(){
         val info=serviceInfo ?: return
-        val wanted=if(config.getBoolean("tapThrough",false))AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED else 0
+        val wanted=if(config.getBoolean("tapThrough",false)&&!accessibility.isTouchExplorationEnabled)AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED else 0
         if(info.eventTypes!=wanted){info.eventTypes=wanted;setServiceInfo(info)}
     }
     override fun onAccessibilityEvent(event:AccessibilityEvent?){
@@ -271,6 +280,7 @@ class NavigationGestureService:AccessibilityService(){
     private fun cleanup(){
         screenAllowed=false
         handler.removeCallbacks(retry)
+        if(explorationRegistered){accessibility.removeTouchExplorationStateChangeListener(explorationListener);explorationRegistered=false}
         if(displayRegistered){displayManager.unregisterDisplayListener(displayListener);displayRegistered=false}
         if(registered){
             config.unregisterOnSharedPreferenceChangeListener(listener)
@@ -290,9 +300,13 @@ class NavigationGestureService:AccessibilityService(){
         if(owner===this){attachedZoneCount=0;zoneBounds=emptyMap()}
         for(view in old)runCatching{wm.removeViewImmediate(view)}
     }
-    private fun usable()=owner===this&&connected&&screenAllowed&&NavigationPrefs.enabled(this)&&power.isInteractive&&!keyguard.isKeyguardLocked
+    private fun screenReady()=screenAllowed&&power.isInteractive&&!keyguard.isKeyguardLocked
+    private fun usable()=NavigationAvailability.canAttach(owner===this&&connected,NavigationPrefs.enabled(this),
+        NavigationPrefs.profile(this).edges().isNotEmpty(),accessibility.isTouchExplorationEnabled,screenReady())
+    private fun readiness()=NavigationAvailability.resolve(owner===this&&connected,NavigationPrefs.enabled(this),
+        NavigationPrefs.profile(this).edges().isNotEmpty(),accessibility.isTouchExplorationEnabled,screenReady(),active)
     private fun tapEnabled()=config.getBoolean("tapThrough",false)&&
-        !getSystemService(AccessibilityManager::class.java).isTouchExplorationEnabled&&
+        !accessibility.isTouchExplorationEnabled&&
         (serviceInfo?.capabilities?.and(android.accessibilityservice.AccessibilityServiceInfo.CAPABILITY_CAN_PERFORM_GESTURES) ?: 0)!=0
     private fun finishReplay(token:Long){
         if(token!=replayToken||!replaying)return
@@ -382,6 +396,7 @@ class NavigationGestureService:AccessibilityService(){
             applied=next
             zoneGeneration++
             updateAttachedCount()
+            NavigationPrefs.refreshTile(this)
         }catch(e:RuntimeException){
             removeStrips()
             android.util.Log.w("DPNavigation","Navigation overlay unavailable",e)
@@ -389,6 +404,7 @@ class NavigationGestureService:AccessibilityService(){
     }
     private fun updateAttachedCount(){
         if(owner!==this)return
+        val previousCount=attachedZoneCount
         attachedZoneCount=strips.values.count{it.isAttachedToWindow}
         // Screen coordinates describe only our own overlay windows, never other applications.
         zoneBounds=strips.mapNotNull{(edge,view)->
@@ -398,6 +414,7 @@ class NavigationGestureService:AccessibilityService(){
                 edge to Rect(xy[0],xy[1],xy[0]+view.width,xy[1]+view.height)
             }
         }.toMap()
+        if(previousCount!=attachedZoneCount)NavigationPrefs.refreshTile(this)
     }
     private fun addStrip(edge:NavEdge,width:Int,height:Int,gravity:Int,geometry:Geometry){
         val view=FrameLayout(this).apply{
@@ -560,7 +577,8 @@ class NavigationGestureService:AccessibilityService(){
         /** Query actual window coordinates, including position-only changes after rotation. Main thread only. */
         internal fun currentGeometryReady():Boolean=owner?.let{it.applied==it.geometry()&&it.applied!=null}==true
         internal fun currentFeedbackText():String?=owner?.feedbackText?.text?.toString()
-        internal fun tapAvailable():Boolean=owner?.tapEnabled()==true
+        internal fun availability():NavigationAvailability=owner?.readiness() ?: NavigationAvailability.DISCONNECTED
+        internal fun tapAvailable():Boolean=owner?.let{it.usable()&&it.tapEnabled()}==true
         internal fun replayInProgress():Boolean=owner?.replaying==true
         internal fun replayDiagnostic():String=owner?.replayStatus ?: "no service"
         internal fun currentIndicatorVisible():Boolean=owner?.bottomIndicator?.visibility==View.VISIBLE
@@ -575,7 +593,7 @@ class NavigationGestureService:AccessibilityService(){
         internal var lastAction:NavAction?=null;private set
         internal var lastActionAccepted=false;private set
         internal var actionSequence=0L;private set
-        val active:Boolean get()=connected&&owner?.let{it.applied?.profile?.edges()?.size?.let{count->count>0&&attachedZoneCount==count}==true}==true
+        val active:Boolean get()=owner?.let{it.usable()&&it.applied?.profile?.edges()?.size?.let{count->count>0&&attachedZoneCount==count}==true}==true
     }
 }
 
@@ -657,6 +675,9 @@ class NavigationGestureTile:TileService(){
             else if(NavigationPrefs.enabled(this))Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
         tile.state=desired
         tile.label=AppLanguage.text(this,R.string.nav_title)
+        if(Build.VERSION.SDK_INT>=29){
+            tile.subtitle=AppLanguage.text(this,NavigationStatusLabels.short(NavigationGestureService.availability()))
+        }
         tile.updateTile()
         if(owner===this){
             publishedState=desired

@@ -481,4 +481,15 @@
     <string name="nav_action_not_observed">Last system action: not observed.</string>
     <string name="nav_action_accepted">Last system action: %1$s — accepted by Android.</string>
     <string name="nav_action_rejected">Last system action: %1$s — rejected by Android.</string>
+    <string name="nav_exploration_help">When Android touch exploration is active (for example with TalkBack), DP releases all gesture zones. Your enable switch is preserved.</string>
+    <string name="nav_status_exploration">Navigation temporarily paused: Android touch exploration is active.</string>
+    <string name="nav_status_locked">Navigation temporarily paused: screen off or locked.</string>
+    <string name="nav_tap_status_exploration">Tap replay: paused during touch exploration.</string>
+    <string name="nav_short_disconnected">Disconnected</string>
+    <string name="nav_short_paused">Paused</string>
+    <string name="nav_short_no_zones">No zones</string>
+    <string name="nav_short_exploration">Touch exploration</string>
+    <string name="nav_short_locked">Screen locked</string>
+    <string name="nav_short_waiting">Not attached</string>
+    <string name="nav_short_active">Active</string>
 </resources>

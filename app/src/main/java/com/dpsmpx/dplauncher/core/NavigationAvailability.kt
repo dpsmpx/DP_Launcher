@@ -1,0 +1,21 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package com.dpsmpx.dplauncher.core
+
+/** User intent remains stored independently of transient system restrictions. */
+internal enum class NavigationAvailability{
+    DISCONNECTED, PAUSED, NO_ZONES, TOUCH_EXPLORATION, SCREEN_LOCKED, WAITING, ACTIVE;
+    companion object{
+        fun resolve(connected:Boolean,requested:Boolean,hasZones:Boolean,touchExploration:Boolean,
+                    screenAllowed:Boolean,attached:Boolean)=when{
+            !connected->DISCONNECTED
+            !requested->PAUSED
+            !hasZones->NO_ZONES
+            touchExploration->TOUCH_EXPLORATION
+            !screenAllowed->SCREEN_LOCKED
+            !attached->WAITING
+            else->ACTIVE
+        }
+        fun canAttach(connected:Boolean,requested:Boolean,hasZones:Boolean,touchExploration:Boolean,screenAllowed:Boolean)=
+            resolve(connected,requested,hasZones,touchExploration,screenAllowed,false)==WAITING
+    }
+}

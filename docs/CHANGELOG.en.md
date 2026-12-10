@@ -1,5 +1,10 @@
 # DP Launcher changelog
 
+## 0.1.5-dev.73 (versionCode 73)
+
+- Suspend all DP edge overlays when Android touch exploration is active; restore only when safe without changing user intent. Cancel pending touch replay and carousel work.
+- Unified availability states, bilingual diagnostics and Quick Settings subtitle on Android 10+. JVM state-matrix tests and device status assertions. Dev.72 CI and Device QA passed; actual TalkBack acceptance remains open.
+
 ## 0.1.5-dev.72 (versionCode 72)
 
 - Query usage history only on carousel entry, once per gesture. Bound event processing, rank by timestamps, skip disabled apps and recheck usage access and the launch intent.

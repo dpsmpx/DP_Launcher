@@ -188,5 +188,15 @@
     "ru": [
       "Карусель загружается только после своего жеста, ограничивает обработку истории, повторно проверяет разрешения и адаптируется к низким горизонтальным окнам."
     ]
+  },
+  {
+    "code": 73,
+    "version": "0.1.5-dev.73",
+    "en": [
+      "Navigation zones automatically pause during Android touch exploration, resume when safe, and expose detailed availability in settings and Quick Settings."
+    ],
+    "ru": [
+      "Жестовые зоны автоматически приостанавливаются при сенсорном исследовании Android, возобновляются при безопасных условиях; подробный статус в настройках и шторке."
+    ]
   }
 ]

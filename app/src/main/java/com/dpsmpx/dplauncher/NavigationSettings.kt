@@ -133,14 +133,9 @@ internal object NavigationSettings{
         bottom.setOnClickListener{chooseBottom()}
         updateMock()
         text(R.string.nav_intro)
-        fun statusId()=when{
-            !NavigationGestureService.connected->R.string.nav_disconnected
-            !NavigationPrefs.enabled(activity)->R.string.nav_status_paused
-            NavigationPrefs.profile(activity).edges().isEmpty()->R.string.nav_status_no_zones
-            NavigationGestureService.active->R.string.nav_active
-            else->R.string.nav_status_waiting
-        }
+        fun statusId()=NavigationStatusLabels.full(NavigationGestureService.availability())
         val status=text(statusId())
+        text(R.string.nav_exploration_help)
         var syncing=false
         val enabled=Switch(activity).apply{
             setText(R.string.nav_enable)
@@ -256,6 +251,7 @@ internal object NavigationSettings{
                 val availability=when{
                     !prefs.getBoolean("tapThrough",false)->R.string.nav_tap_status_off
                     !NavigationGestureService.connected->R.string.nav_tap_status_disconnected
+                    NavigationGestureService.availability()==com.dpsmpx.dplauncher.core.NavigationAvailability.TOUCH_EXPLORATION->R.string.nav_tap_status_exploration
                     !NavigationGestureService.active->R.string.nav_tap_status_paused
                     NavigationGestureService.tapAvailable()->R.string.nav_tap_status_ready
                     else->R.string.nav_tap_status_unavailable
