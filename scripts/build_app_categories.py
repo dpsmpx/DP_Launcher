@@ -7,6 +7,7 @@ Default: fetch public datasets, merge, verify, atomically write SQLite. --foss a
 """
 import argparse, csv, gzip, hashlib, io, json, lzma, os, re, shutil, sqlite3, tarfile, urllib.request, zipfile, time
 from collections import Counter
+from functools import lru_cache
 from pathlib import Path
 
 SEED_URL='https://raw.githubusercontent.com/heysupratim/android-app-categories/master/apps_with_category.txt'
@@ -34,6 +35,13 @@ SOURCES={
 
 def slug(s): return re.sub(r'[^a-z0-9]+','_',str(s or '').strip().lower().replace('&',' and ')).strip('_')
 def category(s):
+    # Store categories are a tiny repeated vocabulary; bound both key length
+    # and cache size so arbitrary upstream strings cannot inflate the cache.
+    if not isinstance(s,str) or len(s)>128:return None
+    return normalized_category(s)
+
+@lru_cache(maxsize=256)
+def normalized_category(s):
     k=slug(s)
     if not k or k in {'unknown','undefined','null','none','uncategorized','n_a','application','applications'}: return None
     k=ALIASES.get(k,k)
@@ -43,7 +51,7 @@ def category(s):
 def schema(db):
     db.executescript('''PRAGMA page_size=4096; PRAGMA journal_mode=DELETE; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON; PRAGMA user_version=1;
 CREATE TABLE sources(source_id INTEGER PRIMARY KEY,name TEXT NOT NULL,license TEXT NOT NULL,url TEXT NOT NULL,notes TEXT NOT NULL,accepted_rows INTEGER NOT NULL DEFAULT 0);
-CREATE TABLE categories(category_id INTEGER PRIMARY KEY,key TEXT NOT NULL UNIQUE,folder_key TEXT NOT NULL,label_en TEXT NOT NULL,label_ru TEXT NOT NULL);
+CREATE TABLE categories(category_id INTEGER PRIMARY KEY,key TEXT NOT NULL UNIQUE CHECK(key<>'unknown'),folder_key TEXT NOT NULL,label_en TEXT NOT NULL,label_ru TEXT NOT NULL);
 CREATE TABLE apps(package_name TEXT PRIMARY KEY COLLATE BINARY,category_id INTEGER NOT NULL REFERENCES categories(category_id),source_id INTEGER NOT NULL REFERENCES sources(source_id)) WITHOUT ROWID;
 CREATE TABLE fine_classes(package_name TEXT PRIMARY KEY COLLATE BINARY REFERENCES apps(package_name),class_name TEXT NOT NULL,source_id INTEGER NOT NULL REFERENCES sources(source_id)) WITHOUT ROWID;
 CREATE TABLE metadata(key TEXT PRIMARY KEY,value TEXT NOT NULL) WITHOUT ROWID;
@@ -53,31 +61,36 @@ CREATE VIEW app_categories AS SELECT a.package_name,c.key AS category,c.folder_k
     db.executemany('INSERT INTO metadata VALUES(?,?)',[('schema','1'),('purpose','Offline Android package-name classification for DP Launcher'),('package_case','case sensitive'),('category_precedence','classified packages only; archive has lowest known-category priority; otherwise higher source_id wins'),('fine_class_policy','AndroCatSet labels independent of broad category; conflicting fine annotations omitted'),('license_policy','Retain source notices. Verify applicable dataset rights before public distribution; AppGoblin attribution required.')])
 
 class Loader:
-    def __init__(self,db): self.db=db; self.ids={}; self.counts=Counter(); self.invalid=Counter(); self.uncategorized=Counter(); self.input_rows=Counter()
+    def __init__(self,db): self.db=db; self.ids={}; self.counts=Counter(); self.invalid=Counter(); self.uncategorized=Counter(); self.input_rows=Counter(); self.inputs={}
     def cid(self,k):
         if k not in self.ids:
             en,ru=LABELS.get(k,(k.replace('_',' ').title(),k.replace('_',' ')))
             folder='games' if k.startswith('game_') else k
             self.ids[k]=self.db.execute('INSERT INTO categories(key,folder_key,label_en,label_ru) VALUES(?,?,?,?)',(k,folder,en,ru)).lastrowid
         return self.ids[k]
-    def add(self,rows,source,min_rows=0):
+    def add(self,rows,source,min_rows=0,min_valid_rows=0,input_name=None):
+        if input_name is not None and input_name in self.inputs:raise ValueError('Duplicate input name: '+input_name)
         buf=[]; fine=[]; count=0; invalid=0; unknown=0; valid=0
         before_ids=self.ids.copy()
         def flush():
+            # Stable order preserves the first row at equal source priority.
+            # Nearby primary keys improve B-tree locality without sorting a full source.
+            buf.sort(key=lambda row:row[0])
             self.db.executemany('INSERT INTO apps VALUES(?,?,?) ON CONFLICT(package_name) DO UPDATE SET category_id=excluded.category_id,source_id=excluded.source_id WHERE (CASE WHEN excluded.source_id=10 THEN 0 ELSE excluded.source_id END)>(CASE WHEN apps.source_id=10 THEN 0 ELSE apps.source_id END)',buf)
             self.db.executemany('INSERT OR IGNORE INTO fine_classes VALUES(?,?,?)',fine)
             buf.clear();fine.clear()
         self.db.execute('SAVEPOINT source_input')
         try:
             for p,c,*rest in rows:
-                p=str(p or '').strip();k=category(c)
-                if not PACKAGE.fullmatch(p) or len(p)>255: invalid+=1;continue
-                valid+=1
+                p=str(p or '').strip()
+                if len(p)>255 or not PACKAGE.fullmatch(p): invalid+=1;continue
+                valid+=1;k=category(c)
                 if not k:unknown+=1;continue
                 buf.append((p,self.cid(k),source)); count+=1
                 if rest and rest[0] and p not in CONFLICT_FINE: fine.append((p,str(rest[0])[:100],source))
                 if len(buf)>=25000:flush()
             if buf:flush()
+            if valid<min_valid_rows:raise ValueError(f'Unexpectedly small input: {valid} valid rows < {min_valid_rows}')
             if count<min_rows:raise ValueError(f'Unexpectedly small index: {count} < {min_rows}')
             self.db.execute('UPDATE sources SET accepted_rows=? WHERE source_id=?',(self.counts[source]+count,source))
             self.db.execute('RELEASE source_input');self.db.commit()
@@ -85,6 +98,7 @@ class Loader:
             self.db.execute('ROLLBACK TO source_input');self.db.execute('RELEASE source_input')
             self.ids=before_ids;raise
         self.counts[source]+=count;self.invalid[source]+=invalid;self.uncategorized[source]+=unknown;self.input_rows[source]+=valid
+        if input_name is not None:self.inputs[input_name]={'source':source,'valid':valid,'classified':count,'unknown':unknown,'invalid':invalid}
         print(f'{SOURCES[source][0]}: {count:,} classified rows; {unknown:,} uncategorized rows skipped; {invalid:,} invalid IDs',flush=True)
         return count
 
@@ -117,16 +131,20 @@ def andro_csv(path):
         for a in csv.DictReader(f):yield a.get('pkgName'),a.get('googlePlayCategoryID'),a.get('classID')
 
 def play_tar(path):
-    with tarfile.open(path,'r:gz') as archive:
+    found=False
+    with tarfile.open(path,'r|gz') as archive:
         for member in archive:
             if member.isfile() and member.name.lower().endswith('.csv'):
+                if found:raise ValueError('Multiple Google Play CSV members')
+                found=True
                 with archive.extractfile(member) as binary,io.TextIOWrapper(binary,encoding='utf-8-sig',newline='') as f:
                     reader=csv.reader(f)
                     first=next(reader,None)
                     if not first:raise ValueError('Empty Google Play CSV')
                     if {'App Id','Category'}.issubset(first):
+                        if first.count('App Id')!=1 or first.count('Category')!=1:raise ValueError('Duplicate Google Play CSV columns')
                         pk,cat=first.index('App Id'),first.index('Category')
-                    elif len(first)==24 and PACKAGE.fullmatch(first[1]) and category(first[2]):
+                    elif len(first)==24 and PACKAGE.fullmatch(first[1]):
                         pk,cat=1,2
                         yield first[pk],first[cat]
                     else:raise ValueError('Unrecognized Google Play CSV schema')
@@ -134,11 +152,14 @@ def play_tar(path):
                     for row in reader:
                         if len(row)!=width:raise ValueError('Inconsistent Google Play CSV width')
                         yield row[pk],row[cat]
+    if not found:raise ValueError('Missing Google Play CSV member')
 
 def appgoblin(path,allow_uncategorized=False):
     opener=lzma.open if path.suffix=='.xz' else gzip.open if path.suffix=='.gz' else open
     with opener(path,'rt',encoding='utf-8-sig',newline='') as f:
-        reader=csv.DictReader(f,delimiter='\t'); fields={slug(k):k for k in reader.fieldnames or []}
+        reader=csv.DictReader(f,delimiter='\t'); names=reader.fieldnames or []
+        fields={slug(k):k for k in names}
+        if len(fields)!=len(names):raise ValueError('Duplicate AppGoblin columns')
         def pick(*names):return next((fields[n] for n in names if n in fields),None)
         pk=pick('store_id','app_id','package_name','packagename');cat=pick('app_category','category','genre');store=pick('store','appstore','platform','app_store')
         if not (pk and store and (cat or allow_uncategorized)):raise ValueError(f'No store/package/category columns in {path.name}: {reader.fieldnames}')
@@ -163,7 +184,7 @@ def fdroid_apps(path):
         info=z.getinfo('index-v1.json')
         if info.file_size>256*1024*1024:raise ValueError('F-Droid index too large')
         with z.open(info) as binary:data=json.load(binary)
-    apps=data.get('apps')
+    apps=data.get('apps') if isinstance(data,dict) else None
     if not isinstance(apps,list):raise ValueError('Unexpected F-Droid index')
     return apps
 def fdroid_category(app):
@@ -191,9 +212,10 @@ def komi_repos(cache):
     repos=set()
     for name in ('trending','new-releases','most-popular'):
         data=json.loads(download(KOMI_BASE+name+'/android.json',cache).read_text(encoding='utf-8'))
-        rows=data.get('repositories')
+        rows=data.get('repositories') if isinstance(data,dict) else None
         if not isinstance(rows,list):raise ValueError('Unexpected Komi catalog')
         for row in rows:
+            if not isinstance(row,dict):continue
             repo=github_repo(row.get('htmlUrl'))
             if repo:repos.add(repo)
     if not repos:raise ValueError('Empty Komi catalog')
@@ -270,7 +292,10 @@ def build(args):
             run('AndroCatSet',lambda:loader.add(andro_csv(download(ANDRO_URL,args.cache_dir)),3))
         if not args.seed_only:
             for i in range(1,4):
-                name=f'Part{i}.csv.tar.gz';run(name,lambda name=name:loader.add(play_tar(download(PLAY_BASE+name,args.cache_dir)),2))
+                name=f'Part{i}.csv.tar.gz'
+                # Independently reject truncated archives inside their transaction.
+                minimum=650000 if i<3 else 600000
+                run(name,lambda name=name,minimum=minimum:loader.add(play_tar(download(PLAY_BASE+name,args.cache_dir)),2,min_rows=minimum-100000,min_valid_rows=minimum,input_name=name))
             # The ID-only dump cannot improve classification; do not download it.
             for sid,name in [(4,'store_apps_metrics.tsv.xz'),(6,'live_store_apps.tsv.xz')]:
                 run(name,lambda sid=sid,name=name:loader.add(appgoblin(download(GOBLIN_BASE+name,args.cache_dir)),sid))
@@ -280,7 +305,7 @@ def build(args):
         if n==0:raise ValueError('No classified apps; refusing empty database')
         db.execute('DELETE FROM sources WHERE accepted_rows=0')
         db.execute('DELETE FROM categories WHERE category_id NOT IN (SELECT category_id FROM apps)')
-        db.executemany('INSERT INTO metadata VALUES(?,?)',[('build_scope','starter only' if args.seed_only else 'merged public snapshots'),('completed_inputs',json.dumps(successes)),('input_warnings',json.dumps(errors)),('unique_packages',str(n)),('unknown_packages','0'),('uncategorized_input_rows',json.dumps(loader.uncategorized,sort_keys=True)),('valid_input_rows',json.dumps(loader.input_rows,sort_keys=True))]);db.commit()
+        db.executemany('INSERT INTO metadata VALUES(?,?)',[('build_scope','starter only' if args.seed_only else 'merged public snapshots'),('completed_inputs',json.dumps(successes)),('input_warnings',json.dumps(errors)),('unique_packages',str(n)),('unknown_packages','0'),('uncategorized_input_rows',json.dumps(loader.uncategorized,sort_keys=True)),('valid_input_rows',json.dumps(loader.input_rows,sort_keys=True)),('input_details',json.dumps(loader.inputs,sort_keys=True)),('invalid_input_rows',json.dumps(loader.invalid,sort_keys=True))]);db.commit()
         if db.execute("SELECT 1 FROM categories WHERE key='unknown'").fetchone():raise ValueError('Unclassified rows in final catalog')
         if db.execute('PRAGMA foreign_key_check').fetchone():raise ValueError('foreign key check failed')
         db.execute('VACUUM'); assert db.execute('PRAGMA integrity_check').fetchone()==('ok',)

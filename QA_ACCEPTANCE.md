@@ -133,3 +133,6 @@ Android CI 48589497222 SUCCESS: Python generator/folder-symbol tests, bilingual 
 
 ## dev.93
 Dev.92 Android CI и Device QA зелёные. Новые проверки: LRU hit/miss/eviction/clear и exception retry, восстановление невалидного файла идентичного размера, повторное открытие без распаковки, сохранение предыдущего файла при неверном SHA и постороннего файла, отсутствие временных остатков, проверка фактического APK (SHA, DEFLATE, version, classified count, metadata, FK). Физические замеры cold/warm и энергопотребление отдельно. Новый результат не подтверждён.
+
+## dev.94
+Dev.93 CI/Device QA SUCCESS. Новые тесты: потоковый headerless неизвестный первый ряд, missing/multiple archive CSV, атомарный rollback при недостаточной полноте partition, duplicate input, stable same-source priority, bounded normalization cache и schema unknown CHECK, duplicate TSV columns. APK контроль dev.93 сохранён, добавлена проверка per-part metadata и итоговой атрибуции. Новый CI не подтверждён. Синтетическая/сборочная оптимизация не является физическим benchmark.

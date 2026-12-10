@@ -27,6 +27,7 @@ def main():
     with sqlite3.connect(db) as con:
         sources=con.execute('SELECT source_id,name,license,url,notes,accepted_rows FROM sources ORDER BY source_id').fetchall()
         counts={s[0]:s[-1] for s in sources}
+        winners=dict(con.execute('SELECT source_id,count(*) FROM apps GROUP BY source_id'))
         n=con.execute('SELECT count(*) FROM apps').fetchone()[0]
         if n<1000000 or counts.get(9,0)<1000 or counts.get(8,0)<100:
             raise SystemExit('Incomplete category catalog: require >=1M unique packages, F-Droid >=1000 and IzzyOnDroid >=100')
@@ -39,15 +40,26 @@ def main():
         required={f'Part{i}.csv.tar.gz' for i in (1,2,3)}
         if not required.issubset(completed):raise SystemExit('Missing full input: '+str(sorted(required-completed)))
         if json.loads(meta['valid_input_rows']).get('2',0)<2200000:raise SystemExit('Google Play dataset appears incomplete')
+        details=json.loads(meta['input_details'])
+        for i in (1,2,3):
+            name=f'Part{i}.csv.tar.gz'; minimum=650000 if i<3 else 600000
+            row=details.get(name,{})
+            if row.get('source')!=2 or row.get('valid',0)<minimum or row.get('classified',0)<minimum-100000:
+                raise SystemExit('Incomplete Google Play partition: '+name)
+            if row['valid']!=row['classified']+row['unknown']:raise SystemExit('Inconsistent input counts: '+name)
         if int(meta['unknown_packages'])!=0 or con.execute("SELECT 1 FROM categories WHERE key='unknown'").fetchone():
             raise SystemExit('Unclassified rows must not be packaged')
         if counts.get(2,0)<1000000:raise SystemExit('Google Play classified coverage unexpectedly small')
         skipped=sum(json.loads(meta['uncategorized_input_rows']).values())
+        invalid=sum(json.loads(meta['invalid_input_rows']).values())
+        if sum(winners.values())!=n:raise SystemExit('Inconsistent source attribution')
         assert con.execute("SELECT 1 FROM apps WHERE package_name='org.fdroid.fdroid'").fetchone()
     lines=[f'Offline category database: {n:,} classified unique packages; {db.stat().st_size:,} bytes.',
-           f'Uncategorized input rows skipped: {skipped:,} (not unique package count); ID-only dump not downloaded.','Package/category facts normalized and deduplicated by DP Launcher. No APKs, icons or app descriptions included.','']
+           f'Uncategorized input rows skipped: {skipped:,} (not unique package count); ID-only dump not downloaded.',f'Invalid package IDs skipped: {invalid:,}.','Package/category facts normalized and deduplicated by DP Launcher. No APKs, icons or app descriptions included.','']
     for sid,name,license,url,notes,count in sources:
-        lines.extend([f'{name} — {license}',url,notes,f'Accepted input rows: {count:,}',LICENSES[sid],''])
+        lines.extend([f'{name} — {license}',url,notes,f'Accepted input rows: {count:,}',f'Final unique packages attributed to this source: {winners.get(sid,0):,}',LICENSES[sid],''])
+    for name,row in sorted(details.items()):
+        lines.append(f"{name}: {row['valid']:,} valid IDs; {row['classified']:,} classified rows; {row['unknown']:,} uncategorized; {row['invalid']:,} invalid IDs")
     lines.append(f'F-Droid archive accepted rows: {counts.get(10,0):,} (optional; active classifications take precedence).')
     lines.extend(['Komi Store cached data — Apache-2.0 (repository matching only; no guessed package IDs)',
                   'https://github.com/komi-store/komi-store-backend-data',
