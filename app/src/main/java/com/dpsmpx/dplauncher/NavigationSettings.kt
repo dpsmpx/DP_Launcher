@@ -60,19 +60,19 @@ internal object NavigationSettings{
         choice(R.string.nav_edge_width,"rightEdgeDp",intArrayOf(8,14,18,24),NavigationPrefs.width(activity))
         choice(R.string.nav_zone_height,"rightHeight",intArrayOf(40,50,68,80),68,"%")
         choice(R.string.nav_distance,"rightDistance",intArrayOf(32,44,56,64),NavigationPrefs.threshold(activity))
-        fun area(title:Int,prefix:String,width:Int){
+        text(R.string.nav_full_width)
+        fun area(title:Int,prefix:String){
             text(title)
-            choice(R.string.nav_bottom_width,prefix+"Width",intArrayOf(120,180,240,280,320,400,480,600),width)
             choice(R.string.nav_bottom_height,prefix+"Height",intArrayOf(20,28,40,56,80),40)
             choice(R.string.nav_distance,prefix+"Distance",intArrayOf(24,32,44,56,64,80,100),NavigationPrefs.threshold(activity))
         }
-        area(R.string.nav_home_zone,"home",320)
-        area(R.string.nav_recents_zone,"recents",280)
+        area(R.string.nav_home_zone,"home")
+        area(R.string.nav_recents_zone,"recents")
         choice(R.string.nav_hold,"holdMs",intArrayOf(200,250,300,400,500,600),300,"ms")
         toggle(R.string.nav_carousel_enable,"carouselEnabled",false)
         text(R.string.nav_carousel_help)
         button(R.string.nav_usage_access){open(Settings.ACTION_USAGE_ACCESS_SETTINGS)}
-        area(R.string.nav_carousel_zone,"carousel",320)
+        area(R.string.nav_carousel_zone,"carousel")
         toggle(R.string.nav_indicator,"indicator",true)
         toggle(R.string.nav_visual_feedback,"feedback",true)
         toggle(R.string.nav_haptic,"haptic",true)

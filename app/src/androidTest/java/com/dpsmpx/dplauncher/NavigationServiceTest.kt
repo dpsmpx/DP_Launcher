@@ -96,6 +96,8 @@ class NavigationServiceTest{
         val oldWidth=prefs.all["edgeDp"]
         val oldHaptic=prefs.all["haptic"]
         val oldFeedback=prefs.all["feedback"]
+        val oldIndicator=prefs.all["indicator"]
+        val oldLegacyWidths=listOf("homeWidth","recentsWidth","carouselWidth").associateWith{prefs.all[it]}
         val oldCarousel=prefs.all["carouselEnabled"]
         val serviceComponent=ComponentName(context,NavigationGestureService::class.java)
         val component=serviceComponent.flattenToString()
@@ -180,7 +182,7 @@ class NavigationServiceTest{
             }&&left.centerX()<size.x/2&&right.centerX()>size.x/2&&
                 bottomPositionValid&&bottom.left<size.x/2&&bottom.right>size.x/2
         }
-        fun swipe(edge:NavEdge,hold:Boolean=false,tap:Boolean=false,cancel:Boolean=false,aboveIme:Boolean=false){
+        fun swipe(edge:NavEdge,hold:Boolean=false,tap:Boolean=false,cancel:Boolean=false,aboveIme:Boolean=false,bottomFraction:Float=0.5f){
             var bounds:Rect?=null
             waitFor("Touch zone must have a laid-out screen rectangle"){
                 val candidate=NavigationGestureService.currentZoneBounds()[edge]?.let{Rect(it)}
@@ -197,7 +199,8 @@ class NavigationServiceTest{
                 bounds!=null
             }
             val b=requireNotNull(bounds)
-            val x=b.exactCenterX();val y=b.exactCenterY()
+            val x=if(edge==NavEdge.BOTTOM)b.left+b.width()*bottomFraction else b.exactCenterX()
+            val y=if(edge==NavEdge.BOTTOM)b.bottom-2f else b.exactCenterY()
             val distance=100f*context.resources.displayMetrics.density
             val dx=if(tap)0f else when(edge){NavEdge.LEFT->distance;NavEdge.RIGHT->-distance;NavEdge.BOTTOM->0f}
             val dy=if(!tap&&edge==NavEdge.BOTTOM)-distance else 0f
@@ -213,6 +216,11 @@ class NavigationServiceTest{
                 SystemClock.sleep(16)
                 send(MotionEvent.ACTION_MOVE,x+dx*i/8f,y+dy*i/8f)
             }
+            if(edge==NavEdge.BOTTOM&&!tap&&!cancel){
+                inst.runOnMainSync{
+                    assertTrue("Action hint must appear before release",NavigationGestureService.currentFeedbackText() in listOf(context.getString(R.string.nav_feedback_home),context.getString(R.string.nav_feedback_recents)))
+                }
+            }
             if(hold){
                 var sequenceBefore=0L
                 inst.runOnMainSync{sequenceBefore=NavigationGestureService.actionSequence}
@@ -227,7 +235,8 @@ class NavigationServiceTest{
         }
         try{
             setEnabled(false)
-            inst.runOnMainSync{prefs.edit().putBoolean("feedback",true).putBoolean("carouselEnabled",false).apply()}
+            inst.runOnMainSync{prefs.edit().putBoolean("feedback",true).putBoolean("indicator",true).putBoolean("carouselEnabled",false)
+                .putInt("homeWidth",120).putInt("recentsWidth",120).putInt("carouselWidth",120).apply()}
             // Emulator hardware keyboards must not suppress the software IME.
             write("show_ime_with_hard_keyboard","1")
             write("enabled_accessibility_services",(existing+component).distinct().joinToString(":"))
@@ -383,8 +392,22 @@ class NavigationServiceTest{
                 NavigationProbeActivity.instance?.let{!imeVisible(it)&&zonesFitDisplay(it)}==true
             }
             var sequence=0L
-            inst.runOnMainSync{sequence=NavigationGestureService.actionSequence}
-            swipe(NavEdge.BOTTOM)
+            inst.runOnMainSync{
+                val probe=requireNotNull(NavigationProbeActivity.instance)
+                val size=Point()
+                @Suppress("DEPRECATION")
+                probe.windowManager.defaultDisplay.getRealSize(size)
+                val bounds=requireNotNull(NavigationGestureService.currentZoneBounds()[NavEdge.BOTTOM])
+                assertTrue("Full-width zone must ignore legacy width settings: $bounds / $size",bounds.width()>=size.x*0.9f)
+                assertTrue(NavigationGestureService.currentIndicatorVisible())
+                val before=NavigationGestureService.zoneGeneration
+                prefs.edit().putBoolean("indicator",false).apply()
+                assertFalse(NavigationGestureService.currentIndicatorVisible())
+                assertEquals("Hiding decoration must not recreate touch windows",before,NavigationGestureService.zoneGeneration)
+                assertEquals(bounds,NavigationGestureService.currentZoneBounds()[NavEdge.BOTTOM])
+                sequence=NavigationGestureService.actionSequence
+            }
+            swipe(NavEdge.BOTTOM,bottomFraction=0.04f)
             waitFor("Bottom swipe must dispatch accepted HOME"){
                 NavigationGestureService.actionSequence>sequence&&NavigationGestureService.lastAction==NavAction.HOME&&NavigationGestureService.lastActionAccepted
             }
@@ -394,13 +417,22 @@ class NavigationServiceTest{
             // OEM overview UI is not asserted here; its action classification has JVM tests.
             launchProbe()
             inst.runOnMainSync{sequence=NavigationGestureService.actionSequence}
-            swipe(NavEdge.BOTTOM,hold=true)
+            swipe(NavEdge.BOTTOM,hold=true,bottomFraction=0.96f)
             waitFor("Held bottom swipe must dispatch accepted RECENTS"){
                 NavigationGestureService.actionSequence>sequence&&NavigationGestureService.lastAction==NavAction.RECENTS&&NavigationGestureService.lastActionAccepted
             }
             // Launcher3/Quickstep can keep the card Activity RESUMED behind Overview.
             // Focus loss plus the separately asserted accepted RECENTS is the portable contract.
             waitFor("Recents must take focus from the probe"){!NavigationProbeActivity.focused}
+            finishProbe()
+            // Confirm Home from the opposite corner as well, while the handle remains invisible.
+            launchProbe()
+            inst.runOnMainSync{sequence=NavigationGestureService.actionSequence;assertFalse(NavigationGestureService.currentIndicatorVisible())}
+            swipe(NavEdge.BOTTOM,bottomFraction=0.96f)
+            waitFor("Rightmost bottom Home must dispatch accepted HOME"){
+                NavigationGestureService.actionSequence>sequence&&NavigationGestureService.lastAction==NavAction.HOME&&NavigationGestureService.lastActionAccepted
+            }
+            waitFor("Rightmost bottom Home must leave foreground"){!NavigationProbeActivity.resumed}
             finishProbe()
             setEnabled(false)
             waitFor("Pausing must detach every overlay while keeping service connected"){
@@ -559,6 +591,8 @@ class NavigationServiceTest{
                     if(oldWidth is Int)putInt("edgeDp",oldWidth)else remove("edgeDp")
                     if(oldHaptic is Boolean)putBoolean("haptic",oldHaptic)else remove("haptic")
                     if(oldFeedback is Boolean)putBoolean("feedback",oldFeedback)else remove("feedback")
+                    if(oldIndicator is Boolean)putBoolean("indicator",oldIndicator)else remove("indicator")
+                    for((key,value) in oldLegacyWidths){if(value is Int)putInt(key,value)else remove(key)}
                     if(oldCarousel is Boolean)putBoolean("carouselEnabled",oldCarousel)else remove("carouselEnabled")
                 }.apply()
             }

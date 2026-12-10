@@ -73,11 +73,13 @@ class NavigationGestureService:AccessibilityService(){
     private var screenAllowed=false
     private val displayManager by lazy{getSystemService(DisplayManager::class.java)}
     private val handler=Handler(Looper.getMainLooper())
-    private data class Area(val width:Int,val height:Int,val distance:Int)
+    private data class Area(val height:Int,val distance:Int)
     private data class Geometry(val width:Int,val height:Int,val density:Float,
         val rotation:Int,val edgeDp:Int,val rightDp:Int,val leftHeight:Int,val rightHeight:Int,
-        val thresholdDp:Int,val rightDistance:Int,val indicator:Boolean,val feedback:Boolean,
+        val thresholdDp:Int,val rightDistance:Int,
         val home:Area,val recents:Area,val carousel:Area,val holdMs:Int,val carouselEnabled:Boolean)
+    private var bottomIndicator:View?=null
+    private fun updateIndicator(){bottomIndicator?.visibility=if(config.getBoolean("indicator",true))View.VISIBLE else View.INVISIBLE}
     private val recentApps by lazy{NavigationRecents(this)}
     private val recentWorker=Executors.newSingleThreadExecutor()
     private var recentFuture:Future<*>?=null
@@ -163,7 +165,9 @@ class NavigationGestureService:AccessibilityService(){
     private val retry=Runnable{refresh()}
     private val listener=SharedPreferences.OnSharedPreferenceChangeListener{_,key->
         // Haptic and unrelated preferences must not cancel an ongoing swipe.
-        if(key==null||key in setOf("enabled","edgeDp","rightEdgeDp","leftHeight","rightHeight","thresholdDp","rightDistance","indicator","feedback","homeWidth","homeHeight","homeDistance","recentsWidth","recentsHeight","recentsDistance","carouselWidth","carouselHeight","carouselDistance","holdMs","carouselEnabled"))refresh()
+        if(key==null||key in setOf("enabled","edgeDp","rightEdgeDp","leftHeight","rightHeight","thresholdDp","rightDistance","homeHeight","homeDistance","recentsHeight","recentsDistance","carouselHeight","carouselDistance","holdMs","carouselEnabled"))refresh()
+        if(key==null||key=="indicator")updateIndicator()
+        if(key=="feedback"&&!config.getBoolean("feedback",true)&&previewedCard==null)hideFeedback()
         if(key==null||key=="enabled")NavigationPrefs.refreshTile(this)
     }
     private val screen=object:BroadcastReceiver(){
@@ -231,6 +235,7 @@ class NavigationGestureService:AccessibilityService(){
         stopFeedback()
         val old=strips.values.toList()
         strips.clear()
+        bottomIndicator=null
         applied=null
         if(owner===this){attachedZoneCount=0;zoneBounds=emptyMap()}
         for(view in old)runCatching{wm.removeViewImmediate(view)}
@@ -245,12 +250,11 @@ class NavigationGestureService:AccessibilityService(){
         if(point.x<=0||point.y<=0||!density.isFinite()||density<=0f)return null
         fun size(key:String,default:Int,min:Int,max:Int)=NavigationPrefs.size(this,key,default,min,max)
         val threshold=NavigationPrefs.threshold(this)
-        fun area(prefix:String,width:Int)=Area(size(prefix+"Width",width,120,600),
-            size(prefix+"Height",40,20,80),size(prefix+"Distance",threshold,24,100))
+        fun area(prefix:String)=Area(size(prefix+"Height",40,20,80),size(prefix+"Distance",threshold,24,100))
         return Geometry(point.x,point.y,density,display.rotation,NavigationPrefs.width(this),
             size("rightEdgeDp",NavigationPrefs.width(this),8,24),size("leftHeight",68,40,80),size("rightHeight",68,40,80),
-            threshold,size("rightDistance",threshold,32,64),config.getBoolean("indicator",true),config.getBoolean("feedback",true),
-            area("home",320),area("recents",280),area("carousel",320),size("holdMs",300,200,600),config.getBoolean("carouselEnabled",false))
+            threshold,size("rightDistance",threshold,32,64),
+            area("home"),area("recents"),area("carousel"),size("holdMs",300,200,600),config.getBoolean("carouselEnabled",false))
     }
     private fun refresh(force:Boolean=false){
         if(!usable()){removeStrips();return}
@@ -258,11 +262,12 @@ class NavigationGestureService:AccessibilityService(){
         // Keep a live gesture when notifications/config callbacks leave geometry unchanged.
         if(!force&&applied==next&&strips.size==3&&strips.values.all{it.isAttachedToWindow})return
         removeStrips()
-        // Avoid status bar, bottom corners and native navigation controls.
+        // Keep side zones away from status/navigation bars; bottom spans available width.
         fun sideHeight(percent:Int)=(next.height*percent/100).coerceIn(1,next.height)
         fun sideWidth(value:Int)=dp(value).coerceAtMost((next.width/4).coerceAtLeast(1))
         val areas=listOf(next.home,next.recents)+(if(next.carouselEnabled)listOf(next.carousel) else emptyList())
-        val bottomWidth=dp(areas.maxOf{it.width}).coerceAtMost((next.width*9/10).coerceAtLeast(1))
+        // Legacy per-action width preferences intentionally no longer restrict the bottom edge.
+        val bottomWidth=WindowManager.LayoutParams.MATCH_PARENT
         val bottomHeight=dp(areas.maxOf{it.height}).coerceAtMost(next.height)
         try{
             addStrip(NavEdge.LEFT,sideWidth(next.edgeDp),sideHeight(next.leftHeight),Gravity.LEFT or Gravity.CENTER_VERTICAL,next)
@@ -291,13 +296,16 @@ class NavigationGestureService:AccessibilityService(){
     private fun addStrip(edge:NavEdge,width:Int,height:Int,gravity:Int,geometry:Geometry){
         val view=FrameLayout(this).apply{
             importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-            if(edge==NavEdge.BOTTOM&&config.getBoolean("indicator",true)){
-                addView(View(this@NavigationGestureService).apply{
+            if(edge==NavEdge.BOTTOM){
+                val handle=View(this@NavigationGestureService).apply{
                     background=GradientDrawable().apply{
                         setColor(Color.argb(190,230,230,230));cornerRadius=dp(3).toFloat()
                         setStroke(dp(1),Color.argb(180,45,45,45))
                     }
-                },FrameLayout.LayoutParams(dp(88),dp(4),Gravity.CENTER))
+                }
+                bottomIndicator=handle
+                addView(handle,FrameLayout.LayoutParams(dp(88),dp(4),Gravity.CENTER))
+                updateIndicator()
             }
         }
         val threshold=if(edge==NavEdge.RIGHT)geometry.rightDistance else geometry.thresholdDp
@@ -307,7 +315,7 @@ class NavigationGestureService:AccessibilityService(){
         var startX=0f
         var startY=0f
         val density=geometry.density
-        fun feedback(state:BottomFeedback){showBottom(state,geometry.feedback)}
+        fun feedback(state:BottomFeedback){showBottom(state,config.getBoolean("feedback",true))}
         fun clear(){
             pointer=-1;gesture.cancel();bottom.cancel();stopFeedback()
         }
@@ -339,7 +347,7 @@ class NavigationGestureService:AccessibilityService(){
                     clear()
                     pointer=event.getPointerId(0);startX=x;startY=y
                     if(edge==NavEdge.BOTTOM){
-                        fun inArea(a:Area)=kotlin.math.abs(event.x-v.width/2f)<=minOf(v.width,dp(a.width))/2f&&event.y>=v.height-dp(a.height)
+                        fun inArea(a:Area)=event.y>=v.height-dp(a.height)
                         val canCarousel=geometry.carouselEnabled&&recentApps.allowed()&&inArea(geometry.carousel)
                         bottom.down(x,y,now,BottomZones(inArea(geometry.home),inArea(geometry.recents),canCarousel))
                         if(canCarousel)loadRecents{if(pointer>=0)feedback(bottom.current())}
@@ -358,7 +366,7 @@ class NavigationGestureService:AccessibilityService(){
                     else{
                         gesture.move(x,y,event.eventTime)
                         val inward=if(edge==NavEdge.LEFT)x-startX else startX-x
-                        if(geometry.feedback&&inward>=threshold&&inward>=kotlin.math.abs(y-startY)*1.4f)
+                        if(config.getBoolean("feedback",true)&&inward>=threshold&&inward>=kotlin.math.abs(y-startY)*1.4f)
                             showFeedback(getString(R.string.nav_feedback_back)) else hideFeedback()
                     }
                 }else clear()
@@ -383,14 +391,14 @@ class NavigationGestureService:AccessibilityService(){
             }
             true
         }
-        val params=WindowManager.LayoutParams(width.coerceAtLeast(1),height,
+        val params=WindowManager.LayoutParams(if(edge==NavEdge.BOTTOM)width else width.coerceAtLeast(1),height,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
                 WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM,PixelFormat.TRANSLUCENT).apply{
             this.gravity=gravity
             if(edge==NavEdge.BOTTOM){
                 // Keep the handle clear of the mandatory SystemUI navigation strip.
-                y=dp(4)
+                y=0
                 if(Build.VERSION.SDK_INT>=30){
                     setFitInsetsTypes(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.mandatorySystemGestures())
                     setFitInsetsIgnoringVisibility(true)
@@ -415,6 +423,7 @@ class NavigationGestureService:AccessibilityService(){
         /** Query actual window coordinates, including position-only changes after rotation. Main thread only. */
         internal fun currentGeometryReady():Boolean=owner?.let{it.applied==it.geometry()&&it.applied!=null}==true
         internal fun currentFeedbackText():String?=owner?.feedbackText?.text?.toString()
+        internal fun currentIndicatorVisible():Boolean=owner?.bottomIndicator?.visibility==View.VISIBLE
         internal fun geometryDiagnostic():String=owner?.let{"applied=${it.applied} current=${it.geometry()} bounds=${currentZoneBounds()}"} ?: "no owner"
         internal fun currentZoneBounds():Map<NavEdge,Rect>{
             owner?.updateAttachedCount()

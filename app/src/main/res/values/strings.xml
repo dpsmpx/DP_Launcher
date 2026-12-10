@@ -325,7 +325,7 @@
     <string name="video_conversion_retry">Retrying with software decoder…</string>
     <string name="video_conversion_cpu">Fallback frame conversion (CPU)…</string>
     <string name="nav_title">System navigation gestures</string>
-    <string name="nav_intro">Swipe inward from either side to go Back. Swipe up from the bottom handle to go Home; swipe up and hold before releasing for Recents. Enable the switch and grant Android Accessibility access yourself. Only narrow touch zones are used.</string>
+    <string name="nav_intro">Swipe inward from either side to go Back. Swipe up from anywhere along the bottom edge to go Home; swipe up and hold before releasing for Recents. Enable the switch and grant Android Accessibility access yourself. Only narrow touch zones are used.</string>
     <string name="nav_active">Gesture overlays active</string>
     <string name="nav_connected">Android service connected; gestures paused or unavailable</string>
     <string name="nav_disconnected">Android accessibility service not connected</string>
@@ -336,7 +336,7 @@
     <string name="nav_settings_unavailable">Navigation settings unavailable</string>
     <string name="nav_edge_width">Side touch-zone width</string>
     <string name="nav_distance">Swipe distance (sensitivity)</string>
-    <string name="nav_indicator">Show bottom gesture handle</string>
+    <string name="nav_indicator">Show decorative bottom handle</string>
     <string name="nav_haptic">Haptic feedback</string>
     <string name="nav_pause_hint">Add the DP navigation tile to Quick Settings to pause gestures. You can also switch them off here or revoke the Android accessibility service. Edge taps starting within the gesture zones are intercepted; use narrower zones if needed. Avoid enabling DP gestures if native gestures already work.</string>
     <string name="nav_service_description">Optional Back, Home and Recents from user swipes. Does not read screen content, listen to typing, or inject touches. Does not modify system navigation settings.</string>
@@ -408,4 +408,5 @@
     <string name="nav_feedback_open">Release to open</string>
     <string name="nav_feedback_cancel">Release to cancel</string>
     <string name="nav_feedback_choose">Slide sideways · down to open · up to cancel</string>
+    <string name="nav_full_width">Bottom gestures work across the available bottom edge. The handle is decorative; hiding it does not disable gestures or action hints.</string>
 </resources>
