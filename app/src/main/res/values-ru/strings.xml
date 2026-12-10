@@ -492,4 +492,15 @@
     <string name="nav_short_locked">Экран заблокирован</string>
     <string name="nav_short_waiting">Нет оверлеев</string>
     <string name="nav_short_active">Активно</string>
+    <string name="profile_status">Состояние профилей Android</string>
+    <string name="profile_scan_pending">Сканирование каталога ожидается или не завершено. Приложения других профилей скрыты до проверки.</string>
+    <string name="profile_state_ready">Доступен</string>
+    <string name="profile_state_empty">Пустой результат; существующие записи сохранены</string>
+    <string name="profile_state_paused">Приостановлен или заблокирован</string>
+    <string name="profile_state_unavailable">Недоступен</string>
+    <string name="profile_personal_status">Личный профиль: %1$s</string>
+    <string name="profile_secondary_off">Другие профили отключены.</string>
+    <string name="profile_secondary_counts">Другие профили: %1$d доступно, %2$d приостановлено или заблокировано, %3$d недоступно.</string>
+    <string name="profile_enumeration_failed">Android не вернул список доступных профилей.</string>
+    <string name="profile_rescan">Пересканировать каталог</string>
 </resources>

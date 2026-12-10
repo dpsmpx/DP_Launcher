@@ -492,4 +492,15 @@
     <string name="nav_short_locked">Screen locked</string>
     <string name="nav_short_waiting">Not attached</string>
     <string name="nav_short_active">Active</string>
+    <string name="profile_status">Android profile status</string>
+    <string name="profile_scan_pending">Catalog scan pending or incomplete. Secondary apps are hidden until verified.</string>
+    <string name="profile_state_ready">Available</string>
+    <string name="profile_state_empty">Empty scan; existing entries retained</string>
+    <string name="profile_state_paused">Paused or locked</string>
+    <string name="profile_state_unavailable">Unavailable</string>
+    <string name="profile_personal_status">Personal profile: %1$s</string>
+    <string name="profile_secondary_off">Other profiles are disabled.</string>
+    <string name="profile_secondary_counts">Other profiles: %1$d available, %2$d paused or locked, %3$d unavailable.</string>
+    <string name="profile_enumeration_failed">Android did not return the list of accessible profiles.</string>
+    <string name="profile_rescan">Rescan catalog</string>
 </resources>

@@ -6,6 +6,7 @@ import android.os.Process
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.dpsmpx.dplauncher.core.ProfileIdentity
+import com.dpsmpx.dplauncher.core.ProfileScanState
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -20,7 +21,17 @@ class ProfileCatalogTest{
             .filter{it.user==user&&it.componentName.packageName!=context.packageName}
             .groupBy{ProfileIdentity.PERSONAL+it.componentName.packageName}
             .mapValues{(_,items)->items.map{it.componentName.className}.sorted()}
-        val scan=ProfileCatalog(context,launcher).scan(false)
+        val catalog=ProfileCatalog(context,launcher)
+        val scan=catalog.scan(false)
+        assertFalse(scan.summary.secondaryEnabled)
+        assertTrue(scan.summary.secondary.isEmpty())
+        assertFalse(scan.summary.enumerationFailed)
+        assertTrue(scan.summary.personal in listOf(ProfileScanState.READY,ProfileScanState.EMPTY))
+        for((id,items) in scan.apps){
+            val info=items.first()
+            assertFalse(catalog.launchable(info,"app:wrong.package"))
+            assertEquals(launcher.isActivityEnabled(info.componentName,info.user),catalog.launchable(info,id))
+        }
         assertEquals(reference,scan.apps.mapValues{(_,items)->items.map{it.componentName.className}})
         assertTrue(scan.authoritativeScopes.all{it==ProfileIdentity.PERSONAL})
         assertFalse(scan.apps.keys.any{it==ProfileIdentity.PERSONAL+context.packageName})

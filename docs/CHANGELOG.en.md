@@ -1,5 +1,10 @@
 # DP Launcher changelog
 
+## 0.1.5-dev.74 (versionCode 74)
+
+- Profile scan diagnostics and manual rescan. Preserve personal catalog cache on incomplete scans and hide inaccessible secondary profiles without removing saved placement.
+- Revalidate profile identity, visibility, opt-in and enabled activity before launch; alternate component only within the same package and user. Refresh on failure. Dev.73 CI and Device QA passed; managed-profile acceptance remains open.
+
 ## 0.1.5-dev.73 (versionCode 73)
 
 - Suspend all DP edge overlays when Android touch exploration is active; restore only when safe without changing user intent. Cancel pending touch replay and carousel work.

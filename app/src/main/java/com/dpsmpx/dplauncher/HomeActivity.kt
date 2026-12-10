@@ -94,6 +94,8 @@ class HomeActivity : Activity() {
     private var firstReadyMs:Long?=null
     private val profileCatalog by lazy{ProfileCatalog(this,launcher)}
     private var scanScopes=emptySet<String>()
+    private var profileSummary=ProfileScanSummary()
+    private var profileScanCompleted=false
     private val temporarilyUnavailable=mutableSetOf<String>()
     private var profileReceiverRegistered=false
     private val profileReceiver=object:android.content.BroadcastReceiver(){
@@ -104,11 +106,12 @@ class HomeActivity : Activity() {
     private fun hideSecondaryUntilScan(){
         if(!::workspace.isInitialized)return
         workspace.visibleProfileApps=emptySet()
+        profileScanCompleted=false
         catalog=catalog.filterKeys{!ProfileIdentity.secondary(it)}
         catalogMetadata=catalogMetadata.filterNot{ProfileIdentity.secondary(it.id)}
         refreshSearchResults()
         iconCache.evictAll()
-        if(ready&&!settings){finishGesture();render()}
+        if(ready&&!settings&&!searching){finishGesture();render()}
     }
     private var currentFolder=Workspace.ROOT
     private var searching=false
@@ -518,7 +521,9 @@ class HomeActivity : Activity() {
                         startupCatalogDetail=longArrayOf(packEnd-workerStart,scanEnd-packEnd,
                             metadataEnd-scanEnd,workerEnd-metadataEnd,reconcileStart-workerEnd)
                     }
-                    val next=scanned.apps
+                    val next=ProfileScanPolicy.merge(scanned.apps,catalog,scanned.summary.personal,temporarilyUnavailable)
+                    val mergedMetadata=(catalogMetadata.filter{it.id in next&&it.id !in scanned.apps}+metadata.filter{it.id in next})
+                    profileSummary=scanned.summary;profileScanCompleted=true
                     val oldVisible=workspace.visibleProfileApps
                     scanScopes=scanned.authoritativeScopes
                     workspace.visibleProfileApps=next.keys.filter(ProfileIdentity::secondary).toSet()
@@ -526,12 +531,12 @@ class HomeActivity : Activity() {
                     val oldUsage=usageSnapshot
                     if(catalog.keys!=next.keys)iconCache.evictAll()
                     catalog=next
-                    catalogMetadata=metadata
+                    catalogMetadata=mergedMetadata
                     usageSnapshot=if(prefs.getBoolean("systemUsage",false)&&systemUsage.allowed())usage else emptyMap()
                     val before=workspace.snapshot(); val wasInitialized=workspace.initialized
                     recordObserved(next.keys+before.filter{it.kind==Kind.APP&&it.id !in next&&(!ProfileIdentity.removable(it.id,scanScopes,temporarilyUnavailable))}.map{it.id})
                     val beforeRemoved=workspace.removedSnapshot()
-                    val changed=workspace.reconcile(metadata,rootCapacity=if(fixedRequested())geometry().second else Int.MAX_VALUE,orientation=orientation(),authoritativeScopes=scanScopes,preserveIds=temporarilyUnavailable)
+                    val changed=workspace.reconcile(mergedMetadata,rootCapacity=if(fixedRequested())geometry().second else Int.MAX_VALUE,orientation=orientation(),authoritativeScopes=scanScopes,preserveIds=temporarilyUnavailable)
                     var layoutChanged=changed&&before!=workspace.snapshot()
                     if(changed && (layoutChanged||!wasInitialized||beforeRemoved!=workspace.removedSnapshot()) && !persist()){
                         workspace.restore(before,wasInitialized);workspace.restoreRemoved(beforeRemoved)
@@ -547,7 +552,7 @@ class HomeActivity : Activity() {
                         if(!wasReady)startupRenderMs=SystemClock.elapsedRealtime()-renderStart
                     }
                     else if(searching&&(!wasReady||forced||oldVisible!=workspace.visibleProfileApps||layoutChanged||oldUsage!=usageSnapshot))refreshSearchResults()
-                }.onFailure { catalogDirty=true;Toast.makeText(this,R.string.launch_error,Toast.LENGTH_SHORT).show() }
+                }.onFailure { catalogDirty=true;hideSecondaryUntilScan();Toast.makeText(this,R.string.launch_error,Toast.LENGTH_SHORT).show() }
                 if(pending){pending=false;refresh()}
             }
         }
@@ -1030,16 +1035,22 @@ class HomeActivity : Activity() {
             }catch(ex:Exception){startedExternal=false;Toast.makeText(this,R.string.launch_error,Toast.LENGTH_SHORT).show()}
             return
         }
-        val info=catalog[e.id]?.firstOrNull() ?: run{documentMessage(R.string.profile_unavailable);return}
-        if(!workspace.visible(e)){documentMessage(R.string.profile_unavailable);return}
-        start(info)
+        val secondary=ProfileIdentity.secondary(e.id)
+        val optedIn=prefs.getBoolean("otherProfiles",false)
+        val visible=workspace.visible(e)
+        val info=if(ProfileScanPolicy.mayLaunch(secondary,optedIn,visible,true))catalog[e.id]?.firstOrNull{profileCatalog.launchable(it,e.id)} else null
+        if(info==null){
+            if(secondary)hideSecondaryUntilScan()
+            catalogDirty=true;refresh();documentMessage(R.string.profile_unavailable);return
+        }
+        start(info,e.id)
     }
-    private fun start(info:LauncherActivityInfo){
+    private fun start(info:LauncherActivityInfo,id:String){
         try{
             (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(root.windowToken,0)
             startedExternal=true;launcher.startMainActivity(info.componentName,info.user,null,null)
-            profileCatalog.id(info)?.let(::recordLaunch)
-        }catch(e:Exception){startedExternal=false;Toast.makeText(this,R.string.launch_error,Toast.LENGTH_SHORT).show()}
+            recordLaunch(id)
+        }catch(e:Exception){startedExternal=false;if(ProfileIdentity.secondary(id))hideSecondaryUntilScan();catalogDirty=true;refresh();Toast.makeText(this,R.string.launch_error,Toast.LENGTH_SHORT).show()}
     }
     private var cachedStatsRaw:String?=null
     private var cachedLocalStats=emptyMap<String,LaunchStat>()
@@ -1767,6 +1778,7 @@ class HomeActivity : Activity() {
                         catalogDirty=true;hideSecondaryUntilScan();refresh();showSettings()
                     }
                 }
+                button(R.string.profile_status){showProfileStatus()}
                 button(R.string.default_home){
                     if(Build.VERSION.SDK_INT>=29){
                         val roles=getSystemService(RoleManager::class.java)
@@ -1781,6 +1793,24 @@ class HomeActivity : Activity() {
                 button(R.string.performance_title){performanceDialog()}
             }
         }
+    }
+    private fun showProfileStatus(){
+        val summary=profileSummary
+        val personal=when(summary.personal){
+            ProfileScanState.READY->R.string.profile_state_ready
+            ProfileScanState.EMPTY->R.string.profile_state_empty
+            ProfileScanState.QUIET,ProfileScanState.LOCKED->R.string.profile_state_paused
+            ProfileScanState.UNAVAILABLE->R.string.profile_state_unavailable
+        }
+        val text=if(!profileScanCompleted)getString(R.string.profile_scan_pending) else
+            getString(R.string.profile_personal_status,getString(personal))+"\n\n"+
+            if(!prefs.getBoolean("otherProfiles",false))getString(R.string.profile_secondary_off) else
+                getString(R.string.profile_secondary_counts,summary.readyCount,summary.pausedCount,summary.unavailableCount)+
+                    (if(summary.enumerationFailed)"\n"+getString(R.string.profile_enumeration_failed) else "")
+        AlertDialog.Builder(this).setTitle(R.string.profile_status).setMessage(text)
+            .setPositiveButton(android.R.string.ok,null)
+            .setNeutralButton(R.string.profile_rescan){_,_->catalogDirty=true;hideSecondaryUntilScan();refresh()}
+            .show()
     }
     private fun applyAccessiblePreset(){
         if(workspace.locked){documentMessage(R.string.unlock_layout);return}

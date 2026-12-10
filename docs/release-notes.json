@@ -198,5 +198,15 @@
     "ru": [
       "Жестовые зоны автоматически приостанавливаются при сенсорном исследовании Android, возобновляются при безопасных условиях; подробный статус в настройках и шторке."
     ]
+  },
+  {
+    "code": 74,
+    "version": "0.1.5-dev.74",
+    "en": [
+      "Profile catalog retains personal apps after incomplete scans, verifies profile and component availability before launch, and shows profile diagnostics."
+    ],
+    "ru": [
+      "Каталог сохраняет личные приложения при неполном сканировании, проверяет доступность профиля и компонента перед запуском и показывает диагностику профилей."
+    ]
   }
 ]

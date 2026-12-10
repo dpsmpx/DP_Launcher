@@ -7,6 +7,8 @@ import android.os.Process
 import android.os.UserHandle
 import android.os.UserManager
 import com.dpsmpx.dplauncher.core.ProfileIdentity
+import com.dpsmpx.dplauncher.core.ProfileScanState
+import com.dpsmpx.dplauncher.core.ProfileScanSummary
 import java.util.UUID
 
 /** Only profiles exposed by LauncherApps; no hidden-profile permission. */
@@ -16,21 +18,41 @@ class ProfileCatalog(private val context:Context,private val launcher:LauncherAp
         val p=context.getSharedPreferences("profile_identity",Context.MODE_PRIVATE)
         p.getString("namespace",null) ?: UUID.randomUUID().toString().also{check(p.edit().putString("namespace",it).commit())}
     }
-    data class Scan(val apps:Map<String,List<LauncherActivityInfo>>,val authoritativeScopes:Set<String>)
+    internal data class Scan(val apps:Map<String,List<LauncherActivityInfo>>,val authoritativeScopes:Set<String>,val summary:ProfileScanSummary)
     fun scope(user:UserHandle):String?{
         if(user==Process.myUserHandle())return ProfileIdentity.PERSONAL
         return runCatching{val serial=users.getSerialNumberForUser(user);if(serial<0)null else ProfileIdentity.scope(namespace,serial)}.getOrNull()
     }
     fun id(info:LauncherActivityInfo):String?=scope(info.user)?.let{it+info.componentName.packageName}
-    fun scan(include:Boolean):Scan{
+    internal fun state(user:UserHandle):ProfileScanState=runCatching{
+        when{
+            user!=Process.myUserHandle()&&user !in launcher.profiles->ProfileScanState.UNAVAILABLE
+            user!=Process.myUserHandle()&&users.isQuietModeEnabled(user)->ProfileScanState.QUIET
+            !users.isUserUnlocked(user)->ProfileScanState.LOCKED
+            else->ProfileScanState.READY
+        }
+    }.getOrDefault(ProfileScanState.UNAVAILABLE)
+    internal fun launchable(info:LauncherActivityInfo,expectedId:String):Boolean=runCatching{
+        id(info)==expectedId&&state(info.user)==ProfileScanState.READY&&launcher.isActivityEnabled(info.componentName,info.user)
+    }.getOrDefault(false)
+    internal fun scan(include:Boolean):Scan{
         val own=Process.myUserHandle()
-        val profiles=if(include)runCatching{launcher.profiles}.getOrDefault(emptyList())else emptyList()
+        val result=if(include)runCatching{launcher.profiles} else Result.success(emptyList<UserHandle>())
+        val profiles=result.getOrDefault(emptyList())
+        var personal=ProfileScanState.UNAVAILABLE
+        val secondary=mutableListOf<ProfileScanState>()
+        fun report(user:UserHandle,state:ProfileScanState){if(user==own)personal=state else secondary.add(state)}
         val found=linkedMapOf<String,List<LauncherActivityInfo>>()
         val authoritative=linkedSetOf<String>()
         for(user in (listOf(own)+profiles).distinct()){
-            val scope=scope(user) ?: continue
-            if(user!=own&&!runCatching{!users.isQuietModeEnabled(user)&&users.isUserUnlocked(user)}.getOrDefault(false))continue
-            val list=runCatching{launcher.getActivityList(null,user)}.getOrNull() ?: continue
+            val scope=scope(user)
+            if(scope==null){report(user,ProfileScanState.UNAVAILABLE);continue}
+            val state=state(user)
+            if(state!=ProfileScanState.READY){report(user,state);continue}
+            val list=runCatching{launcher.getActivityList(null,user)}.getOrNull()
+            if(list==null){report(user,ProfileScanState.UNAVAILABLE);continue}
+            if(list.any{it.user!=user}){report(user,ProfileScanState.UNAVAILABLE);continue}
+            report(user,if(list.isEmpty())ProfileScanState.EMPTY else ProfileScanState.READY)
             val grouped=linkedMapOf<String,MutableList<LauncherActivityInfo>>()
             for(info in list){
                 if(info.user!=user)continue
@@ -44,6 +66,6 @@ class ProfileCatalog(private val context:Context,private val launcher:LauncherAp
             if(list.isNotEmpty())authoritative.add(scope)
             found.putAll(grouped)
         }
-        return Scan(found,authoritative)
+        return Scan(found,authoritative,ProfileScanSummary(personal,include,result.isFailure,secondary.toList()))
     }
 }
