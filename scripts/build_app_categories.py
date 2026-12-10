@@ -130,6 +130,12 @@ def andro_csv(path):
     with path.open(encoding='utf-8-sig',newline='') as f:
         for a in csv.DictReader(f):yield a.get('pkgName'),a.get('googlePlayCategoryID'),a.get('classID')
 
+class SequentialReader(io.RawIOBase):
+    """Expose tar's forward-only member as a non-seekable binary stream."""
+    def __init__(self,source):self.source=source
+    def readable(self):return True
+    def readinto(self,buffer):return self.source.readinto(buffer)
+
 def play_tar(path):
     found=False
     with tarfile.open(path,'r|gz') as archive:
@@ -137,7 +143,7 @@ def play_tar(path):
             if member.isfile() and member.name.lower().endswith('.csv'):
                 if found:raise ValueError('Multiple Google Play CSV members')
                 found=True
-                with archive.extractfile(member) as binary,io.TextIOWrapper(binary,encoding='utf-8-sig',newline='') as f:
+                with archive.extractfile(member) as binary,io.TextIOWrapper(io.BufferedReader(SequentialReader(binary)),encoding='utf-8-sig',newline='') as f:
                     reader=csv.reader(f)
                     first=next(reader,None)
                     if not first:raise ValueError('Empty Google Play CSV')
