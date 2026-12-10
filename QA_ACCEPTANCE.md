@@ -130,3 +130,6 @@ Android CI 48589497222 SUCCESS: Python generator/folder-symbol tests, bilingual 
 
 ## dev.92
 Предыдущий интеграционный CI зелёный. Новые проверки: unknown не вставляется даже при пересечении источников, archive fills gaps, rollback счётчиков, нулевой unknown в распакованной SQLite, режим folders/ отсутствует и старый режим fallback full/, папки исключены даже из raw matcher и archive-visible projection, одинаковые имена папки/ярлыка, реальный popup/исключение/undo/recreation/IME GO (внешний intent перехвачен тестом), 2000 ярлыков в реальной сетке и виртуализированной выдаче, RU/EN. Новый результат не подтверждён.
+
+## dev.93
+Dev.92 Android CI и Device QA зелёные. Новые проверки: LRU hit/miss/eviction/clear и exception retry, восстановление невалидного файла идентичного размера, повторное открытие без распаковки, сохранение предыдущего файла при неверном SHA и постороннего файла, отсутствие временных остатков, проверка фактического APK (SHA, DEFLATE, version, classified count, metadata, FK). Физические замеры cold/warm и энергопотребление отдельно. Новый результат не подтверждён.

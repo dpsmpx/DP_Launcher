@@ -388,5 +388,15 @@
     "ru": [
       "В офлайн-базе только приложения с категорией; папки и их команда исключены из поиска, уменьшен индекс, обновлены регрессии."
     ]
+  },
+  {
+    "code": 93,
+    "version": "0.1.5-dev.93",
+    "en": [
+      "Reuse bounded offline category lookups between scans, repair unreadable extracted catalogs, verify classified rows in the actual APK."
+    ],
+    "ru": [
+      "Повторное использование ограниченного кеша категорий между сканированиями, восстановление нечитаемой базы, проверка записей непосредственно в APK."
+    ]
   }
 ]

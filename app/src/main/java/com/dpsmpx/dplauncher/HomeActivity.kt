@@ -495,11 +495,11 @@ class HomeActivity : Activity() {
         when {
             level>=android.content.ComponentCallbacks2.TRIM_MEMORY_MODERATE||
                 level==android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL -> {
-                iconCache.evictAll();pinnedIconCache.evictAll();releaseSearchIndex()
+                iconCache.evictAll();pinnedIconCache.evictAll();releaseSearchIndex();OfflineCategories.clearCache()
             }
             level>=android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND||
                 level==android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW -> {
-                iconCache.trimToSize(48);pinnedIconCache.trimToSize(16);releaseSearchIndex()
+                iconCache.trimToSize(48);pinnedIconCache.trimToSize(16);releaseSearchIndex();OfflineCategories.clearCache()
             }
             // New Android versions primarily deliver UI_HIDDEN. Release only a
             // large, inactive search index; retain icon cache for normal HOME return.
@@ -510,7 +510,7 @@ class HomeActivity : Activity() {
     @Suppress("DEPRECATION")
     override fun onLowMemory(){
         super.onLowMemory()
-        iconCache.evictAll();pinnedIconCache.evictAll();releaseSearchIndex()
+        iconCache.evictAll();pinnedIconCache.evictAll();releaseSearchIndex();OfflineCategories.clearCache()
     }
     override fun onDestroy(){ cancelContactSearch();videoConversion?.close();videoConversion=null; if(profileReceiverRegistered)unregisterReceiver(profileReceiver); NotificationBadges.unobserve(badgeObserver); if(Build.VERSION.SDK_INT>=33)platformBack?.let{onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it)}; handler.removeCallbacksAndMessages(null); if(callbackRegistered){launcher.unregisterCallback(callback);prefs.unregisterOnSharedPreferenceChangeListener(backupSettingsListener)}; worker.shutdownNow(); contactWorker.shutdownNow(); documentWorker.shutdownNow();updateWorker.shutdownNow(); super.onDestroy() }
     private fun androidCategory(info:LauncherActivityInfo):String?=when(info.applicationInfo.category){
@@ -560,7 +560,6 @@ class HomeActivity : Activity() {
                         val info=a.first()
                         val label=runCatching{info.label.toString()}.getOrDefault(info.componentName.packageName)
                         val found=categories.find(info.componentName.packageName)
-                        val fallback=androidCategory(info)
                         val group=when(found?.key){
                             "games"->"games" to getString(R.string.games)
                             "music_audio","video_players","photography"->"media" to getString(R.string.media)
@@ -571,7 +570,7 @@ class HomeActivity : Activity() {
                             null->null
                             else->found?.let{it.key to if(russian)it.ru else it.en}
                         }
-                        val fallbackKey=when(info.applicationInfo.category){
+                        val fallbackKey=if(group==null)when(info.applicationInfo.category){
                             ApplicationInfo.CATEGORY_GAME->"games"
                             ApplicationInfo.CATEGORY_AUDIO,ApplicationInfo.CATEGORY_VIDEO,ApplicationInfo.CATEGORY_IMAGE->"media"
                             ApplicationInfo.CATEGORY_SOCIAL->"social"
@@ -579,8 +578,8 @@ class HomeActivity : Activity() {
                             ApplicationInfo.CATEGORY_MAPS->"maps"
                             ApplicationInfo.CATEGORY_NEWS->"news"
                             else->null
-                        }
-                        CatalogItem(id,label,group?.second?:fallback,group?.first?:fallbackKey)
+                        }else null
+                        CatalogItem(id,label,group?.second?:androidCategory(info),group?.first?:fallbackKey)
                     }
                 }
                 scan to metadata

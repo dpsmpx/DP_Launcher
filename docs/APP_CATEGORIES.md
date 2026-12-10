@@ -19,7 +19,7 @@ are copied. Review source-specific redistribution obligations before release.
 
 On device the database is copied into no-backup private storage once per
 APK install/update and opened read-only by the existing catalog worker.
-Exact primary-key lookup with bounded per-scan cache avoids loading the full
+Exact primary-key lookup with bounded process-local cache avoids loading the full
 catalog into heap. Fallback: Android's own category, otherwise New.
 Category folder identifiers are stable across locales; existing matching legacy
 folders, manual placement, reinstallation history, root capacity and locked
@@ -48,3 +48,9 @@ Android CI 48589497222: 4,236,736 unique package IDs, 3,456,988 classified and 7
 
 ## dev.92 — classified packages only
 The generator skips uncategorized rows before SQL insertion; the ID-only AppGoblin dump is no longer downloaded. Source files remain untouched. Input row totals (including unknown categories, excluding invalid package IDs) still gate complete Google Play CSV coverage, with an additional classified coverage check. The packaged database must contain zero unknown category rows; Android metadata and New remain the fallback for absent IDs. Skipped input counts are not unique package counts. Existing digest-based extraction replaces the old larger database only after the new database opens successfully. Actual APK size awaits CI.
+
+## dev.92 measured result
+Android CI 48599776167 / Device QA 48599776220 SUCCESS. 3,456,988 classified packages, no unknown category rows, SQLite 123,981,824 bytes, compressed asset 50,158,558 bytes, APK 55,716,524 bytes. Compared with dev.91: same number of classified packages, SQLite 29,347,840 bytes smaller, APK 11,361,084 bytes smaller. The 3,444 skipped input rows exclude the omitted ID-only dump.
+
+## dev.93 — repeated lookup and extraction safety
+The process-local 2048-entry LRU caches confirmed hits and misses per extracted file identity; SQL errors are not cached. Cache invalidates on replacement or changed path/size/mtime and memory pressure. Existing same-size files must pass schema and mandatory F-Droid lookup; unreadable files trigger immediate repair from the bundled asset. Candidate byte count, SHA-256, schema and lookup are validated before rename. Old digest files are removed only after successful replacement/open; unrelated files are retained. The existing-file probe is not a full SHA-256 rescan on every catalog refresh. The APK verifier independently streams the actual database to disk, checks its manifest package count, schema, foreign keys and absence of unknown categories. New CI pending.

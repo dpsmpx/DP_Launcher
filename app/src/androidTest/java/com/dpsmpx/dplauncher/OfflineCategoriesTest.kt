@@ -29,4 +29,57 @@ class OfflineCategoriesTest {
         assertEquals(modified,file.lastModified())
         assertTrue(context.assets.open("category_sources.txt").bufferedReader().use{it.readText()}.contains("F-Droid"))
     }
+    @Test fun lookupCacheBoundsMissesAndDoesNotCacheFailures(){
+        val cache=OfflineCategoryCache(2)
+        val category=OfflineCategory("tools","Tools","Инструменты")
+        var reads=0
+        fun known(key:String)=cache.find(key){reads++;category}
+        fun absent(key:String)=cache.find(key){reads++;null}
+        assertEquals(category,known("a"))
+        assertNull(absent("b"))
+        assertNull(absent("b"))
+        assertEquals(2,reads)
+        assertEquals(category,known("a"))
+        assertEquals(category,known("c"))
+        assertEquals(2,cache.size())
+        assertNull(absent("b"))
+        assertEquals(4,reads)
+        cache.clear()
+        assertTrue(runCatching{cache.find("failed"){error("read failure")}}.isFailure)
+        assertEquals(0,cache.size())
+        assertEquals(category,known("failed"))
+    }
+
+    @Test fun extractionRepairsInvalidSameSizeFileAndRetainsLastGoodOnFailure(){
+        val ctx=InstrumentationRegistry.getInstrumentation().targetContext
+        val directory=java.io.File(ctx.cacheDir,"category-fixture-"+java.util.UUID.randomUUID()).apply{mkdirs()}
+        try{
+            val input=java.io.File(directory,"input.sqlite")
+            android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(input,null).use{db->
+                db.version=1
+                db.execSQL("CREATE TABLE categories(category_id INTEGER PRIMARY KEY,key TEXT,folder_key TEXT,label_en TEXT,label_ru TEXT)")
+                db.execSQL("CREATE TABLE apps(package_name TEXT PRIMARY KEY,category_id INTEGER)")
+                db.execSQL("INSERT INTO categories VALUES(1,'tools','tools','Tools','Инструменты')")
+                db.execSQL("INSERT INTO apps VALUES('org.fdroid.fdroid',1)")
+            }
+            val bytes=input.readBytes()
+            val digest=java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString(""){"%02x".format(java.util.Locale.ROOT,it.toInt() and 255)}
+            val target=java.io.File(directory,"categories-$digest.sqlite")
+            target.writeBytes(ByteArray(bytes.size))
+            val unrelated=java.io.File(directory,"unrelated.sqlite").apply{writeText("keep")}
+            var opens=0
+            fun open()=OfflineCategories.openExtracted(directory,digest,bytes.size.toLong()){opens++;bytes.inputStream()}
+            open().use{assertEquals("tools",it.find("org.fdroid.fdroid")?.key)}
+            assertArrayEquals(bytes,target.readBytes())
+            assertEquals(1,opens)
+            open().use{assertEquals("tools",it.find("org.fdroid.fdroid")?.key)}
+            assertEquals(1,opens)
+            val other="b".repeat(64)
+            assertTrue(runCatching{OfflineCategories.openExtracted(directory,other,bytes.size.toLong()){bytes.inputStream()}}.isFailure)
+            assertArrayEquals(bytes,target.readBytes())
+            assertTrue(unrelated.isFile)
+            assertTrue(input.isFile)
+            assertFalse(directory.listFiles().orEmpty().any{it.extension=="tmp"})
+        }finally{OfflineCategories.clearCache();directory.deleteRecursively()}
+    }
 }
