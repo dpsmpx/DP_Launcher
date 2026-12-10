@@ -1,6 +1,15 @@
 name: Android device QA
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'app/**'
+      - '**.gradle.kts'
+      - 'gradle.properties'
+      - 'gradle/**'
+      - '.github/workflows/device-qa.yml'
+      - 'scripts/**'
   push:
     branches: [main]
     paths:

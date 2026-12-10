@@ -89,18 +89,44 @@ class NavigationGestureService:AccessibilityService(){
     private var feedbackText:TextView?=null
     private var feedbackIcon:ImageView?=null
     private var feedbackKey=""
-    private var previewedCard:NavigationRecents.Card?=null
+    private var carouselView:NavigationCarouselView?=null
+    private var cardsReady=false
     private var activeBottomTick:Runnable?=null
     private fun stopFeedback(){
         activeBottomTick?.let{handler.removeCallbacks(it)};activeBottomTick=null
-        session++;recentFuture?.cancel(true);recentFuture=null;cards=emptyList();previewedCard=null
+        session++;recentFuture?.cancel(true);recentFuture=null;cards=emptyList();cardsReady=false
         hideFeedback()
     }
-    private fun hideFeedback(){
+    private fun hideHint(){
         feedbackView?.let{runCatching{wm.removeViewImmediate(it)}}
         feedbackView=null;feedbackText=null;feedbackIcon=null;feedbackKey=""
     }
+    private fun hideCarousel(){
+        carouselView?.let{runCatching{wm.removeViewImmediate(it)}}
+        carouselView=null
+    }
+    private fun hideFeedback(){hideHint();hideCarousel()}
+    private fun showCarousel(state:BottomFeedback){
+        hideHint()
+        var view=carouselView
+        if(view==null){
+            val next=NavigationCarouselView(this)
+            val h=applied?.height ?: resources.displayMetrics.heightPixels
+            val height=minOf(dp(390),(h*0.68f).toInt()).coerceAtLeast(dp(120))
+            val params=WindowManager.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT,height,
+                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM,PixelFormat.TRANSLUCENT).apply{
+                gravity=Gravity.CENTER;title="DP Recent apps carousel"
+                if(Build.VERSION.SDK_INT>=30)setFitInsetsTypes(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+            }
+            if(runCatching{wm.addView(next,params)}.isFailure)return
+            carouselView=next;view=next
+        }
+        view?.update(cards,state,!cardsReady)
+    }
     private fun showFeedback(label:String,card:NavigationRecents.Card?=null){
+        hideCarousel()
         val key=label+"|"+card?.packageName
         if(feedbackKey==key&&feedbackView?.isAttachedToWindow==true)return
         if(feedbackView==null){
@@ -129,10 +155,10 @@ class NavigationGestureService:AccessibilityService(){
     }
     private fun loadRecents(onLoaded:()->Unit){
         val token=++session
-        recentFuture?.cancel(true);cards=emptyList()
+        recentFuture?.cancel(true);cards=emptyList();cardsReady=false
         recentFuture=recentWorker.submit{
             val result=runCatching{recentApps.load()}.getOrDefault(emptyList())
-            handler.post{if(token==session&&usable()){cards=result;onLoaded()}}
+            handler.post{if(token==session&&usable()){cards=result;cardsReady=true;onLoaded()}}
         }
     }
     private fun cardFor(offset:Int)=cards.getOrNull(offset.coerceIn(0,(cards.size-1).coerceAtLeast(0)))
@@ -141,19 +167,7 @@ class NavigationGestureService:AccessibilityService(){
             BottomPhase.IDLE->hideFeedback()
             BottomPhase.HOME->if(visual)showFeedback(getString(R.string.nav_feedback_home)) else hideFeedback()
             BottomPhase.RECENTS->if(visual)showFeedback(getString(R.string.nav_feedback_recents)) else hideFeedback()
-            BottomPhase.CAROUSEL,BottomPhase.OPEN,BottomPhase.CANCEL->{
-                val candidate=cardFor(state.offset)
-                if(state.phase==BottomPhase.CAROUSEL)previewedCard=candidate
-                val card=if(state.phase==BottomPhase.CAROUSEL)candidate else previewedCard?.takeIf{it==candidate}
-                val label=if(card==null)getString(R.string.nav_feedback_empty) else
-                    getString(R.string.nav_feedback_card,card.label,cards.indexOf(card)+1,cards.size)
-                val hint=getString(when(state.phase){
-                    BottomPhase.OPEN->R.string.nav_feedback_open
-                    BottomPhase.CANCEL->R.string.nav_feedback_cancel
-                    else->R.string.nav_feedback_choose
-                })
-                showFeedback(label+"\n"+hint,card)
-            }
+            BottomPhase.CAROUSEL,BottomPhase.OPEN,BottomPhase.CANCEL->showCarousel(state)
         }
     }
     private var applied:Geometry?=null
@@ -167,7 +181,7 @@ class NavigationGestureService:AccessibilityService(){
         // Haptic and unrelated preferences must not cancel an ongoing swipe.
         if(key==null||key in setOf("enabled","edgeDp","rightEdgeDp","leftHeight","rightHeight","thresholdDp","rightDistance","homeHeight","homeDistance","recentsHeight","recentsDistance","carouselHeight","carouselDistance","holdMs","carouselEnabled"))refresh()
         if(key==null||key=="indicator")updateIndicator()
-        if(key=="feedback"&&!config.getBoolean("feedback",true)&&previewedCard==null)hideFeedback()
+        if(key=="feedback"&&!config.getBoolean("feedback",true))hideHint()
         if(key==null||key=="enabled")NavigationPrefs.refreshTile(this)
     }
     private val screen=object:BroadcastReceiver(){
@@ -350,7 +364,7 @@ class NavigationGestureService:AccessibilityService(){
                         fun inArea(a:Area)=event.y>=v.height-dp(a.height)
                         val canCarousel=geometry.carouselEnabled&&recentApps.allowed()&&inArea(geometry.carousel)
                         bottom.down(x,y,now,BottomZones(inArea(geometry.home),inArea(geometry.recents),canCarousel))
-                        if(canCarousel)loadRecents{if(pointer>=0)feedback(bottom.current())}
+                        if(canCarousel)loadRecents{if(pointer>=0){bottom.setCardCount(cards.size);feedback(bottom.current())}}
                         val tick=object:Runnable{
                             override fun run(){
                                 if(pointer<0||strips[edge]!==v||!usable()){clear();return}
@@ -374,7 +388,9 @@ class NavigationGestureService:AccessibilityService(){
                     if(pointer>=0&&event.getPointerId(0)==pointer&&usable()){
                         if(edge==NavEdge.BOTTOM){
                             val result=bottom.up(x,y,now)
-                            val card=if(result.phase==BottomPhase.OPEN)previewedCard?.takeIf{it==cardFor(result.offset)} else null
+                            val card=if(result.phase==BottomPhase.OPEN)cardFor(result.offset)?.takeIf{
+                                carouselView?.isAttachedToWindow==true&&carouselView?.presentedPackage==it.packageName
+                            } else null
                             clear()
                             when(result.phase){
                                 BottomPhase.HOME->dispatch(NavAction.HOME)

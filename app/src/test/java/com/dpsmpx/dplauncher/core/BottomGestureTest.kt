@@ -24,6 +24,37 @@ class BottomGestureTest{
         enter();assertEquals(BottomPhase.CANCEL,g.up(140f,530f,200).phase)
         enter();g.cancel();assertEquals(BottomPhase.CANCEL,g.up(140f,570f,200).phase)
     }
+    @Test fun confirmsAtAnyHeightAfterLateralMovementOrVerticalReversal(){
+        val g=BottomGesture()
+        for(height in listOf(120f,340f,530f)){
+            g.down(100f,600f,0,all);g.move(100f,height,100)
+            g.move(140f,height,120);g.move(220f,height-30f,140)
+            val chosen=g.current().offset
+            assertEquals(BottomPhase.CAROUSEL,g.current().phase)
+            assertEquals(BottomPhase.OPEN,g.move(220f,height-4f,180).phase)
+            assertEquals(chosen,g.up(220f,height+2f,190).offset)
+        }
+        g.down(100f,600f,0,all);g.move(100f,400f,100);g.move(140f,400f,120)
+        assertEquals(BottomPhase.CANCEL,g.move(140f,300f,140).phase)
+        assertEquals(BottomPhase.OPEN,g.move(140f,325f,160).phase)
+        assertEquals(BottomPhase.CANCEL,g.move(140f,290f,180).phase)
+        assertEquals(BottomPhase.CANCEL,g.up(140f,290f,190).phase)
+    }
+    @Test fun continuousScrollClampsWithoutDeadTravelAndFreezesOnVertical(){
+        val g=BottomGesture()
+        g.down(200f,600f,0,all);g.move(200f,500f,100);g.move(160f,500f,120)
+        g.setCardCount(3)
+        val p=g.current().position
+        assertTrue(g.move(150f,500f,130).position>p)
+        assertEquals(2f,g.move(-100f,500f,140).position,0f)
+        assertTrue(g.move(-80f,500f,150).position<2f)
+        val before=g.current()
+        assertEquals(BottomPhase.OPEN,g.move(-79f,530f,160).phase)
+        assertEquals(before.offset,g.current().offset)
+        assertEquals(before.position,g.current().position,0f)
+        g.setCardCount(1);assertEquals(0f,g.current().position,0f)
+        g.cancel();assertEquals(0f,g.current().position,0f)
+    }
     @Test fun independentZonesAndThresholds(){
         val g=BottomGesture(32f,64f,56f)
         g.down(100f,600f,0,BottomZones(false,true,false));g.move(100f,550f,100)

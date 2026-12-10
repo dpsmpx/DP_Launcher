@@ -1,0 +1,57 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package com.dpsmpx.dplauncher
+
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.dpsmpx.dplauncher.core.BottomFeedback
+import com.dpsmpx.dplauncher.core.BottomPhase
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class NavigationCarouselViewTest{
+    @Test fun fractionalMotionChangesRenderedWindowsAndOnlyDrawnSelectionIsPresented(){
+        val inst=InstrumentationRegistry.getInstrumentation()
+        inst.runOnMainSync{
+            val ctx=inst.targetContext
+            val view=NavigationCarouselView(ctx)
+            val density=ctx.resources.displayMetrics.density
+            val w=(360*density).toInt();val h=(340*density).toInt()
+            view.layout(0,0,w,h)
+            val items=listOf(Color.RED,Color.GREEN,Color.BLUE).mapIndexed{i,color->
+                NavigationRecents.Card("dp.test.$i","App $i",ColorDrawable(color),Intent())
+            }
+            fun frame():Bitmap=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888).also{view.draw(Canvas(it))}
+            view.update(emptyList(),BottomFeedback(BottomPhase.CAROUSEL),true)
+            frame().let{bmp->
+                try{assertTrue(Color.alpha(bmp.getPixel(w/2,h/4)) in 1..254);assertNull(view.presentedPackage)}
+                finally{bmp.recycle()}
+            }
+            view.update(items,BottomFeedback(BottomPhase.CAROUSEL,0,0f),false)
+            val first=frame()
+            try{
+                assertEquals("dp.test.0",view.presentedPackage)
+                view.update(items,BottomFeedback(BottomPhase.CAROUSEL,0,0.35f),false)
+                val between=frame()
+                try{assertFalse("Fractional movement must change pixels before next index",first.sameAs(between))}
+                finally{between.recycle()}
+                assertEquals("dp.test.0",view.presentedPackage)
+                view.update(items,BottomFeedback(BottomPhase.CAROUSEL,1,1f),false)
+                assertEquals("dp.test.0",view.presentedPackage)
+                frame().recycle()
+                assertEquals("dp.test.1",view.presentedPackage)
+                view.update(items,BottomFeedback(BottomPhase.OPEN,2,2f),false)
+                frame().recycle()
+                assertEquals("Opening must not authorize an unpresented app","dp.test.1",view.presentedPackage)
+                view.update(emptyList(),BottomFeedback(BottomPhase.CAROUSEL),false)
+                frame().recycle();assertNull(view.presentedPackage)
+            }finally{first.recycle()}
+        }
+    }
+}
