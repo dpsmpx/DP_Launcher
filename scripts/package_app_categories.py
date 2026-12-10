@@ -12,7 +12,8 @@ LICENSES={
  6:'https://creativecommons.org/licenses/by/4.0/legalcode.txt',
  7:'https://creativecommons.org/licenses/by/4.0/legalcode.txt',
  8:'https://gitlab.com/IzzyOnDroid/repo/-/raw/master/LICENSE',
- 9:'https://gitlab.com/fdroid/fdroiddata/-/raw/master/LICENSE'}
+ 9:'https://gitlab.com/fdroid/fdroiddata/-/raw/master/LICENSE',
+ 10:'https://gitlab.com/fdroid/fdroiddata/-/raw/master/LICENSE'}
 def main():
     p=argparse.ArgumentParser()
     p.add_argument('--output-dir',type=pathlib.Path,required=True)
@@ -44,6 +45,7 @@ def main():
            'Package/category facts normalized and deduplicated by DP Launcher. No APKs, icons or app descriptions included.','']
     for sid,name,license,url,notes,count in sources:
         lines.extend([f'{name} — {license}',url,notes,f'Accepted input rows: {count:,}',LICENSES[sid],''])
+    lines.append(f'F-Droid archive accepted rows: {counts.get(10,0):,} (optional; active classifications take precedence).')
     lines.extend(['Komi Store cached data — Apache-2.0 (repository matching only; no guessed package IDs)',
                   'https://github.com/komi-store/komi-store-backend-data',
                   'https://www.apache.org/licenses/LICENSE-2.0',

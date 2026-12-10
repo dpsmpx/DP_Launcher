@@ -29,6 +29,7 @@ SOURCES={
  6:('AppGoblin live apps','CC BY 4.0','https://appgoblin.info/free-app-datasets','Data provided by AppGoblin. https://creativecommons.org/licenses/by/4.0/; GitHub compressed snapshot.'),
  8:('IzzyOnDroid','GPL-2.0-or-later (repository project; package/category facts only)','https://izzyondroid.org/','Index package/category facts; APKs and descriptions not included.'),
  9:('F-Droid Data','AGPL-3.0 (metadata project; package/category facts only)','https://gitlab.com/fdroid/fdroiddata','Index package/category facts; APKs and descriptions not included.'),
+ 10:('F-Droid archive','AGPL-3.0 (metadata project; package/category facts only)','https://f-droid.org/archive/','Historical index; fill gaps only, never override known active classifications.'),
  7:('AppGoblin user-supplied export','CC BY 4.0','https://appgoblin.info/free-app-datasets','Data provided by AppGoblin. https://creativecommons.org/licenses/by/4.0/; user-supplied licensed file.')}
 
 def slug(s): return re.sub(r'[^a-z0-9]+','_',str(s or '').strip().lower().replace('&',' and ')).strip('_')
@@ -49,7 +50,7 @@ CREATE TABLE metadata(key TEXT PRIMARY KEY,value TEXT NOT NULL) WITHOUT ROWID;
 CREATE VIEW app_categories AS SELECT a.package_name,c.key AS category,c.folder_key,c.label_en,c.label_ru,f.class_name AS fine_category,s.name AS source FROM apps a JOIN categories c USING(category_id) JOIN sources s ON s.source_id=a.source_id LEFT JOIN fine_classes f USING(package_name);
 ''')
     db.executemany('INSERT INTO sources(source_id,name,license,url,notes) VALUES(?,?,?,?,?)',[(i,*s) for i,s in SOURCES.items()])
-    db.executemany('INSERT INTO metadata VALUES(?,?)',[('schema','1'),('purpose','Offline Android package-name classification for DP Launcher'),('package_case','case sensitive'),('category_precedence','known categories override unknown; higher source_id wins between known categories; retain uncategorized package IDs'),('fine_class_policy','AndroCatSet labels independent of broad category; conflicting fine annotations omitted'),('license_policy','Retain source notices. Verify applicable dataset rights before public distribution; AppGoblin attribution required.')])
+    db.executemany('INSERT INTO metadata VALUES(?,?)',[('schema','1'),('purpose','Offline Android package-name classification for DP Launcher'),('package_case','case sensitive'),('category_precedence','known categories override unknown; archive has lowest known-category priority; otherwise higher source_id wins; retain uncategorized package IDs'),('fine_class_policy','AndroCatSet labels independent of broad category; conflicting fine annotations omitted'),('license_policy','Retain source notices. Verify applicable dataset rights before public distribution; AppGoblin attribution required.')])
 
 class Loader:
     def __init__(self,db): self.db=db; self.ids={}; self.counts=Counter(); self.invalid=Counter()
@@ -59,11 +60,11 @@ class Loader:
             folder='games' if k.startswith('game_') else k
             self.ids[k]=self.db.execute('INSERT INTO categories(key,folder_key,label_en,label_ru) VALUES(?,?,?,?)',(k,folder,en,ru)).lastrowid
         return self.ids[k]
-    def add(self,rows,source,keep_unknown=False):
+    def add(self,rows,source,keep_unknown=False,min_rows=0):
         buf=[]; fine=[]; count=0; invalid=0
         before_ids=self.ids.copy()
         def flush():
-            self.db.executemany('INSERT INTO apps VALUES(?,?,?) ON CONFLICT(package_name) DO UPDATE SET category_id=excluded.category_id,source_id=excluded.source_id WHERE (excluded.category_id != (SELECT category_id FROM categories WHERE key=\'unknown\') OR NOT EXISTS (SELECT 1 FROM categories WHERE key=\'unknown\') OR apps.category_id=excluded.category_id) AND (excluded.source_id>apps.source_id OR apps.category_id=(SELECT category_id FROM categories WHERE key=\'unknown\'))',buf)
+            self.db.executemany('INSERT INTO apps VALUES(?,?,?) ON CONFLICT(package_name) DO UPDATE SET category_id=excluded.category_id,source_id=excluded.source_id WHERE (excluded.category_id != (SELECT category_id FROM categories WHERE key=\'unknown\') OR NOT EXISTS (SELECT 1 FROM categories WHERE key=\'unknown\') OR apps.category_id=excluded.category_id) AND ((CASE WHEN excluded.source_id=10 THEN 0 ELSE excluded.source_id END)>(CASE WHEN apps.source_id=10 THEN 0 ELSE apps.source_id END) OR apps.category_id=(SELECT category_id FROM categories WHERE key=\'unknown\'))',buf)
             self.db.executemany('INSERT OR IGNORE INTO fine_classes VALUES(?,?,?)',fine)
             buf.clear();fine.clear()
         self.db.execute('SAVEPOINT source_input')
@@ -75,6 +76,7 @@ class Loader:
                 if rest and rest[0] and p not in CONFLICT_FINE: fine.append((p,str(rest[0])[:100],source))
                 if len(buf)>=25000:flush()
             if buf:flush()
+            if count<min_rows:raise ValueError(f'Unexpectedly small index: {count} < {min_rows}')
             self.db.execute('UPDATE sources SET accepted_rows=? WHERE source_id=?',(self.counts[source]+count,source))
             self.db.execute('RELEASE source_input');self.db.commit()
         except BaseException:
@@ -142,6 +144,7 @@ def appgoblin(path,allow_uncategorized=False):
             if slug(a.get(store)) in {'android','google','google_play','googleplay','play_store','playstore','google_play_store'}:yield a.get(pk),a.get(cat) if cat else None
 
 FDROID_URL='https://f-droid.org/repo/index-v1.jar'
+FDROID_ARCHIVE_URL='https://f-droid.org/archive/index-v1.jar'
 IZZY_URL='https://apt.izzysoft.de/fdroid/repo/index-v1.jar'
 KOMI_BASE='https://raw.githubusercontent.com/komi-store/komi-store-backend-data/main/cached-data/'
 FD_MAP={
@@ -157,26 +160,31 @@ def fdroid_apps(path):
     with zipfile.ZipFile(path) as z:
         info=z.getinfo('index-v1.json')
         if info.file_size>256*1024*1024:raise ValueError('F-Droid index too large')
-        data=json.loads(z.read(info))
+        with z.open(info) as binary:data=json.load(binary)
     apps=data.get('apps')
     if not isinstance(apps,list):raise ValueError('Unexpected F-Droid index')
     return apps
 def fdroid_category(app):
     categories=app.get('categories',[])
+    if not isinstance(categories,list):return None
     for item in categories:
+        if not isinstance(item,str):continue
         key=FD_MAP.get(slug(item)) or category(item)
         if key:return key
     return None
 def fdroid_rows(apps):
     for app in apps:
-        yield app.get('packageName'),fdroid_category(app)
+        if isinstance(app,dict):yield app.get('packageName'),fdroid_category(app)
 def github_repo(url):
     from urllib.parse import urlparse
-    p=urlparse(str(url or ''))
-    if p.scheme not in ('http','https') or p.hostname!='github.com':return None
+    try:p=urlparse(str(url or ''))
+    except ValueError:return None
+    if p.scheme not in ('http','https') or p.hostname!='github.com' or p.username or p.password:return None
     parts=p.path.strip('/').split('/')
     if len(parts)<2:return None
-    return (parts[0]+'/'+parts[1].removesuffix('.git')).lower()
+    owner,repo=parts[0],parts[1].removesuffix('.git')
+    if not re.fullmatch(r'[A-Za-z0-9-]+',owner) or not re.fullmatch(r'[A-Za-z0-9_.-]+',repo) or repo in ('.','..'):return None
+    return (owner+'/'+repo).lower()
 def komi_repos(cache):
     repos=set()
     for name in ('trending','new-releases','most-popular'):
@@ -189,18 +197,24 @@ def komi_repos(cache):
     if not repos:raise ValueError('Empty Komi catalog')
     return repos
 def add_foss(loader,cache,run):
-    apps=[]
-    for sid,url in ((8,IZZY_URL),(9,FDROID_URL)):
-        def load(sid=sid,url=url):
+    # Retain only repository/package identities, not the full parsed active indexes.
+    identities=set()
+    for sid,url,minimum in ((8,IZZY_URL,100),(9,FDROID_URL,1000),(10,FDROID_ARCHIVE_URL,100)):
+        def load(sid=sid,url=url,minimum=minimum):
             rows=fdroid_apps(download(url,cache))
-            count=loader.add(fdroid_rows(rows),sid,keep_unknown=True)
-            apps.extend(rows)
-            if count<100:raise ValueError('Unexpectedly small index')
+            count=loader.add(fdroid_rows(rows),sid,keep_unknown=True,min_rows=minimum)
+            if sid!=10:
+                for a in rows:
+                    if not isinstance(a,dict):continue
+                    p=a.get('packageName')
+                    repo=github_repo(a.get('sourceCode'))
+                    if repo and isinstance(p,str) and PACKAGE.fullmatch(p) and len(p)<=255 and fdroid_category(a):
+                        identities.add((repo,p))
             return count
         run(SOURCES[sid][0],load)
     def komi():
         repos=komi_repos(cache)
-        matched={a.get('packageName') for a in apps if github_repo(a.get('sourceCode')) in repos and fdroid_category(a)}
+        matched={p for repo,p in identities if repo in repos}
         loader.db.executemany('INSERT INTO metadata VALUES(?,?)',[
             ('komi_repositories',str(len(repos))),('komi_exact_package_matches',str(len(matched)))])
         loader.db.commit()

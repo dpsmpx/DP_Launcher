@@ -30,6 +30,37 @@ class CategoriesTest(unittest.TestCase):
                 member=tarfile.TarInfo('part.csv');member.size=len(binary)
                 archive.addfile(member,io.BytesIO(binary))
             self.assertEqual(list(play_tar(p)),[('org.example.app','Tools')])
+    def test_archive_only_fills_gaps(self):
+        db=sqlite3.connect(':memory:');schema(db);loader=Loader(db)
+        loader.add([('org.example.active','Tools'),('org.example.uncat',None)],9,keep_unknown=True)
+        loader.add([('org.example.play','Education')],2)
+        loader.add([('org.example.active','Games'),('org.example.uncat','Games'),
+                    ('org.example.play','Games'),('org.example.archived','Tools'),
+                    ('org.example.idonly',None)],10,keep_unknown=True)
+        loader.add([('org.example.archived','Education')],1)
+        self.assertEqual(dict(db.execute('SELECT package_name,key FROM apps JOIN categories USING(category_id)')),
+            {'org.example.active':'tools','org.example.uncat':'games','org.example.play':'education',
+             'org.example.archived':'education','org.example.idonly':'unknown'})
+        self.assertEqual(db.execute("SELECT source_id FROM apps WHERE package_name='org.example.uncat'").fetchone(),(10,))
+    def test_minimum_rows_rolls_back_whole_source(self):
+        db=sqlite3.connect(':memory:');schema(db);loader=Loader(db)
+        loader.add([('org.example.active','Tools')],9)
+        with self.assertRaises(ValueError):
+            loader.add([('org.example.archived','Games')],10,min_rows=2)
+        self.assertEqual(db.execute('SELECT count(*) FROM apps').fetchone(),(1,))
+        self.assertEqual(db.execute('SELECT accepted_rows FROM sources WHERE source_id=10').fetchone(),(0,))
+        self.assertNotIn('games',loader.ids)
+        loader.add([('org.example.archived','Games')],10,min_rows=1)
+        self.assertEqual(db.execute('PRAGMA foreign_key_check').fetchall(),[])
+    def test_malformed_index_metadata(self):
+        self.assertIsNone(fdroid_category({'categories':None}))
+        self.assertIsNone(fdroid_category({'categories':'Games'}))
+        self.assertEqual(fdroid_category({'categories':[None,42,'Games']}),'games')
+        self.assertEqual(list(fdroid_rows([None,42,{'packageName':'org.example.app','categories':[]} ])),
+                         [('org.example.app',None)])
+        self.assertIsNone(github_repo('https://[broken'))
+        self.assertIsNone(github_repo('https://user@github.com/owner/repo'))
+        self.assertIsNone(github_repo('https://github.com/owner/..'))
     def test_no_false_category(self):
         self.assertIsNone(fdroid_category({'categories':['Unknown']}))
 if __name__=='__main__':unittest.main()

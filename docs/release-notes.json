@@ -368,5 +368,15 @@
     "ru": [
       "Общий редактор четырёх граней визуальных папок и виджетов, вход удержанием, сворачивание/удаление и проверка черновиков."
     ]
+  },
+  {
+    "code": 91,
+    "version": "0.1.5-dev.91",
+    "en": [
+      "Additional F-Droid archive coverage with gap-only precedence, atomic import validation, reduced retained index metadata and search popup QA synchronization."
+    ],
+    "ru": [
+      "Дополнительный архив F-Droid без перезаписи известных категорий, атомарная проверка импорта, снижение удерживаемых метаданных и синхронизация QA меню поиска."
+    ]
   }
 ]

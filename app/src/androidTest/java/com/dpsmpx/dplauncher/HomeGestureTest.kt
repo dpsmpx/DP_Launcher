@@ -379,12 +379,23 @@ class HomeGestureTest{
         fun chooseFolderMode(activity:HomeActivity){
             val deadline=SystemClock.uptimeMillis()+15000
             var recovered=false
+            var opened=false
             do{
-                if(QaWindows.clickText(automation,ctx.packageName,"folders/"))return
+                if(opened&&QaWindows.clickText(automation,ctx.packageName,"folders/"))return
                 if(!recovered&&QaWindows.closeStockLauncherAnr(automation)){
                     recovered=true
+                    opened=false
+                }
+                // Synthetic Activity dispatch can run before the actual window
+                // regains focus (e.g. after the previous test or a system dialog).
+                // Never open a popup on an unfocused or not-yet-laid-out anchor.
+                if(!opened){
                     inst.runOnMainSync{
-                        if(activity.hasWindowFocus())activity.findViewById<Button>(R.id.search_mode)?.performClick()
+                        val prefix=activity.findViewById<Button>(R.id.search_mode)
+                        if(activity.hasWindowFocus()&&prefix!=null&&prefix.isAttachedToWindow&&
+                            prefix.isShown&&prefix.isLaidOut&&!prefix.isLayoutRequested){
+                            opened=prefix.performClick()
+                        }
                     }
                 }
                 SystemClock.sleep(100)
@@ -404,7 +415,6 @@ class HomeGestureTest{
                     assertEquals("apps/",prefix.text.toString())
                     field.setText(name)
                     assertEquals("Apps mode excludes folders",0,activity.findViewById<ListView>(R.id.search_results).adapter.count)
-                    prefix.performClick()
                 }
                 chooseFolderMode(activity)
                 await("Folder mode must preserve query and show one matching folder"){
