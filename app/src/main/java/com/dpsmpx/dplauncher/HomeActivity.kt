@@ -1127,7 +1127,7 @@ class HomeActivity : Activity() {
             searchIndexAliases=raw;searchIndexExtended=extended
         }
         searchIndexEntries=entries
-        return searchIndex!!.search(q,mode::allows)
+        return searchIndex!!.searchMode(q,mode)
     }
     private fun recommendations(){
         if(!prefs.getBoolean("recommendUnused",false))return

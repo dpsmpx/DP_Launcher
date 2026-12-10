@@ -23,6 +23,9 @@ class SearchScaleTest{
                     for(mode in SearchMode.entries){
                         assertEquals("size=$size q=$q mode=$mode extended=$extended",
                             expected.filter{mode.allows(it.kind)},after.search(q,mode::allows))
+                        assertEquals("cached size=$size q=$q mode=$mode extended=$extended",
+                            expected.filter{mode.allows(it.kind)},after.searchMode(q,mode))
+                        assertEquals(expected.filter{mode.allows(it.kind)},after.searchMode(q,mode))
                     }
                 }
             }
@@ -78,6 +81,29 @@ class SearchScaleTest{
             val secondAt=System.nanoTime()
             assertEquals(size,first.size);assertEquals(first,second)
             println("DP_SEARCH_SCALE size=$size scenario=broad_cold_warm build_ms=${(preparedAt-begin)/1_000_000.0} first_ms=${(firstAt-preparedAt)/1_000_000.0} repeat_ms=${(secondAt-firstAt)/1_000_000.0}")
+        }
+    }
+
+    @Test fun modeCacheColdWarmTimingAtAllCatalogSizes(){
+        for(size in listOf(50,200,500,2000)){
+            val entries=(0 until size).map{i->
+                Entry("app:fixture.$i",Kind.APP,"Common App $i",Workspace.ROOT,i,i)
+            }
+            val index=SearchMatcher.prepare(entries)
+            val begin=System.nanoTime()
+            val first=index.searchMode("common",SearchMode.APPS)
+            val firstAt=System.nanoTime()
+            val samples=ArrayList<Long>()
+            repeat(100){
+                val start=System.nanoTime()
+                val again=index.searchMode("common",SearchMode.APPS)
+                samples.add(System.nanoTime()-start)
+                assertSame(first,again)
+            }
+            assertEquals(size,first.size)
+            assertEquals(1,index.cachedQueries())
+            samples.sort()
+            println("DP_SEARCH_SCALE size=$size scenario=mode_cache first_ms=${(firstAt-begin)/1_000_000.0} warm_p95_ms=${samples[94]/1_000_000.0} n=${samples.size}")
         }
     }
 

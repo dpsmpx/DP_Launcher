@@ -1,5 +1,9 @@
 # DP Launcher changelog
 
+## 0.1.5-dev.80 (versionCode 80)
+
+- Bounded local query/mode LRU, normalized alias deduplication and immutable result snapshots. No contact or network cache, no result truncation. Reference ranking and cold/warm synthetic benchmarks for 50–2000 entries; not published.
+
 ## 0.1.5-dev.79 (versionCode 79)
 
 - Guard navigation overlays with interactive, unlocked and default-display ON state; recover from delayed unlock without changing user intent. Observe only enabled interactive sessions and ignore stale service callbacks.

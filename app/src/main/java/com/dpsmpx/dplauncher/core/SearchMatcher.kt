@@ -37,7 +37,7 @@ object SearchMatcher {
     class Prepared internal constructor(entries:List<Entry>,aliases:Map<String,List<String>>,private val extended:Boolean){
         private val index=entries.map{e->
             val name=term(normalize(e.label))
-            val a=aliases[e.id].orEmpty().map{term(normalize(it))}
+            val a=aliases[e.id].orEmpty().map(::normalize).distinct().map(::term)
             val pkg=when{
                 e.kind!=Kind.APP->null
                 e.id.startsWith(ProfileIdentity.PERSONAL)->e.id.removePrefix(ProfileIdentity.PERSONAL)
@@ -49,8 +49,22 @@ object SearchMatcher {
         // Rank is bounded by the matching rules: direct/alias 0..5,
         // alternate keyboard 10..14, transliteration 20..24, package 30..34.
         // Ties already have the original normalized-name/id order.
+        private val modeCache=SearchQueryCache()
+        /** Cache only deterministic mode filters, never caller-provided predicates.
+         * The cache belongs to this prepared snapshot and cannot outlive its aliases,
+         * catalog, or extended-search setting in the Activity.
+         */
+        internal fun searchMode(query:String,mode:SearchMode):List<Entry>{
+            val q=normalize(query)
+            if(q.isEmpty()||mode==SearchMode.CONTACTS)return emptyList()
+            return modeCache.getOrCompute(q,mode){searchNormalized(q,mode::allows)}
+        }
+        internal fun cachedQueries()=modeCache.size()
         fun search(query:String,allows:(Kind)->Boolean={true}):List<Entry>{
-            val q=normalize(query);if(q.isEmpty())return emptyList()
+            return searchNormalized(normalize(query),allows)
+        }
+        private fun searchNormalized(q:String,allows:(Kind)->Boolean):List<Entry>{
+            if(q.isEmpty())return emptyList()
             val latinQuery=if(extended)latin(q)else ""
             val alternate=if(extended&&q.length>=2)listOf(keyboard(q,ru,en),keyboard(q,en,ru)).filter{it!=q&&it.any(Char::isLetterOrDigit)}.distinct()else emptyList()
             val buckets=arrayOfNulls<MutableList<Entry>>(35)
@@ -92,4 +106,43 @@ object SearchMatcher {
     fun prepare(entries:List<Entry>,aliases:Map<String,List<String>> = emptyMap(),extended:Boolean=true)=Prepared(entries,aliases,extended)
     fun search(query:String,entries:List<Entry>,aliases:Map<String,List<String>> = emptyMap(),extended:Boolean=true):List<Entry> =
         prepare(entries,aliases,extended).search(query)
+}
+
+/** Bounded in-memory LRU of local search results. Never persists query text or
+ * caches contact/network data. Both entry references and key lengths are bounded.
+ * Computing outside the monitor allows independent Prepared readers to proceed.
+ */
+internal class SearchQueryCache(
+    private val maxQueries:Int=8,
+    private val maxReferences:Int=4096,
+    private val maxQueryLength:Int=256
+){
+    init{require(maxQueries>0&&maxReferences>0&&maxQueryLength>0)}
+    private data class Key(val query:String,val mode:SearchMode)
+    private val cache=LinkedHashMap<Key,List<Entry>>(16,0.75f,true)
+    private var references=0
+    @Synchronized fun size()=cache.size
+    @Synchronized fun referenceCount()=references
+    fun getOrCompute(query:String,mode:SearchMode,compute:()->List<Entry>):List<Entry>{
+        if(query.isEmpty()||query.length>maxQueryLength)return compute()
+        val key=Key(query,mode)
+        synchronized(this){cache[key]?.let{return it}}
+        val result=compute()
+        if(result.size>maxReferences)return result
+        // Do not expose a caller's mutable list through the cache.
+        val frozen=buildList(result.size){addAll(result)}
+        synchronized(this){
+            // A concurrent reader may have filled the same key.
+            cache[key]?.let{return it}
+            while(cache.size>=maxQueries||references>maxReferences-frozen.size){
+                val iterator=cache.entries.iterator()
+                val oldest=iterator.next()
+                references-=oldest.value.size
+                iterator.remove()
+            }
+            cache[key]=frozen
+            references+=frozen.size
+        }
+        return frozen
+    }
 }

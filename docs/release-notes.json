@@ -258,5 +258,15 @@
     "ru": [
       "Безопасная блокировка и пробуждение экрана, отмена жестов при смещении зон и отложенного поиска при паузе Activity."
     ]
+  },
+  {
+    "code": 80,
+    "version": "0.1.5-dev.80",
+    "en": [
+      "Bounded in-memory local search cache, preserved result order, and synthetic large-catalog cold/warm benchmarks."
+    ],
+    "ru": [
+      "Ограниченный кеш локального поиска в памяти, сохранение порядка выдачи и синтетические замеры больших каталогов."
+    ]
   }
 ]
