@@ -121,3 +121,9 @@ Dev.79 и dev.80 CI/Device QA SUCCESS. JVM: delta добавления/удал�
 ## 0.1.5-dev.82
 
 Dev.81 CI/Device QA SUCCESS. JVM: 50/200/500/2000 записей, rename/add-two, неизменность позиций обеих ориентаций, история удалений, алфавитный порядок новых элементов, атомарный отказ при конфликте ID, проверка raw preference и invalidation, максимум перекрывающихся счётчиков usage. Логи DP_RECONCILE_SCALE без host-dependent threshold; UI диагностика reconcile и no-op. Новый CI ожидается. Реальные cold/warm и батарея отдельно.
+
+## Интеграционная проверка dev.91
+
+Android CI 48589497222 SUCCESS: Python generator/folder-symbol tests, bilingual resources, JVM tests, lint, debug APK и AndroidTest APK, проверка ZIP/DEFLATE и целостности каталога. Device QA 48589497196 SUCCESS на API26/35; предыдущий popup FAIL dev.90 не воспроизвёлся. PR #2: пять исходных регрессий ReleaseDiscoveryTest сохранены дословно, добавлена проверка двуязычной истории. PR #4/#5/#6 входят в историю кандидата. Для нового merge SHA требуется повторить полный набор; подпись и production upgrade не заявлены. Физическая приёмка открыта.
+
+Исторические данные PR #2 (41e5b4d): согласно исходной записи ветки, dev.57 79e4406 прошёл Android CI 48254455531, Device QA 48254455333, signed 48255590746; 110 reported tests per API, шесть production upgrade путей с 0.1.0/0.1.1/dev.56 на API26/35. Артефакт 16259973887 относится к историческому кандидату, не к dev.91.

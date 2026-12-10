@@ -42,3 +42,6 @@ The APK must store `assets/dp_app_categories.sqlite` with ZIP DEFLATE, not STORE
 
 ## dev.91 — historical coverage
 F-Droid's archive index is an optional additional input, subject to the same metadata attribution and size limit as active indexes. It fills missing package IDs and unknown categories, never replacing a known category from another source. Small indexes are rejected within the source transaction, before recording accepted rows. Active F-Droid and IzzyOnDroid minimum counts remain mandatory; missing archive input appears in source warnings. Only valid exact package/repository identity pairs are retained for Komi matching, not complete active index objects. The actual archive coverage and APK size must be measured by CI; additional GitHub sources still need reliable package identities and license review.
+
+## dev.91 CI measurements
+Android CI 48589497222: 4,236,736 unique package IDs, 3,456,988 classified and 779,748 unknown; F-Droid archive accepted 5,542 rows (not 5,542 unique additions). SQLite 153,329,664 bytes; debug APK 67,077,608 bytes. All mandatory catalog and ZIP validation checks passed. These measurements describe the particular CI snapshot, not a reproducible guarantee for future upstream downloads.
