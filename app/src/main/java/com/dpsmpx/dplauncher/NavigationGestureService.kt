@@ -326,8 +326,6 @@ class NavigationGestureService:AccessibilityService(){
         val gesture=NavGesture(edge,threshold.toFloat())
         val bottom=BottomGesture(geometry.home.distance.toFloat(),geometry.recents.distance.toFloat(),geometry.carousel.distance.toFloat(),geometry.holdMs.toLong())
         var pointer=-1
-        var startX=0f
-        var startY=0f
         val density=geometry.density
         fun feedback(state:BottomFeedback){showBottom(state,config.getBoolean("feedback",true))}
         fun clear(){
@@ -359,7 +357,7 @@ class NavigationGestureService:AccessibilityService(){
             when(event.actionMasked){
                 MotionEvent.ACTION_DOWN->{
                     clear()
-                    pointer=event.getPointerId(0);startX=x;startY=y
+                    pointer=event.getPointerId(0)
                     if(edge==NavEdge.BOTTOM){
                         fun inArea(a:Area)=event.y>=v.height-dp(a.height)
                         val canCarousel=geometry.carouselEnabled&&recentApps.allowed()&&inArea(geometry.carousel)
@@ -379,8 +377,7 @@ class NavigationGestureService:AccessibilityService(){
                     if(edge==NavEdge.BOTTOM)feedback(bottom.move(x,y,now))
                     else{
                         gesture.move(x,y,event.eventTime)
-                        val inward=if(edge==NavEdge.LEFT)x-startX else startX-x
-                        if(config.getBoolean("feedback",true)&&inward>=threshold&&inward>=kotlin.math.abs(y-startY)*1.4f)
+                        if(config.getBoolean("feedback",true)&&gesture.backReady())
                             showFeedback(getString(R.string.nav_feedback_back)) else hideFeedback()
                     }
                 }else clear()

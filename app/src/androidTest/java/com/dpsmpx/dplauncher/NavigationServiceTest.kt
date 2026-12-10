@@ -182,7 +182,7 @@ class NavigationServiceTest{
             }&&left.centerX()<size.x/2&&right.centerX()>size.x/2&&
                 bottomPositionValid&&bottom.left<size.x/2&&bottom.right>size.x/2
         }
-        fun swipe(edge:NavEdge,hold:Boolean=false,tap:Boolean=false,cancel:Boolean=false,aboveIme:Boolean=false,bottomFraction:Float=0.5f){
+        fun swipe(edge:NavEdge,hold:Boolean=false,tap:Boolean=false,cancel:Boolean=false,aboveIme:Boolean=false,bottomFraction:Float=0.5f,sideVerticalDp:Float=0f,returnToEdge:Boolean=false){
             var bounds:Rect?=null
             waitFor("Touch zone must have a laid-out screen rectangle"){
                 val candidate=NavigationGestureService.currentZoneBounds()[edge]?.let{Rect(it)}
@@ -216,6 +216,34 @@ class NavigationServiceTest{
                 SystemClock.sleep(16)
                 send(MotionEvent.ACTION_MOVE,x+dx*i/8f,y+dy*i/8f)
             }
+            var endX=x+dx
+            var endY=y+dy
+            if(edge!=NavEdge.BOTTOM&&(sideVerticalDp!=0f||returnToEdge)){
+                inst.runOnMainSync{
+                    assertEquals(context.getString(R.string.nav_feedback_back),NavigationGestureService.currentFeedbackText())
+                }
+                val size=Point()
+                inst.runOnMainSync{
+                    @Suppress("DEPRECATION")
+                    requireNotNull(NavigationProbeActivity.instance).windowManager.defaultDisplay.getRealSize(size)
+                }
+                endY=(y+sideVerticalDp*context.resources.displayMetrics.density).coerceIn(2f,size.y-2f)
+                for(i in 1..8){
+                    SystemClock.sleep(16)
+                    send(MotionEvent.ACTION_MOVE,endX,y+(endY-y)*i/8f)
+                }
+                inst.runOnMainSync{
+                    assertEquals("Back hint must survive vertical motion",context.getString(R.string.nav_feedback_back),NavigationGestureService.currentFeedbackText())
+                }
+                if(returnToEdge){
+                    for(i in 1..8){
+                        SystemClock.sleep(16)
+                        send(MotionEvent.ACTION_MOVE,endX+(x-endX)*i/8f,endY)
+                    }
+                    endX=x
+                    inst.runOnMainSync{assertNull("Returning to the edge must remove the hint",NavigationGestureService.currentFeedbackText())}
+                }
+            }
             if(edge==NavEdge.BOTTOM&&!tap&&!cancel){
                 inst.runOnMainSync{
                     assertTrue("Action hint must appear before release",NavigationGestureService.currentFeedbackText() in listOf(context.getString(R.string.nav_feedback_home),context.getString(R.string.nav_feedback_recents)))
@@ -231,7 +259,7 @@ class NavigationServiceTest{
                     inst.runOnMainSync{assertEquals(sequenceBefore,NavigationGestureService.actionSequence)}
                 }else SystemClock.sleep(420)
             }
-            send(if(cancel)MotionEvent.ACTION_CANCEL else MotionEvent.ACTION_UP,x+dx,y+dy)
+            send(if(cancel)MotionEvent.ACTION_CANCEL else MotionEvent.ACTION_UP,endX,endY)
         }
         try{
             setEnabled(false)
@@ -303,11 +331,20 @@ class NavigationServiceTest{
                     NavigationGestureService.lastAction==NavAction.BACK&&NavigationGestureService.lastActionAccepted&&
                     NavigationProbeActivity.instance?.let{!it.isFinishing&&!imeVisible(it)&&NavigationProbeActivity.resumed&&it.editor.text.toString()=="DP IME"}==true
             }
-            swipe(NavEdge.LEFT)
-            waitFor("Second left-edge Back must finish the probe"){NavigationProbeActivity.instance==null}
+            // Vertical travel must not disarm a horizontal Back; returning to
+            // the start edge must cancel without navigating or leaving a hint.
+            inst.runOnMainSync{cancelledSequence=NavigationGestureService.actionSequence}
+            swipe(NavEdge.LEFT,sideVerticalDp=-180f,returnToEdge=true)
+            swipe(NavEdge.RIGHT,sideVerticalDp=180f,returnToEdge=true)
+            inst.runOnMainSync{
+                assertEquals(cancelledSequence,NavigationGestureService.actionSequence)
+                assertTrue(NavigationProbeActivity.resumed)
+            }
+            swipe(NavEdge.LEFT,sideVerticalDp=-180f)
+            waitFor("Left-edge Back must finish the probe after moving up"){NavigationProbeActivity.instance==null}
             launchProbe()
-            swipe(NavEdge.RIGHT)
-            waitFor("Right-edge Back must finish the probe"){NavigationProbeActivity.instance==null}
+            swipe(NavEdge.RIGHT,sideVerticalDp=180f)
+            waitFor("Right-edge Back must finish the probe after moving down"){NavigationProbeActivity.instance==null}
             launchProbe()
             inst.runOnMainSync{
                 val probe=requireNotNull(NavigationProbeActivity.instance)

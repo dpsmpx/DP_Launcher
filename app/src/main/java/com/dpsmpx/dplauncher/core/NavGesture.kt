@@ -10,6 +10,7 @@ internal enum class NavAction { BACK, HOME, RECENTS }
 internal class NavGesture(private val edge:NavEdge, private val threshold:Float=44f, private val holdMs:Long=300L) {
     init{require(threshold.isFinite()&&threshold>0f&&holdMs>0)}
     private var active=false
+    private var backArmed=false
     private var lastTime:Long?=null
     private var x0=0f
     private var y0=0f
@@ -21,7 +22,9 @@ internal class NavGesture(private val edge:NavEdge, private val threshold:Float=
         if(!x.isFinite()||!y.isFinite())return
         active=true;x0=x;y0=y
     }
-    fun cancel(){active=false;stableSince=null;lastTime=null}
+    fun cancel(){active=false;backArmed=false;stableSince=null;lastTime=null}
+    /** Same state for the visual hint and release. Vertical movement never disarms Back. */
+    fun backReady()=active&&edge!=NavEdge.BOTTOM&&backArmed
     private fun primary(x:Float,y:Float)=when(edge){
         NavEdge.LEFT->x-x0
         NavEdge.RIGHT->x0-x
@@ -36,7 +39,13 @@ internal class NavGesture(private val edge:NavEdge, private val threshold:Float=
         if(!active)return
         if(!x.isFinite()||!y.isFinite()||now<0||lastTime?.let{now<it}==true){cancel();return}
         lastTime=now
-        if(edge!=NavEdge.BOTTOM)return
+        if(edge!=NavEdge.BOTTOM){
+            val inward=primary(x,y)
+            // Hysteresis: arm at the configured distance, disarm only after
+            // returning close to the starting edge. Ignore Y completely.
+            backArmed=if(backArmed)inward>threshold*0.5f else inward>=threshold
+            return
+        }
         if(!qualifies(x,y)){stableSince=null;return}
         if(stableSince==null||abs(x-anchorX)>10f||abs(y-anchorY)>10f){
             anchorX=x;anchorY=y;stableSince=now
@@ -46,7 +55,8 @@ internal class NavGesture(private val edge:NavEdge, private val threshold:Float=
         if(!active)return null
         move(x,y,now)
         if(!active)return null
-        val result=if(!qualifies(x,y))null else if(edge!=NavEdge.BOTTOM)NavAction.BACK
+        val result=if(edge!=NavEdge.BOTTOM){if(backReady())NavAction.BACK else null}
+            else if(!qualifies(x,y))null
             else if(stableSince?.let{now-it>=holdMs}==true)NavAction.RECENTS else NavAction.HOME
         cancel()
         return result

@@ -15,7 +15,43 @@ class NavGestureTest{
         val g=NavGesture(NavEdge.LEFT)
         g.down(10f,10f);assertNull(g.up(14f,10f,100))
         g.down(10f,10f);assertNull(g.up(-50f,10f,100))
-        g.down(10f,10f);assertNull(g.up(60f,100f,100))
+        g.down(10f,10f);assertNull(g.up(10f,100f,100))
+    }
+    @Test fun backIgnoresVerticalMotionBeforeAndAfterArming(){
+        for(edge in listOf(NavEdge.LEFT,NavEdge.RIGHT)){
+            val start=if(edge==NavEdge.LEFT)8f else 392f
+            val sign=if(edge==NavEdge.LEFT)1f else -1f
+            for(vertical in listOf(-280f,280f)){
+                val g=NavGesture(edge)
+                g.down(start,300f)
+                g.move(start,300f+vertical,10);assertFalse(g.backReady())
+                g.move(start+sign*50f,300f+vertical,20);assertTrue(g.backReady())
+                g.move(start+sign*50f,300f-vertical,30);assertTrue(g.backReady())
+                assertEquals(NavAction.BACK,g.up(start+sign*50f,300f-vertical,40))
+                assertFalse(g.backReady())
+            }
+            // Final event may be the first event beyond the horizontal threshold.
+            val g=NavGesture(edge);g.down(start,300f)
+            assertEquals(NavAction.BACK,g.up(start+sign*50f,580f,50))
+        }
+    }
+    @Test fun backHysteresisOnlyDisarmsNearOriginalEdgeAndCanRearm(){
+        for(edge in listOf(NavEdge.LEFT,NavEdge.RIGHT)){
+            val start=if(edge==NavEdge.LEFT)10f else 390f
+            val sign=if(edge==NavEdge.LEFT)1f else -1f
+            val g=NavGesture(edge,44f)
+            g.down(start,300f);g.move(start+sign*43f,550f,10);assertFalse(g.backReady())
+            g.move(start+sign*44f,10f,20);assertTrue(g.backReady())
+            g.move(start+sign*23f,590f,30);assertTrue(g.backReady())
+            g.move(start+sign*22f,100f,40);assertFalse(g.backReady())
+            g.move(start+sign*30f,500f,50);assertFalse(g.backReady())
+            g.move(start+sign*45f,100f,60);assertTrue(g.backReady())
+            assertEquals(NavAction.BACK,g.up(start+sign*30f,500f,70))
+            g.down(start,300f);g.move(start+sign*60f,100f,10)
+            assertNull(g.up(start+sign*5f,550f,20))
+            g.down(start,300f);g.move(start+sign*60f,100f,10);g.cancel()
+            assertFalse(g.backReady());assertNull(g.up(start+sign*60f,500f,20))
+        }
     }
     @Test fun bottomSwipeHomeAndHoldRecents(){
         val g=NavGesture(NavEdge.BOTTOM)
