@@ -14,7 +14,6 @@ import android.graphics.Color
 import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.Drawable
-import android.graphics.drawable.LayerDrawable
 import android.util.LruCache
 import org.json.JSONObject
 import android.os.Handler
@@ -772,12 +771,7 @@ class HomeActivity : Activity() {
         else if(e.kind==Kind.WEB)setImageResource(android.R.drawable.ic_menu_compass)
         else if(e.kind==Kind.PINNED)setImageDrawable(pinnedDrawable(e) ?: getDrawable(android.R.drawable.ic_menu_compass))
         else{
-            val base=e.folderIcon?.let(::appDrawable) ?: getDrawable(android.R.drawable.ic_menu_agenda)!!.mutate().apply{setTint(e.folderColor)}
-            val mark=rounded(0xffeff8fc.toInt(),0xff263238.toInt())
-            val layers=LayerDrawable(arrayOf(base,mark))
-            layers.setLayerWidth(1,dp(9));layers.setLayerHeight(1,dp(9))
-            layers.setLayerGravity(1,Gravity.BOTTOM or Gravity.RIGHT)
-            setImageDrawable(layers)
+            setImageDrawable(FolderIconDrawable.make(this@HomeActivity,e,e.folderIcon?.let(::appDrawable)))
         }
         val pad=dp(maxOf(2,(cell-iconDp())/2))
         setPadding(pad,pad,pad,pad)
@@ -4038,10 +4032,17 @@ class HomeActivity : Activity() {
     private fun styleDialog(e:Entry){
         if(workspace.locked)return
         val palette=intArrayOf(0xff80cbc4.toInt(),0xff90caf9.toInt(),0xffce93d8.toInt(),0xffffcc80.toInt(),0xffef9a9a.toInt())
-        val options=mutableListOf(getString(R.string.folder_color),getString(R.string.folder_app_icon),getString(R.string.folder_modes))
+        val options=mutableListOf(getString(R.string.folder_color),getString(R.string.folder_app_icon),getString(R.string.folder_modes),getString(R.string.folder_symbol_choose))
         if(workspace.extractableApps(e.id).isNotEmpty())options.add(getString(R.string.extract_folder_apps))
         AlertDialog.Builder(this).setTitle(R.string.folder_appearance).setItems(options.toTypedArray()){_,which->
-            if(which==3){extractFolderDialog(e.id);return@setItems}
+            if(which==4){extractFolderDialog(e.id);return@setItems}
+            if(which==3){
+                val keys=FolderSymbols.keys
+                val names=(listOf(getString(R.string.folder_symbol_auto))+keys.map{FolderIconDrawable.label(this,it)}).toTypedArray()
+                AlertDialog.Builder(this).setItems(names){_,i->
+                    if(mutate{workspace.setFolderSymbol(e.id,keys.getOrNull(i-1))})render()
+                }.show();return@setItems
+            }
             if(which==2){folderModeDialog(e);return@setItems}
             if(which==0){
                 val names=palette.map{String.format(java.util.Locale.ROOT,"#%06X",it and 0xffffff)}.toTypedArray()

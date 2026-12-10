@@ -308,5 +308,15 @@
     "ru": [
       "Подсветка новых приложений и родительских папок до успешного запуска, сортировка по категориям, полный импорт CSV Google Play и сохранение пакетов без категории."
     ]
+  },
+  {
+    "code": 85,
+    "version": "0.1.5-dev.85",
+    "en": [
+      "Single-emblem category folder icons and customizable folder symbols, reinstall highlight regression and offline GPL notice."
+    ],
+    "ru": [
+      "Иконки папок по категориям с одним символом, выбор символа, исправление теста переустановки и локальная лицензия GPL."
+    ]
   }
 ]

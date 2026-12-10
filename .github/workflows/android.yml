@@ -25,8 +25,10 @@ jobs:
           gradle-version: '8.13'
       - name: Check bilingual resources and release notes
         run: python3 scripts/test-localization-and-release-notes.py
-      - name: Test category database generator
-        run: python3 scripts/test-app-categories.py
+      - name: Test category database generator and folder symbols
+        run: |
+          python3 scripts/test-app-categories.py
+          python3 scripts/test-folder-symbols.py
       - name: Prepare Android SDK 36
         shell: bash
         run: |

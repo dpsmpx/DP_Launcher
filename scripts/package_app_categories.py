@@ -57,7 +57,7 @@ def main():
     (a.output_dir/'category_sources.txt').write_text('\n'.join(lines)+'\n',encoding='utf-8')
     licenses=[]
     for sid,*_ in sources:
-        path=download(LICENSES[sid],a.cache_dir)
+        path=pathlib.Path(__file__).resolve().parents[1]/'LICENSE' if sid==3 else download(LICENSES[sid],a.cache_dir)
         licenses.append(f'\n===== Source {sid}: {LICENSES[sid]} =====\n'+path.read_text(encoding='utf-8',errors='strict'))
     licenses.append('\n===== Komi Store / Apache-2.0 =====\n'+download('https://www.apache.org/licenses/LICENSE-2.0.txt',a.cache_dir).read_text(encoding='utf-8'))
     (a.output_dir/'category_licenses.txt').write_text('\n'.join(licenses),encoding='utf-8')

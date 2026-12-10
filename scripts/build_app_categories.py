@@ -5,7 +5,7 @@ Default: fetch public datasets, merge, verify, atomically write SQLite. --foss a
 --seed-db: reuse the supplied verified starter database. --seed-only: no large archives.
 --local-appgoblin: optionally supply a more recent licensed .tsv.xz export.
 """
-import argparse, csv, gzip, hashlib, io, json, lzma, os, re, shutil, sqlite3, tarfile, urllib.request, zipfile
+import argparse, csv, gzip, hashlib, io, json, lzma, os, re, shutil, sqlite3, tarfile, urllib.request, zipfile, time
 from collections import Counter
 from pathlib import Path
 
@@ -89,14 +89,19 @@ def download(url,cache):
     if path.exists() and path.stat().st_size>0:return path
     temp=path.with_suffix(path.suffix+'.part')
     print('Downloading',url,flush=True)
-    try:
-        req=urllib.request.Request(url,headers={'User-Agent':'DP-App-Categories-Builder/1.0'})
-        with urllib.request.urlopen(req,timeout=120) as response,temp.open('wb') as out:
-            shutil.copyfileobj(response,out,1024*1024)
-        if temp.stat().st_size==0:raise ValueError('empty download')
-        temp.replace(path)
-    finally:
-        if temp.exists():temp.unlink()
+    for attempt in range(3):
+        try:
+            req=urllib.request.Request(url,headers={'User-Agent':'DP-App-Categories-Builder/1.0'})
+            with urllib.request.urlopen(req,timeout=60) as response,temp.open('wb') as out:
+                shutil.copyfileobj(response,out,1024*1024)
+            if temp.stat().st_size==0:raise ValueError('empty download')
+            temp.replace(path)
+            break
+        except (OSError,ValueError):
+            if attempt==2:raise
+            time.sleep(2**attempt)
+        finally:
+            if temp.exists():temp.unlink()
     return path
 
 def seed_json(path):

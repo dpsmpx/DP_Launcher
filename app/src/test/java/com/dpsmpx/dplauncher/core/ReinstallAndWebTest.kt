@@ -8,7 +8,7 @@ class ReinstallAndWebTest {
     @Test fun restorePosition(){
         val w=Workspace();assertTrue(w.reconcile(listOf(a,b)));assertTrue(w.moveInto(a.id,Workspace.ROOT))
         val old=w.get(a.id);assertTrue(w.reconcile(listOf(b)));assertNull(w.get(a.id));assertEquals(old,w.removedSnapshot().single())
-        assertTrue(w.reconcile(listOf(a,b)));assertEquals(old,w.get(a.id));assertTrue(w.removedSnapshot().isEmpty())
+        assertTrue(w.reconcile(listOf(a,b)));assertEquals(old?.copy(unopened=true),w.get(a.id));assertTrue(w.highlightsNew(a.id));assertTrue(w.removedSnapshot().isEmpty())
     }
     @Test fun occupiedGoesToNew(){
         val w=Workspace();w.reconcile(listOf(a,b));w.moveInto(a.id,Workspace.ROOT)
