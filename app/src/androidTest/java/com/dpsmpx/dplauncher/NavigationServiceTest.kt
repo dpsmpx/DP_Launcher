@@ -95,6 +95,8 @@ class NavigationServiceTest{
         val oldPreference=NavigationPrefs.enabled(context)
         val oldWidth=prefs.all["edgeDp"]
         val oldHaptic=prefs.all["haptic"]
+        val oldFeedback=prefs.all["feedback"]
+        val oldCarousel=prefs.all["carouselEnabled"]
         val serviceComponent=ComponentName(context,NavigationGestureService::class.java)
         val component=serviceComponent.flattenToString()
         fun components(value:String)=value.split(':').filter{ComponentName.unflattenFromString(it)!=null}
@@ -211,11 +213,21 @@ class NavigationServiceTest{
                 SystemClock.sleep(16)
                 send(MotionEvent.ACTION_MOVE,x+dx*i/8f,y+dy*i/8f)
             }
-            if(hold)SystemClock.sleep(420)
+            if(hold){
+                var sequenceBefore=0L
+                inst.runOnMainSync{sequenceBefore=NavigationGestureService.actionSequence}
+                if(edge==NavEdge.BOTTOM){
+                    waitFor("Stationary finger must display Recents before release"){
+                        NavigationGestureService.currentFeedbackText()==context.getString(R.string.nav_feedback_recents)
+                    }
+                    inst.runOnMainSync{assertEquals(sequenceBefore,NavigationGestureService.actionSequence)}
+                }else SystemClock.sleep(420)
+            }
             send(if(cancel)MotionEvent.ACTION_CANCEL else MotionEvent.ACTION_UP,x+dx,y+dy)
         }
         try{
             setEnabled(false)
+            inst.runOnMainSync{prefs.edit().putBoolean("feedback",true).putBoolean("carouselEnabled",false).apply()}
             // Emulator hardware keyboards must not suppress the software IME.
             write("show_ime_with_hard_keyboard","1")
             write("enabled_accessibility_services",(existing+component).distinct().joinToString(":"))
@@ -546,6 +558,8 @@ class NavigationServiceTest{
                 prefs.edit().apply{
                     if(oldWidth is Int)putInt("edgeDp",oldWidth)else remove("edgeDp")
                     if(oldHaptic is Boolean)putBoolean("haptic",oldHaptic)else remove("haptic")
+                    if(oldFeedback is Boolean)putBoolean("feedback",oldFeedback)else remove("feedback")
+                    if(oldCarousel is Boolean)putBoolean("carouselEnabled",oldCarousel)else remove("carouselEnabled")
                 }.apply()
             }
         }

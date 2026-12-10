@@ -31,10 +31,10 @@ internal object NavigationSettings{
             for(action in actions)if(runCatching{activity.startActivity(Intent(action))}.isSuccess)return
             Toast.makeText(activity,R.string.nav_settings_unavailable,Toast.LENGTH_LONG).show()
         }
-        fun choice(title:Int,key:String,values:IntArray,default:Int){
+        fun choice(title:Int,key:String,values:IntArray,default:Int,unit:String="dp"){
             button(title){
                 AlertDialog.Builder(activity).setTitle(title).setSingleChoiceItems(
-                    values.map{"$it dp"}.toTypedArray(),values.indexOf(prefs.getInt(key,default))){dialog,i->
+                    values.map{"$it $unit"}.toTypedArray(),values.indexOf(prefs.getInt(key,default))){dialog,i->
                     prefs.edit().putInt(key,values[i]).apply();dialog.dismiss()
                 }.show()
             }
@@ -52,9 +52,29 @@ internal object NavigationSettings{
         button(R.string.nav_accessibility){open(Settings.ACTION_ACCESSIBILITY_SETTINGS)}
         text(R.string.nav_manual)
         button(R.string.nav_system_settings){open("com.android.settings.NAVIGATION_MODE_SETTINGS", "android.settings.GESTURE_NAVIGATION_SETTINGS",Settings.ACTION_SETTINGS)}
+        text(R.string.nav_left_zone)
         choice(R.string.nav_edge_width,"edgeDp",intArrayOf(8,14,18,24),14)
+        choice(R.string.nav_zone_height,"leftHeight",intArrayOf(40,50,68,80),68,"%")
         choice(R.string.nav_distance,"thresholdDp",intArrayOf(32,44,56,64),44)
+        text(R.string.nav_right_zone)
+        choice(R.string.nav_edge_width,"rightEdgeDp",intArrayOf(8,14,18,24),NavigationPrefs.width(activity))
+        choice(R.string.nav_zone_height,"rightHeight",intArrayOf(40,50,68,80),68,"%")
+        choice(R.string.nav_distance,"rightDistance",intArrayOf(32,44,56,64),NavigationPrefs.threshold(activity))
+        fun area(title:Int,prefix:String,width:Int){
+            text(title)
+            choice(R.string.nav_bottom_width,prefix+"Width",intArrayOf(120,180,240,280,320,400,480,600),width)
+            choice(R.string.nav_bottom_height,prefix+"Height",intArrayOf(20,28,40,56,80),40)
+            choice(R.string.nav_distance,prefix+"Distance",intArrayOf(24,32,44,56,64,80,100),NavigationPrefs.threshold(activity))
+        }
+        area(R.string.nav_home_zone,"home",320)
+        area(R.string.nav_recents_zone,"recents",280)
+        choice(R.string.nav_hold,"holdMs",intArrayOf(200,250,300,400,500,600),300,"ms")
+        toggle(R.string.nav_carousel_enable,"carouselEnabled",false)
+        text(R.string.nav_carousel_help)
+        button(R.string.nav_usage_access){open(Settings.ACTION_USAGE_ACCESS_SETTINGS)}
+        area(R.string.nav_carousel_zone,"carousel",320)
         toggle(R.string.nav_indicator,"indicator",true)
+        toggle(R.string.nav_visual_feedback,"feedback",true)
         toggle(R.string.nav_haptic,"haptic",true)
         text(R.string.nav_pause_hint)
         val dialog=AlertDialog.Builder(activity).setTitle(R.string.nav_title).setView(ScrollView(activity).apply{addView(panel)})

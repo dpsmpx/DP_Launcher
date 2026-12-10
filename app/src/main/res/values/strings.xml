@@ -387,4 +387,25 @@
     <string name="wallpaper_matrix_data">Matrix + data</string>
     <string name="wallpaper_next_alarm">Next alarm: %1$s</string>
     <string name="wallpaper_no_alarm">No upcoming alarm</string>
+    <string name="nav_left_zone">Back — left edge</string>
+    <string name="nav_right_zone">Back — right edge</string>
+    <string name="nav_zone_height" formatted="false">Side zone height (% of screen)</string>
+    <string name="nav_home_zone">Home — bottom zone</string>
+    <string name="nav_recents_zone">System Recents — bottom zone</string>
+    <string name="nav_carousel_zone">App carousel — bottom zone</string>
+    <string name="nav_bottom_width">Recognition zone width</string>
+    <string name="nav_bottom_height">Recognition zone height</string>
+    <string name="nav_hold">Recents hold duration</string>
+    <string name="nav_carousel_enable">Enable recent-app carousel</string>
+    <string name="nav_carousel_help">Optional: grant Usage access to see recently used launchable apps. Lift, slide sideways to select, then move down and release to open; move higher or release without confirming to cancel. Cards show icons and names, not system task screenshots.</string>
+    <string name="nav_usage_access">Open Usage access settings</string>
+    <string name="nav_visual_feedback">Show gesture action hints</string>
+    <string name="nav_feedback_home">↑ Home</string>
+    <string name="nav_feedback_recents">▣ Recents</string>
+    <string name="nav_feedback_back">← Back</string>
+    <string name="nav_feedback_empty">No recent apps available</string>
+    <string name="nav_feedback_card">%1$s · %2$d / %3$d</string>
+    <string name="nav_feedback_open">Release to open</string>
+    <string name="nav_feedback_cancel">Release to cancel</string>
+    <string name="nav_feedback_choose">Slide sideways · down to open · up to cancel</string>
 </resources>

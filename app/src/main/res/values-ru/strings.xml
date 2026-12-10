@@ -387,4 +387,25 @@
     <string name="wallpaper_matrix_data">Матрица + данные</string>
     <string name="wallpaper_next_alarm">Будильник: %1$s</string>
     <string name="wallpaper_no_alarm">Нет ближайшего будильника</string>
+    <string name="nav_left_zone">Назад — левый край</string>
+    <string name="nav_right_zone">Назад — правый край</string>
+    <string name="nav_zone_height" formatted="false">Высота боковой зоны (% экрана)</string>
+    <string name="nav_home_zone">Домой — нижняя зона</string>
+    <string name="nav_recents_zone">Системные недавние — нижняя зона</string>
+    <string name="nav_carousel_zone">Карусель — нижняя зона</string>
+    <string name="nav_bottom_width">Ширина зоны распознавания</string>
+    <string name="nav_bottom_height">Высота зоны распознавания</string>
+    <string name="nav_hold">Время удержания для недавних</string>
+    <string name="nav_carousel_enable">Включить карусель недавних приложений</string>
+    <string name="nav_carousel_help">Для карусели разрешите доступ к статистике использования. Свайп вверх, затем в сторону для выбора. Потяните вниз и отпустите для открытия; выше или отпустите без подтверждения для отмены. Карточки показывают иконки и названия, не скриншоты системных задач.</string>
+    <string name="nav_usage_access">Открыть доступ к статистике использования</string>
+    <string name="nav_visual_feedback">Показывать распознанное действие</string>
+    <string name="nav_feedback_home">↑ Домой</string>
+    <string name="nav_feedback_recents">▣ Недавние</string>
+    <string name="nav_feedback_back">← Назад</string>
+    <string name="nav_feedback_empty">Нет доступных недавних приложений</string>
+    <string name="nav_feedback_card">%1$s · %2$d / %3$d</string>
+    <string name="nav_feedback_open">Отпустите для открытия</string>
+    <string name="nav_feedback_cancel">Отпустите для отмены</string>
+    <string name="nav_feedback_choose">В сторону — выбор · вниз — открыть · вверх — отмена</string>
 </resources>
