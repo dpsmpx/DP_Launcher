@@ -218,6 +218,74 @@ class WidgetBindingStateTest{
             assertNull(open().providerIdentity(91))
         }
     }
+    @Test fun durableRequestPairRejectsPreviousBindingAndPreviousStage(){
+        isolated{_,open->
+            val first=open()
+            assertTrue(first.begin(123,component))
+            assertNull(first.requestCode(1))
+            assertTrue(first.stage(1))
+            val oldBind=requireNotNull(first.requestCode(1))
+            assertTrue(open().matchesRequest(oldBind))
+            assertTrue(first.stage(2))
+            val oldConfig=requireNotNull(first.requestCode(2))
+            assertFalse(open().matchesRequest(oldBind))
+            assertTrue(open().matchesRequest(oldConfig))
+            assertTrue(first.clearPending())
+            assertFalse(open().matchesRequest(oldConfig))
+            assertTrue(open().begin(123,component))
+            assertTrue(open().stage(1))
+            val newBind=requireNotNull(open().requestCode(1))
+            assertNotEquals(oldBind,newBind)
+            assertFalse(open().matchesRequest(oldBind))
+            assertFalse(open().matchesRequest(oldConfig))
+            assertTrue(open().matchesRequest(newBind))
+            assertTrue(open().stage(2))
+            assertFalse(open().matchesRequest(newBind))
+            assertTrue(open().complete())
+            assertNull(open().requestCode(2))
+        }
+    }
+    @Test fun legacyPendingUsesLegacyPairOnlyUntilCompletion(){
+        isolated{prefs,open->
+            check(prefs.edit().putInt("pending",123).putString("component",component.flattenToString())
+                .putInt("stage",1).commit())
+            assertTrue(open().matchesRequest(821))
+            assertFalse(open().matchesRequest(822))
+            assertTrue(open().stage(2))
+            assertTrue(open().matchesRequest(822))
+            assertTrue(open().complete())
+            assertTrue(open().begin(456,component))
+            assertTrue(open().stage(1))
+            assertFalse(open().matchesRequest(821))
+            assertFalse(open().matchesRequest(822))
+        }
+    }
+    @Test fun corruptedRequestPairCannotAuthorizeCallbacksOrCompletion(){
+        isolated{prefs,open->
+            assertTrue(open().begin(123,component))
+            assertTrue(open().stage(1))
+            val old=requireNotNull(open().requestCode(1))
+            check(prefs.edit().remove("pendingRequestSequence").commit())
+            assertFalse(open().matchesRequest(old))
+            assertFalse(open().matchesRequest(821))
+            assertFalse(open().complete())
+            assertNull(open().cancellablePendingId())
+            assertTrue(open().discardUnverifiedPending())
+            assertTrue(open().begin(456,component))
+            assertTrue(open().stage(1))
+            assertNotEquals(old,open().requestCode(1))
+        }
+    }
+    @Test fun invalidCounterAndExhaustionDoNotCreatePendingState(){
+        isolated{prefs,open->
+            check(prefs.edit().putString("widgetRequestCounter","bad").commit())
+            assertFalse(open().begin(123,component))
+            assertFalse(open().hasPendingMetadata())
+            check(prefs.edit().putInt("widgetRequestCounter",8191).commit())
+            assertFalse(open().begin(123,component))
+            assertFalse(open().hasPendingMetadata())
+        }
+    }
     @Test fun corruptRecordsCannotBeOverwritten(){
         isolated{prefs,open->
             assertTrue(prefs.edit().putString("records","not json").commit())

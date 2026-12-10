@@ -5,6 +5,33 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class WidgetHostPolicyTest{
+    @Test fun requestCodesAreDisjointAndNeverWrap(){
+        val used=mutableSetOf<Int>()
+        for(sequence in 0 until WidgetRequestCodes.CAPACITY){
+            for(stage in 1..2){
+                val code=requireNotNull(WidgetRequestCodes.code(sequence,stage))
+                assertTrue(code in 0..65535)
+                assertTrue(WidgetRequestCodes.reserved(code))
+                assertTrue(used.add(code))
+            }
+        }
+        assertFalse(WidgetRequestCodes.LEGACY_BIND in used)
+        assertFalse(WidgetRequestCodes.LEGACY_CONFIG in used)
+        assertEquals(0,WidgetRequestCodes.next(-1))
+        assertEquals(1,WidgetRequestCodes.next(0))
+        assertNull(WidgetRequestCodes.next(WidgetRequestCodes.CAPACITY-1))
+        assertNull(WidgetRequestCodes.next(-2))
+        assertNull(WidgetRequestCodes.next(Int.MAX_VALUE))
+        assertNull(WidgetRequestCodes.code(-1,1))
+        assertNull(WidgetRequestCodes.code(WidgetRequestCodes.CAPACITY,2))
+        assertNull(WidgetRequestCodes.code(0,0))
+        assertNull(WidgetRequestCodes.code(0,3))
+        assertEquals(821,WidgetRequestCodes.code(null,1))
+        assertEquals(822,WidgetRequestCodes.code(null,2))
+        assertFalse(WidgetRequestCodes.reserved(820))
+        assertFalse(WidgetRequestCodes.reserved(823))
+        assertFalse(WidgetRequestCodes.reserved(0x8000))
+    }
     @Test fun hostFailureIsDistinctFromMissingOwnershipAndProvider(){
         assertEquals(WidgetBindingHealth.HOST_UNAVAILABLE,WidgetBindingHealth.resolve(7,null,true))
         assertEquals(WidgetBindingHealth.NOT_OWNED,WidgetBindingHealth.resolve(7,setOf(8),true))

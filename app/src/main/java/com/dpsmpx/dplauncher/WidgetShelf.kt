@@ -18,6 +18,7 @@ import com.dpsmpx.dplauncher.core.WidgetSizeDp
 import com.dpsmpx.dplauncher.core.WidgetSizeDelivery
 import com.dpsmpx.dplauncher.core.WidgetProviderIdentity
 import com.dpsmpx.dplauncher.core.WidgetViewEpoch
+import com.dpsmpx.dplauncher.core.WidgetRequestCodes
 import android.os.Build
 import android.util.SizeF
 import org.json.JSONArray
@@ -52,8 +53,8 @@ internal class WidgetBindingState(private val prefs:SharedPreferences){
     }.getOrNull()
     fun records()=read().orEmpty()
     fun recordsReadable()=read()!=null
-    private val pendingKeys=setOf("pending","component","stage","pendingHalf")
-    private data class Pending(val id:Int,val component:ComponentName,val stage:Int,val half:Boolean)
+    private val pendingKeys=setOf("pending","component","stage","pendingHalf","pendingRequestSequence")
+    private data class Pending(val id:Int,val component:ComponentName,val stage:Int,val half:Boolean,val sequence:Int?)
     private fun pendingState():Pending?{
         val snapshot=prefs.all
         val id=snapshot["pending"] as? Int ?: return null
@@ -62,12 +63,24 @@ internal class WidgetBindingState(private val prefs:SharedPreferences){
         val half=snapshot["pendingHalf"] as? Boolean
         if(id<=0||component.packageName.isBlank()||component.className.isBlank()||stage !in 0..2||
             (snapshot.containsKey("pendingHalf")&&half==null))return null
-        return Pending(id,component,stage,half ?: false)
+        val sequence=snapshot["pendingRequestSequence"] as? Int
+        val counter=snapshot["widgetRequestCounter"] as? Int
+        // New requests persist both fields together. Missing or altered fields are not legacy.
+        if(snapshot.containsKey("pendingRequestSequence")||snapshot.containsKey("widgetRequestCounter")){
+            if(sequence==null||counter!=sequence||sequence !in 0 until WidgetRequestCodes.CAPACITY)return null
+        }
+        return Pending(id,component,stage,half ?: false,sequence)
     }
     fun hasPendingMetadata()=prefs.all.keys.any{it in pendingKeys}
     fun pending()=pendingState()?.id ?: -1
     fun component()=pendingState()?.component
     fun stage()=pendingState()?.stage ?: -1
+    fun requestCode(stage:Int):Int?{
+        val pending=pendingState() ?: return null
+        if(pending.stage!=stage||cancellablePendingId()==null)return null
+        return WidgetRequestCodes.code(pending.sequence,stage)
+    }
+    fun matchesRequest(code:Int)=requestCode(1)==code||requestCode(2)==code
     fun pendingRecord()=pendingState()?.let{WidgetRecord(it.id,160,it.half)} ?: WidgetRecord(-1)
     /** A damaged pending record must never authorize deletion of an active binding. */
     fun cancellablePendingId():Int?{
@@ -102,7 +115,7 @@ internal class WidgetBindingState(private val prefs:SharedPreferences){
                      pin:Pair<Int,String>?=null,removedId:Int?=null):Boolean{
         if(records.size>WidgetRecord.MAX_COUNT||records.any{!it.valid()}||records.map{it.id}.distinct().size!=records.size)return false
         val editor=prefs.edit().putString("records",encode(records)).remove("active").remove("height")
-        if(clearPending)editor.remove("pending").remove("component").remove("stage").remove("pendingHalf")
+        if(clearPending)pendingKeys.forEach{editor.remove(it)}
         pin?.let{editor.putString(providerKey(it.first),it.second)}
         removedId?.let{editor.remove(providerKey(it))}
         return editor.commit()
@@ -111,7 +124,13 @@ internal class WidgetBindingState(private val prefs:SharedPreferences){
         val records=read() ?: return false
         if(id<=0||component.packageName.isBlank()||component.className.isBlank()||
             records.size>=WidgetRecord.MAX_COUNT||records.any{it.id==id}||hasPendingMetadata())return false
-        return prefs.edit().putInt("pending",id).putString("component",component.flattenToString()).putInt("stage",0).putBoolean("pendingHalf",half).commit()
+        val snapshot=prefs.all
+        val previous=if(snapshot.containsKey("widgetRequestCounter"))
+            snapshot["widgetRequestCounter"] as? Int ?: return false else -1
+        val sequence=WidgetRequestCodes.next(previous) ?: return false
+        return prefs.edit().putInt("pending",id).putString("component",component.flattenToString())
+            .putInt("stage",0).putBoolean("pendingHalf",half).putInt("pendingRequestSequence",sequence)
+            .putInt("widgetRequestCounter",sequence).commit()
     }
     fun stage(value:Int):Boolean{
         val current=pendingState() ?: return false
@@ -126,7 +145,7 @@ internal class WidgetBindingState(private val prefs:SharedPreferences){
         if(!record.valid()||records.any{it.id==record.id})return false
         return save(records+record,true,pin=record.id to pending.component.flattenToString())
     }
-    fun clearPending()=prefs.edit().remove("pending").remove("component").remove("stage").remove("pendingHalf").commit()
+    fun clearPending()=prefs.edit().apply{pendingKeys.forEach{remove(it)}}.commit()
     /** Explicit repair only: never erase active records or authorize a host deletion. */
     fun discardUnverifiedPending():Boolean{
         if(!recordsReadable()||!hasPendingMetadata()||cancellablePendingId()!=null)return false
@@ -156,8 +175,7 @@ internal class WidgetBindingState(private val prefs:SharedPreferences){
 /** Device-local bounded widget shelf. Never rebind imported IDs or other profiles. */
 internal class WidgetShelf(private val activity:Activity){
     companion object{
-        const val BIND_REQUEST=821
-        const val CONFIG_REQUEST=822
+        fun isWidgetRequest(code:Int)=WidgetRequestCodes.reserved(code)
         private const val HOST_ID=0x445057
     }
     private val state=WidgetBindingState(activity.getSharedPreferences("widget_host",Context.MODE_PRIVATE))
@@ -214,8 +232,8 @@ internal class WidgetShelf(private val activity:Activity){
         return localInfo(id)?.takeIf{matchesIdentity(id,it)}
     }
     fun pendingInfo():AppWidgetProviderInfo?{
-        val id=pendingId()
-        if(id<=0||id !in (ownedIds() ?: return null))return null
+        val id=state.cancellablePendingId() ?: return null
+        if(id !in (ownedIds() ?: return null))return null
         return localInfo(id)?.takeIf{it.provider==state.component()}
     }
     private fun options()=Bundle().apply{
@@ -238,17 +256,20 @@ internal class WidgetShelf(private val activity:Activity){
         val provider=requireNotNull(state.component())
         check(currentProvider(provider)!=null&&pendingId() in (ownedIds() ?: emptySet()))
         check(state.stage(1))
+        val requestCode=requireNotNull(state.requestCode(1))
         activity.startActivityForResult(Intent(AppWidgetManager.ACTION_APPWIDGET_BIND).apply{
             putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,pendingId())
             putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER,provider)
             putExtra(AppWidgetManager.EXTRA_APPWIDGET_OPTIONS,options())
-        },BIND_REQUEST)
+        },requestCode)
     }
     fun requestConfigure(){
         check(pendingInfo()!=null&&state.stage(2))
-        host.startAppWidgetConfigureActivityForResult(activity,pendingId(),0,CONFIG_REQUEST,null)
+        val requestCode=requireNotNull(state.requestCode(2))
+        host.startAppWidgetConfigureActivityForResult(activity,pendingId(),0,requestCode,null)
     }
-    fun matchesRequest(code:Int)=hasPending()&&((code==BIND_REQUEST&&state.stage()==1)||(code==CONFIG_REQUEST&&state.stage()==2))
+    fun matchesRequest(code:Int)=state.matchesRequest(code)
+    fun isBindRequest(code:Int)=state.requestCode(1)==code
     fun commit()=pendingInfo()!=null&&state.complete()
     private fun ownedIds():Set<Int>?=runCatching{host.appWidgetIds.toSet()}.getOrNull()
     /** Delete only an owned ID whose current provider agrees with the durable pin.

@@ -1,5 +1,9 @@
 # DP Launcher changelog
 
+## 0.1.5-dev.78 (versionCode 78)
+
+- Persist a unique bind/configure result-code pair per widget attempt; reject stale stages, malformed explicit IDs and damaged request metadata. Add JVM and Android state regressions. Dev.77 CI and device QA passed; dev.78 is not published.
+
 ## 0.1.5-dev.76 (versionCode 76)
 
 - Validate active widget ownership, preserve unavailable binding placement and report host/provider/ID health. Batch ownership checks for layout and retry host listening on resume.

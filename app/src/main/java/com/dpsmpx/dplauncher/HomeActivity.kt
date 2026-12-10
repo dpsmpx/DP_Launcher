@@ -2482,14 +2482,21 @@ class HomeActivity : Activity() {
     }
     private fun widgetResult(requestCode:Int,resultCode:Int,data:Intent?){
         if(!widgetShelf.matchesRequest(requestCode))return
-        val id=data?.getIntExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID,widgetShelf.pendingId()) ?: widgetShelf.pendingId()
+        // Some configure activities omit the ID. The durable per-binding request code
+        // already identifies the transaction. An explicitly malformed extra is not absence.
+        val id=runCatching{
+            val extras=data?.extras
+            val key=android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID
+            @Suppress("DEPRECATION")
+            if(extras?.containsKey(key)==true)extras.get(key) as? Int else widgetShelf.pendingId()
+        }.getOrNull() ?: return
         // A delayed result for another binding must not cancel the current request.
         if(!WidgetProviderSearch.matchesPendingResult(widgetShelf.pendingId(),id))return
         if(loadFailed||resultCode!=RESULT_OK||workspace.locked||widgetShelf.pendingInfo()==null){
             widgetShelf.cancelPending();return
         }
         runCatching{
-            if(requestCode==WidgetShelf.BIND_REQUEST)advanceWidget() else completeWidget()
+            if(widgetShelf.isBindRequest(requestCode))advanceWidget() else completeWidget()
         }.onFailure{widgetShelf.cancelPending();documentMessage(R.string.widget_failed)}
     }
     private fun chooseAppIcon(){
@@ -2668,7 +2675,7 @@ class HomeActivity : Activity() {
     @Deprecated("Native SAF activity result")
     override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?){
         super.onActivityResult(requestCode,resultCode,data)
-        if(requestCode==WidgetShelf.BIND_REQUEST||requestCode==WidgetShelf.CONFIG_REQUEST){
+        if(WidgetShelf.isWidgetRequest(requestCode)){
             widgetResult(requestCode,resultCode,data);return
         }
         if(requestCode==825||requestCode==826){

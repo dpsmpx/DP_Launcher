@@ -46,3 +46,23 @@ internal class WidgetViewEpoch{
     fun isCurrent(id:Int,token:Any)=current[id]===token
     fun forget(id:Int){current.remove(id)}
 }
+
+/** Reserve a disjoint, non-reused activity-result pair for each durable binding.
+ * Exhaustion fails closed instead of letting a late callback address a later binding.
+ * Null sequence denotes a pre-dev.78 pending record only.
+ */
+internal object WidgetRequestCodes{
+    const val LEGACY_BIND=821
+    const val LEGACY_CONFIG=822
+    const val FIRST=0x4000
+    const val CAPACITY=8192
+    private const val LAST=FIRST+CAPACITY*2-1
+    fun reserved(code:Int)=code==LEGACY_BIND||code==LEGACY_CONFIG||code in FIRST..LAST
+    fun next(previous:Int):Int?=if(previous in -1 until CAPACITY-1)previous+1 else null
+    fun code(sequence:Int?,stage:Int):Int?{
+        if(stage !in 1..2)return null
+        if(sequence==null)return if(stage==1)LEGACY_BIND else LEGACY_CONFIG
+        if(sequence !in 0 until CAPACITY)return null
+        return FIRST+sequence*2+stage-1
+    }
+}
