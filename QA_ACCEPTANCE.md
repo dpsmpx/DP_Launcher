@@ -160,3 +160,6 @@ Dev.99 Android CI 48651709998 / Device QA 48651710066 SUCCESS. New tests: exact 
 
 ## dev.101 — search ranking and preference snapshots
 Dev.100 Android CI 48655362610 / Device QA 48655363096 SUCCESS. New tests: stable bounded ranking vs full sort at 50/200/500/2000 entries, limits/duplicates/Unicode, lazy exclusion keys and immutable snapshot, external preference edits, no-op exclusions and corrupt values. New CI pending; no device performance claim.
+
+## dev.102 — wallpaper text layout reuse
+Dev.101 checks still running at iteration start. New Android tests: identical pixels on repeated frames, changed data/size/locale, mutable inputs, private data excluded from cache and absent data clears pixels. JVM bounded config identity. New CI pending; no battery or FPS claim.

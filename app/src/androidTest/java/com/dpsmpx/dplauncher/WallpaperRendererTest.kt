@@ -264,6 +264,74 @@ class WallpaperRendererTest{
             assertTrue(pixels.any{it!=android.graphics.Color.BLACK})
         }finally{bitmap.recycle()}
     }
+    @Test fun publicTextLayoutsReuseAndInvalidateWithoutChangingPixels(){
+        val bitmap=Bitmap.createBitmap(240,480,Bitmap.Config.ARGB_8888)
+        val resized=Bitmap.createBitmap(480,240,Bitmap.Config.ARGB_8888)
+        val renderer=DpWallpaperRenderer()
+        val config=WallpaperConfig()
+        val scene=WallpaperDsl.parse("DPW 1\nbackground #000000 #000000\nvalue time .1 .1 .8 .2 #ffffff align=center overflow=shrink\nvalue text .1 .4 .8 .2 #ffffff template=STATIC")
+        fun pixels(target:Bitmap)=IntArray(target.width*target.height).also{target.getPixels(it,0,target.width,0,0,target.width,target.height)}
+        val data=mapOf(SceneValueSource.TIME to listOf("12:34"))
+        try{
+            renderer.draw(Canvas(bitmap),config,0L,scene,data=data)
+            val first=pixels(bitmap)
+            assertEquals(2L,renderer.textLayoutBuilds)
+            assertEquals(2,renderer.cachedTextLayouts())
+            repeat(10){renderer.draw(Canvas(bitmap),config,it.toLong(),scene,data=data.toMap())}
+            assertEquals(2L,renderer.textLayoutBuilds)
+            assertArrayEquals(first,pixels(bitmap))
+            val changed=mapOf(SceneValueSource.TIME to listOf("12:35"))
+            renderer.draw(Canvas(bitmap),config,0L,scene,data=changed)
+            assertEquals(3L,renderer.textLayoutBuilds)
+            assertFalse(first.contentEquals(pixels(bitmap)))
+            renderer.draw(Canvas(resized),config,0L,scene,data=changed)
+            assertEquals(5L,renderer.textLayoutBuilds)
+            renderer.draw(Canvas(resized),config,0L,scene)
+            assertEquals(1,renderer.cachedTextLayouts())
+            renderer.clearTextLayouts()
+            assertEquals(0,renderer.cachedTextLayouts())
+            renderer.draw(Canvas(bitmap),config,0L,scene,data=data)
+            assertArrayEquals(first,pixels(bitmap))
+        }finally{bitmap.recycle();resized.recycle()}
+    }
+    @Test fun privateTextIsNeverCachedAndAbsentDataRemovesPixels(){
+        val bitmap=Bitmap.createBitmap(240,480,Bitmap.Config.ARGB_8888)
+        val scene=WallpaperDsl.parse("DPW 1\nbackground #000000 #000000\nvalue notifications .1 .1 .8 .2 #ffffff\nwhen has_notifications value text .1 .4 .8 .2 #ffffff template=PRIVATE")
+        val renderer=DpWallpaperRenderer()
+        val data=mapOf(SceneValueSource.NOTIFICATIONS to listOf("Example"))
+        val conditions=setOf(SceneCondition.HAS_NOTIFICATIONS)
+        try{
+            repeat(2){renderer.draw(Canvas(bitmap),WallpaperConfig(),0L,scene,data=data,conditions=conditions)}
+            assertEquals(0,renderer.cachedTextLayouts())
+            assertEquals(4L,renderer.textLayoutBuilds)
+            renderer.draw(Canvas(bitmap),WallpaperConfig(),0L,scene)
+            val pixels=IntArray(bitmap.width*bitmap.height)
+            bitmap.getPixels(pixels,0,bitmap.width,0,0,bitmap.width,bitmap.height)
+            assertTrue(pixels.all{it==android.graphics.Color.BLACK})
+            assertEquals(0,renderer.cachedTextLayouts())
+        }finally{bitmap.recycle()}
+    }
+    @Test fun publicTextLayoutInvalidatesLocaleAndMutableInput(){
+        val bitmap=Bitmap.createBitmap(160,320,Bitmap.Config.ARGB_8888)
+        val scene=WallpaperDsl.parse("DPW 1\nbackground #000000 #000000\nvalue date .1 .1 .8 .2 #ffffff format=MMMM")
+        val renderer=DpWallpaperRenderer()
+        val lines=mutableListOf("2026-01-01")
+        val data=mapOf(SceneValueSource.DATE to lines)
+        val old=java.util.Locale.getDefault()
+        try{
+            java.util.Locale.setDefault(java.util.Locale.US)
+            renderer.draw(Canvas(bitmap),WallpaperConfig(),0L,scene,data=data)
+            assertEquals(1L,renderer.textLayoutBuilds)
+            lines[0]="2026-02-01"
+            renderer.draw(Canvas(bitmap),WallpaperConfig(),0L,scene,data=data)
+            assertEquals(2L,renderer.textLayoutBuilds)
+            java.util.Locale.setDefault(java.util.Locale.FRANCE)
+            renderer.draw(Canvas(bitmap),WallpaperConfig(),0L,scene,data=data)
+            assertEquals(3L,renderer.textLayoutBuilds)
+            renderer.draw(Canvas(bitmap),WallpaperConfig(solidColor=android.graphics.Color.BLACK),0L,scene,data=data)
+            assertEquals(0,renderer.cachedTextLayouts())
+        }finally{java.util.Locale.setDefault(old);bitmap.recycle()}
+    }
     @Test fun portableWallpaperSettingsAndBounds(){
         val context=InstrumentationRegistry.getInstrumentation().targetContext
         val documents=BackupDocuments(context,WorkspaceStore(context))

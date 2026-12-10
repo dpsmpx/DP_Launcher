@@ -114,52 +114,89 @@ internal class DpWallpaperRenderer{
         drawValues(canvas,scene,data,conditions)
     }
     private val fonts=HashMap<String,android.graphics.Typeface>()
+    private data class TextLine(val text:String,val left:Float,val baseline:Float)
+    private data class TextLayout(val size:Float,val lines:List<TextLine>)
+    private data class TextKey(val width:Int,val height:Int,val lines:List<String>,val charging:Boolean,val locale:java.util.Locale)
+    private data class CachedText(val key:TextKey,val layout:TextLayout)
+    // One entry per public field of the current scene; at most MAX_VALUES.
+    // Notification text/count is never retained by the renderer.
+    private val textLayouts=HashMap<SceneValue,CachedText>()
+    private var layoutScene:WallpaperScene?=null
+    internal var textLayoutBuilds=0L
+        private set
+    internal fun cachedTextLayouts()=textLayouts.size
+    fun clearTextLayouts(){textLayouts.clear();layoutScene=null}
+    private fun font(style:SceneTextStyle)=fonts.getOrPut(style.font+":"+style.weight){
+        android.graphics.Typeface.create(when(style.font){"sans"->"sans-serif";"serif"->"serif";else->"monospace"},when(style.weight){
+            "bold"->android.graphics.Typeface.BOLD;"italic"->android.graphics.Typeface.ITALIC;"bold_italic"->android.graphics.Typeface.BOLD_ITALIC;else->android.graphics.Typeface.NORMAL
+        })
+    }
+    private fun buildText(value:SceneValue,lines:List<String>,conditions:Set<SceneCondition>,locale:java.util.Locale,width:Int,height:Int):TextLayout{
+        textLayoutBuilds++
+        val w=value.w*width;val h=value.h*height
+        val rowH=h/value.rows;val style=value.style
+        val formatted=lines.take(value.rows).mapIndexed{i,line->style.render(value.source,line,i,conditions,locale)}
+        dataPaint.textSize=max(1f,style.size?.times(min(width,height)) ?: rowH*.72f)
+        if(formatted.isEmpty())return TextLayout(dataPaint.textSize,emptyList())
+        if(style.overflow=="shrink"){
+            val widest=formatted.maxOf{dataPaint.measureText(it)}.coerceAtLeast(1f)
+            val fm=dataPaint.fontMetrics
+            val blockHeight=(fm.descent-fm.ascent)*(1+(formatted.size-1)*style.spacing)
+            dataPaint.textSize=max(1f,dataPaint.textSize*min(1f,min(w/widest,h/blockHeight.coerceAtLeast(1f))))
+        }
+        val metrics=dataPaint.fontMetrics
+        val ink=metrics.descent-metrics.ascent
+        val stride=if(style.size==null)rowH*style.spacing else ink*style.spacing
+        val block=ink+(formatted.size-1)*stride
+        val offset=if(style.size==null&&style.valign=="center") (rowH-ink)/2 else when(style.valign){
+            "top"->0f;"bottom"->h-block;else->(h-block)/2
+        }
+        return TextLayout(dataPaint.textSize,formatted.mapIndexed{i,formattedLine->
+            val line=if(style.overflow=="ellipsis")android.text.TextUtils.ellipsize(formattedLine,dataPaint,w,android.text.TextUtils.TruncateAt.END).toString() else formattedLine
+            val measured=dataPaint.measureText(line)
+            val left=when(style.align){"center"->(w-measured)/2;"right"->w-measured;else->0f}
+            TextLine(line,left,offset-metrics.ascent+i*stride)
+        })
+    }
     private fun drawValues(canvas:Canvas,scene:WallpaperScene,data:Map<SceneValueSource,List<String>>,conditions:Set<SceneCondition>){
+        if(layoutScene!==scene){clearTextLayouts();layoutScene=scene}
+        val locale=java.util.Locale.getDefault()
+        val width=canvas.width;val height=canvas.height
         for(value in scene.values){
-            if(value.condition!=null&&value.condition !in conditions)continue
-            val lines=if(value.source==SceneValueSource.TEXT)listOf("") else data[value.source] ?: continue
-            val x=value.x*canvas.width;val y=value.y*canvas.height
-            val w=value.w*canvas.width;val h=value.h*canvas.height
-            val rowH=h/value.rows;val style=value.style
-            val formatted=lines.take(value.rows).mapIndexed{i,line->style.render(value.source,line,i,conditions,java.util.Locale.getDefault())}
-            if(formatted.isEmpty())continue
+            val privateField=value.source==SceneValueSource.NOTIFICATIONS||value.source==SceneValueSource.NOTIFICATION_COUNT||
+                value.condition?.source==SceneValueSource.NOTIFICATION_COUNT
+            if(value.condition!=null&&value.condition !in conditions){textLayouts.remove(value);continue}
+            val lines=if(value.source==SceneValueSource.TEXT)STATIC_TEXT else data[value.source]
+            if(lines==null||lines.isEmpty()){textLayouts.remove(value);continue}
             dataPaint.color=value.color
-            dataPaint.typeface=fonts.getOrPut(style.font+":"+style.weight){
-                android.graphics.Typeface.create(when(style.font){"sans"->"sans-serif";"serif"->"serif";else->"monospace"},when(style.weight){
-                    "bold"->android.graphics.Typeface.BOLD;"italic"->android.graphics.Typeface.ITALIC;"bold_italic"->android.graphics.Typeface.BOLD_ITALIC;else->android.graphics.Typeface.NORMAL
-                })
-            }
+            dataPaint.typeface=font(value.style)
             dataPaint.textAlign=Paint.Align.LEFT
-            dataPaint.textSize=max(1f,style.size?.times(min(canvas.width,canvas.height)) ?: rowH*.72f)
-            if(style.overflow=="shrink"){
-                val widest=formatted.maxOf{dataPaint.measureText(it)}.coerceAtLeast(1f)
-                val fm=dataPaint.fontMetrics
-                val height=(fm.descent-fm.ascent)*(1+(formatted.size-1)*style.spacing)
-                dataPaint.textSize=max(1f,dataPaint.textSize*min(1f,min(w/widest,h/height.coerceAtLeast(1f))))
+            val layout=if(privateField){
+                textLayouts.remove(value)
+                buildText(value,lines,conditions,locale,width,height)
+            }else{
+                val charging=SceneCondition.CHARGING in conditions
+                val cached=textLayouts[value]
+                if(cached!=null&&cached.key.width==width&&cached.key.height==height&&cached.key.lines==lines&&cached.key.charging==charging&&cached.key.locale==locale)cached.layout
+                else buildText(value,lines,conditions,locale,width,height).also{
+                    if(textLayouts.size<WallpaperDsl.MAX_VALUES||value in textLayouts)
+                        textLayouts[value]=CachedText(TextKey(width,height,lines.toList(),charging,locale),it)
+                }
             }
-            val metrics=dataPaint.fontMetrics
-            val ink=metrics.descent-metrics.ascent
-            val stride=if(style.size==null)rowH*style.spacing else ink*style.spacing
-            val block=ink+(formatted.size-1)*stride
-            // Legacy fields preserve row placement; explicit sizes use block alignment.
-            val offset=if(style.size==null&&style.valign=="center") (rowH-ink)/2 else when(style.valign){
-                "top"->0f;"bottom"->h-block;else->(h-block)/2
-            }
-            canvas.save();canvas.clipRect(x,y,x+w,y+h)
-            for(i in formatted.indices){
-                val line=if(style.overflow=="ellipsis")android.text.TextUtils.ellipsize(formatted[i],dataPaint,w,android.text.TextUtils.TruncateAt.END).toString() else formatted[i]
-                val width=dataPaint.measureText(line)
-                val left=when(style.align){"center"->x+(w-width)/2;"right"->x+w-width;else->x}
-                canvas.drawText(line,left,y+offset-metrics.ascent+i*stride,dataPaint)
-            }
+            dataPaint.textSize=layout.size
+            val x=value.x*width;val y=value.y*height
+            canvas.save();canvas.clipRect(x,y,x+value.w*width,y+value.h*height)
+            for(line in layout.lines)canvas.drawText(line.text,x+line.left,y+line.baseline,dataPaint)
             canvas.restore()
         }
     }
+    private companion object{val STATIC_TEXT=listOf("")}
     fun draw(canvas:Canvas,config:WallpaperConfig,elapsedMs:Long,scene:WallpaperScene?=null,images:Map<Int,android.graphics.Bitmap> = emptyMap(),data:Map<SceneValueSource,List<String>> = emptyMap(),conditions:Set<SceneCondition> = emptySet(),overlay:Boolean=false){
         val w=canvas.width;val h=canvas.height
         if(w<=0||h<=0)return
-        if(config.solidColor!=null&&!overlay){canvas.drawColor(config.solidColor);return}
+        if(config.solidColor!=null&&!overlay){clearTextLayouts();canvas.drawColor(config.solidColor);return}
         if(scene!=null){drawScene(canvas,scene,config.bounded(),elapsedMs,images,data,conditions,overlay);return}
+        if(layoutScene!=null)clearTextLayouts()
         if(overlay)return
         if(config.preset==WallpaperPreset.MATRIX||config.preset==WallpaperPreset.MATRIX_DATA){rain.draw(canvas,config.bounded(),elapsedMs);return}
         prepare(w,h,config.palette)
@@ -260,7 +297,7 @@ internal class DpWallpaperView(context:Context,private val previewScene:Wallpape
     }
     private fun active()=WallpaperPolicy.resourcesActive(homeVisible&&isShown&&windowVisibility==VISIBLE,isAttachedToWindow,power.isInteractive)
     private fun suspendFrames(){
-        timing?.pause();removeCallbacks(nextFrame);dataSignals.stop();liveData.clear();assets.clear();gif.clear()
+        timing?.pause();removeCallbacks(nextFrame);dataSignals.stop();liveData.clear();renderer.clearTextLayouts();assets.clear();gif.clear()
     }
     private fun refreshGif(){
         if(!active()){suspendFrames();return}
@@ -292,7 +329,7 @@ internal class DpWallpaperView(context:Context,private val previewScene:Wallpape
         val sources=if(config.solidColor==null&&movie==null&&shown&&!gif.loading)scene?.dataSources.orEmpty() else emptySet()
         dataSignals.select(sources,privateVisible,shown)
         val snapshot=liveData.read(sources,privateVisible)
-        if(movie!=null)movie.draw(canvas,config,elapsed) else renderer.draw(canvas,config,elapsed,scene,assets.images,snapshot.values,snapshot.conditions,videoOverlay)
+        if(movie!=null){renderer.clearTextLayouts();movie.draw(canvas,config,elapsed)} else renderer.draw(canvas,config,elapsed,scene,assets.images,snapshot.values,snapshot.conditions,videoOverlay)
         val workMs=SystemClock.uptimeMillis()-frameStarted
         timing?.record(frameStarted,workMs,animate)
         if(animate)postDelayed(nextFrame,WallpaperPolicy.nextFrameDelay(config,workMs))
@@ -319,7 +356,7 @@ class DpWallpaperService:WallpaperService(){
         private val assets=DslImagePlayback(this@DpWallpaperService){requestFrame()}
         private fun active()=!dead&&WallpaperPolicy.resourcesActive(visible,ready,power.isInteractive)
         private fun suspendFrames(){
-            handler.removeCallbacks(frame);surfaceFailures=0;dataSignals.stop();liveData.clear();assets.clear();gif.clear()
+            handler.removeCallbacks(frame);surfaceFailures=0;dataSignals.stop();liveData.clear();renderer.clearTextLayouts();assets.clear();gif.clear()
         }
         private fun refreshGif(){
             if(!active()){suspendFrames();return}
@@ -364,7 +401,7 @@ class DpWallpaperService:WallpaperService(){
             val success=runCatching{
                 val canvas=surfaceHolder.lockCanvas() ?: return@runCatching false
                 try{val elapsed=if(animate)SystemClock.elapsedRealtime() else 0L
-                    if(movie!=null)movie.draw(canvas,config,elapsed) else renderer.draw(canvas,config,elapsed,scene,assets.images,snapshot.values,snapshot.conditions)}
+                    if(movie!=null){renderer.clearTextLayouts();movie.draw(canvas,config,elapsed)} else renderer.draw(canvas,config,elapsed,scene,assets.images,snapshot.values,snapshot.conditions)}
                 finally{surfaceHolder.unlockCanvasAndPost(canvas)}
                 true
             }.getOrDefault(false)

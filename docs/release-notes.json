@@ -478,5 +478,15 @@
     "ru": [
       "Ограниченная выборка для пустого поиска, повторное использование настроек и пропуск вычисления ключей исключений для типов без скрытых результатов."
     ]
+  },
+  {
+    "code": 102,
+    "version": "0.1.5-dev.102",
+    "en": [
+      "Reuse unchanged public wallpaper text layouts and bounded configuration, without retaining private notification text or changing animation settings."
+    ],
+    "ru": [
+      "Повторное использование неизменившейся текстовой разметки обоев и конфигурации без кеширования приватных уведомлений и изменения настроек анимации."
+    ]
   }
 ]

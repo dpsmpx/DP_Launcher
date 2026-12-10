@@ -26,6 +26,15 @@ class WallpaperPolicyTest{
         for(c in listOf(WallpaperConfig(still=true),WallpaperConfig(speed=0),WallpaperConfig(intensity=0)))
             assertFalse(WallpaperPolicy.animate(c,true,true,true,false))
     }
+    @Test fun boundedConfigReusesValidInstance(){
+        val valid=WallpaperConfig(fps=30,speed=0,intensity=100)
+        assertSame(valid,valid.bounded())
+        val invalid=valid.copy(fps=99,speed=-1,intensity=101)
+        val fixed=invalid.bounded()
+        assertNotSame(invalid,fixed)
+        assertEquals(valid,fixed)
+        assertSame(fixed,fixed.bounded())
+    }
     @Test fun capsWorkAndFrameRate(){
         val c=WallpaperConfig(fps=1000,speed=999,intensity=999).bounded()
         assertEquals(30,c.fps);assertEquals(200,c.speed);assertEquals(100,c.intensity)

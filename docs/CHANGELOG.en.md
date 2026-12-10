@@ -160,3 +160,8 @@ Automated emulator tests are not physical HyperOS acceptance. See [physical QA](
 
 - Bound empty-search ranking, reuse decoded search preferences and avoid exclusion hashing when a result type has no exclusions.
 - Preserve ranking, profile filtering and live preference changes. Release derived caches under memory pressure. Not published.
+
+## 0.1.5-dev.102 — unreleased development
+
+- Reuse unchanged public wallpaper text layouts and bounded configuration, without retaining private notification text or changing animation settings.
+- Invalidate on scene, visibility, GIF/solid, viewport, locale and data changes. Not published.

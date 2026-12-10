@@ -53,7 +53,7 @@ internal class WallpaperLiveData(private val context:Context){
         }
     }
     fun read(s:Set<SceneValueSource>,privateHome:Boolean):SceneDataSnapshot{
-        if(s.isEmpty()){if(sources.isNotEmpty())clear();return SceneDataSnapshot()}
+        if(s.isEmpty()){if(sources.isNotEmpty())clear();return cached}
         val now=SystemClock.elapsedRealtime()
         val wantPrivate=privateHome&&prefs.getBoolean(WallpaperNotificationData.KEY,false)&&
             (SceneValueSource.NOTIFICATIONS in s||SceneValueSource.NOTIFICATION_COUNT in s)

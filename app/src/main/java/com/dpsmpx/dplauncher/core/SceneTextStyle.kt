@@ -21,9 +21,12 @@ data class SceneTextStyle(
     val font:String="mono",val weight:String="normal",val spacing:Float=1f,
     val overflow:String="ellipsis",val format:String="raw",val template:String="{value}"
 ){
-    private val dateFormats=setOf("yyyy-MM-dd","dd.MM.yyyy","dd/MM/yyyy","MM/dd/yyyy","dd MMM","EEE, dd MMM","EEEE","MMMM","dd","yyyy")
-    private val clockFormats=setOf("HH:mm","H:mm","hh:mm a","h:mm a","HH","mm","a")
-    private val secondFormats=clockFormats+setOf("HH:mm:ss","H:mm:ss","hh:mm:ss a","h:mm:ss a","ss")
+    private companion object{
+        val dateFormats=setOf("yyyy-MM-dd","dd.MM.yyyy","dd/MM/yyyy","MM/dd/yyyy","dd MMM","EEE, dd MMM","EEEE","MMMM","dd","yyyy")
+        val clockFormats=setOf("HH:mm","H:mm","hh:mm a","h:mm a","HH","mm","a")
+        val secondFormats=clockFormats+setOf("HH:mm:ss","H:mm:ss","hh:mm:ss a","h:mm:ss a","ss")
+        val placeholder=Regex("\\{(value|index)\\}")
+    }
     fun validate(source:SceneValueSource){
         require(size==null||size.isFinite()&&size in .005f..0.5f)
         require(align in setOf("left","center","right")&&valign in setOf("top","center","bottom"))
@@ -56,6 +59,6 @@ data class SceneTextStyle(
             }
         }.getOrDefault(raw)
         // Expand only the authored template; notification content is never interpreted as syntax.
-        return Regex("\\{(value|index)\\}").replace(template){if(it.groupValues[1]=="value")value else (index+1).toString()}
+        return placeholder.replace(template){if(it.groupValues[1]=="value")value else (index+1).toString()}
     }
 }

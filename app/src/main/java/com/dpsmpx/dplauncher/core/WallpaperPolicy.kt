@@ -5,7 +5,9 @@ enum class WallpaperPreset{MATRIX,AURORA,ORBITS,WAVES,MATRIX_DATA}
 enum class WallpaperPalette{OCEAN,FOREST,DUSK,MONO}
 data class WallpaperConfig(val preset:WallpaperPreset=WallpaperPreset.AURORA,val palette:WallpaperPalette=WallpaperPalette.OCEAN,
                            val fps:Int=15,val speed:Int=100,val intensity:Int=50,val still:Boolean=false,val solidColor:Int?=null){
-    fun bounded()=copy(fps=fps.coerceIn(5,30),speed=speed.coerceIn(0,200),intensity=intensity.coerceIn(0,100))
+    fun bounded():WallpaperConfig =
+        if(fps in 5..30&&speed in 0..200&&intensity in 0..100)this
+        else copy(fps=fps.coerceIn(5,30),speed=speed.coerceIn(0,200),intensity=intensity.coerceIn(0,100))
 }
 object WallpaperPolicy{
     fun resourcesActive(visible:Boolean,surfaceReady:Boolean,interactive:Boolean)=
