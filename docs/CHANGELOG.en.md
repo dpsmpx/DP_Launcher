@@ -1,5 +1,10 @@
 # DP Launcher changelog
 
+## 0.1.5-dev.71 (versionCode 71)
+
+- Exclusive gesture ownership across edges: overlapping touches, multiple pointers and duplicate DOWN cancel navigation until all streams end. Stale windows cannot reset newer gestures.
+- Hide irrelevant tuning controls without deleting saved values; show actual overlay dimensions, Usage access, navigation readiness and the last system action result. Dev.70 CI and device QA passed; dev.71 is not published.
+
 ## 0.1.5-dev.70 (versionCode 70)
 
 - Navigation controls show current tuning values, active zone dimensions and tap replay availability. Reset zone geometry without changing actions or permissions.

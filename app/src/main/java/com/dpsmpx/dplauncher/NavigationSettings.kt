@@ -16,6 +16,8 @@ import android.widget.Toast
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
+import android.view.View
+import com.dpsmpx.dplauncher.core.NavEdge
 import com.dpsmpx.dplauncher.core.BottomMode
 import com.dpsmpx.dplauncher.core.SideMode
 import com.dpsmpx.dplauncher.core.NavigationTuning
@@ -25,10 +27,18 @@ internal object NavigationSettings{
         val prefs=NavigationPrefs.prefs(activity)
         val dp=(activity.resources.displayMetrics.density*12).toInt()
         val panel=LinearLayout(activity).apply{orientation=LinearLayout.VERTICAL;setPadding(dp,dp,dp,dp)}
-        fun text(id:Int)=TextView(activity).apply{setText(id);panel.addView(this)}
-        fun button(id:Int,action:()->Unit){panel.addView(Button(activity).apply{setText(id);isAllCaps=false;setOnClickListener{action()}})}
+        var target=panel
+        fun text(id:Int)=TextView(activity).apply{setText(id);target.addView(this)}
+        fun group(build:()->Unit):LinearLayout{
+            val previous=target
+            val section=LinearLayout(activity).apply{orientation=LinearLayout.VERTICAL}
+            previous.addView(section);target=section
+            try{build()}finally{target=previous}
+            return section
+        }
+        fun button(id:Int,action:()->Unit){target.addView(Button(activity).apply{setText(id);isAllCaps=false;setOnClickListener{action()}})}
         fun toggle(id:Int,key:String,default:Boolean){
-            panel.addView(Switch(activity).apply{
+            target.addView(Switch(activity).apply{
                 setText(id);isChecked=prefs.getBoolean(key,default)
                 setOnCheckedChangeListener{_,checked->prefs.edit().putBoolean(key,checked).apply()}
             })
@@ -50,7 +60,7 @@ internal object NavigationSettings{
                     tuningRefresh.forEach{it()}
                 }.setNegativeButton(android.R.string.cancel,null).show()
             }
-            panel.addView(control)
+            target.addView(control)
         }
         fun sideLabel(mode:SideMode)=activity.getString(when(mode){
             SideMode.BACK->R.string.nav_action_back
@@ -85,9 +95,10 @@ internal object NavigationSettings{
         mock.addView(previewDetails,LinearLayout.LayoutParams(-1,-2))
         fun updateMock(){
             val profile=NavigationPrefs.profile(activity)
-            left.text=activity.getString(R.string.nav_preview_left,sideLabel(profile.left))
-            right.text=activity.getString(R.string.nav_preview_right,sideLabel(profile.right))
-            bottom.text=activity.getString(R.string.nav_preview_bottom,bottomLabel(profile.bottom))
+            fun label(control:Button,value:String){if(control.text.toString()!=value)control.text=value}
+            label(left,activity.getString(R.string.nav_preview_left,sideLabel(profile.left)))
+            label(right,activity.getString(R.string.nav_preview_right,sideLabel(profile.right)))
+            label(bottom,activity.getString(R.string.nav_preview_bottom,bottomLabel(profile.bottom)))
             left.alpha=if(profile.left==SideMode.OFF)0.6f else 1f
             right.alpha=if(profile.right==SideMode.OFF)0.6f else 1f
             bottom.alpha=if(profile.bottom==BottomMode.OFF)0.6f else 1f
@@ -122,7 +133,13 @@ internal object NavigationSettings{
         bottom.setOnClickListener{chooseBottom()}
         updateMock()
         text(R.string.nav_intro)
-        fun statusId()=if(NavigationGestureService.active)R.string.nav_active else if(NavigationGestureService.connected)R.string.nav_connected else R.string.nav_disconnected
+        fun statusId()=when{
+            !NavigationGestureService.connected->R.string.nav_disconnected
+            !NavigationPrefs.enabled(activity)->R.string.nav_status_paused
+            NavigationPrefs.profile(activity).edges().isEmpty()->R.string.nav_status_no_zones
+            NavigationGestureService.active->R.string.nav_active
+            else->R.string.nav_status_waiting
+        }
         val status=text(statusId())
         var syncing=false
         val enabled=Switch(activity).apply{
@@ -137,27 +154,63 @@ internal object NavigationSettings{
         button(R.string.nav_accessibility){open(Settings.ACTION_ACCESSIBILITY_SETTINGS)}
         text(R.string.nav_manual)
         button(R.string.nav_system_settings){open("com.android.settings.NAVIGATION_MODE_SETTINGS", "android.settings.GESTURE_NAVIGATION_SETTINGS",Settings.ACTION_SETTINGS)}
-        text(R.string.nav_preview_left_title)
-        choice(R.string.nav_edge_width,"edgeDp",NavigationTuning.widths,{14})
-        choice(R.string.nav_zone_height,"leftHeight",NavigationTuning.sideHeights,{68},"%")
-        choice(R.string.nav_distance,"thresholdDp",NavigationTuning.sideDistances,{44})
-        text(R.string.nav_preview_right_title)
-        choice(R.string.nav_edge_width,"rightEdgeDp",NavigationTuning.widths,{NavigationPrefs.width(activity)})
-        choice(R.string.nav_zone_height,"rightHeight",NavigationTuning.sideHeights,{68},"%")
-        choice(R.string.nav_distance,"rightDistance",NavigationTuning.sideDistances,{NavigationPrefs.threshold(activity)})
-        text(R.string.nav_full_width)
-        fun area(title:Int,prefix:String){
+        val leftControls=group{
+            text(R.string.nav_preview_left_title)
+            choice(R.string.nav_edge_width,"edgeDp",NavigationTuning.widths,{14})
+            choice(R.string.nav_zone_height,"leftHeight",NavigationTuning.sideHeights,{68},"%")
+            choice(R.string.nav_distance,"thresholdDp",NavigationTuning.sideDistances,{44})
+        }
+        val rightControls=group{
+            text(R.string.nav_preview_right_title)
+            choice(R.string.nav_edge_width,"rightEdgeDp",NavigationTuning.widths,{NavigationPrefs.width(activity)})
+            choice(R.string.nav_zone_height,"rightHeight",NavigationTuning.sideHeights,{68},"%")
+            choice(R.string.nav_distance,"rightDistance",NavigationTuning.sideDistances,{NavigationPrefs.threshold(activity)})
+        }
+        val bottomIntro=text(R.string.nav_full_width)
+        fun area(title:Int,prefix:String)=group{
             text(title)
             choice(R.string.nav_bottom_height,prefix+"Height",NavigationTuning.bottomHeights,{40})
             choice(R.string.nav_distance,prefix+"Distance",NavigationTuning.bottomDistances,{NavigationPrefs.threshold(activity)})
         }
-        area(R.string.nav_home_zone,"home")
-        area(R.string.nav_recents_zone,"recents")
-        choice(R.string.nav_hold,"holdMs",NavigationTuning.holdTimes,{300},"ms")
-        toggle(R.string.nav_carousel_enable,"carouselEnabled",false)
-        text(R.string.nav_carousel_help)
-        button(R.string.nav_usage_access){open(Settings.ACTION_USAGE_ACCESS_SETTINGS)}
-        area(R.string.nav_carousel_zone,"carousel")
+        val homeControls=area(R.string.nav_home_zone,"home")
+        val recentsControls=area(R.string.nav_recents_zone,"recents")
+        lateinit var usageStatus:TextView
+        val advancedControls=group{
+            choice(R.string.nav_hold,"holdMs",NavigationTuning.holdTimes,{300},"ms")
+            toggle(R.string.nav_carousel_enable,"carouselEnabled",false)
+            text(R.string.nav_carousel_help)
+            button(R.string.nav_usage_access){open(Settings.ACTION_USAGE_ACCESS_SETTINGS)}
+            usageStatus=text(R.string.nav_usage_missing)
+        }
+        val carouselControls=area(R.string.nav_carousel_zone,"carousel")
+        val actualBounds=text(R.string.nav_bounds_unavailable)
+        val usage=SystemUsage(activity)
+        fun refreshSections(){
+            val profile=NavigationPrefs.profile(activity)
+            fun visible(view:View,show:Boolean){val next=if(show)View.VISIBLE else View.GONE;if(view.visibility!=next)view.visibility=next}
+            val sections=profile.sections(prefs.getBoolean("carouselEnabled",false))
+            visible(leftControls,sections.left)
+            visible(rightControls,sections.right)
+            visible(bottomIntro,sections.bottom)
+            visible(homeControls,sections.home)
+            visible(recentsControls,sections.recents)
+            visible(advancedControls,sections.advanced)
+            val carousel=sections.carousel
+            visible(carouselControls,carousel)
+            visible(usageStatus,carousel)
+            if(carousel){
+                val value=activity.getString(if(usage.allowed())R.string.nav_usage_granted else R.string.nav_usage_missing)
+                if(usageStatus.text.toString()!=value)usageStatus.text=value
+            }
+            val bounds=NavigationGestureService.currentZoneBounds()
+            val density=activity.resources.displayMetrics.density
+            val lines=listOf(NavEdge.LEFT to R.string.nav_preview_left_title,NavEdge.RIGHT to R.string.nav_preview_right_title,NavEdge.BOTTOM to R.string.nav_bottom_mode).mapNotNull{(edge,id)->
+                bounds[edge]?.let{activity.getString(R.string.nav_actual_zone,activity.getString(id),(it.width()/density+0.5f).toInt(),(it.height()/density+0.5f).toInt())}
+            }
+            val value=if(lines.isEmpty())activity.getString(R.string.nav_bounds_unavailable) else activity.getString(R.string.nav_bounds_actual)+"\n"+lines.joinToString("\n")
+            if(actualBounds.text.toString()!=value)actualBounds.text=value
+        }
+        refreshSections()
         val tapThrough=Switch(activity).apply{
             setText(R.string.nav_tap_through);isChecked=prefs.getBoolean("tapThrough",false)
         }
@@ -184,6 +237,7 @@ internal object NavigationSettings{
                 }.setNegativeButton(android.R.string.cancel,null).show()
         }
         val replayAvailability=text(R.string.nav_tap_status_off)
+        val lastAction=text(R.string.nav_action_not_observed)
         text(R.string.nav_pause_hint)
         val dialog=AlertDialog.Builder(activity).setTitle(R.string.nav_title).setView(ScrollView(activity).apply{addView(panel)})
             .setPositiveButton(android.R.string.ok,null).create()
@@ -198,6 +252,7 @@ internal object NavigationSettings{
                 if(last!=next){status.setText(next);last=next}
                 updateMock()
                 tuningRefresh.forEach{it()}
+                refreshSections()
                 val availability=when{
                     !prefs.getBoolean("tapThrough",false)->R.string.nav_tap_status_off
                     !NavigationGestureService.connected->R.string.nav_tap_status_disconnected
@@ -207,6 +262,15 @@ internal object NavigationSettings{
                 }
                 val availabilityText=activity.getString(availability)
                 if(replayAvailability.text.toString()!=availabilityText)replayAvailability.text=availabilityText
+                val actionId=when(NavigationGestureService.lastAction){
+                    com.dpsmpx.dplauncher.core.NavAction.BACK->R.string.nav_action_back
+                    com.dpsmpx.dplauncher.core.NavAction.HOME->R.string.nav_action_home
+                    com.dpsmpx.dplauncher.core.NavAction.RECENTS->R.string.nav_action_recents
+                    else->null
+                }
+                val actionText=if(!NavigationGestureService.connected||actionId==null)activity.getString(R.string.nav_action_not_observed)
+                    else activity.getString(if(NavigationGestureService.lastActionAccepted)R.string.nav_action_accepted else R.string.nav_action_rejected,activity.getString(actionId))
+                if(lastAction.text.toString()!=actionText)lastAction.text=actionText
                 val requested=NavigationPrefs.enabled(activity)
                 if(enabled.isChecked!=requested){
                     syncing=true

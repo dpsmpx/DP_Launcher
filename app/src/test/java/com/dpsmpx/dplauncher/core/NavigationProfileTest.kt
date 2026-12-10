@@ -34,4 +34,20 @@ class NavigationProfileTest{
         assertEquals(BottomZones(true,true,true),dp.bottomZones(true,true,true))
         assertEquals(BottomZones(false,false,false),dp.bottomZones(false,false,false))
     }
+    @Test fun controlsFollowSelectedModesWithoutChangingStoredValues(){
+        for(left in SideMode.entries)for(right in SideMode.entries)for(bottom in BottomMode.entries){
+            val p=NavigationProfile(left,right,bottom)
+            for(carousel in listOf(false,true)){
+                val s=p.sections(carousel)
+                assertEquals(left!=SideMode.OFF,s.left)
+                assertEquals(right!=SideMode.OFF,s.right)
+                assertEquals(bottom!=BottomMode.OFF,s.bottom)
+                assertEquals(bottom==BottomMode.DP||bottom==BottomMode.HOME,s.home)
+                assertEquals(bottom==BottomMode.DP||bottom==BottomMode.RECENTS,s.recents)
+                assertEquals(bottom==BottomMode.DP,s.advanced)
+                assertEquals(bottom==BottomMode.DP&&carousel,s.carousel)
+                assertEquals(p.edges().size,listOf(s.left,s.right,s.bottom).count{it})
+            }
+        }
+    }
 }

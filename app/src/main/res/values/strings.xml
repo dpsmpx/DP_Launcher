@@ -470,4 +470,15 @@
     <string name="nav_tap_status_paused">Tap replay: navigation is paused or no active zones</string>
     <string name="nav_tap_status_ready">Tap replay: available (delivery depends on Android)</string>
     <string name="nav_tap_status_unavailable">Tap replay: unavailable; check accessibility permission or touch exploration</string>
+    <string name="nav_usage_missing">Recent apps: Usage access is not granted. Home and Recents remain available.</string>
+    <string name="nav_usage_granted">Recent apps: Usage access granted.</string>
+    <string name="nav_bounds_unavailable">Actual zone dimensions: no attached, laid-out overlays.</string>
+    <string name="nav_bounds_actual">Actual zone dimensions</string>
+    <string name="nav_actual_zone">%1$s: %2$d × %3$d dp</string>
+    <string name="nav_status_paused">Navigation is paused.</string>
+    <string name="nav_status_no_zones">All gesture zones are disabled.</string>
+    <string name="nav_status_waiting">Navigation requested; overlays are not active.</string>
+    <string name="nav_action_not_observed">Last system action: not observed.</string>
+    <string name="nav_action_accepted">Last system action: %1$s — accepted by Android.</string>
+    <string name="nav_action_rejected">Last system action: %1$s — rejected by Android.</string>
 </resources>

@@ -470,4 +470,15 @@
     <string name="nav_tap_status_paused">Пропуск нажатий: навигация на паузе или нет активных зон</string>
     <string name="nav_tap_status_ready">Пропуск нажатий: доступен (доставка зависит от Android)</string>
     <string name="nav_tap_status_unavailable">Пропуск нажатий: недоступен; проверьте разрешение или сенсорное исследование</string>
+    <string name="nav_usage_missing">Карусель: доступ к статистике использования не выдан. Домой и Недавние остаются доступны.</string>
+    <string name="nav_usage_granted">Карусель: доступ к статистике использования выдан.</string>
+    <string name="nav_bounds_unavailable">Фактические размеры зон: нет подключённых и размеченных оверлеев.</string>
+    <string name="nav_bounds_actual">Фактические размеры зон</string>
+    <string name="nav_actual_zone">%1$s: %2$d × %3$d dp</string>
+    <string name="nav_status_paused">Навигация на паузе.</string>
+    <string name="nav_status_no_zones">Все жестовые зоны отключены.</string>
+    <string name="nav_status_waiting">Навигация запрошена; оверлеи не активны.</string>
+    <string name="nav_action_not_observed">Последнее системное действие: не зафиксировано.</string>
+    <string name="nav_action_accepted">Последнее системное действие: %1$s — принято Android.</string>
+    <string name="nav_action_rejected">Последнее системное действие: %1$s — отклонено Android.</string>
 </resources>

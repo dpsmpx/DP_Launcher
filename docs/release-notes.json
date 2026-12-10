@@ -168,5 +168,15 @@
     "ru": [
       "Настройки навигации показывают текущие значения и размеры активных зон; добавлены сброс геометрии и статус доступности пропуска касаний."
     ]
+  },
+  {
+    "code": 71,
+    "version": "0.1.5-dev.71",
+    "en": [
+      "Navigation settings hide irrelevant controls and show actual overlay dimensions, usage access and last system action status; simultaneous edge touches cancel navigation."
+    ],
+    "ru": [
+      "Настройки навигации скрывают неактуальные параметры, показывают реальные размеры зон, доступ к статистике и результат последнего системного действия; одновременные касания краёв отменяют навигацию."
+    ]
   }
 ]

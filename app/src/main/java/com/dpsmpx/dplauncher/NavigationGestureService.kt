@@ -7,6 +7,7 @@ import android.graphics.Path
 import android.view.ViewConfiguration
 import android.view.accessibility.AccessibilityManager
 import com.dpsmpx.dplauncher.core.EdgeTap
+import com.dpsmpx.dplauncher.core.GestureOwnership
 import android.app.KeyguardManager
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -85,7 +86,7 @@ class NavigationGestureService:AccessibilityService(){
     private var replayStatus="idle"
     private var replayTimeout:Runnable?=null
     private var windowEpoch=0L
-    private var touchOwner:View?=null
+    private val touchOwnership=GestureOwnership<View>()
     private var displayRegistered=false
     private var screenAllowed=false
     private val displayManager by lazy{getSystemService(DisplayManager::class.java)}
@@ -219,6 +220,7 @@ class NavigationGestureService:AccessibilityService(){
     override fun onServiceConnected(){
         super.onServiceConnected()
         owner=this
+        lastAction=null;lastActionAccepted=false
         connected=true
         screenAllowed=power.isInteractive
         if(!registered){
@@ -273,7 +275,7 @@ class NavigationGestureService:AccessibilityService(){
         if(owner===this){owner=null;NavigationPrefs.refreshTile(this)}
     }
     private fun removeStrips(){
-        replayToken++;replaying=false;replayTimeout?.let{handler.removeCallbacks(it)};replayTimeout=null;touchOwner=null
+        replayToken++;replaying=false;replayTimeout?.let{handler.removeCallbacks(it)};replayTimeout=null;touchOwnership.reset()
         stopFeedback()
         val old=strips.values.toList()
         strips.clear()
@@ -300,7 +302,7 @@ class NavigationGestureService:AccessibilityService(){
         if(!ok)refresh(force=true)
     }
     private fun relayTap(source:View,px:Float,py:Float,epoch:Long){
-        if(replaying||!usable()||!tapEnabled()||touchOwner!=null||source !in strips.values||epoch!=windowEpoch){replayStatus="initial guard";return}
+        if(replaying||!usable()||!tapEnabled()||touchOwnership.busy||source !in strips.values||epoch!=windowEpoch){replayStatus="initial guard";return}
         val g=applied ?: return
         if(!px.isFinite()||!py.isFinite()||px<0||py<0||px>=g.width||py>=g.height)return
         val token=++replayToken
@@ -320,7 +322,7 @@ class NavigationGestureService:AccessibilityService(){
         source.postOnAnimation{handler.postDelayed(replay@{
             if(token!=replayToken||!replaying)return@replay
             if(!usable()||!tapEnabled()||epoch!=windowEpoch||applied!=g||geometry()!=g||
-                SystemClock.uptimeMillis()-start>250||touchOwner!=null){
+                SystemClock.uptimeMillis()-start>250||touchOwnership.busy){
                 replayStatus=if(epoch!=windowEpoch)"window changed" else "dispatch guard"
                 finishReplay(token);return@replay
             }
@@ -414,8 +416,14 @@ class NavigationGestureService:AccessibilityService(){
         var tapEpoch=0L
         val density=geometry.density
         fun feedback(state:BottomFeedback){showBottom(geometry.profile.feedback(state),config.getBoolean("feedback",true))}
-        fun clear(){
-            pointer=-1;tap.cancel();if(touchOwner===view)touchOwner=null;gesture.cancel();bottom.cancel();stopFeedback()
+        fun clearLocal(){pointer=-1;tap.cancel();gesture.cancel();bottom.cancel()}
+        fun finishStream(){
+            if(touchOwnership.owns(view))stopFeedback()
+            clearLocal();touchOwnership.end(view)
+        }
+        fun invalidateStream(){
+            if(touchOwnership.owns(view))stopFeedback()
+            touchOwnership.invalidate(view);clearLocal()
         }
         fun dispatch(action:NavAction?,card:NavigationRecents.Card?=null){
             val global=when(action){
@@ -434,27 +442,27 @@ class NavigationGestureService:AccessibilityService(){
         }
         view.setOnTouchListener{v,event->
             if(strips[edge]!==v||!v.isAttachedToWindow||!usable()){
-                clear();return@setOnTouchListener true
+                finishStream();return@setOnTouchListener true
             }
-            if(replaying){clear();finishReplay(replayToken);return@setOnTouchListener true}
+            if(replaying){finishStream();finishReplay(replayToken);return@setOnTouchListener true}
             val x=event.rawX/density;val y=event.rawY/density
             val now=SystemClock.uptimeMillis()
             if(event.actionMasked==MotionEvent.ACTION_DOWN){touchDownSequence++;lastTouchEdge=edge}
             if(event.actionMasked==MotionEvent.ACTION_CANCEL)touchCancelSequence++
             when(event.actionMasked){
                 MotionEvent.ACTION_DOWN->{
-                    clear()
-                    if(touchOwner!=null&&touchOwner!==v)return@setOnTouchListener true
-                    touchOwner=v;pointer=event.getPointerId(0)
+                    clearLocal()
+                    if(!touchOwnership.begin(v)){stopFeedback();return@setOnTouchListener true}
+                    stopFeedback();pointer=event.getPointerId(0)
                     tapEpoch=windowEpoch;tap.down(event.rawX,event.rawY,event.eventTime)
                     if(edge==NavEdge.BOTTOM){
                         fun inArea(a:Area)=event.y>=v.height-dp(a.height)
                         val canCarousel=geometry.profile.bottom==BottomMode.DP&&geometry.carouselEnabled&&recentApps.allowed()&&inArea(geometry.carousel)
                         bottom.down(x,y,now,geometry.profile.bottomZones(inArea(geometry.home),inArea(geometry.recents),canCarousel))
-                        if(canCarousel)loadRecents{if(pointer>=0){bottom.setCardCount(cards.size);feedback(bottom.current())}}
+                        if(canCarousel)loadRecents{if(pointer>=0&&touchOwnership.owns(v)){bottom.setCardCount(cards.size);feedback(bottom.current())}}
                         val tick=object:Runnable{
                             override fun run(){
-                                if(pointer<0||strips[edge]!==v||!usable()){clear();return}
+                                if(pointer<0||strips[edge]!==v||!usable()||!touchOwnership.owns(v)){clearLocal();return}
                                 feedback(bottom.tick(SystemClock.uptimeMillis()))
                                 handler.postDelayed(this,60)
                             }
@@ -462,7 +470,7 @@ class NavigationGestureService:AccessibilityService(){
                         activeBottomTick=tick;handler.postDelayed(tick,60)
                     }else gesture.down(x,y)
                 }
-                MotionEvent.ACTION_MOVE->if(pointer>=0&&event.pointerCount==1&&event.getPointerId(0)==pointer){
+                MotionEvent.ACTION_MOVE->if(pointer>=0&&touchOwnership.owns(v)&&event.pointerCount==1&&event.getPointerId(0)==pointer){
                     for(i in 0 until event.historySize){
                         // Local historical coordinates share this window origin.
                         tap.move(event.getHistoricalX(i)+event.rawX-event.x,event.getHistoricalY(i)+event.rawY-event.y,event.getHistoricalEventTime(i))
@@ -480,16 +488,16 @@ class NavigationGestureService:AccessibilityService(){
                             showFeedback(AppLanguage.text(this,id))
                         }else hideFeedback()
                     }
-                }else clear()
+                }else invalidateStream()
                 MotionEvent.ACTION_UP->{
-                    if(pointer>=0&&event.getPointerId(0)==pointer&&usable()){
+                    if(pointer>=0&&touchOwnership.owns(v)&&event.pointerCount==1&&event.getPointerId(0)==pointer&&usable()){
                         val shortTap=tap.up(event.rawX,event.rawY,event.eventTime)
                         if(edge==NavEdge.BOTTOM){
                             val result=geometry.profile.feedback(bottom.up(x,y,now))
                             val card=if(result.phase==BottomPhase.OPEN)cardFor(result.offset)?.takeIf{
                                 carouselView?.isAttachedToWindow==true&&carouselView?.presentedPackage==it.packageName
                             } else null
-                            clear()
+                            finishStream()
                             when(result.phase){
                                 BottomPhase.HOME->dispatch(NavAction.HOME)
                                 BottomPhase.RECENTS->dispatch(NavAction.RECENTS)
@@ -497,13 +505,14 @@ class NavigationGestureService:AccessibilityService(){
                                 else->if(shortTap)relayTap(v,event.rawX,event.rawY,tapEpoch) else Unit
                             }
                         }else{
-                            val action=gesture.up(x,y,event.eventTime);clear()
+                            val action=gesture.up(x,y,event.eventTime);finishStream()
                             if(action==NavAction.BACK)dispatch(geometry.profile.side(edge))
                             else if(shortTap)relayTap(v,event.rawX,event.rawY,tapEpoch)
                         }
-                    }else clear()
+                    }else finishStream()
                 }
-                MotionEvent.ACTION_CANCEL,MotionEvent.ACTION_POINTER_DOWN,MotionEvent.ACTION_POINTER_UP->clear()
+                MotionEvent.ACTION_CANCEL->finishStream()
+                MotionEvent.ACTION_POINTER_DOWN,MotionEvent.ACTION_POINTER_UP->invalidateStream()
             }
             true
         }
@@ -524,7 +533,7 @@ class NavigationGestureService:AccessibilityService(){
         }
         view.addOnAttachStateChangeListener(object:View.OnAttachStateChangeListener{
             override fun onViewAttachedToWindow(v:View){updateAttachedCount()}
-            override fun onViewDetachedFromWindow(v:View){clear();updateAttachedCount()}
+            override fun onViewDetachedFromWindow(v:View){finishStream();updateAttachedCount()}
         })
         view.addOnLayoutChangeListener{_,_,_,_,_,_,_,_,_->updateAttachedCount()}
         strips[edge]=view
