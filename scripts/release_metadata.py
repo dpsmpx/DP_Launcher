@@ -21,7 +21,8 @@ data = {"schema": 1, "package": package, "versionCode": int(code), "versionName"
         "sha256": hashlib.sha256(apk.read_bytes()).hexdigest()}
 # The history is cumulative and bounded; older schema-1 clients ignore the extra field.
 history = json.loads((pathlib.Path(__file__).resolve().parents[1] / "docs/release-notes.json").read_text(encoding="utf-8"))
-assert isinstance(history, list) and 1 <= len(history) <= 64
+assert isinstance(history, list) and 1 <= len(history) <= 512
+assert (pathlib.Path(__file__).resolve().parents[1] / 'docs/release-notes.json').stat().st_size <= 512 * 1024
 previous = 0
 for row in history:
     assert type(row["code"]) is int and previous < row["code"] <= 2147483647
@@ -34,7 +35,13 @@ for row in history:
 data["history"] = [row for row in history if row["code"] <= int(code)]
 if not data["history"] or data["history"][-1]["code"] != int(code) or data["history"][-1]["version"] != version:
     raise SystemExit("Add bilingual release notes for the exact APK version before signing")
+data["historyAfterCode"] = data["history"][0]["code"] - 1
+while len(data["history"]) > 64:
+    data["historyAfterCode"] = data["history"].pop(0)["code"]
 encoded = json.dumps(data, ensure_ascii=False, indent=2) + "\n"
+while len(encoded.encode("utf-8")) > 32768 and len(data["history"]) > 1:
+    data["historyAfterCode"] = data["history"].pop(0)["code"]
+    encoded = json.dumps(data, ensure_ascii=False, indent=2) + "\n"
 if len(encoded.encode("utf-8")) > 32768:
     raise SystemExit("Update metadata exceeds client limit")
 (out / "update.json").write_text(encoded, encoding="utf-8")

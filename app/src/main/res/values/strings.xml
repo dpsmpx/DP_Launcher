@@ -456,4 +456,9 @@
     <string name="language_code">en</string>
     <string name="update_on">On</string>
     <string name="update_off">Off</string>
+    <string name="update_installed_changes">Installed version changes</string>
+    <string name="update_history_installed">History through version %1$s</string>
+    <string name="update_history_partial">Earlier changes are not included in this short history. See the full changelog.</string>
+    <string name="update_history_all">All available changes</string>
+    <string name="update_installed_version">Installed version: %1$s</string>
 </resources>

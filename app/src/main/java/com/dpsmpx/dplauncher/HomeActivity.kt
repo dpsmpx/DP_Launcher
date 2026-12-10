@@ -50,6 +50,7 @@ class HomeActivity : Activity() {
     private var pendingFormat=InventoryFormat.JSON
     private var pendingScriptImageId:String?=null
     private val updates by lazy{ReleaseUpdates(this)}
+    private val installedHistory by lazy{InstalledHistory(this)}
     private val updatePrefs by lazy{getSharedPreferences("updates",MODE_PRIVATE)}
     private val updateWorker=Executors.newSingleThreadExecutor()
     private var updateBusy=false
@@ -386,6 +387,7 @@ class HomeActivity : Activity() {
             state.getInt("searchSelectionEnd",-1)
         ) else render()
         startupInitialUiMs=SystemClock.elapsedRealtime()-initialUiStart
+        runCatching{installedHistory.observe(updates.installedCode(),updates.version())}
         receivePin(intent)
         runCatching{AutoBackup.schedule(this)}
     }
@@ -1832,18 +1834,37 @@ class HomeActivity : Activity() {
         }else "https://github.com/"+UpdatePolicy.REPO+"/blob/main/docs/"+name
         runCatching{startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(url)))}.onFailure{documentMessage(R.string.launch_error)}
     }
-    private fun updateNotes(candidate:ReleaseUpdates.Candidate):String{
-        val history=ReleaseHistory.since(candidate.notes,updates.installedCode(),candidate.code)
+    private fun formatHistory(notes:List<ReleaseNote>,floor:Long?,from:Long,target:Long,heading:String):String{
+        val history=ReleaseHistory.since(notes,from,target)
         if(history.isEmpty())return getString(R.string.update_notes_unavailable)
         val lang=AppLanguage.resolved(this)
-        return getString(R.string.update_notes_since,updates.version())+"\n\n"+history.joinToString("\n\n"){note->
+        val text=heading+"\n\n"+history.joinToString("\n\n"){note->
             note.version+"\n"+note.lines(lang).joinToString("\n"){"• "+it}
         }
+        return if(floor!=null&&from<floor)text+"\n\n"+getString(R.string.update_history_partial) else text
+    }
+    private fun updateNotes(candidate:ReleaseUpdates.Candidate)=formatHistory(candidate.notes,candidate.historyFloor,
+        updates.installedCode(),candidate.code,getString(R.string.update_notes_since,updates.version()))
+    private fun showInstalledHistory(all:Boolean=false){
+        val code=updates.installedCode();val version=updates.version()
+        val previous=installedHistory.state().previous?.takeIf{it.code<code&&!all}
+        val bundle=installedHistory.bundled(code,version)
+        val from=previous?.code ?: (bundle.floor ?: 0L)
+        val heading=if(previous!=null)getString(R.string.update_notes_since,previous.name)
+            else getString(R.string.update_history_installed,version)
+        val dialog=AlertDialog.Builder(this).setTitle(R.string.update_installed_changes)
+            .setMessage(formatHistory(bundle.notes,bundle.floor,from,code,heading))
+            .setPositiveButton(android.R.string.ok,null)
+            .setNeutralButton(R.string.update_changelog,null)
+            .apply{if(previous!=null)setNegativeButton(R.string.update_history_all){_,_->showInstalledHistory(true)}}
+            .create()
+        dialog.setOnShowListener{dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener{openChangelog()}}
+        dialog.show()
     }
     private fun updateMenu(){
         fun enabledLabel(key:String)=getString(if(updatePrefs.getBoolean(key,false))R.string.update_on else R.string.update_off)
         val options=arrayOf(getString(R.string.update_check),getString(R.string.update_auto)+": "+enabledLabel("auto"),
-            getString(R.string.update_pre)+": "+enabledLabel("pre"),getString(R.string.update_releases),getString(R.string.update_changelog))
+            getString(R.string.update_pre)+": "+enabledLabel("pre"),getString(R.string.update_releases),getString(R.string.update_changelog),getString(R.string.update_installed_changes))
         AlertDialog.Builder(this).setTitle(getString(R.string.updates_title)+" · "+updates.version()).setItems(options){_,i->
             when(i){
                 0->checkUpdate(true)
@@ -1851,6 +1872,7 @@ class HomeActivity : Activity() {
                 2->{updatePrefs.edit().putBoolean("pre",!updatePrefs.getBoolean("pre",false)).apply();updateMenu()}
                 3->runCatching{startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://github.com/dpsmpx/DP_Launcher/releases")))}
                 4->openChangelog()
+                5->showInstalledHistory()
             }
         }.show()
     }
@@ -1876,11 +1898,15 @@ class HomeActivity : Activity() {
                     }else if(manual||updatePrefs.getBoolean("auto",false)){
                         val message=getString(R.string.update_summary,candidate.version,candidate.code,candidate.size/1048576.0)+
                             "\n\n"+updateNotes(candidate)+(if(scan.incomplete)"\n\n"+getString(R.string.update_partial_available) else "")
-                        AlertDialog.Builder(this).setTitle(R.string.update_available)
-                            .setMessage(message)
+                        val dialog=AlertDialog.Builder(this).setTitle(R.string.update_available)
+                            .setMessage(getString(R.string.update_installed_version,updates.version())+"\n"+message)
                             .setPositiveButton(R.string.update_download){_,_->downloadUpdate(candidate)}
-                            .setNeutralButton(R.string.update_changelog){_,_->openChangelog(candidate.tag,candidate.notes.isNotEmpty())}
-                            .setNegativeButton(android.R.string.cancel,null).show()
+                            .setNeutralButton(R.string.update_changelog,null)
+                            .setNegativeButton(android.R.string.cancel,null).create()
+                        dialog.setOnShowListener{
+                            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener{openChangelog(candidate.tag,candidate.notes.isNotEmpty())}
+                        }
+                        dialog.show()
                     }
                 }.onFailure{if(manual)documentMessage(R.string.update_error)}
             }
@@ -1895,7 +1921,8 @@ class HomeActivity : Activity() {
                 updateBusy=false
                 if(isDestroyed||isFinishing||!updateResumed)return@runOnUiThread
                 result.onSuccess{
-                    AlertDialog.Builder(this).setMessage(R.string.update_verified)
+                    AlertDialog.Builder(this).setTitle(R.string.update_available)
+                        .setMessage(getString(R.string.update_verified)+"\n\n"+updateNotes(candidate))
                         .setPositiveButton(R.string.update_install){_,_->installUpdate(candidate)}
                         .setNegativeButton(android.R.string.cancel,null).show()
                 }.onFailure{documentMessage(R.string.update_verify_error)}

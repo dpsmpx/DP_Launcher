@@ -15,6 +15,10 @@ internal object ReleaseHistory{
         }
     fun since(notes:List<ReleaseNote>,installed:Long,target:Long)=notes
         .filter{it.code>installed&&it.code<=target}.sortedBy{it.code}
+    fun coverageFloor(notes:List<ReleaseNote>,declared:Long?):Long?{
+        val first=notes.minOfOrNull{it.code} ?: return null
+        return declared?.takeIf{it in 0 until first} ?: (first-1)
+    }
     fun changelog(language:String,tag:String):String{
         require(UpdatePolicy.validTag(tag))
         val name=if(language=="ru")"CHANGELOG.md" else "CHANGELOG.en.md"

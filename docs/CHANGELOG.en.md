@@ -1,5 +1,12 @@
 # DP Launcher changelog
 
+## 0.1.5-dev.69 (versionCode 69)
+
+- Offline installed-version history, based on the previous actually launched build when known.
+- Update dialog stays open when viewing the changelog; installed version and changes are shown before installation.
+- Bounded cumulative metadata with an explicit coverage floor and partial-history notice.
+- Bilingual GitHub Release description generation, version identity and translation format checks. Dev.68 Android CI and device QA passed; dev.69 is not published.
+
 ## 0.1.5-dev.68 (versionCode 68)
 
 - Cumulative bilingual update notes and a full changelog link; app language follows the system by default and can be changed to Russian or English.

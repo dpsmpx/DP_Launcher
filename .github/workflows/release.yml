@@ -299,7 +299,8 @@ jobs:
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "::error::Release already exists; refusing to overwrite"; exit 1
           fi
-          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$RELEASE_SHA" --title "DP Launcher $tag" --notes "Signed Android 8.0+ release. Exact-build JVM, lint, API 26/35 device and production update gates passed. See docs/CHANGELOG.md for changes and docs/PHYSICAL_QA.md for remaining physical acceptance." "${args[@]}" dist/dp-launcher.apk dist/dp-launcher.apk.sha256 dist/update.json
+          python3 scripts/release_notes_body.py dist/update.json > "$RUNNER_TEMP/release-notes.md"
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$RELEASE_SHA" --title "DP Launcher $tag" --notes-file "$RUNNER_TEMP/release-notes.md" "${args[@]}" dist/dp-launcher.apk dist/dp-launcher.apk.sha256 dist/update.json
           gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json url,isPrerelease,assets
           actual="$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isPrerelease --jq .isPrerelease)"
           [[ "$actual" == "$PRERELEASE" ]]

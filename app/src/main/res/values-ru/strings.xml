@@ -456,4 +456,9 @@
     <string name="language_code">ru</string>
     <string name="update_on">Вкл.</string>
     <string name="update_off">Выкл.</string>
+    <string name="update_installed_changes">Изменения установленной версии</string>
+    <string name="update_history_installed">История до версии %1$s</string>
+    <string name="update_history_partial">Более ранние изменения не входят в краткую историю. См. полный журнал изменений.</string>
+    <string name="update_history_all">Все доступные изменения</string>
+    <string name="update_installed_version">Установленная версия: %1$s</string>
 </resources>

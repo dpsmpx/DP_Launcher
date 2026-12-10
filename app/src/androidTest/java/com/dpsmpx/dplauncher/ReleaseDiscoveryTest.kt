@@ -37,6 +37,7 @@ class ReleaseDiscoveryTest{
         val candidate=requireNotNull(result.candidate)
         val selected=com.dpsmpx.dplauncher.core.ReleaseHistory.since(candidate.notes,61,68)
         assertEquals(listOf(64L,68L),selected.map{it.code})
+        assertEquals(60L,candidate.historyFloor)
         assertEquals(listOf("Русский 64"),selected.first().lines("ru"))
         assertEquals(listOf("English 64"),selected.first().lines("en"))
         val invalid=scan(JSONArray().put(row(68,"0.1.4")))

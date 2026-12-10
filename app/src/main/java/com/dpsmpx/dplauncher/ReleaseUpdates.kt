@@ -14,7 +14,7 @@ import java.security.MessageDigest
 import java.util.Locale
 
 class ReleaseUpdates(private val context:Context){
-    data class Candidate(val tag:String,val version:String,val code:Long,val size:Long,val digest:String,val url:String,val prerelease:Boolean,val notes:List<com.dpsmpx.dplauncher.core.ReleaseNote> = emptyList())
+    data class Candidate(val tag:String,val version:String,val code:Long,val size:Long,val digest:String,val url:String,val prerelease:Boolean,val notes:List<com.dpsmpx.dplauncher.core.ReleaseNote> = emptyList(),val historyFloor:Long?=null)
     data class CheckResult(val candidate:Candidate?,val incomplete:Boolean)
     private val prefs=context.getSharedPreferences("updates",Context.MODE_PRIVATE)
     private val api="https://api.github.com/repos/"+UpdatePolicy.REPO+"/releases"
@@ -132,8 +132,11 @@ class ReleaseUpdates(private val context:Context){
                 require(UpdatePolicy.integer(m.opt("schema"))==1L&&m.opt("package")==context.packageName&&
                     m.opt("tag")==tag&&m.opt("apk")==UpdatePolicy.APK&&UpdatePolicy.integer(apk.opt("size"))==size&&
                     UpdatePolicy.validCandidate(tag,version,remote,size,digest,au,0))
-                if(UpdatePolicy.newer(remote,installedCode))
-                    candidates.add(Candidate(tag,version,remote,size,digest,au,prerelease,ReleaseNoteParser.parse(m,remote,version)))
+                if(UpdatePolicy.newer(remote,installedCode)){
+                    val notes=ReleaseNoteParser.parse(m,remote,version)
+                    val floor=com.dpsmpx.dplauncher.core.ReleaseHistory.coverageFloor(notes,UpdatePolicy.integer(m.opt("historyAfterCode")))
+                    candidates.add(Candidate(tag,version,remote,size,digest,au,prerelease,notes,floor))
+                }
             }catch(e:Exception){
                 if(e is InterruptedException||Thread.currentThread().isInterrupted)throw e
                 incomplete=true
@@ -141,7 +144,7 @@ class ReleaseUpdates(private val context:Context){
         }
         // Never choose between different APKs sharing the highest versionCode.
         val highest=candidates.maxOfOrNull{it.code}
-        val best=candidates.filter{it.code==highest}.groupBy{it.copy(notes=emptyList())}.values.map{group->group.maxBy{it.notes.size}}
+        val best=candidates.filter{it.code==highest}.groupBy{it.copy(notes=emptyList(),historyFloor=null)}.values.map{group->group.maxBy{it.notes.size}}
         return CheckResult(best.singleOrNull(),incomplete||best.size>1)
     }
     private fun verify(candidate:Candidate,file:File){
