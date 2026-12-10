@@ -438,5 +438,15 @@
     "ru": [
       "Удалена вложенность папок. Старые папки и их содержимое переносятся на один уровень рабочего стола; архивные приложения остаются в архиве."
     ]
+  },
+  {
+    "code": 98,
+    "version": "0.1.5-dev.98",
+    "en": [
+      "Reduce folder scroll and first-open invalidation, bound folder caches by retained references, and release derived workspace data under memory pressure."
+    ],
+    "ru": [
+      "Уменьшена инвалидация при прокрутке папок и первом запуске приложений; кеши папок ограничены числом ссылок и освобождаются при нехватке памяти."
+    ]
   }
 ]

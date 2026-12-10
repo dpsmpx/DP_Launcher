@@ -140,3 +140,8 @@ Automated emulator tests are not physical HyperOS acceptance. See [physical QA](
 - New widget bindings atomically pin the provider component; layout edits retain the pin. A mismatched provider cannot be displayed. Legacy bindings without a pin remain supported.
 - Cancellation/removal verifies host ownership and provider identity, never deletes a mismatched system binding, and preserves state if a system query fails.
 - Only the latest host view may send dimensions, after revalidating its provider. Bilingual diagnostics and JVM/Android regression tests. Dev.76 CI and Device QA SUCCESS; dev.77 checks pending. No release.
+
+## 0.1.5-dev.98 — unreleased development
+
+- Reduce folder scroll and first-open invalidation, bound folder caches by retained references, and release derived workspace data under memory pressure.
+- Preserve immutable snapshots and full results; add JVM regressions. Not published.

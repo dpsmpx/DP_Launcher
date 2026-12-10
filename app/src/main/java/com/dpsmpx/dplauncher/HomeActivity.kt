@@ -491,17 +491,20 @@ class HomeActivity : Activity() {
         searchIndex=null;searchIndexEntries=emptyList();searchIndexAliases=""
         observedPreference.clear();usageMergeCache.clear()
     }
+    private fun releaseWorkspaceProjections(){
+        if(::workspace.isInitialized)workspace.releaseProjections()
+    }
     @Suppress("DEPRECATION")
     override fun onTrimMemory(level:Int){
         super.onTrimMemory(level)
         when {
             level>=android.content.ComponentCallbacks2.TRIM_MEMORY_MODERATE||
                 level==android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL -> {
-                iconCache.evictAll();pinnedIconCache.evictAll();releaseSearchIndex();OfflineCategories.clearCache()
+                iconCache.evictAll();pinnedIconCache.evictAll();releaseSearchIndex();releaseWorkspaceProjections();OfflineCategories.clearCache()
             }
             level>=android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND||
                 level==android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW -> {
-                iconCache.trimToSize(48);pinnedIconCache.trimToSize(16);releaseSearchIndex();OfflineCategories.clearCache()
+                iconCache.trimToSize(48);pinnedIconCache.trimToSize(16);releaseSearchIndex();releaseWorkspaceProjections();OfflineCategories.clearCache()
             }
             // New Android versions primarily deliver UI_HIDDEN. Release only a
             // large, inactive search index; retain icon cache for normal HOME return.
@@ -512,7 +515,7 @@ class HomeActivity : Activity() {
     @Suppress("DEPRECATION")
     override fun onLowMemory(){
         super.onLowMemory()
-        iconCache.evictAll();pinnedIconCache.evictAll();releaseSearchIndex();OfflineCategories.clearCache()
+        iconCache.evictAll();pinnedIconCache.evictAll();releaseSearchIndex();releaseWorkspaceProjections();OfflineCategories.clearCache()
     }
     override fun onDestroy(){ cancelContactSearch();videoConversion?.close();videoConversion=null; if(profileReceiverRegistered)unregisterReceiver(profileReceiver); NotificationBadges.unobserve(badgeObserver); if(Build.VERSION.SDK_INT>=33)platformBack?.let{onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it)}; handler.removeCallbacksAndMessages(null); if(callbackRegistered){launcher.unregisterCallback(callback);prefs.unregisterOnSharedPreferenceChangeListener(backupSettingsListener)}; worker.shutdownNow(); contactWorker.shutdownNow(); documentWorker.shutdownNow();updateWorker.shutdownNow(); super.onDestroy() }
     private fun androidCategory(info:LauncherActivityInfo):String?=when(info.applicationInfo.category){

@@ -148,3 +148,6 @@ Dev.96 CI/Device QA SUCCESS. New one-level policy supersedes earlier nested-fold
 
 ## dev.97 — повторный CI
 bbc8eac: Android CI 48637805416 FAILURE (SearchModeTest.kt:71, 1 из 286); Device QA 48637805448 SUCCESS. Flat fixture заменяет запрещённую вложенную папку прямым archive entry; отдельная legacy fixture проверяет строгий отказ обычного restore, migration, FULL/APPS/WEB/SHORTCUTS/CONTACTS, профильную видимость и повторное скрытие. Новые reinstall regressions: коллизия только одной ориентации, мигрировавшая removal history, заполненный архив (rollback), отключённое восстановление, сброс legacy metadata. Критерии не ослаблены; результаты нового CI не подтверждены.
+
+## dev.98 — экономия производных коллекций
+Dev.97 Android CI 48643257549 / Device QA 48643257526 SUCCESS. JVM tests: immutable scroll snapshots, unchanged search and other folder projections, invalid/no-op anchor rejection, LRU weight eviction and full oversized results, memory-pressure release without data loss, raw profile visibility, root-only showNew invalidation, first-open marker and targeted refresh. Новые CI/физические результаты не подтверждены.

@@ -30,16 +30,23 @@ class Workspace {
     // Workspace mutations are confined to the owning thread. Cached immutable
     // projections share Entry instances; invalidate only after a committed mutation
     // or a visibility change, not for each character typed in search.
-    // Structural index is independent of visibility preferences. Build lazily
-    // and discard only when entries are replaced by a committed mutation.
+    // Structural index is independent of visibility preferences.
     private var byParent:Map<String,List<Entry>>?=null
     private data class ChildKey(val parent:String,val orientation:Orientation,val visibleOnly:Boolean)
-    // Access-ordered and bounded: browsing many folders cannot retain every projection.
-    private val childCache=java.util.LinkedHashMap<ChildKey,List<Entry>>(64,0.75f,true)
+    private val childCache=ProjectionCache<ChildKey,List<Entry>>(64,4096){it.size}
     private data class RowsKey(val folder:String,val orientation:Orientation,val columns:Int)
-    private val rowsCache=java.util.LinkedHashMap<RowsKey,List<FolderRow>>(8,0.75f,true)
-    private var cachedRowCount=0
-    private fun invalidateFolderProjections(){childCache.clear();rowsCache.clear();cachedRowCount=0}
+    // Count row objects AND entry references; a wide row is not a cheap row.
+    private val rowsCache=ProjectionCache<RowsKey,List<FolderRow>>(8,4096){rows->
+        rows.size+rows.sumOf{row->when(row){is FolderRow.Header->1;is FolderRow.Icons->row.entries.size}}
+    }
+    private fun invalidateFolderProjections(){childCache.clear();rowsCache.clear()}
+    /** Optional derived state only. The layout, visibility and removal history
+     * remain authoritative and attached views may keep their immutable snapshots. */
+    internal fun releaseProjections(){
+        byParent=null;invalidateFolderProjections();entrySnapshot=null
+        deletedSnapshot=null;newHighlights=null;invalidateSearch()
+    }
+    internal fun projectionWeights()=childCache.weight to rowsCache.weight
     private var entrySnapshot:List<Entry>?=null
     private var deletedSnapshot:List<Entry>?=null
     private fun groupedEntries():Map<String,List<Entry>> =
@@ -58,7 +65,19 @@ class Workspace {
     fun markOpened(id:String):Boolean{
         val e=entries[id] ?: return false
         if(e.kind!=Kind.APP||!e.unopened)return false
-        return transaction{it[id]=e.copy(unopened=false);true}
+        replacePresentationEntry(e.copy(unopened=false),affectsSearch=true)
+        return true
+    }
+    /** Only callers that preserve id, parent and slots may use this path.
+     * Their local field checks suffice: no graph, slot or geometry changes.
+     * Never mutate already published lists or Entry instances. */
+    private fun replacePresentationEntry(next:Entry,affectsSearch:Boolean){
+        entries[next.id]=next
+        entrySnapshot=null
+        byParent=null
+        childCache.removeWhere{it.parent==next.parent}
+        rowsCache.removeWhere{it.folder==next.id||it.folder==next.parent}
+        if(affectsSearch){newHighlights=null;invalidateSearch()}
     }
     private fun invalidateEntries(){
         newHighlights=null
@@ -74,7 +93,8 @@ class Workspace {
             if(field==value)return
             field=java.util.Collections.unmodifiableSet(HashSet(value))
             newHighlights=null
-            invalidateFolderProjections()
+            childCache.removeWhere{it.visibleOnly}
+            rowsCache.clear()
             invalidateSearch()
         }
     fun visible(e:Entry)=e.kind!=Kind.APP||!ProfileIdentity.secondary(e.id)||e.id in visibleProfileApps
@@ -86,7 +106,7 @@ class Workspace {
         deletedSnapshot=null
     }
     var showNew = true
-        set(value){if(field!=value){field=value;invalidateFolderProjections()}}
+        set(value){if(field!=value){field=value;childCache.removeWhere{it.parent==ROOT&&it.visibleOnly}}}
     var locked = false
     var includeHidden = false
         set(value){
@@ -103,25 +123,20 @@ class Workspace {
     fun get(id: String) = entries[id]
     fun children(parent: String, o: Orientation, visibleOnly: Boolean = true): List<Entry> {
         val key=ChildKey(parent,o,visibleOnly)
-        childCache[key]?.let{return it}
+        childCache.get(key)?.let{return it}
         val result=java.util.Collections.unmodifiableList(groupedEntries()[parent].orEmpty().filter {
             !visibleOnly || (visible(it)&&(parent != ROOT || (it.id != ARCHIVE && (it.id != NEW || showNew))))
         }.sortedBy{it.slot(o)})
-        childCache[key]=result
-        if(childCache.size>64)childCache.remove(childCache.keys.first())
+        childCache.put(key,result)
         return result
     }
-    /** Cache immutable flattened layouts, bounded by both key count and total rows. */
+    /** Cache immutable compact layouts, bounded by keys, rows and entry references. */
     fun folderRows(id:String,o:Orientation,columns:Int):List<FolderRow>{
         require(columns>0)
         val key=RowsKey(id,o,columns)
-        rowsCache[key]?.let{return it}
+        rowsCache.get(key)?.let{return it}
         val rows=FolderRows.build(this,id,o,columns)
-        if(rows.size>4096)return rows
-        while(rowsCache.isNotEmpty()&&(rowsCache.size>=8||cachedRowCount+rows.size>4096)){
-            cachedRowCount-=requireNotNull(rowsCache.remove(rowsCache.keys.first())).size
-        }
-        rowsCache[key]=rows;cachedRowCount+=rows.size
+        rowsCache.put(key,rows)
         return rows
     }
     fun isArchived(id: String): Boolean = entries[id]?.parent==ARCHIVE
@@ -554,7 +569,8 @@ class Workspace {
         if(!next.valid())return false
         if(firstId!=null&&entries[firstId]?.parent!=id)return false
         if(next==panel)return false
-        return transaction{it[id]=e.withPanel(o,next);true}
+        replacePresentationEntry(e.withPanel(o,next),affectsSearch=false)
+        return true
     }
     fun fitsRoot(o: Orientation, capacity: Int): Boolean =
         capacity>0 && children(ROOT,o).all { it.slot(o)<capacity }
