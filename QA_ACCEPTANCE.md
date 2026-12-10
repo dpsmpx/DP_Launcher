@@ -139,3 +139,6 @@ Dev.93 CI/Device QA SUCCESS. Новые тесты: потоковый headerles
 
 ## dev.95
 Dev.94 Android CI 48619297105 / Device QA 48619297178 SUCCESS (API26/35). Новые Android регрессии: 262 уникальных ключа и повторяющиеся ID, три cold batch SQL-запроса, zero warm queries, сравнение с одиночным поиском, точный case, empty result, cache failure/retry, eviction, generation invalidation, reject duplicate/oversize batch. Существующие проверки извлечения/целостности сохранены. Измерения времени и числа запросов на реальных устройствах остаются открытыми.
+
+## dev.96
+Dev.95 Android CI 48621644650 / Device QA 48621644692 SUCCESS. New JVM regressions: 2000 leaves at MAX_DEPTH with reverse ancestor ordering; over-depth, cycle, missing parent, non-folder parent rejection without replacing snapshot; duplicate slot rejection in both orientations; archive sentinel unchanged; lazy geometry reservation invocation on additions only, preserved orientation allocation. Existing validation and category regroup tests retained. New CI pending.

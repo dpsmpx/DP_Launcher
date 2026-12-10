@@ -645,7 +645,7 @@ class HomeActivity : Activity() {
                     recordObserved(observedIds)
                     val beforeRemoved=workspace.removedSnapshot()
                     val reconcileBegin=SystemClock.elapsedRealtime()
-                    val changed=workspace.reconcile(mergedMetadata,rootCapacity=if(fixedRequested())geometry().second else Int.MAX_VALUE,orientation=orientation(),authoritativeScopes=scanScopes,preserveIds=temporarilyUnavailable,rootReserved=categoryRootReservations(),autoCategories=prefs.getBoolean("autoCategories",true))
+                    val changed=workspace.reconcile(mergedMetadata,rootCapacity=if(fixedRequested())geometry().second else Int.MAX_VALUE,orientation=orientation(),authoritativeScopes=scanScopes,preserveIds=temporarilyUnavailable,autoCategories=prefs.getBoolean("autoCategories",true),rootReservationProvider=::categoryRootReservations)
                     reconcileSamples.add(SystemClock.elapsedRealtime()-reconcileBegin)
                     val after=workspace.snapshot()
                     if(changed&&before===after&&wasInitialized&&beforeRemoved===workspace.removedSnapshot())reconcileNoOps++

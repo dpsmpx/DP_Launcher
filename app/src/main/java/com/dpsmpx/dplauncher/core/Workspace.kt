@@ -138,23 +138,81 @@ class Workspace {
     private fun valid(map: Map<String, Entry>): Boolean {
         if (map[NEW]?.let { it.kind == Kind.FOLDER && it.parent == ROOT } != true ||
             map[ARCHIVE]?.let { it.kind == Kind.FOLDER && it.parent == ROOT } != true || ROOT in map) return false
-        val pslots = hashSetOf<Pair<String, Int>>(); val lslots = hashSetOf<Pair<String, Int>>()
+        // Resolve each distinct ancestor chain once per validation. Depth
+        // includes the entry itself, matching the original MAX_DEPTH rule.
+        val depths=HashMap<String,Int>()
+        val path=ArrayList<String>(MAX_DEPTH)
+        fun folderDepth(id:String):Int{
+            if(id==ROOT)return 0
+            depths[id]?.let{return it}
+            path.clear()
+            var current=id
+            while(current!=ROOT&&current !in depths){
+                val folder=map[current] ?: return -1
+                if(folder.kind!=Kind.FOLDER||path.size>=MAX_DEPTH||current in path)return -1
+                path.add(current)
+                current=folder.parent
+            }
+            var depth=if(current==ROOT)0 else depths.getValue(current)
+            for(i in path.indices.reversed()){
+                depth++
+                if(depth>MAX_DEPTH)return -1
+                depths[path[i]]=depth
+            }
+            return depths.getValue(id)
+        }
+        val slots=SlotOccupancy()
         for (e in map.values) {
             if(e.folderModes!=null&&(e.kind!=Kind.FOLDER||e.folderModes !in 0..7))return false
             if(e.folderSymbol!=null&&(e.kind!=Kind.FOLDER||!FolderSymbols.valid(e.folderSymbol)))return false
-            if(listOfNotNull(e.portraitPanel,e.landscapePanel).any{e.kind!=Kind.FOLDER||e.id==ARCHIVE||!it.valid()})return false
+            if(e.portraitPanel?.let{e.kind!=Kind.FOLDER||e.id==ARCHIVE||!it.valid()}==true||
+                e.landscapePanel?.let{e.kind!=Kind.FOLDER||e.id==ARCHIVE||!it.valid()}==true)return false
             if ((e.kind==Kind.WEB && (e.payload==null||WebLink.normalize(e.payload)!=e.payload||WebLink.id(e.payload)!=e.id)) ||
                 (e.kind==Kind.PINNED && (e.payload.isNullOrBlank()||e.publisher.isNullOrBlank()||WebLink.pinnedId(e.publisher,e.payload)!=e.id))) return false
-            if ((e.id!=ARCHIVE&&(e.portrait>MAX_SLOT||e.landscape>MAX_SLOT)) || e.portrait < 0 || e.landscape < 0 || !pslots.add(e.parent to e.portrait) ||
-                !lslots.add(e.parent to e.landscape)) return false
-            if (e.parent != ROOT && map[e.parent]?.kind != Kind.FOLDER) return false
-            var p = e.parent; val seen = hashSetOf(e.id)
-            while (p != ROOT) {
-                if (!seen.add(p)||seen.size>MAX_DEPTH) return false
-                p = map[p]?.parent ?: return false
-            }
+            if ((e.id!=ARCHIVE&&(e.portrait>MAX_SLOT||e.landscape>MAX_SLOT)) || e.portrait < 0 || e.landscape < 0 ||
+                !slots.reserve(e)) return false
+            val parentDepth=folderDepth(e.parent)
+            if(parentDepth<0||parentDepth>=MAX_DEPTH)return false
         }
         return true
+    }
+    /** Per-parent sparse slots; ARCHIVE's sentinel must not allocate a huge bitmap.
+     * Both orientation cursors are local to the same parent and reset on release.
+     */
+    private class SlotOccupancy{
+        private class ParentSlots{
+            val portrait=HashSet<Int>()
+            val landscape=HashSet<Int>()
+            var p=0
+            var l=0
+        }
+        private val parents=HashMap<String,ParentSlots>()
+        private fun at(parent:String)=parents.getOrPut(parent){ParentSlots()}
+        fun used(parent:String,o:Orientation):MutableSet<Int>{
+            val s=at(parent)
+            return if(o==Orientation.PORTRAIT)s.portrait else s.landscape
+        }
+        fun reserve(e:Entry):Boolean{
+            val s=at(e.parent)
+            val p=s.portrait.add(e.portrait)
+            val l=s.landscape.add(e.landscape)
+            return p&&l
+        }
+        fun next(parent:String,o:Orientation):Int{
+            val s=at(parent)
+            if(o==Orientation.PORTRAIT){
+                while(s.p in s.portrait)s.p++
+                return s.p
+            }
+            while(s.l in s.landscape)s.l++
+            return s.l
+        }
+        fun release(e:Entry){
+            val s=at(e.parent)
+            s.portrait.remove(e.portrait)
+            s.landscape.remove(e.landscape)
+            s.p=0;s.l=0
+        }
     }
     private fun transaction(block: (LinkedHashMap<String, Entry>) -> Boolean): Boolean {
         val next = LinkedHashMap(entries)
@@ -171,10 +229,14 @@ class Workspace {
         map[id] = Entry(id, kind, label, parent, firstFree(map,parent,Orientation.PORTRAIT), firstFree(map,parent,Orientation.LANDSCAPE))
     }
     // A snapshot must be authoritative for the scanned profile. No automatic reordering.
-    fun reconcile(catalog: List<CatalogItem>, authoritative: Boolean = true, rootCapacity: Int = Int.MAX_VALUE, orientation: Orientation = Orientation.PORTRAIT, authoritativeScopes:Set<String>?=null, preserveIds:Set<String> = emptySet(), rootReserved:Map<Orientation,Set<Int>> = emptyMap(), autoCategories:Boolean = true): Boolean {
+    fun reconcile(catalog: List<CatalogItem>, authoritative: Boolean = true, rootCapacity: Int = Int.MAX_VALUE, orientation: Orientation = Orientation.PORTRAIT, authoritativeScopes:Set<String>?=null, preserveIds:Set<String> = emptySet(), rootReserved:Map<Orientation,Set<Int>> = emptyMap(), autoCategories:Boolean = true,
+                  rootReservationProvider:(()->Map<Orientation,Set<Int>>)?=null): Boolean {
         if (!authoritative) return false
-        val ids = catalog.mapTo(hashSetOf()) { it.id }
-        if(ids.size!=catalog.size)return false
+        val ids=HashSet<String>()
+        for(app in catalog){
+            if(!ids.add(app.id))return false
+            if(entries[app.id]?.kind?.let{it!=Kind.APP}==true)return false
+        }
         fun shouldRemove(e:Entry)=e.kind==Kind.APP&&e.id !in ids&&e.id !in preserveIds&&
             (authoritativeScopes==null||ProfileIdentity.removable(e.id,authoritativeScopes,preserveIds))
         // Repeated HOME resumes usually report the same installed applications.
@@ -207,23 +269,14 @@ class Workspace {
                 if(sortedAdditions.isEmpty())return@transaction true
             }
             // Allocate slots from per-parent sets; avoid rescanning the entire catalog for each app.
-            val occupied=mutableMapOf<Pair<String,Orientation>,MutableSet<Int>>()
-            val cursors=mutableMapOf<Pair<String,Orientation>,Int>()
-            fun used(parent:String,o:Orientation)=occupied.getOrPut(parent to o){hashSetOf()}
-            fun reserve(e:Entry){
-                used(e.parent,Orientation.PORTRAIT).add(e.portrait)
-                used(e.parent,Orientation.LANDSCAPE).add(e.landscape)
-            }
+            val occupied=SlotOccupancy()
+            fun used(parent:String,o:Orientation)=occupied.used(parent,o)
+            fun reserve(e:Entry){occupied.reserve(e)}
+            fun next(parent:String,o:Orientation)=occupied.next(parent,o)
             map.values.forEach(::reserve)
             for((ori,slots) in rootReserved)used(ROOT,ori).addAll(slots)
-            fun next(parent:String,o:Orientation):Int{
-                val key=parent to o
-                var n=cursors[key] ?: 0
-                val slots=used(parent,o)
-                while(n in slots)n++
-                cursors[key]=n
-                return n
-            }
+            // Widget/panel geometry is only needed on the insertion path.
+            for((ori,slots) in rootReservationProvider?.invoke().orEmpty())used(ROOT,ori).addAll(slots)
             fun insert(id:String,kind:Kind,label:String,parent:String){
                 val e=Entry(id,kind,label,parent,next(parent,Orientation.PORTRAIT),next(parent,Orientation.LANDSCAPE))
                 map[id]=e;reserve(e)
@@ -383,26 +436,11 @@ class Workspace {
         },locale)
         if(candidates.isEmpty())return false
         return transaction{map->
-            val occupied=mutableMapOf<Pair<String,Orientation>,MutableSet<Int>>()
-            val cursor=mutableMapOf<Pair<String,Orientation>,Int>()
-            fun used(parent:String,ori:Orientation)=occupied.getOrPut(parent to ori){hashSetOf()}
-            for(e in map.values){
-                used(e.parent,Orientation.PORTRAIT).add(e.portrait)
-                used(e.parent,Orientation.LANDSCAPE).add(e.landscape)
-            }
-            for((ori,slots) in reserved)used(ROOT,ori).addAll(slots)
-            fun slot(parent:String,ori:Orientation):Int{
-                val key=parent to ori
-                var n=cursor[key]?:0
-                while(n in used(parent,ori))n++
-                cursor[key]=n
-                return n
-            }
-            fun put(e:Entry){
-                map[e.id]=e
-                used(e.parent,Orientation.PORTRAIT).add(e.portrait)
-                used(e.parent,Orientation.LANDSCAPE).add(e.landscape)
-            }
+            val occupied=SlotOccupancy()
+            for(e in map.values)occupied.reserve(e)
+            for((ori,slots) in reserved)occupied.used(ROOT,ori).addAll(slots)
+            fun slot(parent:String,ori:Orientation)=occupied.next(parent,ori)
+            fun put(e:Entry){map[e.id]=e;occupied.reserve(e)}
             val moved=hashSetOf<String>()
             for(e in candidates){
                 val app=classified.getValue(e.id)
@@ -420,10 +458,7 @@ class Workspace {
                 val p=slot(target,Orientation.PORTRAIT)
                 val l=slot(target,Orientation.LANDSCAPE)
                 if(p>MAX_SLOT||l>MAX_SLOT)continue
-                used(e.parent,Orientation.PORTRAIT).remove(e.portrait)
-                used(e.parent,Orientation.LANDSCAPE).remove(e.landscape)
-                cursor.remove(e.parent to Orientation.PORTRAIT)
-                cursor.remove(e.parent to Orientation.LANDSCAPE)
+                occupied.release(e)
                 put(e.copy(parent=target,portrait=p,landscape=l))
                 moved.add(e.id)
             }

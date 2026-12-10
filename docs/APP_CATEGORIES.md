@@ -60,3 +60,6 @@ Dev.93 Android CI 48615979953 / Device QA 48615980115 SUCCESS; APK 55,719,348 by
 
 ## dev.95 — batch device lookups
 Dev.94 Android CI 48619297105 SUCCESS: 13 Python generator tests, 3,456,988 classified packages, SQLite 123,981,824 bytes, APK 55,719,980 bytes. Device QA 48619297178 SUCCESS on API 26 and 35, confirmed before push. Device scans deduplicate installed package IDs (including across profiles), use bound IN queries of at most 128 keys, preserve exact case-sensitive matching and cache both known results and confirmed misses. A failed batch retries individual lookups without caching errors. Cache generation prevents repopulation after clearing. Empty platform scans skip extraction. Local diagnostics show elapsed lookup time including opening/extraction and actual attempted batch/single SQL counts (not schema-probe queries), with no package names logged. No new data source or physical performance improvement asserted.
+
+## dev.96 — layout reconciliation
+Dev.95 Android CI and device QA passed. Catalog reconciliation skips expensive widget/panel reservation geometry for unchanged, rename-only and removal-only snapshots; new insertions still use both orientation reservations. Shared sparse allocator and memoized parent depth preserve existing layout rules. The offline category database format and dataset are unchanged.

@@ -230,6 +230,64 @@ class WorkspaceScaleTest{
         val w=Workspace();w.reconcile(listOf(CatalogItem("app:a","A",null)))
         val old=w.snapshot();assertFalse(w.place("app:a",Workspace.NEW,Int.MAX_VALUE-2,Orientation.PORTRAIT));assertEquals(old,w.snapshot())
     }
+    @Test fun depthMemoizationPreservesBoundaryAndRejectsBrokenChains(){
+        val w=Workspace()
+        val folders=(1 until Workspace.MAX_DEPTH).map{i->
+            Entry("f:$i",Kind.FOLDER,"F$i",if(i==1)Workspace.ROOT else "f:${i-1}",if(i==1)1 else 0,if(i==1)1 else 0)
+        }
+        val leaves=(0 until 2000).map{i->Entry("app:deep.$i",Kind.APP,"App $i",folders.last().id,i,i)}
+        val base=w.snapshot()
+        assertTrue(w.restore(base+leaves+folders.reversed(),true))
+        val before=w.snapshot()
+        assertEquals(2000,w.children(folders.last().id,Orientation.PORTRAIT).size)
+        val tooDeep=Entry("f:extra",Kind.FOLDER,"Extra",folders.last().id,2000,2000)
+        assertFalse(w.restore(before+tooDeep+Entry("app:overflow",Kind.APP,"Overflow",tooDeep.id,0,0),true))
+        assertSame(before,w.snapshot())
+        val cycle=folders.map{if(it.id=="f:1")it.copy(parent=folders.last().id,portrait=2000,landscape=2000)else it}
+        assertFalse(w.restore(base+leaves+cycle,true))
+        assertSame(before,w.snapshot())
+        assertFalse(w.restore(base+leaves+folders.dropLast(1),true))
+        assertSame(before,w.snapshot())
+        val nonFolder=folders.map{if(it.id==folders.last().id)it.copy(kind=Kind.APP)else it}
+        assertFalse(w.restore(base+leaves+nonFolder,true))
+        assertSame(before,w.snapshot())
+    }
+    @Test fun lazyReservationProviderOnlyRunsWhenSlotsAreNeeded(){
+        val w=Workspace()
+        var calls=0
+        val reservations={calls++;mapOf(Orientation.PORTRAIT to setOf(1),Orientation.LANDSCAPE to setOf(1,2))}
+        val a=CatalogItem("app:a","A","Tools","tools")
+        assertTrue(w.reconcile(listOf(a),rootReservationProvider=reservations))
+        assertEquals(1,calls)
+        val folder=w.get("category:tools")!!
+        assertEquals(2,folder.portrait);assertEquals(3,folder.landscape)
+        val before=w.snapshot()
+        assertTrue(w.reconcile(listOf(a),rootReservationProvider=reservations))
+        assertSame(before,w.snapshot());assertEquals(1,calls)
+        val renamed=a.copy(label="Renamed")
+        assertTrue(w.reconcile(listOf(renamed),rootReservationProvider=reservations))
+        assertEquals(1,calls)
+        assertTrue(w.reconcile(listOf(renamed,CatalogItem("app:b","B","Games","games")),rootReservationProvider=reservations))
+        assertEquals(2,calls)
+        assertEquals(3,w.get("category:games")!!.portrait)
+        assertEquals(4,w.get("category:games")!!.landscape)
+        assertTrue(w.reconcile(listOf(renamed),rootReservationProvider=reservations))
+        assertEquals(2,calls)
+        assertFalse(w.reconcile(listOf(renamed,renamed),rootReservationProvider=reservations))
+        assertEquals(2,calls)
+    }
+    @Test fun rejectsDuplicateOrientationSlotsAndKeepsSparseArchiveSentinel(){
+        val w=Workspace()
+        val before=w.snapshot()
+        val a=Entry("app:a",Kind.APP,"A",Workspace.NEW,0,0)
+        val b=Entry("app:b",Kind.APP,"B",Workspace.NEW,1,0)
+        assertFalse(w.restore(before+listOf(a,b),true))
+        assertSame(before,w.snapshot())
+        assertFalse(w.restore(before+listOf(a,b.copy(portrait=0,landscape=1)),true))
+        assertSame(before,w.snapshot())
+        assertTrue(w.restore(before+listOf(a,b.copy(landscape=1)),true))
+        assertEquals(Int.MAX_VALUE-1,w.get(Workspace.ARCHIVE)!!.portrait)
+    }
     @Test fun rejectsTooDeep(){
         val w=Workspace();val items=w.snapshot().toMutableList()
         for(i in 0..Workspace.MAX_DEPTH)items.add(Entry("f"+i,Kind.FOLDER,"F",if(i==0)Workspace.NEW else "f"+(i-1),0,0))
