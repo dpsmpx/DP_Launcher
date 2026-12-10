@@ -14,7 +14,7 @@ import java.security.MessageDigest
 import java.util.Locale
 
 class ReleaseUpdates(private val context:Context){
-    data class Candidate(val tag:String,val version:String,val code:Long,val size:Long,val digest:String,val url:String,val prerelease:Boolean)
+    data class Candidate(val tag:String,val version:String,val code:Long,val size:Long,val digest:String,val url:String,val prerelease:Boolean,val notes:List<com.dpsmpx.dplauncher.core.ReleaseNote> = emptyList())
     data class CheckResult(val candidate:Candidate?,val incomplete:Boolean)
     private val prefs=context.getSharedPreferences("updates",Context.MODE_PRIVATE)
     private val api="https://api.github.com/repos/"+UpdatePolicy.REPO+"/releases"
@@ -24,6 +24,7 @@ class ReleaseUpdates(private val context:Context){
         hex(MessageDigest.getInstance("SHA-256").digest(it.toByteArray()))
     }
     fun version()=installed().versionName ?: "?"
+    fun installedCode()=PlatformPackage.versionCode(installed())
     private fun <T> request(url:String,etag:String?=null,accept:String="application/octet-stream",read:(HttpURLConnection)->T):T{
         var next=url
         repeat(6){
@@ -132,7 +133,7 @@ class ReleaseUpdates(private val context:Context){
                     m.opt("tag")==tag&&m.opt("apk")==UpdatePolicy.APK&&UpdatePolicy.integer(apk.opt("size"))==size&&
                     UpdatePolicy.validCandidate(tag,version,remote,size,digest,au,0))
                 if(UpdatePolicy.newer(remote,installedCode))
-                    candidates.add(Candidate(tag,version,remote,size,digest,au,prerelease))
+                    candidates.add(Candidate(tag,version,remote,size,digest,au,prerelease,ReleaseNoteParser.parse(m,remote,version)))
             }catch(e:Exception){
                 if(e is InterruptedException||Thread.currentThread().isInterrupted)throw e
                 incomplete=true
@@ -140,7 +141,7 @@ class ReleaseUpdates(private val context:Context){
         }
         // Never choose between different APKs sharing the highest versionCode.
         val highest=candidates.maxOfOrNull{it.code}
-        val best=candidates.filter{it.code==highest}.distinct()
+        val best=candidates.filter{it.code==highest}.groupBy{it.copy(notes=emptyList())}.values.map{group->group.maxBy{it.notes.size}}
         return CheckResult(best.singleOrNull(),incomplete||best.size>1)
     }
     private fun verify(candidate:Candidate,file:File){

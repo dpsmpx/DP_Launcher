@@ -1,0 +1,152 @@
+[
+  {
+    "code": 52,
+    "version": "0.1.0",
+    "en": [
+      "First stable launcher: desktop, app catalog, folders, gestures and local search."
+    ],
+    "ru": [
+      "Первый стабильный лаунчер: рабочий стол, каталог, папки, жесты и локальный поиск."
+    ]
+  },
+  {
+    "code": 53,
+    "version": "0.1.1",
+    "en": [
+      "Expanded settings and verified in-app updates."
+    ],
+    "ru": [
+      "Расширенные настройки и проверяемые встроенные обновления."
+    ]
+  },
+  {
+    "code": 56,
+    "version": "0.1.2-dev.56",
+    "en": [
+      "Video and script wallpaper composition, Matrix + data and wallpaper library; search, widgets and backup improvements."
+    ],
+    "ru": [
+      "Композиция видео и скриптовых обоев, Matrix + данные и библиотека обоев; улучшения поиска, виджетов и резервного копирования."
+    ]
+  },
+  {
+    "code": 57,
+    "version": "0.1.2-dev.57",
+    "en": [
+      "More reliable automatic backups and recovery of interrupted backup scheduling."
+    ],
+    "ru": [
+      "Повышена надёжность автобэкапов и восстановления прерванного планирования."
+    ]
+  },
+  {
+    "code": 58,
+    "version": "0.1.2-dev.58",
+    "en": [
+      "Persistent video/script background, faster folders and Matrix rendering, performance diagnostics."
+    ],
+    "ru": [
+      "Постоянный видео/скриптовый фон, ускоренные папки и Matrix, диагностика производительности."
+    ]
+  },
+  {
+    "code": 59,
+    "version": "0.1.2",
+    "en": [
+      "Five web search engines and more resilient update discovery; wallpaper and folder optimizations consolidated."
+    ],
+    "ru": [
+      "Пять поисковых систем и более устойчивый поиск обновлений; объединены оптимизации обоев и папок."
+    ]
+  },
+  {
+    "code": 60,
+    "version": "0.1.3",
+    "en": [
+      "Improved Home/Recents gestures, independently configurable edges and optional recent-app carousel."
+    ],
+    "ru": [
+      "Улучшены жесты Домой/Недавние, независимые настройки краёв и опциональная карусель приложений."
+    ]
+  },
+  {
+    "code": 61,
+    "version": "0.1.4",
+    "en": [
+      "Bottom gestures work across the available width independently of the decorative indicator."
+    ],
+    "ru": [
+      "Нижние жесты работают по всей доступной ширине независимо от декоративной полоски."
+    ]
+  },
+  {
+    "code": 62,
+    "version": "0.1.5-dev.62",
+    "en": [
+      "Translucent carousel models, continuous scrolling and confirmation by downward movement at any height."
+    ],
+    "ru": [
+      "Полупрозрачные модели карусели, плавная прокрутка и подтверждение движением вниз на любой высоте."
+    ]
+  },
+  {
+    "code": 63,
+    "version": "0.1.5-dev.63",
+    "en": [
+      "Back stays armed during vertical movement and cancels near the starting edge."
+    ],
+    "ru": [
+      "Жест Назад не сбрасывается по вертикали и отменяется возле исходного края."
+    ]
+  },
+  {
+    "code": 64,
+    "version": "0.1.5-dev.64",
+    "en": [
+      "Hide and restore search results; visual navigation setup with independent edge actions and simple bottom modes."
+    ],
+    "ru": [
+      "Скрытие и восстановление результатов поиска; визуальная настройка независимых краёв и простых нижних режимов."
+    ]
+  },
+  {
+    "code": 65,
+    "version": "0.1.5-dev.65",
+    "en": [
+      "Typed search commands and configurable source priority; priority included in backup."
+    ],
+    "ru": [
+      "Ввод поисковых команд и настройка приоритета источников с переносом в резервной копии."
+    ]
+  },
+  {
+    "code": 66,
+    "version": "0.1.5-dev.66",
+    "en": [
+      "Undo hiding, bulk restore, quick search settings, query clearing and history privacy."
+    ],
+    "ru": [
+      "Отмена скрытия, массовое восстановление, быстрые настройки поиска, очистка запроса и управление историей."
+    ]
+  },
+  {
+    "code": 67,
+    "version": "0.1.5-dev.67",
+    "en": [
+      "Experimental optional short-tap replay through edge gesture zones and smaller zone sizes."
+    ],
+    "ru": [
+      "Экспериментальная опциональная передача коротких нажатий через жестовые зоны и уменьшенные размеры зон."
+    ]
+  },
+  {
+    "code": 68,
+    "version": "0.1.5-dev.68",
+    "en": [
+      "Cumulative bilingual update notes and a full changelog link; app language follows the system by default and can be changed to Russian or English."
+    ],
+    "ru": [
+      "Накопительная двуязычная история обновлений и ссылка на полный список изменений; язык приложения по умолчанию системный, с выбором русского или английского."
+    ]
+  }
+]

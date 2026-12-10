@@ -16,11 +16,11 @@ object BackupNotices{
         if(!AutoBackup.config(context).getBoolean("notifyErrors",false))return
         if(Build.VERSION.SDK_INT>=33&&context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)return
         val manager=context.getSystemService(NotificationManager::class.java)
-        manager.createNotificationChannel(NotificationChannel(CHANNEL,context.getString(R.string.backup_auto),NotificationManager.IMPORTANCE_DEFAULT))
+        manager.createNotificationChannel(NotificationChannel(CHANNEL,AppLanguage.text(context,R.string.backup_auto),NotificationManager.IMPORTANCE_DEFAULT))
         if(!manager.areNotificationsEnabled())return
         val intent=PendingIntent.getActivity(context,ID,Intent(context,HomeActivity::class.java),PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val notification=Notification.Builder(context,CHANNEL).setSmallIcon(android.R.drawable.stat_notify_error)
-            .setContentTitle(context.getString(R.string.backup_failed)).setContentText(context.getString(R.string.backup_check_settings))
+            .setContentTitle(AppLanguage.text(context,R.string.backup_failed)).setContentText(AppLanguage.text(context,R.string.backup_check_settings))
             .setContentIntent(intent).setAutoCancel(true).build()
         runCatching{manager.notify(ID,notification)}
     }

@@ -1,0 +1,73 @@
+# DP Launcher changelog
+
+## 0.1.5-dev.68 (versionCode 68)
+
+- Cumulative bilingual update notes and a full changelog link; app language follows the system by default and can be changed to Russian or English.
+
+## 0.1.5-dev.67 (versionCode 67)
+
+- Experimental optional short-tap replay through edge gesture zones and smaller zone sizes.
+
+## 0.1.5-dev.66 (versionCode 66)
+
+- Undo hiding, bulk restore, quick search settings, query clearing and history privacy.
+
+## 0.1.5-dev.65 (versionCode 65)
+
+- Typed search commands and configurable source priority; priority included in backup.
+
+## 0.1.5-dev.64 (versionCode 64)
+
+- Hide and restore search results; visual navigation setup with independent edge actions and simple bottom modes.
+
+## 0.1.5-dev.63 (versionCode 63)
+
+- Back stays armed during vertical movement and cancels near the starting edge.
+
+## 0.1.5-dev.62 (versionCode 62)
+
+- Translucent carousel models, continuous scrolling and confirmation by downward movement at any height.
+
+## 0.1.4 (versionCode 61)
+
+- Bottom gestures work across the available width independently of the decorative indicator.
+
+## 0.1.3 (versionCode 60)
+
+- Improved Home/Recents gestures, independently configurable edges and optional recent-app carousel.
+
+## 0.1.2 (versionCode 59)
+
+- Five web search engines and more resilient update discovery; wallpaper and folder optimizations consolidated.
+
+## 0.1.2-dev.58 (versionCode 58)
+
+- Persistent video/script background, faster folders and Matrix rendering, performance diagnostics.
+
+## 0.1.2-dev.57 (versionCode 57)
+
+- More reliable automatic backups and recovery of interrupted backup scheduling.
+
+## 0.1.2-dev.56 (versionCode 56)
+
+- Video and script wallpaper composition, Matrix + data and wallpaper library; search, widgets and backup improvements.
+
+## 0.1.1 (versionCode 53)
+
+- Expanded settings and verified in-app updates.
+
+## 0.1.0 (versionCode 52)
+
+- First stable launcher: desktop, app catalog, folders, gestures and local search.
+
+## Technical details and acceptance
+
+- **dev.68:** Cumulative notes use the installed and candidate version codes, not tag ordering. Missing or invalid optional history does not change APK identity/signature validation. The app follows the system language by default, with English and Russian overrides. CI checks translation coverage and the exact-version release notes. The dev.67 tap replay test needs a fresh Device QA run.
+- **dev.67:** Optional user-authorized short-tap replay through Accessibility; all active overlays temporarily become non-touchable and restore their flags after callback or timeout. No window-content access, no long-press/drag replay. Side widths 4–24 dp and bottom heights 8–80 dp. Emulator API 35 replay was not confirmed in dev.67.
+- **dev.66–64:** Search exclusions are local and reversible, with multi-select, filters, counts and Undo; Enter uses the same filtered ordering. Explicit source order in full search is portable through backup; history recording can be disabled. Navigation edges are independently configurable; disabled edges release their windows. The carousel remains optional.
+- **dev.63–62:** Back depends on horizontal displacement, with hysteresis for cancellation. Carousel scrolling is continuous and confirmation is relative to the current height. Models are not system task screenshots. Only a visibly selected card can open.
+- **0.1.4–0.1.3:** Full-width bottom gestures independent of the indicator, separately adjustable zones and thresholds, visual feedback and stationary hold timer. Usage-access carousel displays names and icons, launches explicit launcher intents, and supports cancellation before release.
+- **0.1.2:** Persistent video+script layer, decoder pause/recovery and best-effort position preservation; folder cache and Matrix rendering optimization, diagnostics, five search providers, bounded I/O retry, partial update status and ambiguous-version rejection. Production upgrades cover previous public versions on API 26/35.
+- **dev.58–56:** Persistent backgrounds, folder performance and diagnostics, durable automatic backup change marker and rescheduling, video/script library, Matrix + data, search and widget stabilization.
+
+Automated emulator tests are not physical HyperOS acceptance. See [physical QA](PHYSICAL_QA.md), [update mechanism](UPDATES.md), and [earlier development history](history/ROADMAP_THROUGH_DEV58.md). Development increments are not public releases until published. [All releases](https://github.com/dpsmpx/DP_Launcher/releases).

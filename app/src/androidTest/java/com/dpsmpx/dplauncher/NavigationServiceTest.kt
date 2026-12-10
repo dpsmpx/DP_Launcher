@@ -46,7 +46,7 @@ class NavigationServiceTest{
         }
         assertEquals(0,installed.eventTypes)
         assertEquals(0,installed.capabilities and AccessibilityServiceInfo.CAPABILITY_CAN_RETRIEVE_WINDOW_CONTENT)
-        assertEquals(0,installed.capabilities and AccessibilityServiceInfo.CAPABILITY_CAN_PERFORM_GESTURES)
+        assertEquals(AccessibilityServiceInfo.CAPABILITY_CAN_PERFORM_GESTURES,installed.capabilities and AccessibilityServiceInfo.CAPABILITY_CAN_PERFORM_GESTURES)
         assertEquals(0,installed.flags and AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS)
         assertEquals(0,installed.flags and AccessibilityServiceInfo.FLAG_REQUEST_TOUCH_EXPLORATION_MODE)
         assertEquals(0,installed.flags and AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS)
@@ -321,8 +321,12 @@ class NavigationServiceTest{
             SystemClock.sleep(300)
             for((index,edge) in listOf(NavEdge.LEFT,NavEdge.RIGHT,NavEdge.BOTTOM).withIndex()){
                 swipe(edge,tap=true)
-                waitFor("Exactly one tap reaches probe under "+edge){
+                try{waitFor("Exactly one tap reaches probe under "+edge){
                     NavigationProbeActivity.instance?.clickCount==index+1&&!NavigationGestureService.replayInProgress()
+                }}catch(e:AssertionError){
+                    var diagnostic=""
+                    inst.runOnMainSync{diagnostic=NavigationGestureService.replayDiagnostic()+" clicks="+NavigationProbeActivity.instance?.clickCount}
+                    throw AssertionError(e.message+"; "+diagnostic,e)
                 }
                 inst.runOnMainSync{assertEquals(cancelledSequence,NavigationGestureService.actionSequence)}
             }

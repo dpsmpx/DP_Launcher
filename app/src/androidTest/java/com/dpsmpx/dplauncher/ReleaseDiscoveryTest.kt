@@ -23,6 +23,30 @@ class ReleaseDiscoveryTest{
         .put("schema",1).put("package",ctx.packageName).put("tag",tag)
         .put("versionName",tag.removePrefix("v")).put("versionCode",code)
         .put("apk",UpdatePolicy.APK).put("size",100).put("sha256",digest).toString()
+    @Test fun cumulativeBilingualNotesAreOptionalAndBounded(){
+        val tag="v0.1.5-dev.68"
+        fun row(code:Int,version:String)=JSONObject().put("code",code).put("version",version)
+            .put("en",JSONArray().put("English "+code)).put("ru",JSONArray().put("Русский "+code))
+        val history=JSONArray().put(row(61,"0.1.4")).put(row(64,"0.1.5-dev.64")).put(row(68,"0.1.5-dev.68"))
+        val updates=ReleaseUpdates(ctx)
+        fun scan(notes:JSONArray)=updates.scanReleases(listOf(release(tag,true)),true,61){
+            JSONObject(metadata(tag,68)).put("history",notes).toString()
+        }
+        val result=scan(history)
+        assertFalse(result.incomplete)
+        val candidate=requireNotNull(result.candidate)
+        val selected=com.dpsmpx.dplauncher.core.ReleaseHistory.since(candidate.notes,61,68)
+        assertEquals(listOf(64L,68L),selected.map{it.code})
+        assertEquals(listOf("Русский 64"),selected.first().lines("ru"))
+        assertEquals(listOf("English 64"),selected.first().lines("en"))
+        val invalid=scan(JSONArray().put(row(68,"0.1.4")))
+        assertNotNull(invalid.candidate);assertFalse(invalid.incomplete)
+        assertTrue(requireNotNull(invalid.candidate).notes.isEmpty())
+        val duplicate=scan(JSONArray().put(row(68,"0.1.5-dev.68")).put(row(68,"0.1.5-dev.68")))
+        assertTrue(requireNotNull(duplicate.candidate).notes.isEmpty())
+        val legacy=updates.scanReleases(listOf(release(tag,true)),true,61){metadata(tag,68)}
+        assertTrue(requireNotNull(legacy.candidate).notes.isEmpty())
+    }
     @Test fun failedManifestDoesNotHideOtherVerifiedCandidate(){
         val updates=ReleaseUpdates(ctx)
         val good="v0.1.2-dev.57";val bad="v0.1.2-dev.58"

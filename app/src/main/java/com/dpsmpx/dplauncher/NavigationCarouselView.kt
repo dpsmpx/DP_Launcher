@@ -60,7 +60,7 @@ internal class NavigationCarouselView(context:Context):View(context){
         // A light translucent backdrop, leaving the foreground app recognizable.
         rounded(canvas,dp(4f),0f,w-dp(4f),h,20f,Color.argb(78,12,17,25))
         if(cards.isEmpty()){
-            text(canvas,context.getString(if(loading)R.string.nav_carousel_loading else R.string.nav_feedback_empty),
+            text(canvas,AppLanguage.text(context,if(loading)R.string.nav_carousel_loading else R.string.nav_feedback_empty),
                 cx,h/2f,w-dp(24f),15f,Color.WHITE,true)
             presentedPackage=null
         }else{
@@ -70,11 +70,11 @@ internal class NavigationCarouselView(context:Context):View(context){
             // follows the finger without queuing an animation for every MotionEvent.
             for(i in from..to)if(i!=selected)drawCard(canvas,cards[i],i-position,cx,top,modelW,modelH,gap,false)
             drawCard(canvas,cards[selected],selected-position,cx,top,modelW,modelH,gap,true)
-            text(canvas,context.getString(R.string.nav_feedback_card,cards[selected].label,selected+1,cards.size),
+            text(canvas,AppLanguage.text(context,R.string.nav_feedback_card,cards[selected].label,selected+1,cards.size),
                 cx,h-dp(44f),w-dp(24f),16f,Color.WHITE,true)
             if(state.phase==BottomPhase.CAROUSEL)presentedPackage=cards[selected].packageName
         }
-        val hint=context.getString(when(state.phase){
+        val hint=AppLanguage.text(context,when(state.phase){
             BottomPhase.OPEN->R.string.nav_feedback_open
             BottomPhase.CANCEL->R.string.nav_feedback_cancel
             else->R.string.nav_feedback_choose

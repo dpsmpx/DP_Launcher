@@ -38,6 +38,7 @@ import java.util.concurrent.Executors
 import org.json.JSONArray
 
 class HomeActivity : Activity() {
+    override fun attachBaseContext(newBase:android.content.Context){super.attachBaseContext(AppLanguage.localized(newBase))}
     private lateinit var workspace: Workspace
     private lateinit var store: WorkspaceStore
     private lateinit var launcher: LauncherApps
@@ -550,7 +551,7 @@ class HomeActivity : Activity() {
         }
     }
     private fun persist():Boolean=try{store.save(workspace);runCatching{AutoBackup.changed(this)};true}catch(e:Exception){
-        Toast.makeText(this,"Save failed; changes not durable",Toast.LENGTH_LONG).show();false
+        Toast.makeText(this,R.string.save_not_durable,Toast.LENGTH_LONG).show();false
     }
     private fun label(e:Entry)=when(e.id){Workspace.NEW->getString(R.string.new_apps);Workspace.ARCHIVE->getString(R.string.archive);else->if(e.kind==Kind.APP&&ProfileIdentity.secondary(e.id))getString(R.string.profile_app_label,e.label)else e.label}
     private var systemVideoWasActive=false
@@ -1752,6 +1753,7 @@ class HomeActivity : Activity() {
                 }
             }
             SettingsPage.SYSTEM->{
+                button(R.string.app_language){languageMenu()}
                 button(R.string.nav_title){NavigationSettings.show(this)}
                 toggle(R.string.other_profiles,prefs.getBoolean("otherProfiles",false)){v->
                     if(v){
@@ -1813,15 +1815,42 @@ class HomeActivity : Activity() {
                 searchSamples.clear();scanSamples.clear();createdCells=0;reusedCells=0
             }.show()
     }
+    private fun languageMenu(){
+        val current=AppLanguage.selected(this)
+        val choices=AppLanguage.choices
+        val labels=arrayOf(getString(R.string.language_system),"Русский","English")
+        AlertDialog.Builder(this).setTitle(R.string.app_language).setSingleChoiceItems(labels,choices.indexOf(current)){d,i->
+            d.dismiss()
+            if(choices[i]!=current){AppLanguage.set(this,choices[i]);if(Build.VERSION.SDK_INT<33)recreate()}
+        }.setNegativeButton(android.R.string.cancel,null).show()
+    }
+    private fun openChangelog(tag:String?=null,hasLocalizedNotes:Boolean=true){
+        val lang=AppLanguage.resolved(this)
+        val name=if(lang=="ru")"CHANGELOG.md" else "CHANGELOG.en.md"
+        val url=if(tag!=null){
+            if(hasLocalizedNotes)ReleaseHistory.changelog(lang,tag) else "https://github.com/"+UpdatePolicy.REPO+"/blob/"+tag+"/docs/CHANGELOG.md"
+        }else "https://github.com/"+UpdatePolicy.REPO+"/blob/main/docs/"+name
+        runCatching{startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(url)))}.onFailure{documentMessage(R.string.launch_error)}
+    }
+    private fun updateNotes(candidate:ReleaseUpdates.Candidate):String{
+        val history=ReleaseHistory.since(candidate.notes,updates.installedCode(),candidate.code)
+        if(history.isEmpty())return getString(R.string.update_notes_unavailable)
+        val lang=AppLanguage.resolved(this)
+        return getString(R.string.update_notes_since,updates.version())+"\n\n"+history.joinToString("\n\n"){note->
+            note.version+"\n"+note.lines(lang).joinToString("\n"){"• "+it}
+        }
+    }
     private fun updateMenu(){
-        val options=arrayOf(getString(R.string.update_check),getString(R.string.update_auto)+": "+updatePrefs.getBoolean("auto",false),
-            getString(R.string.update_pre)+": "+updatePrefs.getBoolean("pre",false),getString(R.string.update_releases))
+        fun enabledLabel(key:String)=getString(if(updatePrefs.getBoolean(key,false))R.string.update_on else R.string.update_off)
+        val options=arrayOf(getString(R.string.update_check),getString(R.string.update_auto)+": "+enabledLabel("auto"),
+            getString(R.string.update_pre)+": "+enabledLabel("pre"),getString(R.string.update_releases),getString(R.string.update_changelog))
         AlertDialog.Builder(this).setTitle(getString(R.string.updates_title)+" · "+updates.version()).setItems(options){_,i->
             when(i){
                 0->checkUpdate(true)
                 1->{updatePrefs.edit().putBoolean("auto",!updatePrefs.getBoolean("auto",false)).apply();updateMenu()}
                 2->{updatePrefs.edit().putBoolean("pre",!updatePrefs.getBoolean("pre",false)).apply();updateMenu()}
                 3->runCatching{startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://github.com/dpsmpx/DP_Launcher/releases")))}
+                4->openChangelog()
             }
         }.show()
     }
@@ -1846,10 +1875,11 @@ class HomeActivity : Activity() {
                         if(manual)documentMessage(if(scan.incomplete)R.string.update_partial_none else R.string.update_none)
                     }else if(manual||updatePrefs.getBoolean("auto",false)){
                         val message=getString(R.string.update_summary,candidate.version,candidate.code,candidate.size/1048576.0)+
-                            if(scan.incomplete)"\n\n"+getString(R.string.update_partial_available) else ""
+                            "\n\n"+updateNotes(candidate)+(if(scan.incomplete)"\n\n"+getString(R.string.update_partial_available) else "")
                         AlertDialog.Builder(this).setTitle(R.string.update_available)
                             .setMessage(message)
                             .setPositiveButton(R.string.update_download){_,_->downloadUpdate(candidate)}
+                            .setNeutralButton(R.string.update_changelog){_,_->openChangelog(candidate.tag,candidate.notes.isNotEmpty())}
                             .setNegativeButton(android.R.string.cancel,null).show()
                     }
                 }.onFailure{if(manual)documentMessage(R.string.update_error)}

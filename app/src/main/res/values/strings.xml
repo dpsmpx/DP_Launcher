@@ -447,4 +447,13 @@
     <string name="nav_tap_through">Pass short taps through gesture zones (experimental)</string>
     <string name="nav_tap_consent">Android must allow gesture dispatch. DP may replay your own short tap once at the same screen position after release. It does not read app content, store touches, or perform automatic taps. A screen transition or another touch may interrupt delivery. This is not native touch forwarding.</string>
     <string name="nav_tap_help">Optional; enable explicitly. Only brief stationary taps are relayed; long presses, drags and cancelled gestures are not. Disabled during touch exploration. If unavailable, reconnect the accessibility service or reduce zone sizes.</string>
+    <string name="app_language">App language</string>
+    <string name="language_system">System language</string>
+    <string name="update_changelog">Full changelog</string>
+    <string name="update_notes_since">Changes since %1$s</string>
+    <string name="update_notes_unavailable">A bilingual history is unavailable for this release. See the changelog for details.</string>
+    <string name="save_not_durable">Save failed; changes may not persist.</string>
+    <string name="language_code">en</string>
+    <string name="update_on">On</string>
+    <string name="update_off">Off</string>
 </resources>

@@ -81,6 +81,7 @@ class NavigationGestureService:AccessibilityService(){
     private var registered=false
     private var replayToken=0L
     private var replaying=false
+    private var replayStatus="idle"
     private var replayTimeout:Runnable?=null
     private var windowEpoch=0L
     private var touchOwner:View?=null
@@ -180,8 +181,8 @@ class NavigationGestureService:AccessibilityService(){
     private fun showBottom(state:BottomFeedback,visual:Boolean){
         when(state.phase){
             BottomPhase.IDLE->hideFeedback()
-            BottomPhase.HOME->if(visual)showFeedback(getString(R.string.nav_feedback_home)) else hideFeedback()
-            BottomPhase.RECENTS->if(visual)showFeedback(getString(R.string.nav_feedback_recents)) else hideFeedback()
+            BottomPhase.HOME->if(visual)showFeedback(AppLanguage.text(this,R.string.nav_feedback_home)) else hideFeedback()
+            BottomPhase.RECENTS->if(visual)showFeedback(AppLanguage.text(this,R.string.nav_feedback_recents)) else hideFeedback()
             BottomPhase.CAROUSEL,BottomPhase.OPEN,BottomPhase.CANCEL->showCarousel(state)
         }
     }
@@ -298,11 +299,11 @@ class NavigationGestureService:AccessibilityService(){
         if(!ok)refresh(force=true)
     }
     private fun relayTap(source:View,px:Float,py:Float,epoch:Long){
-        if(replaying||!usable()||!tapEnabled()||touchOwner!=null||source !in strips.values||epoch!=windowEpoch)return
+        if(replaying||!usable()||!tapEnabled()||touchOwner!=null||source !in strips.values||epoch!=windowEpoch){replayStatus="initial guard";return}
         val g=applied ?: return
         if(!px.isFinite()||!py.isFinite()||px<0||py<0||px>=g.width||py>=g.height)return
         val token=++replayToken
-        replaying=true
+        replaying=true;replayStatus="preparing"
         // Every strip is made non-touchable, including overlapping corners.
         for(view in strips.values){
             val params=view.layoutParams as? WindowManager.LayoutParams
@@ -310,24 +311,27 @@ class NavigationGestureService:AccessibilityService(){
             params.flags=params.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
             if(runCatching{wm.updateViewLayout(view,params)}.isFailure){finishReplay(token);return}
         }
-        val timeout=Runnable{finishReplay(token)}
-        replayTimeout=timeout;handler.postDelayed(timeout,350)
+        val timeout=Runnable{replayStatus="timeout";finishReplay(token)}
+        replayTimeout=timeout;handler.postDelayed(timeout,500)
         val start=SystemClock.uptimeMillis()
-        // Allow two view traversals to commit the input-window flags.
-        source.postOnAnimation{source.postOnAnimation replay@{
+        // Relayout is asynchronous in WindowManager. Wait beyond two frames for
+        // input-window publication, including on newer Android versions.
+        source.postOnAnimation{handler.postDelayed(replay@{
             if(token!=replayToken||!replaying)return@replay
             if(!usable()||!tapEnabled()||epoch!=windowEpoch||applied!=g||geometry()!=g||
-                SystemClock.uptimeMillis()-start>120||touchOwner!=null){
+                SystemClock.uptimeMillis()-start>250||touchOwner!=null){
+                replayStatus=if(epoch!=windowEpoch)"window changed" else "dispatch guard"
                 finishReplay(token);return@replay
             }
+            replayStatus="dispatching"
             val path=Path().apply{moveTo(px,py)}
             val gesture=GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path,0,32)).build()
             val accepted=runCatching{dispatchGesture(gesture,object:GestureResultCallback(){
-                override fun onCompleted(gestureDescription:GestureDescription){finishReplay(token)}
-                override fun onCancelled(gestureDescription:GestureDescription){finishReplay(token)}
+                override fun onCompleted(gestureDescription:GestureDescription){if(token==replayToken)replayStatus="completed";finishReplay(token)}
+                override fun onCancelled(gestureDescription:GestureDescription){if(token==replayToken)replayStatus="cancelled";finishReplay(token)}
             },handler)}.getOrDefault(false)
-            if(!accepted)finishReplay(token)
-        }}
+            if(!accepted){replayStatus="dispatch rejected";finishReplay(token)}
+        },64)}
     }
     private fun dp(value:Int)=(value*resources.displayMetrics.density+0.5f).toInt().coerceAtLeast(1)
     @Suppress("DEPRECATION")
@@ -472,7 +476,7 @@ class NavigationGestureService:AccessibilityService(){
                                 NavAction.RECENTS->R.string.nav_feedback_recents
                                 else->R.string.nav_feedback_back
                             }
-                            showFeedback(getString(id))
+                            showFeedback(AppLanguage.text(this,id))
                         }else hideFeedback()
                     }
                 }else clear()
@@ -535,6 +539,7 @@ class NavigationGestureService:AccessibilityService(){
         internal fun currentGeometryReady():Boolean=owner?.let{it.applied==it.geometry()&&it.applied!=null}==true
         internal fun currentFeedbackText():String?=owner?.feedbackText?.text?.toString()
         internal fun replayInProgress():Boolean=owner?.replaying==true
+        internal fun replayDiagnostic():String=owner?.replayStatus ?: "no service"
         internal fun currentIndicatorVisible():Boolean=owner?.bottomIndicator?.visibility==View.VISIBLE
         internal fun geometryDiagnostic():String=owner?.let{"applied=${it.applied} current=${it.geometry()} bounds=${currentZoneBounds()}"} ?: "no owner"
         internal fun currentZoneBounds():Map<NavEdge,Rect>{
@@ -628,7 +633,7 @@ class NavigationGestureTile:TileService(){
         val desired=if(!NavigationGestureService.connected)Tile.STATE_UNAVAILABLE
             else if(NavigationPrefs.enabled(this))Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
         tile.state=desired
-        tile.label=getString(R.string.nav_title)
+        tile.label=AppLanguage.text(this,R.string.nav_title)
         tile.updateTile()
         if(owner===this){
             publishedState=desired
