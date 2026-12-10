@@ -74,7 +74,13 @@ class WidgetGridHostTest{
             fail(label)
         }
         try{
-            val fixture=Workspace().apply{check(reconcile(emptyList()))}
+            val scan=ProfileCatalog(ctx,ctx.getSystemService(android.content.pm.LauncherApps::class.java)).scan(false)
+            val fixture=Workspace().apply{
+                check(reconcile(scan.apps.map{(id,items)->
+                    val info=items.first()
+                    CatalogItem(id,runCatching{info.label.toString()}.getOrDefault(info.componentName.packageName),null)
+                }))
+            }
             store.save(fixture)
             check(ui.edit().putBoolean("fixedDesktop",true).putBoolean("dockEnabled",false)
                 .putBoolean("independentLayout",true).putInt("cellDp",48).putString("orientationMode","PORTRAIT").commit())

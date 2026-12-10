@@ -298,5 +298,15 @@
     "ru": [
       "Автономная база категорий, индексированный поиск, категоризация новых приложений и раздел «О приложении» с источниками."
     ]
+  },
+  {
+    "code": 84,
+    "version": "0.1.5-dev.84",
+    "en": [
+      "Persistent new-app and ancestor folder highlights until successful launch, category regrouping, complete Google Play CSV import and uncategorized package retention."
+    ],
+    "ru": [
+      "Подсветка новых приложений и родительских папок до успешного запуска, сортировка по категориям, полный импорт CSV Google Play и сохранение пакетов без категории."
+    ]
   }
 ]

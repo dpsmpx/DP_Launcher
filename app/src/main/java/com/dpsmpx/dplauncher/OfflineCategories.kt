@@ -14,7 +14,7 @@ internal class OfflineCategories private constructor(private val db:SQLiteDataba
     fun find(packageName:String):OfflineCategory? {
         if(cache.containsKey(packageName))return cache[packageName]
         val match=runCatching{
-            db?.rawQuery("SELECT c.folder_key,c.label_en,c.label_ru FROM apps a JOIN categories c USING(category_id) WHERE a.package_name=?",arrayOf(packageName))?.use {
+            db?.rawQuery("SELECT c.folder_key,c.label_en,c.label_ru FROM apps a JOIN categories c USING(category_id) WHERE a.package_name=? AND c.key<>'unknown'",arrayOf(packageName))?.use {
                 if(it.moveToFirst()) OfflineCategory(it.getString(0),it.getString(1),it.getString(2)) else null
             }
         }.getOrNull()

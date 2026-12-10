@@ -526,4 +526,10 @@
     <string name="about_description">DP Launcher — локальный Android-лаунчер с вложенными папками, командным поиском, жестами, виджетами, видео- и скриптовыми обоями, автономной категоризацией, резервными копиями и без обязательного аккаунта.</string>
     <string name="about_categories_missing">Информация о базе категорий недоступна.</string>
     <string name="about_licenses">Лицензии источников</string>
+    <string name="unopened_accessibility">%1$s, новое приложение или содержит новые приложения</string>
+    <string name="sort_by_category">Сортировка по категориям</string>
+    <string name="sort_alphabetical">Сортировка рабочего стола по алфавиту</string>
+    <string name="sort_category_confirm">Распределить распознанные приложения с рабочего стола, из «Новые» и автоматических папок по категориям. Пользовательские папки, ярлыки, архив и виджеты сохраняются.</string>
+    <string name="sort_category_unavailable">Локальный каталог приложений пока недоступен.</string>
+    <string name="sort_category_no_changes">Нет приложений для перераспределения или недостаточно места на рабочем столе.</string>
 </resources>

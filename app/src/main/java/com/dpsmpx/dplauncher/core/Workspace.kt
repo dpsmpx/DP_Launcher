@@ -5,7 +5,7 @@ enum class Orientation { PORTRAIT, LANDSCAPE }
 enum class Collision { SWAP, APPEND_DISPLACED, SHIFT }
 enum class Kind { APP, FOLDER, WEB, PINNED }
 data class Entry(val id: String, val kind: Kind, val label: String, val parent: String,
-                 val portrait: Int, val landscape: Int, val folderColor: Int = 0xff80cbc4.toInt(), val folderIcon: String? = null, val payload: String? = null, val publisher: String? = null, val folderModes:Int?=null) {
+                 val portrait: Int, val landscape: Int, val folderColor: Int = 0xff80cbc4.toInt(), val folderIcon: String? = null, val payload: String? = null, val publisher: String? = null, val folderModes:Int?=null, val unopened:Boolean=false) {
     fun slot(o: Orientation) = if (o == Orientation.PORTRAIT) portrait else landscape
     fun at(o: Orientation, slot: Int) = if (o == Orientation.PORTRAIT) copy(portrait = slot) else copy(landscape = slot)
 }
@@ -39,7 +39,25 @@ class Workspace {
     private var deletedSnapshot:List<Entry>?=null
     private fun groupedEntries():Map<String,List<Entry>> =
         byParent ?: entries.values.groupBy{it.parent}.also{byParent=it}
+    private var newHighlights:Set<String>?=null
+    fun highlightsNew(id:String):Boolean{
+        val highlights=newHighlights ?: buildSet{
+            for(e in entries.values){
+                if(e.kind!=Kind.APP||!e.unopened||!visible(e))continue
+                add(e.id)
+                var p=e.parent
+                while(p!=ROOT&&add(p)){p=entries[p]?.parent ?: break}
+            }
+        }.also{newHighlights=it}
+        return id in highlights
+    }
+    fun markOpened(id:String):Boolean{
+        val e=entries[id] ?: return false
+        if(e.kind!=Kind.APP||!e.unopened)return false
+        return transaction{it[id]=e.copy(unopened=false);true}
+    }
     private fun invalidateEntries(){
+        newHighlights=null
         byParent=null
         invalidateFolderProjections()
         entrySnapshot=null
@@ -55,6 +73,7 @@ class Workspace {
         set(value){
             if(field==value)return
             field=java.util.Collections.unmodifiableSet(HashSet(value))
+            newHighlights=null
             invalidateFolderProjections()
             invalidateSearch()
         }
@@ -152,7 +171,7 @@ class Workspace {
         map[id] = Entry(id, kind, label, parent, firstFree(map,parent,Orientation.PORTRAIT), firstFree(map,parent,Orientation.LANDSCAPE))
     }
     // A snapshot must be authoritative for the scanned profile. No automatic reordering.
-    fun reconcile(catalog: List<CatalogItem>, authoritative: Boolean = true, rootCapacity: Int = Int.MAX_VALUE, orientation: Orientation = Orientation.PORTRAIT, authoritativeScopes:Set<String>?=null, preserveIds:Set<String> = emptySet()): Boolean {
+    fun reconcile(catalog: List<CatalogItem>, authoritative: Boolean = true, rootCapacity: Int = Int.MAX_VALUE, orientation: Orientation = Orientation.PORTRAIT, authoritativeScopes:Set<String>?=null, preserveIds:Set<String> = emptySet(), rootReserved:Map<Orientation,Set<Int>> = emptyMap()): Boolean {
         if (!authoritative) return false
         val ids = catalog.mapTo(hashSetOf()) { it.id }
         if(ids.size!=catalog.size)return false
@@ -196,6 +215,7 @@ class Workspace {
                 used(e.parent,Orientation.LANDSCAPE).add(e.landscape)
             }
             map.values.forEach(::reserve)
+            for((ori,slots) in rootReserved)used(ROOT,ori).addAll(slots)
             fun next(parent:String,o:Orientation):Int{
                 val key=parent to o
                 var n=cursors[key] ?: 0
@@ -216,25 +236,16 @@ class Workspace {
                     (prior.parent!=ROOT||prior.slot(orientation)<rootCapacity) &&
                     prior.portrait in 0..MAX_SLOT&&prior.landscape in 0..MAX_SLOT&&
                     prior.portrait !in used(prior.parent,Orientation.PORTRAIT)&&prior.landscape !in used(prior.parent,Orientation.LANDSCAPE)){
-                    val restored=prior.copy(label=app.label);map[app.id]=restored;reserve(restored);continue
+                    val restored=prior.copy(label=app.label,unopened=true);map[app.id]=restored;reserve(restored);continue
                 }
                 val category = app.category
                 val dest = if ((first || app.categoryKey != null) && !category.isNullOrBlank()) {
-                    val id = "category:" + (app.categoryKey ?: category)
-                    val legacy = when(app.categoryKey){
-                        "games"->listOf("Games","Игры")
-                        "media"->listOf("Media","Медиа")
-                        "social"->listOf("Communication","Общение")
-                        "productivity"->listOf("Productivity","Продуктивность")
-                        "maps"->listOf("Maps","Карты")
-                        "news"->listOf("News","Новости")
-                        else->emptyList()
-                    }.plus(category).map{"category:"+it}.firstOrNull{map[it]?.kind==Kind.FOLDER}
-                    val target = if(map[id]?.kind==Kind.FOLDER)id else legacy ?: id
-                    if (target !in map && next(ROOT,orientation)<rootCapacity && !locked) insert(target,Kind.FOLDER,category,ROOT)
+                    val target = categoryTarget(map,app)
+                    if (target !in map && next(ROOT,orientation)<rootCapacity && next(ROOT,Orientation.PORTRAIT)<=MAX_SLOT && next(ROOT,Orientation.LANDSCAPE)<=MAX_SLOT && !locked) insert(target,Kind.FOLDER,category,ROOT)
                     if(map[target]?.kind==Kind.FOLDER)target else NEW
                 } else NEW
                 insert(app.id,Kind.APP,app.label,dest)
+                if(!first)map[app.id]=map.getValue(app.id).copy(unopened=true)
             }; true
         }
         if (ok) {
@@ -333,6 +344,85 @@ class Workspace {
             // Folder artwork referencing an extracted descendant must not become stale.
             map.values.filter{it.kind==Kind.FOLDER&&it.folderIcon in moved}.forEach{map[it.id]=it.copy(folderIcon=null)}
             true
+        }
+    }
+    private fun categoryTarget(map:Map<String,Entry>,app:CatalogItem):String{
+        val id="category:"+(app.categoryKey ?: app.category.orEmpty())
+        if(map[id]?.kind==Kind.FOLDER)return id
+        val legacy=when(app.categoryKey){
+            "games"->listOf("Games","Игры")
+            "media"->listOf("Media","Медиа")
+            "social"->listOf("Communication","Общение")
+            "productivity"->listOf("Productivity","Продуктивность")
+            "maps"->listOf("Maps","Карты")
+            "news"->listOf("News","Новости")
+            else->emptyList()
+        }.plus(app.category.orEmpty())
+        return legacy.map{"category:"+it}.firstOrNull{map[it]?.kind==Kind.FOLDER} ?: id
+    }
+    /** Explicit regrouping of visible apps from root, New and generated folders.
+     * User folders, shortcuts, archive and existing folder identities are preserved.
+     * Widget slots are reserved before allocating any new root folders.
+     */
+    fun sortByCategories(catalog:List<CatalogItem>,o:Orientation,capacity:Int,
+                         reserved:Map<Orientation,Set<Int>> = emptyMap(),
+                         locale:java.util.Locale=java.util.Locale.getDefault()):Boolean{
+        if(locked)return false
+        val classified=catalog.filter{!it.categoryKey.isNullOrBlank()&&!it.category.isNullOrBlank()}.associateBy{it.id}
+        val candidates=alphabetical(entries.values.filter{e->
+            e.kind==Kind.APP&&visible(e)&&e.id in classified&&!isArchived(e.id)&&
+                (e.parent==ROOT||e.parent==NEW||e.parent.startsWith("category:")&&entries[e.parent]?.parent==ROOT)
+        },locale)
+        if(candidates.isEmpty())return false
+        return transaction{map->
+            val occupied=mutableMapOf<Pair<String,Orientation>,MutableSet<Int>>()
+            val cursor=mutableMapOf<Pair<String,Orientation>,Int>()
+            fun used(parent:String,ori:Orientation)=occupied.getOrPut(parent to ori){hashSetOf()}
+            for(e in map.values){
+                used(e.parent,Orientation.PORTRAIT).add(e.portrait)
+                used(e.parent,Orientation.LANDSCAPE).add(e.landscape)
+            }
+            for((ori,slots) in reserved)used(ROOT,ori).addAll(slots)
+            fun slot(parent:String,ori:Orientation):Int{
+                val key=parent to ori
+                var n=cursor[key]?:0
+                while(n in used(parent,ori))n++
+                cursor[key]=n
+                return n
+            }
+            fun put(e:Entry){
+                map[e.id]=e
+                used(e.parent,Orientation.PORTRAIT).add(e.portrait)
+                used(e.parent,Orientation.LANDSCAPE).add(e.landscape)
+            }
+            val moved=hashSetOf<String>()
+            for(e in candidates){
+                val app=classified.getValue(e.id)
+                val target=categoryTarget(map,app)
+                if(e.parent==target)continue
+                if(target !in map){
+                    // A desktop app may itself occupy the only available slot.
+                    // Do not relocate it unless a destination can be allocated.
+                    val p=slot(ROOT,Orientation.PORTRAIT)
+                    val l=slot(ROOT,Orientation.LANDSCAPE)
+                    if(p>MAX_SLOT||l>MAX_SLOT||(if(o==Orientation.PORTRAIT)p else l)>=capacity)continue
+                    put(Entry(target,Kind.FOLDER,app.category.orEmpty(),ROOT,p,l))
+                }
+                if(map[target]?.kind!=Kind.FOLDER)continue
+                val p=slot(target,Orientation.PORTRAIT)
+                val l=slot(target,Orientation.LANDSCAPE)
+                if(p>MAX_SLOT||l>MAX_SLOT)continue
+                used(e.parent,Orientation.PORTRAIT).remove(e.portrait)
+                used(e.parent,Orientation.LANDSCAPE).remove(e.landscape)
+                cursor.remove(e.parent to Orientation.PORTRAIT)
+                cursor.remove(e.parent to Orientation.LANDSCAPE)
+                put(e.copy(parent=target,portrait=p,landscape=l))
+                moved.add(e.id)
+            }
+            map.values.filter{it.kind==Kind.FOLDER&&it.folderIcon in moved}.forEach{
+                map[it.id]=it.copy(folderIcon=null)
+            }
+            moved.isNotEmpty()
         }
     }
     /** Compact visible desktop apps in alphabetical order, leaving all other slots reserved. */

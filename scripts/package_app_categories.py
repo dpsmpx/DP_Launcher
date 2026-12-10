@@ -34,8 +34,13 @@ def main():
         plan=con.execute("EXPLAIN QUERY PLAN SELECT c.folder_key,c.label_en,c.label_ru FROM apps a JOIN categories c USING(category_id) WHERE a.package_name=?",('org.fdroid.fdroid',)).fetchall()
         assert any('SEARCH a USING PRIMARY KEY' in row[3] for row in plan),plan
         meta=dict(con.execute('SELECT key,value FROM metadata'))
+        completed=set(json.loads(meta['completed_inputs']))
+        required={f'Part{i}.csv.tar.gz' for i in (1,2,3)} | {'store_apps.tsv.xz'}
+        if not required.issubset(completed):raise SystemExit('Missing full input: '+str(sorted(required-completed)))
+        if counts.get(2,0)<2200000:raise SystemExit('Google Play dataset appears incomplete')
+        unknown=int(meta['unknown_packages'])
         assert con.execute("SELECT 1 FROM apps WHERE package_name='org.fdroid.fdroid'").fetchone()
-    lines=[f'Offline category database: {n:,} unique packages; {db.stat().st_size:,} bytes.',
+    lines=[f'Offline category database: {n:,} unique packages ({n-unknown:,} classified; {unknown:,} unknown); {db.stat().st_size:,} bytes.',
            'Package/category facts normalized and deduplicated by DP Launcher. No APKs, icons or app descriptions included.','']
     for sid,name,license,url,notes,count in sources:
         lines.extend([f'{name} — {license}',url,notes,f'Accepted input rows: {count:,}',LICENSES[sid],''])

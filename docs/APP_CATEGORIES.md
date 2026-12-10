@@ -33,3 +33,6 @@ upstream snapshots. Generate separately with:
 About includes dpsmpx, the project link, actual included sources, licenses,
 source warnings and database size. Data provided by AppGoblin:
 https://appgoblin.info/free-app-datasets
+
+## dev.84
+All three Google Play CSV archives are required, including headerless partitions. The ID-only AppGoblin dump and uncategorized F-Droid/Izzy packages are retained with an unknown marker; it never replaces a known category. The UI falls back to Android metadata for unknown packages. New apps after initialization are durably marked until successful launcher dispatch. Folder indicators propagate to all ancestors. Category regrouping preserves manual folders, archive and shortcuts, and reserves widget positions. Archive F-Droid indexes and additional independent GitHub catalogs remain a follow-up source expansion.

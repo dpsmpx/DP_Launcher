@@ -336,7 +336,7 @@ class HomeActivity : Activity() {
     private fun dockHeight(cell:Int=cellDp())=if(dockEnabled())dp(cell+8) else 0
     private fun badgeMode()=runCatching{BadgeMode.valueOf(prefs.getString("badgeMode","OFF") ?: "OFF")}.getOrDefault(BadgeMode.OFF)
     private fun invalidateIcons(view:View){
-        if(view is BadgeIcon)view.invalidate()
+        if(view is BadgeIcon){view.contentDescription=iconDescription(view.entry);view.invalidate()}
         else if(view is ViewGroup)for(i in 0 until view.childCount)invalidateIcons(view.getChildAt(i))
     }
     private fun gridMetrics(cell:Int=cellDp()):GridMetrics{
@@ -601,7 +601,7 @@ class HomeActivity : Activity() {
                     recordObserved(observedIds)
                     val beforeRemoved=workspace.removedSnapshot()
                     val reconcileBegin=SystemClock.elapsedRealtime()
-                    val changed=workspace.reconcile(mergedMetadata,rootCapacity=if(fixedRequested())geometry().second else Int.MAX_VALUE,orientation=orientation(),authoritativeScopes=scanScopes,preserveIds=temporarilyUnavailable)
+                    val changed=workspace.reconcile(mergedMetadata,rootCapacity=if(fixedRequested())geometry().second else Int.MAX_VALUE,orientation=orientation(),authoritativeScopes=scanScopes,preserveIds=temporarilyUnavailable,rootReserved=categoryRootReservations())
                     reconcileSamples.add(SystemClock.elapsedRealtime()-reconcileBegin)
                     val after=workspace.snapshot()
                     if(changed&&before===after&&wasInitialized&&beforeRemoved===workspace.removedSnapshot())reconcileNoOps++
@@ -731,10 +731,21 @@ class HomeActivity : Activity() {
     }
     private fun lightUi()=prefs.getString("uiTheme","DARK")=="LIGHT"
     private fun uiTextColor()=if(searching||settings){if(lightUi())0xff18232d.toInt() else Color.WHITE} else if(activeSolid()?.let(SolidWallpaper::darkText)==true)Color.BLACK else Color.WHITE
+    private fun iconDescription(e:Entry):String{
+        val normal=if(e.kind==Kind.FOLDER)getString(R.string.folder_accessibility,label(e))else label(e)
+        return if(workspace.highlightsNew(e.id))getString(R.string.unopened_accessibility,normal)else normal
+    }
     private inner class BadgeIcon(var entry:Entry):ImageView(this@HomeActivity){
         private val paint=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
         override fun onDraw(canvas:android.graphics.Canvas){
             super.onDraw(canvas)
+            if(workspace.highlightsNew(entry.id)){
+                paint.color=0xff35c8e8.toInt();paint.style=android.graphics.Paint.Style.STROKE;paint.strokeWidth=dp(2).toFloat()
+                val inset=dp(2).toFloat()
+                canvas.drawRoundRect(inset,inset,width-inset,height-inset,dp(9).toFloat(),dp(9).toFloat(),paint)
+                paint.style=android.graphics.Paint.Style.FILL
+                canvas.drawCircle(dp(7).toFloat(),dp(7).toFloat(),dp(4).toFloat(),paint)
+            }
             if(entry.kind!=Kind.APP)return
             val badge=DockPolicy.badge(NotificationBadges.count(entry.id),badgeMode()) ?: return
             val cx=(width-paddingRight-dp(2)).toFloat().coerceAtLeast(dp(9).toFloat())
@@ -754,7 +765,7 @@ class HomeActivity : Activity() {
         entry=e
         background=null
         alpha=1f
-        contentDescription=if(e.kind==Kind.FOLDER)getString(R.string.folder_accessibility,label(e))else label(e)
+        contentDescription=iconDescription(e)
         importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_YES
         scaleType=ImageView.ScaleType.FIT_CENTER
         if(e.kind==Kind.APP)setImageDrawable(appDrawable(e.id))
@@ -1123,6 +1134,7 @@ class HomeActivity : Activity() {
             (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(root.windowToken,0)
             startedExternal=true;launcher.startMainActivity(info.componentName,info.user,null,null)
             recordLaunch(id)
+            if(workspace.get(id)?.unopened==true){mutate{workspace.markOpened(id)};if(::surface.isInitialized)invalidateIcons(surface)}
         }catch(e:Exception){startedExternal=false;if(ProfileIdentity.secondary(id))hideSecondaryUntilScan();catalogDirty=true;refresh();Toast.makeText(this,R.string.launch_error,Toast.LENGTH_SHORT).show()}
     }
     private var cachedStatsRaw:String?=null
@@ -3738,10 +3750,36 @@ class HomeActivity : Activity() {
             4->if(currentFolder==Workspace.ROOT&&!workspace.locked)widgetMenu()
         }}.show()
     }
+    private fun categoryRootReservations():Map<Orientation,Set<Int>>{
+        val o=orientation()
+        val records=widgetShelf.records()
+        if(records.none{it.slot(Orientation.PORTRAIT)!=null||it.slot(Orientation.LANDSCAPE)!=null})return emptyMap()
+        val (w,h)=workspaceArea(cellDp())
+        val plan=widgetDesktop(w,h,cellDp(),widgetTiles(records,cellDp()))
+        val other=if(o==Orientation.PORTRAIT)Orientation.LANDSCAPE else Orientation.PORTRAIT
+        // We cannot measure the inactive grid exactly. Prevent new root folders
+        // there while a widget has an anchor; reuse existing folders instead.
+        return mapOf(o to (plan.grid.flatMap{it.slots(plan.metrics.columns)}+records.mapNotNull{it.slot(o)}).toSet(),
+            other to if(records.any{it.slot(other)!=null})(0..Workspace.MAX_SLOT).toSet() else emptySet())
+    }
     private fun sortLocale():java.util.Locale=resources.configuration.locales[0]
     private fun batchRootCapacity()=if(fixedRequested())geometry().second else Int.MAX_VALUE
     private fun sortDesktopDialog(){
         if(workspace.locked)return
+        AlertDialog.Builder(this).setTitle(R.string.sort_desktop_apps)
+            .setItems(arrayOf(getString(R.string.sort_by_category),getString(R.string.sort_alphabetical))){_,index->
+                if(index==0){
+                    AlertDialog.Builder(this).setTitle(R.string.sort_by_category).setMessage(R.string.sort_category_confirm)
+                        .setPositiveButton(android.R.string.ok){_,_->
+                            if(!ready){documentMessage(R.string.sort_category_unavailable);return@setPositiveButton}
+                            if(mutate{workspace.sortByCategories(catalogMetadata,orientation(),batchRootCapacity(),categoryRootReservations(),sortLocale())}){
+                                currentFolder=Workspace.ROOT;render()
+                            }else documentMessage(R.string.sort_category_no_changes)
+                        }.setNegativeButton(android.R.string.cancel,null).show()
+                }else sortAlphabeticalDialog()
+            }.show()
+    }
+    private fun sortAlphabeticalDialog(){
         if(workspace.children(Workspace.ROOT,orientation()).none{it.kind==Kind.APP}){documentMessage(R.string.no_desktop_apps);return}
         AlertDialog.Builder(this).setTitle(R.string.sort_desktop_apps)
             .setMessage(R.string.sort_desktop_confirm)

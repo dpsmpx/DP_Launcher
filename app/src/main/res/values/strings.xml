@@ -526,4 +526,10 @@
     <string name="about_description">DP Launcher is a local Android launcher with nested folders, command search, gestures, widgets, customizable video and script wallpapers, offline categorization, backups and no required account.</string>
     <string name="about_categories_missing">Category database information is unavailable.</string>
     <string name="about_licenses">Source licenses</string>
+    <string name="unopened_accessibility">%1$s, new app or contains new apps</string>
+    <string name="sort_by_category">Sort by category</string>
+    <string name="sort_alphabetical">Alphabetical desktop sort</string>
+    <string name="sort_category_confirm">Group recognized apps from the desktop, New and automatic category folders. Custom folders, shortcuts, archived apps and widgets are retained.</string>
+    <string name="sort_category_unavailable">Wait for the local app catalog to become available.</string>
+    <string name="sort_category_no_changes">No eligible apps to regroup, or insufficient desktop space.</string>
 </resources>

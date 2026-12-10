@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-import sqlite3, tempfile, pathlib, unittest
-from build_app_categories import Loader,schema,fdroid_category,fdroid_rows,github_repo
+import csv, io, sqlite3, tarfile, tempfile, pathlib, unittest
+from build_app_categories import Loader,schema,fdroid_category,fdroid_rows,github_repo,play_tar
 class CategoriesTest(unittest.TestCase):
     def test_normalization_and_precedence(self):
         db=sqlite3.connect(':memory:')
@@ -13,6 +13,23 @@ class CategoriesTest(unittest.TestCase):
         self.assertIsNone(fdroid_category({'categories':['Unrecognized']}))
         self.assertEqual(github_repo('https://github.com/Example/Repo.git'),'example/repo')
         self.assertIsNone(github_repo('https://github.com.evil.example/Example/Repo'))
+    def test_unknown_does_not_override_known(self):
+        db=sqlite3.connect(':memory:');schema(db);loader=Loader(db)
+        loader.add([('org.example.known','Tools')],2)
+        loader.add([('org.example.known',None),('org.example.unknown',None)],5,keep_unknown=True)
+        self.assertEqual(dict(db.execute('SELECT package_name,key FROM apps JOIN categories USING(category_id)')),
+                         {'org.example.known':'tools','org.example.unknown':'unknown'})
+        loader.add([('org.example.unknown','Games')],1)
+        self.assertEqual(db.execute("SELECT key FROM apps JOIN categories USING(category_id) WHERE package_name='org.example.unknown'").fetchone(),('games',))
+    def test_headerless_part_keeps_first_record(self):
+        with tempfile.TemporaryDirectory() as d:
+            p=pathlib.Path(d)/'part.tar.gz'
+            buf=io.StringIO();csv.writer(buf).writerow(['Name, Inc.','org.example.app','Tools']+['']*21)
+            binary=buf.getvalue().encode()
+            with tarfile.open(p,'w:gz') as archive:
+                member=tarfile.TarInfo('part.csv');member.size=len(binary)
+                archive.addfile(member,io.BytesIO(binary))
+            self.assertEqual(list(play_tar(p)),[('org.example.app','Tools')])
     def test_no_false_category(self):
         self.assertIsNone(fdroid_category({'categories':['Unknown']}))
 if __name__=='__main__':unittest.main()

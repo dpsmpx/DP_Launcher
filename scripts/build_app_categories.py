@@ -17,6 +17,7 @@ PACKAGE=re.compile(r'[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+\Z')
 GAMES=set('action adventure arcade board card casino casual educational music puzzle racing role_playing simulation strategy trivia word'.split())
 ALIASES={'media_and_video':'video_players','media_and_videos':'video_players','media_and_vide0':'video_players','video_players_and_editors':'video_players','media_and_audio':'music_audio','music_and_audio':'music_audio','travel_and_locale':'travel_local','travel_and_local':'travel_local','transportation':'maps_navigation','transport':'maps_navigation','maps_and_navigation':'maps_navigation','libraries_and_demo':'libraries_demo','library_and_demos':'libraries_demo','health_and_fitness':'health_fitness','news_and_magazines':'news_magazines','books_and_reference':'books_reference','art_and_design':'art_design','food_and_drink':'food_drink','auto_and_vehicles':'auto_vehicles','house_and_home':'house_home','utilities':'tools','offic':'productivity','office':'productivity','puzles':'game_puzzle','brain_games':'game_puzzle','board_games':'game_board','racing_games':'game_racing','quiz':'game_trivia','sport':'sports','general_culture':'education','game':'games','game_games':'games','library_and_demo':'libraries_demo','libraries_and_demos':'libraries_demo'}
 LABELS={
+ 'unknown':('Unknown','Не определено'),
  'art_design':('Art & design','Искусство и дизайн'), 'auto_vehicles':('Auto & vehicles','Авто и транспорт'), 'beauty':('Beauty','Красота'), 'books_reference':('Books & reference','Книги и справочники'), 'business':('Business','Бизнес'), 'comics':('Comics','Комиксы'), 'communication':('Communication','Связь'), 'dating':('Dating','Знакомства'), 'development':('Development','Разработка'), 'education':('Education','Образование'), 'entertainment':('Entertainment','Развлечения'), 'events':('Events','События'), 'finance':('Finance','Финансы'), 'food_drink':('Food & drink','Еда и напитки'), 'health_fitness':('Health & fitness','Здоровье и фитнес'), 'house_home':('House & home','Дом'), 'libraries_demo':('Libraries & demos','Библиотеки и демо'), 'lifestyle':('Lifestyle','Образ жизни'), 'maps_navigation':('Maps & navigation','Карты и навигация'), 'medical':('Medical','Медицина'), 'music_audio':('Music & audio','Музыка и аудио'), 'news_magazines':('News & magazines','Новости и журналы'), 'parenting':('Parenting','Родительство'), 'personalization':('Personalization','Персонализация'), 'photography':('Photography','Фотография'), 'productivity':('Productivity','Продуктивность'), 'shopping':('Shopping','Покупки'), 'social':('Social','Социальные сети'), 'sports':('Sports','Спорт'), 'tools':('Tools','Инструменты'), 'travel_local':('Travel & local','Путешествия'), 'video_players':('Video players & editors','Видео'), 'weather':('Weather','Погода'), 'games':('Games','Игры'), 'game_action':('Action','Экшен'), 'game_adventure':('Adventure','Приключения'), 'game_arcade':('Arcade','Аркады'), 'game_board':('Board','Настольные игры'), 'game_card':('Card','Карточные игры'), 'game_casino':('Casino','Казино'), 'game_casual':('Casual','Казуальные игры'), 'game_educational':('Educational games','Обучающие игры'), 'game_music':('Music games','Музыкальные игры'), 'game_puzzle':('Puzzle','Головоломки'), 'game_racing':('Racing','Гонки'), 'game_role_playing':('Role-playing','Ролевые игры'), 'game_simulation':('Simulation','Симуляторы'), 'game_sports':('Sports games','Спортивные игры'), 'game_strategy':('Strategy','Стратегии'), 'game_trivia':('Trivia','Викторины'), 'game_word':('Word games','Словесные игры'), 'game_family':('Family games','Семейные игры')}
 CONFLICT_FINE={'com.aloha.browser','com.wacom.bamboopapertab','com.lw.highstylelauncher','com.reebee.reebee'}
 SOURCES={
@@ -48,7 +49,7 @@ CREATE TABLE metadata(key TEXT PRIMARY KEY,value TEXT NOT NULL) WITHOUT ROWID;
 CREATE VIEW app_categories AS SELECT a.package_name,c.key AS category,c.folder_key,c.label_en,c.label_ru,f.class_name AS fine_category,s.name AS source FROM apps a JOIN categories c USING(category_id) JOIN sources s ON s.source_id=a.source_id LEFT JOIN fine_classes f USING(package_name);
 ''')
     db.executemany('INSERT INTO sources(source_id,name,license,url,notes) VALUES(?,?,?,?,?)',[(i,*s) for i,s in SOURCES.items()])
-    db.executemany('INSERT INTO metadata VALUES(?,?)',[('schema','1'),('purpose','Offline Android package-name classification for DP Launcher'),('package_case','case sensitive'),('category_precedence','higher source_id wins; first valid observation within a source wins'),('fine_class_policy','AndroCatSet labels independent of broad category; conflicting fine annotations omitted'),('license_policy','Retain source notices. Verify applicable dataset rights before public distribution; AppGoblin attribution required.')])
+    db.executemany('INSERT INTO metadata VALUES(?,?)',[('schema','1'),('purpose','Offline Android package-name classification for DP Launcher'),('package_case','case sensitive'),('category_precedence','known categories override unknown; higher source_id wins between known categories; retain uncategorized package IDs'),('fine_class_policy','AndroCatSet labels independent of broad category; conflicting fine annotations omitted'),('license_policy','Retain source notices. Verify applicable dataset rights before public distribution; AppGoblin attribution required.')])
 
 class Loader:
     def __init__(self,db): self.db=db; self.ids={}; self.counts=Counter(); self.invalid=Counter()
@@ -58,17 +59,17 @@ class Loader:
             folder='games' if k.startswith('game_') else k
             self.ids[k]=self.db.execute('INSERT INTO categories(key,folder_key,label_en,label_ru) VALUES(?,?,?,?)',(k,folder,en,ru)).lastrowid
         return self.ids[k]
-    def add(self,rows,source):
+    def add(self,rows,source,keep_unknown=False):
         buf=[]; fine=[]; count=0; invalid=0
         before_ids=self.ids.copy()
         def flush():
-            self.db.executemany('INSERT INTO apps VALUES(?,?,?) ON CONFLICT(package_name) DO UPDATE SET category_id=excluded.category_id,source_id=excluded.source_id WHERE excluded.source_id>apps.source_id',buf)
+            self.db.executemany('INSERT INTO apps VALUES(?,?,?) ON CONFLICT(package_name) DO UPDATE SET category_id=excluded.category_id,source_id=excluded.source_id WHERE (excluded.category_id != (SELECT category_id FROM categories WHERE key=\'unknown\') OR NOT EXISTS (SELECT 1 FROM categories WHERE key=\'unknown\') OR apps.category_id=excluded.category_id) AND (excluded.source_id>apps.source_id OR apps.category_id=(SELECT category_id FROM categories WHERE key=\'unknown\'))',buf)
             self.db.executemany('INSERT OR IGNORE INTO fine_classes VALUES(?,?,?)',fine)
             buf.clear();fine.clear()
         self.db.execute('SAVEPOINT source_input')
         try:
             for p,c,*rest in rows:
-                p=str(p or '').strip();k=category(c)
+                p=str(p or '').strip();k=category(c) or ('unknown' if keep_unknown else None)
                 if not PACKAGE.fullmatch(p) or not k or len(p)>255: invalid+=1;continue
                 buf.append((p,self.cid(k),source)); count+=1
                 if rest and rest[0] and p not in CONFLICT_FINE: fine.append((p,str(rest[0])[:100],source))
@@ -111,19 +112,29 @@ def play_tar(path):
         for member in archive:
             if member.isfile() and member.name.lower().endswith('.csv'):
                 with archive.extractfile(member) as binary,io.TextIOWrapper(binary,encoding='utf-8-sig',newline='') as f:
-                    reader=csv.DictReader(f)
-                    if not {'App Id','Category'}.issubset(reader.fieldnames or []):raise ValueError(f'Unexpected Google Play headers: {reader.fieldnames}')
-                    for a in reader:yield a.get('App Id'),a.get('Category')
+                    reader=csv.reader(f)
+                    first=next(reader,None)
+                    if not first:raise ValueError('Empty Google Play CSV')
+                    if {'App Id','Category'}.issubset(first):
+                        pk,cat=first.index('App Id'),first.index('Category')
+                    elif len(first)==24 and PACKAGE.fullmatch(first[1]) and category(first[2]):
+                        pk,cat=1,2
+                        yield first[pk],first[cat]
+                    else:raise ValueError('Unrecognized Google Play CSV schema')
+                    width=len(first)
+                    for row in reader:
+                        if len(row)!=width:raise ValueError('Inconsistent Google Play CSV width')
+                        yield row[pk],row[cat]
 
-def appgoblin(path):
+def appgoblin(path,allow_uncategorized=False):
     opener=lzma.open if path.suffix=='.xz' else gzip.open if path.suffix=='.gz' else open
     with opener(path,'rt',encoding='utf-8-sig',newline='') as f:
         reader=csv.DictReader(f,delimiter='\t'); fields={slug(k):k for k in reader.fieldnames or []}
         def pick(*names):return next((fields[n] for n in names if n in fields),None)
         pk=pick('store_id','app_id','package_name','packagename');cat=pick('app_category','category','genre');store=pick('store','appstore','platform','app_store')
-        if not (pk and cat and store):raise ValueError(f'No store/package/category columns in {path.name}: {reader.fieldnames}')
+        if not (pk and store and (cat or allow_uncategorized)):raise ValueError(f'No store/package/category columns in {path.name}: {reader.fieldnames}')
         for a in reader:
-            if slug(a.get(store)) in {'android','google','google_play','googleplay','play_store','playstore','google_play_store'}:yield a.get(pk),a.get(cat)
+            if slug(a.get(store)) in {'android','google','google_play','googleplay','play_store','playstore','google_play_store'}:yield a.get(pk),a.get(cat) if cat else None
 
 FDROID_URL='https://f-droid.org/repo/index-v1.jar'
 IZZY_URL='https://apt.izzysoft.de/fdroid/repo/index-v1.jar'
@@ -177,7 +188,7 @@ def add_foss(loader,cache,run):
     for sid,url in ((8,IZZY_URL),(9,FDROID_URL)):
         def load(sid=sid,url=url):
             rows=fdroid_apps(download(url,cache))
-            count=loader.add(fdroid_rows(rows),sid)
+            count=loader.add(fdroid_rows(rows),sid,keep_unknown=True)
             apps.extend(rows)
             if count<100:raise ValueError('Unexpectedly small index')
             return count
@@ -238,20 +249,20 @@ def build(args):
             run('AndroCatSet',lambda:loader.add(andro_csv(download(ANDRO_URL,args.cache_dir)),3))
         if not args.seed_only:
             for i in range(1,4):
-                name=f'Part{i}.csv.tar.gz';run(name,lambda name=name:loader.add(play_tar(download(PLAY_BASE+name,args.cache_dir)),2))
+                name=f'Part{i}.csv.tar.gz';run(name,lambda name=name:loader.add(play_tar(download(PLAY_BASE+name,args.cache_dir)),2,keep_unknown=True))
             for sid,name in [(4,'store_apps_metrics.tsv.xz'),(5,'store_apps.tsv.xz'),(6,'live_store_apps.tsv.xz')]:
                 # The ID-only dump may not include categories. Its omission is explicit.
                 if sid==5:
-                    try: n=loader.add(appgoblin(download(GOBLIN_BASE+name,args.cache_dir)),sid);successes.append(name) if n else errors.append(name+': no usable categories')
+                    try: n=loader.add(appgoblin(download(GOBLIN_BASE+name,args.cache_dir),allow_uncategorized=True),sid,keep_unknown=True);successes.append(name) if n else errors.append(name+': no usable categories')
                     except Exception as exc: errors.append(name+': '+str(exc));print('OPTIONAL',errors[-1],flush=True)
-                else:run(name,lambda sid=sid,name=name:loader.add(appgoblin(download(GOBLIN_BASE+name,args.cache_dir)),sid))
+                else:run(name,lambda sid=sid,name=name:loader.add(appgoblin(download(GOBLIN_BASE+name,args.cache_dir)),sid,keep_unknown=True))
         for path in args.local_appgoblin:run(str(path),lambda path=path:loader.add(appgoblin(path),7))
         if args.foss:add_foss(loader,args.cache_dir,run)
         n=db.execute('SELECT count(*) FROM apps').fetchone()[0]
         if n==0:raise ValueError('No classified apps; refusing empty database')
         db.execute('DELETE FROM sources WHERE accepted_rows=0')
         db.execute('DELETE FROM categories WHERE category_id NOT IN (SELECT category_id FROM apps)')
-        db.executemany('INSERT INTO metadata VALUES(?,?)',[('build_scope','starter only' if args.seed_only else 'merged public snapshots'),('completed_inputs',json.dumps(successes)),('input_warnings',json.dumps(errors)),('unique_packages',str(n))]);db.commit()
+        db.executemany('INSERT INTO metadata VALUES(?,?)',[('build_scope','starter only' if args.seed_only else 'merged public snapshots'),('completed_inputs',json.dumps(successes)),('input_warnings',json.dumps(errors)),('unique_packages',str(n)),('unknown_packages',str(db.execute("SELECT count(*) FROM apps JOIN categories USING(category_id) WHERE key='unknown'").fetchone()[0]))]);db.commit()
         if db.execute('PRAGMA foreign_key_check').fetchone():raise ValueError('foreign key check failed')
         db.execute('VACUUM'); assert db.execute('PRAGMA integrity_check').fetchone()==('ok',)
         result={'packages':n,'categories':db.execute('SELECT count(*) FROM categories').fetchone()[0],'fine_classes':db.execute('SELECT count(*) FROM fine_classes').fetchone()[0],'warnings':errors}
