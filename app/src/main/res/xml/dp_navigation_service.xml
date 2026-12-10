@@ -3,5 +3,6 @@
     android:description="@string/nav_service_description"
     android:accessibilityFeedbackType="feedbackGeneric"
     android:canRetrieveWindowContent="false"
-    android:canPerformGestures="false"
+    android:canPerformGestures="true"
+    android:accessibilityEventTypes="typeWindowStateChanged"
     android:notificationTimeout="0" />

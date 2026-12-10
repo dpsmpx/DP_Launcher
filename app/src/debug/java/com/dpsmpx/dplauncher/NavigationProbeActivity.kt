@@ -9,6 +9,8 @@ import android.widget.TextView
 
 /** Debug-only foreground activity in a separate task, never packaged into release. */
 class NavigationProbeActivity:Activity(){
+    internal var clickCount=0
+        private set
     internal lateinit var editor:EditText
         private set
     override fun onCreate(state:Bundle?){
@@ -19,6 +21,10 @@ class NavigationProbeActivity:Activity(){
             addView(TextView(this@NavigationProbeActivity).apply{text="DP navigation probe"})
             editor=EditText(this@NavigationProbeActivity).apply{hint="Keyboard probe";isSingleLine=true;imeOptions=android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI}
             addView(editor)
+            addView(android.widget.Button(this@NavigationProbeActivity).apply{
+                text="Tap probe";isAllCaps=false
+                setOnClickListener{clickCount++}
+            },LinearLayout.LayoutParams(-1,0,1f))
             isFocusableInTouchMode=true
             requestFocus()
         })

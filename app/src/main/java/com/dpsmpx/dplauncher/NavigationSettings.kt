@@ -117,17 +117,17 @@ internal object NavigationSettings{
         text(R.string.nav_manual)
         button(R.string.nav_system_settings){open("com.android.settings.NAVIGATION_MODE_SETTINGS", "android.settings.GESTURE_NAVIGATION_SETTINGS",Settings.ACTION_SETTINGS)}
         text(R.string.nav_preview_left_title)
-        choice(R.string.nav_edge_width,"edgeDp",intArrayOf(8,14,18,24),14)
+        choice(R.string.nav_edge_width,"edgeDp",intArrayOf(4,6,8,14,18,24),14)
         choice(R.string.nav_zone_height,"leftHeight",intArrayOf(40,50,68,80),68,"%")
         choice(R.string.nav_distance,"thresholdDp",intArrayOf(32,44,56,64),44)
         text(R.string.nav_preview_right_title)
-        choice(R.string.nav_edge_width,"rightEdgeDp",intArrayOf(8,14,18,24),NavigationPrefs.width(activity))
+        choice(R.string.nav_edge_width,"rightEdgeDp",intArrayOf(4,6,8,14,18,24),NavigationPrefs.width(activity))
         choice(R.string.nav_zone_height,"rightHeight",intArrayOf(40,50,68,80),68,"%")
         choice(R.string.nav_distance,"rightDistance",intArrayOf(32,44,56,64),NavigationPrefs.threshold(activity))
         text(R.string.nav_full_width)
         fun area(title:Int,prefix:String){
             text(title)
-            choice(R.string.nav_bottom_height,prefix+"Height",intArrayOf(20,28,40,56,80),40)
+            choice(R.string.nav_bottom_height,prefix+"Height",intArrayOf(8,12,16,20,28,40,56,80),40)
             choice(R.string.nav_distance,prefix+"Distance",intArrayOf(24,32,44,56,64,80,100),NavigationPrefs.threshold(activity))
         }
         area(R.string.nav_home_zone,"home")
@@ -137,6 +137,21 @@ internal object NavigationSettings{
         text(R.string.nav_carousel_help)
         button(R.string.nav_usage_access){open(Settings.ACTION_USAGE_ACCESS_SETTINGS)}
         area(R.string.nav_carousel_zone,"carousel")
+        val tapThrough=Switch(activity).apply{
+            setText(R.string.nav_tap_through);isChecked=prefs.getBoolean("tapThrough",false)
+        }
+        var syncTap=false
+        tapThrough.setOnCheckedChangeListener{_,checked->
+            if(!syncTap){
+                if(!checked)prefs.edit().putBoolean("tapThrough",false).apply()
+                else AlertDialog.Builder(activity).setTitle(R.string.nav_tap_through).setMessage(R.string.nav_tap_consent)
+                    .setPositiveButton(android.R.string.ok){_,_->prefs.edit().putBoolean("tapThrough",true).apply()}
+                    .setNegativeButton(android.R.string.cancel){_,_->syncTap=true;tapThrough.isChecked=false;syncTap=false}
+                    .setOnCancelListener{syncTap=true;tapThrough.isChecked=false;syncTap=false}.show()
+            }
+        }
+        panel.addView(tapThrough)
+        text(R.string.nav_tap_help)
         toggle(R.string.nav_indicator,"indicator",true)
         toggle(R.string.nav_visual_feedback,"feedback",true)
         toggle(R.string.nav_haptic,"haptic",true)

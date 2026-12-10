@@ -2,6 +2,11 @@
 package com.dpsmpx.dplauncher
 
 import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.GestureDescription
+import android.graphics.Path
+import android.view.ViewConfiguration
+import android.view.accessibility.AccessibilityManager
+import com.dpsmpx.dplauncher.core.EdgeTap
 import android.app.KeyguardManager
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -58,13 +63,14 @@ internal object NavigationPrefs {
         runCatching{TileService.requestListeningState(context,ComponentName(context,NavigationGestureTile::class.java))}
     }
     fun profile(context:Context)=prefs(context).let{NavigationProfile(SideMode.fromStored(it.getString("leftAction",null)),SideMode.fromStored(it.getString("rightAction",null)),BottomMode.fromStored(it.getString("bottomMode",null)))}
-    fun width(context:Context)=prefs(context).getInt("edgeDp",14).coerceIn(8,24)
+    fun width(context:Context)=prefs(context).getInt("edgeDp",14).coerceIn(4,24)
     fun threshold(context:Context)=prefs(context).getInt("thresholdDp",44).coerceIn(32,64)
     fun size(context:Context,key:String,default:Int,min:Int,max:Int)=prefs(context).getInt(key,default).coerceIn(min,max)
 }
 
 /** Receives only touches starting in three small, explicit navigation strips.
- * No window content, keyboard events, gesture injection, or accessibility event subscription.
+ * No window content or keyboard events. Optional user-tap replay only; window-state
+ * events invalidate pending replay without inspecting their content.
  */
 class NavigationGestureService:AccessibilityService(){
     private val config by lazy{NavigationPrefs.prefs(this)}
@@ -73,6 +79,11 @@ class NavigationGestureService:AccessibilityService(){
     private val power by lazy{getSystemService(PowerManager::class.java)}
     private val strips=linkedMapOf<NavEdge,View>()
     private var registered=false
+    private var replayToken=0L
+    private var replaying=false
+    private var replayTimeout:Runnable?=null
+    private var windowEpoch=0L
+    private var touchOwner:View?=null
     private var displayRegistered=false
     private var screenAllowed=false
     private val displayManager by lazy{getSystemService(DisplayManager::class.java)}
@@ -184,6 +195,8 @@ class NavigationGestureService:AccessibilityService(){
     private val listener=SharedPreferences.OnSharedPreferenceChangeListener{_,key->
         // Haptic and unrelated preferences must not cancel an ongoing swipe.
         if(key==null||key in setOf("enabled","leftAction","rightAction","bottomMode","edgeDp","rightEdgeDp","leftHeight","rightHeight","thresholdDp","rightDistance","homeHeight","homeDistance","recentsHeight","recentsDistance","carouselHeight","carouselDistance","holdMs","carouselEnabled"))refresh()
+        if(key=="tapThrough"&&replaying)finishReplay(replayToken)
+        if(key==null||key=="tapThrough")updateTapEvents()
         if(key==null||key=="indicator")updateIndicator()
         if(key=="feedback"&&!config.getBoolean("feedback",true))hideHint()
         if(key==null||key in setOf("enabled","leftAction","rightAction","bottomMode"))NavigationPrefs.refreshTile(this)
@@ -221,10 +234,18 @@ class NavigationGestureService:AccessibilityService(){
             displayManager.registerDisplayListener(displayListener,handler)
             displayRegistered=true
         }
+        updateTapEvents()
         refresh()
         NavigationPrefs.refreshTile(this)
     }
-    override fun onAccessibilityEvent(event:AccessibilityEvent?){ /* intentionally unused */ }
+    private fun updateTapEvents(){
+        val info=serviceInfo ?: return
+        val wanted=if(config.getBoolean("tapThrough",false))AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED else 0
+        if(info.eventTypes!=wanted){info.eventTypes=wanted;setServiceInfo(info)}
+    }
+    override fun onAccessibilityEvent(event:AccessibilityEvent?){
+        if(event?.eventType==AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED)windowEpoch++
+    }
     override fun onInterrupt(){
         // Android asks to interrupt feedback, not to permanently disable navigation.
         refresh(force=true)
@@ -250,6 +271,7 @@ class NavigationGestureService:AccessibilityService(){
         if(owner===this){owner=null;NavigationPrefs.refreshTile(this)}
     }
     private fun removeStrips(){
+        replayToken++;replaying=false;replayTimeout?.let{handler.removeCallbacks(it)};replayTimeout=null;touchOwner=null
         stopFeedback()
         val old=strips.values.toList()
         strips.clear()
@@ -259,6 +281,54 @@ class NavigationGestureService:AccessibilityService(){
         for(view in old)runCatching{wm.removeViewImmediate(view)}
     }
     private fun usable()=owner===this&&connected&&screenAllowed&&NavigationPrefs.enabled(this)&&power.isInteractive&&!keyguard.isKeyguardLocked
+    private fun tapEnabled()=config.getBoolean("tapThrough",false)&&
+        !getSystemService(AccessibilityManager::class.java).isTouchExplorationEnabled&&
+        (serviceInfo?.capabilities?.and(android.accessibilityservice.AccessibilityServiceInfo.CAPABILITY_CAN_PERFORM_GESTURES) ?: 0)!=0
+    private fun finishReplay(token:Long){
+        if(token!=replayToken||!replaying)return
+        replaying=false;replayTimeout?.let{handler.removeCallbacks(it)};replayTimeout=null
+        if(!usable()||applied!=geometry()){refresh(force=true);return}
+        var ok=true
+        for(view in strips.values){
+            val params=view.layoutParams as? WindowManager.LayoutParams
+            if(params==null||!view.isAttachedToWindow){ok=false;continue}
+            params.flags=params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+            if(runCatching{wm.updateViewLayout(view,params)}.isFailure)ok=false
+        }
+        if(!ok)refresh(force=true)
+    }
+    private fun relayTap(source:View,px:Float,py:Float,epoch:Long){
+        if(replaying||!usable()||!tapEnabled()||touchOwner!=null||source !in strips.values||epoch!=windowEpoch)return
+        val g=applied ?: return
+        if(!px.isFinite()||!py.isFinite()||px<0||py<0||px>=g.width||py>=g.height)return
+        val token=++replayToken
+        replaying=true
+        // Every strip is made non-touchable, including overlapping corners.
+        for(view in strips.values){
+            val params=view.layoutParams as? WindowManager.LayoutParams
+            if(params==null||!view.isAttachedToWindow){finishReplay(token);return}
+            params.flags=params.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+            if(runCatching{wm.updateViewLayout(view,params)}.isFailure){finishReplay(token);return}
+        }
+        val timeout=Runnable{finishReplay(token)}
+        replayTimeout=timeout;handler.postDelayed(timeout,350)
+        val start=SystemClock.uptimeMillis()
+        // Allow two view traversals to commit the input-window flags.
+        source.postOnAnimation{source.postOnAnimation replay@{
+            if(token!=replayToken||!replaying)return@replay
+            if(!usable()||!tapEnabled()||epoch!=windowEpoch||applied!=g||geometry()!=g||
+                SystemClock.uptimeMillis()-start>120||touchOwner!=null){
+                finishReplay(token);return@replay
+            }
+            val path=Path().apply{moveTo(px,py)}
+            val gesture=GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path,0,32)).build()
+            val accepted=runCatching{dispatchGesture(gesture,object:GestureResultCallback(){
+                override fun onCompleted(gestureDescription:GestureDescription){finishReplay(token)}
+                override fun onCancelled(gestureDescription:GestureDescription){finishReplay(token)}
+            },handler)}.getOrDefault(false)
+            if(!accepted)finishReplay(token)
+        }}
+    }
     private fun dp(value:Int)=(value*resources.displayMetrics.density+0.5f).toInt().coerceAtLeast(1)
     @Suppress("DEPRECATION")
     private fun geometry():Geometry?{
@@ -268,9 +338,9 @@ class NavigationGestureService:AccessibilityService(){
         if(point.x<=0||point.y<=0||!density.isFinite()||density<=0f)return null
         fun size(key:String,default:Int,min:Int,max:Int)=NavigationPrefs.size(this,key,default,min,max)
         val threshold=NavigationPrefs.threshold(this)
-        fun area(prefix:String)=Area(size(prefix+"Height",40,20,80),size(prefix+"Distance",threshold,24,100))
+        fun area(prefix:String)=Area(size(prefix+"Height",40,8,80),size(prefix+"Distance",threshold,24,100))
         return Geometry(point.x,point.y,density,display.rotation,NavigationPrefs.width(this),
-            size("rightEdgeDp",NavigationPrefs.width(this),8,24),size("leftHeight",68,40,80),size("rightHeight",68,40,80),
+            size("rightEdgeDp",NavigationPrefs.width(this),4,24),size("leftHeight",68,40,80),size("rightHeight",68,40,80),
             threshold,size("rightDistance",threshold,32,64),
             area("home"),area("recents"),area("carousel"),size("holdMs",300,200,600),config.getBoolean("carouselEnabled",false),NavigationPrefs.profile(this))
     }
@@ -335,10 +405,12 @@ class NavigationGestureService:AccessibilityService(){
         val gesture=NavGesture(edge,threshold.toFloat())
         val bottom=BottomGesture((if(geometry.profile.bottom==BottomMode.RECENTS)geometry.recents.distance else geometry.home.distance).toFloat(),geometry.recents.distance.toFloat(),geometry.carousel.distance.toFloat(),geometry.holdMs.toLong())
         var pointer=-1
+        val tap=EdgeTap(ViewConfiguration.get(this).scaledTouchSlop.toFloat().coerceAtLeast(1f))
+        var tapEpoch=0L
         val density=geometry.density
         fun feedback(state:BottomFeedback){showBottom(geometry.profile.feedback(state),config.getBoolean("feedback",true))}
         fun clear(){
-            pointer=-1;gesture.cancel();bottom.cancel();stopFeedback()
+            pointer=-1;tap.cancel();if(touchOwner===view)touchOwner=null;gesture.cancel();bottom.cancel();stopFeedback()
         }
         fun dispatch(action:NavAction?,card:NavigationRecents.Card?=null){
             val global=when(action){
@@ -359,6 +431,7 @@ class NavigationGestureService:AccessibilityService(){
             if(strips[edge]!==v||!v.isAttachedToWindow||!usable()){
                 clear();return@setOnTouchListener true
             }
+            if(replaying){clear();finishReplay(replayToken);return@setOnTouchListener true}
             val x=event.rawX/density;val y=event.rawY/density
             val now=SystemClock.uptimeMillis()
             if(event.actionMasked==MotionEvent.ACTION_DOWN){touchDownSequence++;lastTouchEdge=edge}
@@ -366,7 +439,9 @@ class NavigationGestureService:AccessibilityService(){
             when(event.actionMasked){
                 MotionEvent.ACTION_DOWN->{
                     clear()
-                    pointer=event.getPointerId(0)
+                    if(touchOwner!=null&&touchOwner!==v)return@setOnTouchListener true
+                    touchOwner=v;pointer=event.getPointerId(0)
+                    tapEpoch=windowEpoch;tap.down(event.rawX,event.rawY,event.eventTime)
                     if(edge==NavEdge.BOTTOM){
                         fun inArea(a:Area)=event.y>=v.height-dp(a.height)
                         val canCarousel=geometry.profile.bottom==BottomMode.DP&&geometry.carouselEnabled&&recentApps.allowed()&&inArea(geometry.carousel)
@@ -383,6 +458,11 @@ class NavigationGestureService:AccessibilityService(){
                     }else gesture.down(x,y)
                 }
                 MotionEvent.ACTION_MOVE->if(pointer>=0&&event.pointerCount==1&&event.getPointerId(0)==pointer){
+                    for(i in 0 until event.historySize){
+                        // Local historical coordinates share this window origin.
+                        tap.move(event.getHistoricalX(i)+event.rawX-event.x,event.getHistoricalY(i)+event.rawY-event.y,event.getHistoricalEventTime(i))
+                    }
+                    tap.move(event.rawX,event.rawY,event.eventTime)
                     if(edge==NavEdge.BOTTOM)feedback(bottom.move(x,y,now))
                     else{
                         gesture.move(x,y,event.eventTime)
@@ -398,6 +478,7 @@ class NavigationGestureService:AccessibilityService(){
                 }else clear()
                 MotionEvent.ACTION_UP->{
                     if(pointer>=0&&event.getPointerId(0)==pointer&&usable()){
+                        val shortTap=tap.up(event.rawX,event.rawY,event.eventTime)
                         if(edge==NavEdge.BOTTOM){
                             val result=geometry.profile.feedback(bottom.up(x,y,now))
                             val card=if(result.phase==BottomPhase.OPEN)cardFor(result.offset)?.takeIf{
@@ -408,10 +489,12 @@ class NavigationGestureService:AccessibilityService(){
                                 BottomPhase.HOME->dispatch(NavAction.HOME)
                                 BottomPhase.RECENTS->dispatch(NavAction.RECENTS)
                                 BottomPhase.OPEN->dispatch(null,card)
-                                else->Unit
+                                else->if(shortTap)relayTap(v,event.rawX,event.rawY,tapEpoch) else Unit
                             }
                         }else{
-                            val action=gesture.up(x,y,event.eventTime);clear();dispatch(if(action==NavAction.BACK)geometry.profile.side(edge) else null)
+                            val action=gesture.up(x,y,event.eventTime);clear()
+                            if(action==NavAction.BACK)dispatch(geometry.profile.side(edge))
+                            else if(shortTap)relayTap(v,event.rawX,event.rawY,tapEpoch)
                         }
                     }else clear()
                 }
@@ -451,6 +534,7 @@ class NavigationGestureService:AccessibilityService(){
         /** Query actual window coordinates, including position-only changes after rotation. Main thread only. */
         internal fun currentGeometryReady():Boolean=owner?.let{it.applied==it.geometry()&&it.applied!=null}==true
         internal fun currentFeedbackText():String?=owner?.feedbackText?.text?.toString()
+        internal fun replayInProgress():Boolean=owner?.replaying==true
         internal fun currentIndicatorVisible():Boolean=owner?.bottomIndicator?.visibility==View.VISIBLE
         internal fun geometryDiagnostic():String=owner?.let{"applied=${it.applied} current=${it.geometry()} bounds=${currentZoneBounds()}"} ?: "no owner"
         internal fun currentZoneBounds():Map<NavEdge,Rect>{

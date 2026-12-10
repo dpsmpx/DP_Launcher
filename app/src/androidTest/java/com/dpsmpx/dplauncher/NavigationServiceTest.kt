@@ -97,6 +97,7 @@ class NavigationServiceTest{
         val oldHaptic=prefs.all["haptic"]
         val oldFeedback=prefs.all["feedback"]
         val oldIndicator=prefs.all["indicator"]
+        val oldTapThrough=prefs.all["tapThrough"]
         val oldActions=listOf("leftAction","rightAction","bottomMode").associateWith{prefs.all[it]}
         val oldLegacyWidths=listOf("homeWidth","recentsWidth","carouselWidth").associateWith{prefs.all[it]}
         val oldCarousel=prefs.all["carouselEnabled"]
@@ -201,7 +202,7 @@ class NavigationServiceTest{
             }
             val b=requireNotNull(bounds)
             val x=if(edge==NavEdge.BOTTOM)b.left+b.width()*bottomFraction else b.exactCenterX()
-            val y=if(edge==NavEdge.BOTTOM)b.bottom-2f else b.exactCenterY()
+            val y=if(edge==NavEdge.BOTTOM&&!tap)b.bottom-2f else b.exactCenterY()
             val distance=100f*context.resources.displayMetrics.density
             val dx=if(tap)0f else when(edge){NavEdge.LEFT->distance;NavEdge.RIGHT->-distance;NavEdge.BOTTOM->0f}
             val dy=if(!tap&&edge==NavEdge.BOTTOM)-distance else 0f
@@ -264,7 +265,7 @@ class NavigationServiceTest{
         }
         try{
             setEnabled(false)
-            inst.runOnMainSync{prefs.edit().putBoolean("feedback",true).putBoolean("indicator",true).putBoolean("carouselEnabled",false)
+            inst.runOnMainSync{prefs.edit().putBoolean("feedback",true).putBoolean("indicator",true).putBoolean("carouselEnabled",false).putBoolean("tapThrough",false)
                 .putInt("homeWidth",120).putInt("recentsWidth",120).putInt("carouselWidth",120)
                 .putString("leftAction","BACK").putString("rightAction","BACK").putString("bottomMode","DP").apply()}
             // Emulator hardware keyboards must not suppress the software IME.
@@ -310,6 +311,29 @@ class NavigationServiceTest{
             inst.runOnMainSync{
                 assertTrue("An edge tap or cancelled swipe must not navigate",NavigationProbeActivity.resumed)
                 assertEquals(cancelledSequence,NavigationGestureService.actionSequence)
+            }
+            // Tap forwarding must hit a real clickable view under every edge,
+            // not merely report a successful dispatchGesture callback.
+            inst.runOnMainSync{
+                assertEquals(0,requireNotNull(NavigationProbeActivity.instance).clickCount)
+                prefs.edit().putBoolean("tapThrough",true).apply()
+            }
+            SystemClock.sleep(300)
+            for((index,edge) in listOf(NavEdge.LEFT,NavEdge.RIGHT,NavEdge.BOTTOM).withIndex()){
+                swipe(edge,tap=true)
+                waitFor("Exactly one tap reaches probe under "+edge){
+                    NavigationProbeActivity.instance?.clickCount==index+1&&!NavigationGestureService.replayInProgress()
+                }
+                inst.runOnMainSync{assertEquals(cancelledSequence,NavigationGestureService.actionSequence)}
+            }
+            swipe(NavEdge.LEFT,tap=true,cancel=true)
+            swipe(NavEdge.RIGHT,tap=true,hold=true)
+            swipe(NavEdge.LEFT,sideVerticalDp=-180f,returnToEdge=true)
+            SystemClock.sleep(350)
+            inst.runOnMainSync{
+                assertEquals("Cancelled gestures and long presses must not replay",3,requireNotNull(NavigationProbeActivity.instance).clickCount)
+                assertEquals(cancelledSequence,NavigationGestureService.actionSequence)
+                prefs.edit().putBoolean("tapThrough",false).apply()
             }
             // The first Back with a visible software keyboard must dismiss only the IME.
             waitFor("Probe keyboard starts hidden"){
@@ -650,6 +674,7 @@ class NavigationServiceTest{
                     if(oldHaptic is Boolean)putBoolean("haptic",oldHaptic)else remove("haptic")
                     if(oldFeedback is Boolean)putBoolean("feedback",oldFeedback)else remove("feedback")
                     if(oldIndicator is Boolean)putBoolean("indicator",oldIndicator)else remove("indicator")
+                    if(oldTapThrough is Boolean)putBoolean("tapThrough",oldTapThrough)else remove("tapThrough")
                     for((key,value) in oldLegacyWidths){if(value is Int)putInt(key,value)else remove(key)}
                     for((key,value) in oldActions){if(value is String)putString(key,value)else remove(key)}
                     if(oldCarousel is Boolean)putBoolean("carouselEnabled",oldCarousel)else remove("carouselEnabled")
