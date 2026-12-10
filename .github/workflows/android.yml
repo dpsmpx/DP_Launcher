@@ -66,7 +66,7 @@ jobs:
           set -euo pipefail
           apk=app/build/outputs/apk/debug/app-debug.apk
           bytes="$(stat -c '%s' "$apk")"
-          python3 -c 'import sys,zipfile; z=zipfile.ZipFile(sys.argv[1]); i=z.getinfo("assets/dp_app_categories.sqlite"); print(f"Category DB bytes: {i.file_size}; compressed in APK: {i.compress_size}"); assert i.file_size > 1000000' "$apk"
+          python3 scripts/check-category-apk.py "$apk"
           mkdir -p app/build/reports
           printf 'APK bytes: %s\nProvisional budget: 5242880 bytes\n' "$bytes" | tee app/build/reports/apk-size.txt
           if (( bytes > 5242880 )); then echo "::warning::Debug APK exceeds provisional 5 MiB budget"; fi

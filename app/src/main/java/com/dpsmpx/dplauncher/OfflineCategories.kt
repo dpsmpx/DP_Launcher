@@ -5,6 +5,8 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import java.io.Closeable
 import java.io.File
+import java.security.MessageDigest
+import org.json.JSONObject
 
 internal data class OfflineCategory(val key:String,val en:String,val ru:String)
 internal class OfflineCategories private constructor(private val db:SQLiteDatabase?):Closeable {
@@ -26,22 +28,44 @@ internal class OfflineCategories private constructor(private val db:SQLiteDataba
         private val lock=Any()
         fun open(context:Context):OfflineCategories = synchronized(lock){
             val db=runCatching {
-                val stamp=context.packageManager.getPackageInfo(context.packageName,0).lastUpdateTime
+                val manifest=context.assets.open("category_manifest.json").bufferedReader().use{JSONObject(it.readText())}
+                val digest=manifest.getString("sha256")
+                val size=manifest.getLong("bytes")
+                require(manifest.getInt("schema")==1&&digest.matches(Regex("[0-9a-f]{64}"))&&size>0)
                 val directory=File(context.noBackupFilesDir,"categories").apply{mkdirs()}
-                val target=File(directory,"categories-$stamp.sqlite")
-                if(!target.isFile){
+                val target=File(directory,"categories-$digest.sqlite")
+                if(!target.isFile||target.length()!=size){
                     val tmp=File.createTempFile("categories-",".tmp",directory)
                     try {
+                        val md=MessageDigest.getInstance("SHA-256")
+                        var written=0L
                         context.assets.open("dp_app_categories.sqlite").use{input->
-                            tmp.outputStream().use{output->input.copyTo(output,128*1024)}
+                            tmp.outputStream().use{output->
+                                val buffer=ByteArray(128*1024)
+                                while(true){
+                                    val count=input.read(buffer)
+                                    if(count<0)break
+                                    if(count==0)continue
+                                    written+=count
+                                    check(written<=size)
+                                    md.update(buffer,0,count)
+                                    output.write(buffer,0,count)
+                                }
+                                output.fd.sync()
+                            }
                         }
+                        val actual=md.digest().joinToString(""){ "%02x".format(java.util.Locale.ROOT,it.toInt() and 255) }
+                        check(written==size&&actual==digest)
                         check(tmp.renameTo(target))
                     }finally{tmp.delete()}
-                    directory.listFiles()?.filter{it!=target&&it.extension=="sqlite"}?.forEach{it.delete()}
                 }
-                SQLiteDatabase.openDatabase(target.path,null,SQLiteDatabase.OPEN_READONLY).also{
-                    try {check(it.version==1)}catch(e:Exception){it.close();target.delete();throw e}
-                }
+                val opened=try{
+                    SQLiteDatabase.openDatabase(target.path,null,SQLiteDatabase.OPEN_READONLY).also{
+                        try {check(it.version==1)}catch(e:Exception){it.close();throw e}
+                    }
+                }catch(e:Exception){target.delete();throw e}
+                directory.listFiles()?.filter{it!=target&&it.extension=="sqlite"}?.forEach{it.delete()}
+                opened
             }.onFailure{android.util.Log.w("DPLauncher","Offline categories unavailable; using Android fallback",it)}.getOrNull()
             OfflineCategories(db)
         }

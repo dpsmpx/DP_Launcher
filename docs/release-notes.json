@@ -318,5 +318,15 @@
     "ru": [
       "Иконки папок по категориям с одним символом, выбор символа, исправление теста переустановки и локальная лицензия GPL."
     ]
+  },
+  {
+    "code": 86,
+    "version": "0.1.5-dev.86",
+    "en": [
+      "Verify the compressed APK category catalog and reuse a checked, extracted SQLite database by content digest."
+    ],
+    "ru": [
+      "Контроль сжатия базы в APK и повторное использование проверенной распакованной SQLite по хешу содержимого."
+    ]
   }
 ]

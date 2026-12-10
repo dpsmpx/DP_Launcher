@@ -64,5 +64,6 @@ def main():
     print('\n'.join(lines))
     with db.open('rb') as binary:
         digest=hashlib.file_digest(binary,'sha256').hexdigest()
+    (a.output_dir/'category_manifest.json').write_text(json.dumps({'schema':1,'bytes':db.stat().st_size,'sha256':digest})+'\n',encoding='utf-8')
     print('DP_CATEGORY_DB',n,db.stat().st_size,digest)
 if __name__=='__main__':main()
