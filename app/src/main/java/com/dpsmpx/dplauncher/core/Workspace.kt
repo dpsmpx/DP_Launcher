@@ -478,7 +478,7 @@ class Workspace {
         val next=panel.copy(firstId=firstId,firstIndex=index,offsetDp=offsetDp)
         if(!next.valid())return false
         if(firstId!=null&&entries[firstId]?.parent!=id)return false
-        if(next==panel)return true
+        if(next==panel)return false
         return transaction{it[id]=e.withPanel(o,next);true}
     }
     fun fitsRoot(o: Orientation, capacity: Int): Boolean =

@@ -157,6 +157,7 @@ class HomeActivity : Activity() {
     private val widgetShelf by lazy{WidgetShelf(this)}
     private var widgetView:View?=null
     private val inlineWidgetViews=mutableListOf<View>()
+    private val folderPanelViews=linkedMapOf<String,FolderPanelView>()
     private val inlineWidgetHosts=mutableMapOf<Int,View>()
     private var inlineEditLayer:FrameLayout?=null
     private var inlineEditor:WidgetInlineEditorView?=null
@@ -219,12 +220,27 @@ class HomeActivity : Activity() {
         val shelf=widgetPlan(w,h,cell,tiles)
         return WidgetDesktopLayout(shelf,emptyList(),withShelf(shelf))
     }
+    private fun panelMetrics(layout:WidgetDesktopLayout):GridMetrics{
+        val metrics=layout.metrics
+        return if(fixedRequested()&&workspace.fitsRoot(orientation(),metrics.capacity))metrics
+            else metrics.copy(rows=(Workspace.MAX_SLOT+metrics.columns)/metrics.columns,remainder=0)
+    }
+    private fun panelPlan(layout:WidgetDesktopLayout):FolderPanelPlan=
+        FolderPanelGeometry.plan(workspace.snapshot(),orientation(),panelMetrics(layout),
+            layout.grid.flatMap{it.slots(layout.metrics.columns)}.toSet(),
+            if(workspace.showNew)emptySet() else setOf(Workspace.NEW))
+    private fun widgetChangeAllowed(before:WidgetDesktopLayout,after:WidgetDesktopLayout,expected:Set<Int>,
+        editedId:Int?=null,requireShelf:Boolean=false):Boolean{
+        if(!WidgetPlacementPolicy.accept(before,after,expected,editedId,requireShelf))return false
+        if(workspace.snapshot().none{it.parent==Workspace.ROOT&&it.panel(orientation())!=null})return true
+        return panelPlan(after).expanded.containsAll(panelPlan(before).expanded)
+    }
     private fun widgetDesktop(w:Int,h:Int,cell:Int)=widgetDesktop(w,h,cell,widgetTiles(widgetShelf.records(),cell))
     private fun widgetFits(records:List<WidgetRecord>,extra:WidgetTile?=null):Boolean{
         val (w,h)=workspaceArea(cellDp())
         val tiles=widgetTiles(records,cellDp())+listOfNotNull(extra)
         val before=widgetDesktop(w,h,cellDp(),widgetTiles(records,cellDp()))
-        return WidgetPlacementPolicy.accept(before,widgetDesktop(w,h,cellDp(),tiles),tiles.map{it.id}.toSet())
+        return widgetChangeAllowed(before,widgetDesktop(w,h,cellDp(),tiles),tiles.map{it.id}.toSet())
     }
     private val badgeObserver:()->Unit={
         handler.post{
@@ -341,7 +357,10 @@ class HomeActivity : Activity() {
     private fun badgeMode()=runCatching{BadgeMode.valueOf(prefs.getString("badgeMode","OFF") ?: "OFF")}.getOrDefault(BadgeMode.OFF)
     private fun invalidateIcons(view:View){
         if(view is BadgeIcon){view.contentDescription=iconDescription(view.entry);view.invalidate()}
-        else if(view is ViewGroup)for(i in 0 until view.childCount)invalidateIcons(view.getChildAt(i))
+        else if(view is ViewGroup){
+            if(view is FolderPanelView)view.refreshHighlight()
+            for(i in 0 until view.childCount)invalidateIcons(view.getChildAt(i))
+        }
     }
     private fun gridMetrics(cell:Int=cellDp()):GridMetrics{
         val (w,h)=workspaceArea(cell)
@@ -458,7 +477,7 @@ class HomeActivity : Activity() {
         super.onNewIntent(intent)
         if(!loadFailed){finishGesture();returnHome();receivePin(intent)}
     }
-    override fun onPause(){ updateResumed=false;searchCancelSubmission?.invoke();cancelContactSearch();closeInlineEditor(false);clearGesture(); super.onPause() }
+    override fun onPause(){ flushFolderPanels();updateResumed=false;searchCancelSubmission?.invoke();cancelContactSearch();closeInlineEditor(false);clearGesture(); super.onPause() }
     // ConstantState cache is expendable; attached ImageViews retain their own drawables.
     // UI_HIDDEN alone is not memory pressure and should not penalize ordinary HOME return.
     private fun releaseSearchIndex(){
@@ -675,7 +694,9 @@ class HomeActivity : Activity() {
         homeVideo?.setHomeVisible(true)
         homeScript?.setHomeVisible(true)
     }
+    private fun flushFolderPanels(){folderPanelViews.values.forEach{it.flushScroll()}}
     private fun resetRoot(){
+        flushFolderPanels();folderPanelViews.clear()
         closeInlineEditor(false)
         overlay?.let{if(::surface.isInitialized)surface.removeView(it)}
         searchRefresh=null
@@ -832,9 +853,26 @@ class HomeActivity : Activity() {
             }
         })
     }
+    private fun folderPanelView(entry:Entry):FolderPanelView{
+        val o=orientation()
+        val state=requireNotNull(entry.panel(o))
+        val view=FolderPanelView(this,entry.id,label(entry),workspace.children(entry.id,o),state,::label,
+            {child,recycled->icon(child,recycled as? BadgeIcon,42)},workspace::highlightsNew,::open,
+            {workspace.get(entry.id)?.let(::open)},{if(!workspace.locked)folderPanelSizeDialog(entry.id)},
+            {id,index,offset->
+                if(workspace.get(entry.id)?.panel(o)!=null){
+                    val before=workspace.snapshot();val initialized=workspace.initialized
+                    if(workspace.rememberFolderScroll(entry.id,o,id,index,offset)&&!persist())workspace.restore(before,initialized)
+                }
+            })
+        folderPanelViews[entry.id]=view
+        inlineWidgetViews.add(view)
+        return view
+    }
     private fun render(preserveGrid:Boolean=false){
         val renderStart=SystemClock.elapsedRealtime()
         val gridAnchor=if(preserveGrid)captureGridAnchor()else null
+        val scrollOffset=if(preserveGrid&&currentFolder==Workspace.ROOT)widgetScrollGrid?.scrollY else null
         searching=false;settings=false;resetRoot()
         // The first loading frame does not contain a grid or a widget host.
         // Do not query providers or calculate workspace geometry just to discard it.
@@ -847,6 +885,7 @@ class HomeActivity : Activity() {
         val atRoot=currentFolder==Workspace.ROOT
         val widgetLayout=if(atRoot)widgetDesktop(areaWidth,areaHeight,cellDp())
             else WidgetDesktopLayout(emptyList(),emptyList(),WorkspaceGeometry.measure(areaWidth,areaHeight,dp(cellDp())))
+        val panels=if(atRoot)panelPlan(widgetLayout).expanded else emptyList()
         val widgetRowsForRender=widgetLayout.shelf
         val metrics=widgetLayout.metrics
         val cols=metrics.columns
@@ -925,7 +964,8 @@ class HomeActivity : Activity() {
         }
         cellParent=currentFolder
         val items=workspace.children(currentFolder,orientation())
-        val bySlot=items.associateBy { it.slot(orientation()) }
+        val panelIds=panels.mapTo(hashSetOf()){it.id}
+        val bySlot=items.filter{it.id !in panelIds}.associateBy { it.slot(orientation()) }
         cellEntries=bySlot
         val last=(items.maxOfOrNull{it.slot(orientation())}?:-1)+1
         val desktop=currentFolder==Workspace.ROOT
@@ -934,8 +974,20 @@ class HomeActivity : Activity() {
         if(fixed){
             val grid=GridLayout(this).apply{columnCount=cols}
             val anchors=widgetLayout.grid.associateBy{it.anchor}
-            val covered=widgetLayout.grid.flatMap{it.slots(cols)}.toSet()
+            val panelAnchors=panels.associateBy{it.rectangle.anchor}
+            val covered=(widgetLayout.grid.flatMap{it.slots(cols)}+panels.flatMap{it.rectangle.slots(cols)}).toSet()
             for(i in 0 until count){
+                val panel=panelAnchors[i]
+                if(panel!=null){
+                    val rect=panel.rectangle
+                    val child=folderPanelView(requireNotNull(workspace.get(panel.id)))
+                    val lp=GridLayout.LayoutParams(GridLayout.spec(i/cols,rect.rows),
+                        GridLayout.spec(i%cols,rect.columns,rect.columns.toFloat())).apply{
+                        width=0;height=(0 until rect.rows).sumOf{metrics.heightAt(i+it*cols)}
+                        setGravity(Gravity.FILL)
+                    }
+                    grid.addView(child,lp);continue
+                }
                 val widget=anchors[i]
                 if(widget!=null){
                     val child=widgetShelf.view(widget.id) ?: text(getString(R.string.widget_unavailable))
@@ -957,14 +1009,17 @@ class HomeActivity : Activity() {
             }
             grid.setOnLongClickListener{emptyMenu();true}
             root.addView(grid,LinearLayout.LayoutParams(-1,0,1f))
-        }else if(desktop&&widgetLayout.grid.isNotEmpty()){
-            val lastWidget=widgetLayout.grid.maxOf{it.slots(cols).last()}+1
+        }else if(desktop&&(widgetLayout.grid.isNotEmpty()||panels.isNotEmpty())){
+            val lastWidget=(widgetLayout.grid.flatMap{it.slots(cols)}+panels.flatMap{it.rectangle.slots(cols)}).maxOrNull()?.plus(1) ?: 0
             val rows=WidgetScrollWindow.rows(cols,metrics.rows,maxOf(last,lastWidget))
             val widgets=widgetLayout.grid.map{rect->
                 val child=widgetShelf.view(rect.id) ?: text(getString(R.string.widget_unavailable))
                 inlineWidgetViews.add(child)
                 inlineWidgetHosts[rect.id]=child
                 rect to child
+            }+panels.mapIndexed{index,panel->
+                val rect=panel.rectangle
+                WidgetGridCell(-2-index,rect.anchor,rect.columns,rect.rows) to folderPanelView(requireNotNull(workspace.get(panel.id)))
             }
             val grid=WidgetScrollGrid(this,cols,rows,metrics.rowHeight,widgets,
                 cellType={slot->if(bySlot[slot]==null)0 else 1},
@@ -979,6 +1034,7 @@ class HomeActivity : Activity() {
             widgetScrollGrid=grid
             gridScroll=grid
             root.addView(grid,LinearLayout.LayoutParams(-1,0,1f))
+            scrollOffset?.let{offset->grid.post{if(widgetScrollGrid===grid)grid.scrollTo(0,offset)}}
         }else{
             val grid=GridView(this).apply{
                 numColumns=cols;stretchMode=GridView.STRETCH_COLUMN_WIDTH
@@ -2282,7 +2338,7 @@ class HomeActivity : Activity() {
         val oldPlan=widgetDesktop(w,h,cellDp(),widgetTiles(records,cellDp()))
         val tiles=widgetTiles(records.map{if(it.id==id)candidate else it},cellDp())
         val plan=widgetDesktop(w,h,cellDp(),tiles)
-        if(!WidgetPlacementPolicy.accept(oldPlan,plan,tiles.map{it.id}.toSet(),id,requireShelf=true))return false
+        if(!widgetChangeAllowed(oldPlan,plan,tiles.map{it.id}.toSet(),id,requireShelf=true))return false
         if(!widgetShelf.update(candidate))return false
         currentFolder=Workspace.ROOT;render();return true
     }
@@ -2294,7 +2350,7 @@ class HomeActivity : Activity() {
         val (w,h)=workspaceArea(cellDp())
         val plan=widgetDesktop(w,h,cellDp(),tiles.map{if(it.id==id)it.copy(anchor=slot)else it})
         val before=widgetDesktop(w,h,cellDp(),tiles)
-        if(plan.grid.none{it.id==id}||!WidgetPlacementPolicy.accept(before,plan,tiles.map{it.id}.toSet(),id))return false
+        if(plan.grid.none{it.id==id}||!widgetChangeAllowed(before,plan,tiles.map{it.id}.toSet(),id))return false
         if(!widgetShelf.update(record.at(orientation(),slot)))return false
         currentFolder=Workspace.ROOT
         render()
@@ -2365,7 +2421,7 @@ class HomeActivity : Activity() {
             val next=record.at(o,rect.anchor).withHeight(o,if(rect.rows==initial.rows)(if(o==Orientation.PORTRAIT)record.portraitHeight else record.landscapeHeight)else height)
                 .withSpan(o,if(rect.columns==initial.columns)record.span(o)else rect.columns)
             val plan=widgetDesktop(w,h,cell,tiles.map{if(it.id==id)widgetTile(next,info,cell)else it})
-            return next.takeIf{WidgetPlacementPolicy.accept(layout,plan,layout.ids(),id)&&plan.grid.firstOrNull{it.id==id}==rect&&plan.metrics==layout.metrics}
+            return next.takeIf{widgetChangeAllowed(layout,plan,layout.ids(),id)&&plan.grid.firstOrNull{it.id==id}==rect&&plan.metrics==layout.metrics}
         }
         fun geometry():WidgetInlineGeometry?{
             if(host.parent!==content||content.width<=0)return null
@@ -2426,7 +2482,7 @@ class HomeActivity : Activity() {
                     liveInfo.resizeMode and android.appwidget.AppWidgetProviderInfo.RESIZE_HORIZONTAL!=0,
                     liveInfo.resizeMode and android.appwidget.AppWidgetProviderInfo.RESIZE_VERTICAL!=0)){
                 val plan=widgetDesktop(nowW,nowH,cell,widgetTiles(current.map{if(it.id==id)next else it},cell))
-                plan.grid.firstOrNull{it.id==id}==rect&&WidgetPlacementPolicy.accept(layout,plan,layout.ids(),id)&&plan.metrics==layout.metrics
+                plan.grid.firstOrNull{it.id==id}==rect&&widgetChangeAllowed(layout,plan,layout.ids(),id)&&plan.metrics==layout.metrics
             }else false
             if(next==null||!live||!widgetShelf.update(next)){
                 describe(rect,false);documentMessage(R.string.widget_no_space);return@setOnClickListener
@@ -2473,7 +2529,7 @@ class HomeActivity : Activity() {
                 .withSpan(o,if(rect.columns==initial.columns)record.span(o)else rect.columns)
             val changed=tiles.map{if(it.id==id)widgetTile(candidate,info,cell)else it}
             val plan=widgetDesktop(w,h,cell,changed)
-            return candidate.takeIf{WidgetPlacementPolicy.accept(layout,plan,layout.ids(),id)&&plan.grid.firstOrNull{it.id==id}==rect&&plan.metrics==layout.metrics}
+            return candidate.takeIf{widgetChangeAllowed(layout,plan,layout.ids(),id)&&plan.grid.firstOrNull{it.id==id}==rect&&plan.metrics==layout.metrics}
         }
         var draft=initial
         var valid=true
@@ -2508,7 +2564,7 @@ class HomeActivity : Activity() {
                         currentInfo.resizeMode and android.appwidget.AppWidgetProviderInfo.RESIZE_HORIZONTAL!=0,
                         currentInfo.resizeMode and android.appwidget.AppWidgetProviderInfo.RESIZE_VERTICAL!=0)){
                     val plan=widgetDesktop(nowW,nowH,cell,widgetTiles(current.map{if(it.id==id)candidate else it},cell))
-                    plan.grid.firstOrNull{it.id==id}==draft&&WidgetPlacementPolicy.accept(layout,plan,layout.ids(),id)&&plan.metrics==layout.metrics
+                    plan.grid.firstOrNull{it.id==id}==draft&&widgetChangeAllowed(layout,plan,layout.ids(),id)&&plan.metrics==layout.metrics
                 }else false
                 if(candidate==null||!live||!widgetShelf.update(candidate)){
                     documentMessage(R.string.widget_no_space);return@setOnClickListener
@@ -2533,7 +2589,7 @@ class HomeActivity : Activity() {
         val choices=(0 until full.capacity.coerceAtMost(Workspace.MAX_SLOT+1)).mapNotNull{slot->
             val plan=widgetDesktop(w,h,cellDp(),tiles.map{if(it.id==id)it.copy(anchor=slot)else it})
             val placed=plan.grid.firstOrNull{it.id==id} ?: return@mapNotNull null
-            if(!WidgetPlacementPolicy.accept(before,plan,tiles.map{it.id}.toSet(),id))return@mapNotNull null
+            if(!widgetChangeAllowed(before,plan,tiles.map{it.id}.toSet(),id))return@mapNotNull null
             slot to getString(R.string.widget_grid_coordinates,slot/plan.metrics.columns+1,slot%plan.metrics.columns+1,placed.columns,placed.rows)
         }
         if(choices.isEmpty()){documentMessage(R.string.widget_no_space);return}
@@ -2553,7 +2609,7 @@ class HomeActivity : Activity() {
         val plan=widgetDesktop(w,h,cellDp(),tiles)
         // Explicit edits cannot silently displace an already visible grid widget
         // or hide a bound provider. Passive screen changes may still use fallback.
-        return WidgetPlacementPolicy.accept(oldPlan,plan,tiles.map{it.id}.toSet(),editedId)
+        return widgetChangeAllowed(oldPlan,plan,tiles.map{it.id}.toSet(),editedId)
     }
     private fun changeWidget(record:WidgetRecord){
         if(workspace.locked)return
@@ -3761,14 +3817,15 @@ class HomeActivity : Activity() {
     private fun categoryRootReservations():Map<Orientation,Set<Int>>{
         val o=orientation()
         val records=widgetShelf.records()
-        if(records.none{it.slot(Orientation.PORTRAIT)!=null||it.slot(Orientation.LANDSCAPE)!=null})return emptyMap()
+        val rootPanels=workspace.snapshot().filter{it.parent==Workspace.ROOT&&(it.portraitPanel!=null||it.landscapePanel!=null)}
+        if(rootPanels.isEmpty()&&records.none{it.slot(Orientation.PORTRAIT)!=null||it.slot(Orientation.LANDSCAPE)!=null})return emptyMap()
         val (w,h)=workspaceArea(cellDp())
         val plan=widgetDesktop(w,h,cellDp(),widgetTiles(records,cellDp()))
         val other=if(o==Orientation.PORTRAIT)Orientation.LANDSCAPE else Orientation.PORTRAIT
         // We cannot measure the inactive grid exactly. Prevent new root folders
         // there while a widget has an anchor; reuse existing folders instead.
-        return mapOf(o to (plan.grid.flatMap{it.slots(plan.metrics.columns)}+records.mapNotNull{it.slot(o)}).toSet(),
-            other to if(records.any{it.slot(other)!=null})(0..Workspace.MAX_SLOT).toSet() else emptySet())
+        return mapOf(o to (plan.grid.flatMap{it.slots(plan.metrics.columns)}+records.mapNotNull{it.slot(o)}+panelPlan(plan).reserved(plan.metrics.columns)).toSet(),
+            other to if(records.any{it.slot(other)!=null}||rootPanels.any{it.panel(other)!=null})(0..Workspace.MAX_SLOT).toSet() else emptySet())
     }
     private fun sortLocale():java.util.Locale=resources.configuration.locales[0]
     private fun batchRootCapacity()=if(fixedRequested())geometry().second else Int.MAX_VALUE
@@ -4001,9 +4058,19 @@ class HomeActivity : Activity() {
         hint?.text=preview(target)
         if(reschedule)scheduleHover()
     }
-    private fun mutate(block:()->Boolean):Boolean{
+    private fun mutate(panelEdit:String?=null,block:()->Boolean):Boolean{
+        flushFolderPanels()
         val before=workspace.snapshot();val newVisible=workspace.showNew;val init=workspace.initialized
+        val activePanels=if(before.any{it.parent==Workspace.ROOT&&it.panel(orientation())!=null}){
+            val (w,h)=workspaceArea(cellDp());panelPlan(widgetDesktop(w,h,cellDp())).expanded
+        }else emptyList()
         if(!block()){workspace.restore(before,init);workspace.showNew=newVisible;return false}
+        if(activePanels.isNotEmpty()){
+            val (w,h)=workspaceArea(cellDp())
+            val next=panelPlan(widgetDesktop(w,h,cellDp())).expanded
+            val protected=activePanels.filter{old->old.id!=panelEdit&&workspace.get(old.id)?.let{it.parent==Workspace.ROOT&&it.panel(orientation())!=null}==true&&(old.id!=Workspace.NEW||workspace.showNew)}
+            if(!next.containsAll(protected)){workspace.restore(before,init);workspace.showNew=newVisible;return false}
+        }
         if(persist())return true
         workspace.restore(before,init);workspace.showNew=newVisible;return false
     }
@@ -4047,9 +4114,13 @@ class HomeActivity : Activity() {
         if(workspace.locked)return
         val palette=intArrayOf(0xff80cbc4.toInt(),0xff90caf9.toInt(),0xffce93d8.toInt(),0xffffcc80.toInt(),0xffef9a9a.toInt())
         val options=mutableListOf(getString(R.string.folder_color),getString(R.string.folder_app_icon),getString(R.string.folder_modes),getString(R.string.folder_symbol_choose))
-        if(workspace.extractableApps(e.id).isNotEmpty())options.add(getString(R.string.extract_folder_apps))
+        val canExtract=workspace.extractableApps(e.id).isNotEmpty()
+        if(canExtract)options.add(getString(R.string.extract_folder_apps))
+        val panelIndex=options.size
+        if(e.parent==Workspace.ROOT&&e.id!=Workspace.ARCHIVE)options.add(getString(R.string.folder_panel_size))
         AlertDialog.Builder(this).setTitle(R.string.folder_appearance).setItems(options.toTypedArray()){_,which->
-            if(which==4){extractFolderDialog(e.id);return@setItems}
+            if(which==panelIndex){folderPanelSizeDialog(e.id);return@setItems}
+            if(which==4&&canExtract){extractFolderDialog(e.id);return@setItems}
             if(which==3){
                 val keys=FolderSymbols.keys
                 val names=(listOf(getString(R.string.folder_symbol_auto))+keys.map{FolderIconDrawable.label(this,it)}).toTypedArray()
@@ -4066,6 +4137,47 @@ class HomeActivity : Activity() {
                 AlertDialog.Builder(this).setItems(apps.map(::label).toTypedArray()){_,i->if(mutate{workspace.styleFolder(e.id,e.folderColor,apps[i].id)})render()}.show()
             }
         }.show()
+    }
+    internal fun resizeFolderPanel(id:String,columns:Int,rows:Int):Boolean{
+        if(workspace.locked||!ready)return false
+        val e=workspace.get(id) ?: return false
+        val o=orientation()
+        val (w,h)=workspaceArea(cellDp())
+        val layout=widgetDesktop(w,h,cellDp())
+        val metrics=panelMetrics(layout)
+        val reserved=layout.grid.flatMap{it.slots(metrics.columns)}.toSet()
+        val rect=GridRectangle(e.slot(o),columns,rows)
+        val offset=widgetScrollGrid?.scrollY
+        if(!mutate(id){workspace.setFolderPanel(id,o,rect,metrics,reserved)})return false
+        currentFolder=Workspace.ROOT;render()
+        offset?.let{y->widgetScrollGrid?.let{grid->grid.post{if(widgetScrollGrid===grid)grid.scrollTo(0,y)}}}
+        return true
+    }
+    private fun folderPanelSizeDialog(id:String){
+        if(workspace.locked)return
+        val e=workspace.get(id) ?: return
+        if(e.kind!=Kind.FOLDER||e.parent!=Workspace.ROOT||id==Workspace.ARCHIVE)return
+        val o=orientation();val state=e.panel(o)
+        val (w,h)=workspaceArea(cellDp())
+        val metrics=panelMetrics(widgetDesktop(w,h,cellDp()))
+        val widths=(1..minOf(100,metrics.columns-e.slot(o)%metrics.columns)).toList()
+        val heights=(1..minOf(100,metrics.rows-e.slot(o)/metrics.columns,12)).toList()
+        if(widths.isEmpty()||heights.isEmpty()){documentMessage(R.string.widget_no_space);return}
+        val container=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+        fun chooser(title:Int,values:List<Int>,initial:Int):Spinner{
+            container.addView(text(getString(title)))
+            return Spinner(this).apply{
+                adapter=ArrayAdapter(this@HomeActivity,android.R.layout.simple_spinner_dropdown_item,values)
+                setSelection(values.indexOf(initial).coerceAtLeast(0));container.addView(this)
+            }
+        }
+        val width=chooser(R.string.folder_panel_columns,widths,state?.columns ?: 1)
+        val height=chooser(R.string.folder_panel_rows,heights,state?.rows ?: 1)
+        container.addView(text(getString(R.string.folder_panel_hint)))
+        AlertDialog.Builder(this).setTitle(R.string.folder_panel_size).setView(container)
+            .setPositiveButton(android.R.string.ok){_,_->
+                if(orientation()!=o||!resizeFolderPanel(id,widths[width.selectedItemPosition],heights[height.selectedItemPosition]))documentMessage(R.string.widget_no_space)
+            }.setNegativeButton(android.R.string.cancel,null).show()
     }
     private fun folderModeDialog(e:Entry){
         if(workspace.locked)return

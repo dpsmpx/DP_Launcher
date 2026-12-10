@@ -614,4 +614,8 @@
     <string name="setup_normal_reason">Network access is used for optional web search and updates; the app catalog is offline. Android handles uninstall confirmation and boot events for scheduled backups. These manifest permissions do not have a separate runtime grant.</string>
     <string name="setup_finish">Finish setup</string>
     <string name="setup_skip">Continue without more permissions</string>
+    <string name="folder_panel_size">Visual folder size</string>
+    <string name="folder_panel_columns">Columns</string>
+    <string name="folder_panel_rows">Rows</string>
+    <string name="folder_panel_hint">A 1 × 1 folder is an ordinary icon. Larger sizes show a scrollable list. Move the folder to a free area if there is not enough space.</string>
 </resources>

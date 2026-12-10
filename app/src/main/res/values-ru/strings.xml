@@ -614,4 +614,8 @@
     <string name="setup_normal_reason">Сеть используется для веб-поиска и обновлений; каталог работает автономно. Android обрабатывает подтверждение удаления приложений и события загрузки для плановых копий. Эти разрешения манифеста не имеют отдельного запроса.</string>
     <string name="setup_finish">Завершить настройку</string>
     <string name="setup_skip">Продолжить без дополнительных разрешений</string>
+    <string name="folder_panel_size">Размер визуальной папки</string>
+    <string name="folder_panel_columns">Столбцы</string>
+    <string name="folder_panel_rows">Строки</string>
+    <string name="folder_panel_hint">Размер 1 × 1 — обычная иконка. Больший размер показывает прокручиваемый список. Если места недостаточно, переместите папку на свободный участок.</string>
 </resources>

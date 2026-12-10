@@ -23,12 +23,13 @@ object FolderPanelGeometry{
      * System widgets have priority. Conflicting desired panels stay ordinary icons,
      * without mutating their persisted size; later geometry may restore expansion.
      */
-    fun plan(entries:List<Entry>,o:Orientation,metrics:GridMetrics,widgetSlots:Set<Int> = emptySet()):FolderPanelPlan{
+    fun plan(entries:List<Entry>,o:Orientation,metrics:GridMetrics,widgetSlots:Set<Int> = emptySet(), hidden:Set<String> = emptySet()):FolderPanelPlan{
         val root=entries.filter{it.parent==Workspace.ROOT&&it.id!=Workspace.ARCHIVE}
         val occupied=root.mapTo(hashSetOf()){it.slot(o)}.apply{addAll(widgetSlots)}
         val expanded=mutableListOf<FolderPanelPlacement>()
         val collapsed=linkedSetOf<String>()
         for(e in root.sortedWith(compareBy<Entry>{it.slot(o)}.thenBy{it.id})){
+            if(e.id in hidden)continue
             val panel=e.panel(o) ?: continue
             val rect=panel.rect(e.slot(o))
             // Allow precisely this entry's own anchor, unless a widget also claims it.
