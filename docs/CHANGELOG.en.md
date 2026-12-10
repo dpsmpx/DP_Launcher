@@ -1,5 +1,10 @@
 # DP Launcher changelog
 
+## 0.1.5-dev.70 (versionCode 70)
+
+- Navigation controls show current tuning values, active zone dimensions and tap replay availability. Reset zone geometry without changing actions or permissions.
+- Device QA robustness: inspect real popup windows and recover once from the specifically observed external Pixel Launcher ANR on disposable emulators. Dev.69 API 26 passed; API 35 failed; dev.70 is not published.
+
 ## 0.1.5-dev.69 (versionCode 69)
 
 - Offline installed-version history, based on the previous actually launched build when known.

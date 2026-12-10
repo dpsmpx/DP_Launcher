@@ -375,28 +375,26 @@ class HomeGestureTest{
             }while(SystemClock.uptimeMillis()<deadline)
             fail(label)
         }
-        fun chooseFolderMode(){
-            val deadline=SystemClock.uptimeMillis()+10000
+        val oldFlags=automation.serviceInfo.flags
+        fun chooseFolderMode(activity:HomeActivity){
+            val deadline=SystemClock.uptimeMillis()+15000
+            var recovered=false
             do{
-                val root=automation.rootInActiveWindow
-                val nodes=root?.findAccessibilityNodeInfosByText("folders/").orEmpty()
-                try{
-                    for(node in nodes){
-                        var current:AccessibilityNodeInfo?=node
-                        while(current!=null){
-                            if(current.isClickable&&current.performAction(AccessibilityNodeInfo.ACTION_CLICK))return
-                            current=current.parent
-                        }
+                if(QaWindows.clickText(automation,ctx.packageName,"folders/"))return
+                if(!recovered&&QaWindows.closeStockLauncherAnr(automation)){
+                    recovered=true
+                    inst.runOnMainSync{
+                        if(activity.hasWindowFocus())activity.findViewById<Button>(R.id.search_mode)?.performClick()
                     }
-                }finally{
-                    for(node in nodes)node.recycle()
-                    root?.recycle()
                 }
                 SystemClock.sleep(100)
             }while(SystemClock.uptimeMillis()<deadline)
-            fail("Could not select folders/ from the real popup")
+            val root=automation.rootInActiveWindow
+            try{fail("Could not select folders/ from the real popup; active package="+root?.packageName)}
+            finally{root?.recycle()}
         }
         try{
+            automation.serviceInfo=automation.serviceInfo.apply{flags=flags or android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS}
             store.save(fixture)
             prefs.edit().putString("mode","APPS").commit()
             exercise(false){activity->
@@ -408,7 +406,7 @@ class HomeGestureTest{
                     assertEquals("Apps mode excludes folders",0,activity.findViewById<ListView>(R.id.search_results).adapter.count)
                     prefix.performClick()
                 }
-                chooseFolderMode()
+                chooseFolderMode(activity)
                 await("Folder mode must preserve query and show one matching folder"){
                     activity.findViewById<Button>(R.id.search_mode)?.text.toString()=="folders/"&&
                         activity.findViewById<EditText>(R.id.search_query)?.text.toString()==name&&
@@ -419,22 +417,11 @@ class HomeGestureTest{
                     val list=activity.findViewById<ListView>(R.id.search_results)
                     assertTrue(list.onItemLongClickListener.onItemLongClick(list,list.getChildAt(0),0,list.adapter.getItemId(0)))
                 }
-                val hideText=ctx.getString(R.string.search_hide_result)
-                val hideDeadline=SystemClock.uptimeMillis()+10000
+                val hideText=activity.getString(R.string.search_hide_result)
+                val hideDeadline=SystemClock.uptimeMillis()+15000
                 var hiddenClicked=false
                 do{
-                    val root=automation.rootInActiveWindow
-                    val nodes=root?.findAccessibilityNodeInfosByText(hideText).orEmpty()
-                    try{
-                        for(node in nodes){
-                            var current:AccessibilityNodeInfo?=node
-                            while(current!=null){
-                                if(current.isClickable&&current.performAction(AccessibilityNodeInfo.ACTION_CLICK)){hiddenClicked=true;break}
-                                current=current.parent
-                            }
-                            if(hiddenClicked)break
-                        }
-                    }finally{for(node in nodes)node.recycle();root?.recycle()}
+                    hiddenClicked=QaWindows.clickText(automation,ctx.packageName,hideText)
                     if(!hiddenClicked)SystemClock.sleep(80)
                 }while(!hiddenClicked&&SystemClock.uptimeMillis()<hideDeadline)
                 assertTrue("Hide must be reachable from long-press menu",hiddenClicked)
@@ -511,6 +498,7 @@ class HomeGestureTest{
                 }
             }
         }finally{
+            automation.serviceInfo=automation.serviceInfo.apply{flags=oldFlags}
             hidden.restore(hiddenKey)
             store.save(original)
             if(oldMode==null)prefs.edit().remove("mode").commit() else prefs.edit().putString("mode",oldMode).commit()

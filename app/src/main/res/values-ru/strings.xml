@@ -461,4 +461,13 @@
     <string name="update_history_partial">Более ранние изменения не входят в краткую историю. См. полный журнал изменений.</string>
     <string name="update_history_all">Все доступные изменения</string>
     <string name="update_installed_version">Установленная версия: %1$s</string>
+    <string name="nav_setting_value">%1$s: %2$s</string>
+    <string name="nav_preview_dimensions">Слева: %1$d dp · Справа: %2$d dp · Снизу: %3$d dp</string>
+    <string name="nav_reset_tuning">Сбросить размеры зон и чувствительность</string>
+    <string name="nav_reset_tuning_confirm">Восстановить стандартные размеры, пороги и время удержания? Назначенные действия, разрешения и другие переключатели сохранятся.</string>
+    <string name="nav_tap_status_off">Пропуск нажатий: выключен</string>
+    <string name="nav_tap_status_disconnected">Пропуск нажатий: служба специальных возможностей не подключена</string>
+    <string name="nav_tap_status_paused">Пропуск нажатий: навигация на паузе или нет активных зон</string>
+    <string name="nav_tap_status_ready">Пропуск нажатий: доступен (доставка зависит от Android)</string>
+    <string name="nav_tap_status_unavailable">Пропуск нажатий: недоступен; проверьте разрешение или сенсорное исследование</string>
 </resources>

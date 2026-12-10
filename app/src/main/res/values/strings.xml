@@ -461,4 +461,13 @@
     <string name="update_history_partial">Earlier changes are not included in this short history. See the full changelog.</string>
     <string name="update_history_all">All available changes</string>
     <string name="update_installed_version">Installed version: %1$s</string>
+    <string name="nav_setting_value">%1$s: %2$s</string>
+    <string name="nav_preview_dimensions">Left: %1$d dp · Right: %2$d dp · Bottom: %3$d dp</string>
+    <string name="nav_reset_tuning">Reset zone sizes and sensitivity</string>
+    <string name="nav_reset_tuning_confirm">Restore default sizes, distances and hold time? Assigned actions, permissions and other switches will stay unchanged.</string>
+    <string name="nav_tap_status_off">Tap replay: off</string>
+    <string name="nav_tap_status_disconnected">Tap replay: accessibility service is disconnected</string>
+    <string name="nav_tap_status_paused">Tap replay: navigation is paused or no active zones</string>
+    <string name="nav_tap_status_ready">Tap replay: available (delivery depends on Android)</string>
+    <string name="nav_tap_status_unavailable">Tap replay: unavailable; check accessibility permission or touch exploration</string>
 </resources>

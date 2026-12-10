@@ -50,6 +50,7 @@ import com.dpsmpx.dplauncher.core.NavAction
 import com.dpsmpx.dplauncher.core.NavEdge
 import com.dpsmpx.dplauncher.core.NavGesture
 import com.dpsmpx.dplauncher.core.NavigationProfile
+import com.dpsmpx.dplauncher.core.NavigationTuning
 import com.dpsmpx.dplauncher.core.BottomMode
 import com.dpsmpx.dplauncher.core.SideMode
 
@@ -63,8 +64,8 @@ internal object NavigationPrefs {
         runCatching{TileService.requestListeningState(context,ComponentName(context,NavigationGestureTile::class.java))}
     }
     fun profile(context:Context)=prefs(context).let{NavigationProfile(SideMode.fromStored(it.getString("leftAction",null)),SideMode.fromStored(it.getString("rightAction",null)),BottomMode.fromStored(it.getString("bottomMode",null)))}
-    fun width(context:Context)=prefs(context).getInt("edgeDp",14).coerceIn(4,24)
-    fun threshold(context:Context)=prefs(context).getInt("thresholdDp",44).coerceIn(32,64)
+    fun width(context:Context)=NavigationTuning.width(prefs(context).getInt("edgeDp",14))
+    fun threshold(context:Context)=NavigationTuning.sideDistance(prefs(context).getInt("thresholdDp",44))
     fun size(context:Context,key:String,default:Int,min:Int,max:Int)=prefs(context).getInt(key,default).coerceIn(min,max)
 }
 
@@ -342,11 +343,11 @@ class NavigationGestureService:AccessibilityService(){
         if(point.x<=0||point.y<=0||!density.isFinite()||density<=0f)return null
         fun size(key:String,default:Int,min:Int,max:Int)=NavigationPrefs.size(this,key,default,min,max)
         val threshold=NavigationPrefs.threshold(this)
-        fun area(prefix:String)=Area(size(prefix+"Height",40,8,80),size(prefix+"Distance",threshold,24,100))
+        fun area(prefix:String)=Area(NavigationTuning.bottomHeight(config.getInt(prefix+"Height",40)),NavigationTuning.bottomDistance(config.getInt(prefix+"Distance",threshold)))
         return Geometry(point.x,point.y,density,display.rotation,NavigationPrefs.width(this),
-            size("rightEdgeDp",NavigationPrefs.width(this),4,24),size("leftHeight",68,40,80),size("rightHeight",68,40,80),
-            threshold,size("rightDistance",threshold,32,64),
-            area("home"),area("recents"),area("carousel"),size("holdMs",300,200,600),config.getBoolean("carouselEnabled",false),NavigationPrefs.profile(this))
+            NavigationTuning.width(config.getInt("rightEdgeDp",NavigationPrefs.width(this))),NavigationTuning.sideHeight(config.getInt("leftHeight",68)),NavigationTuning.sideHeight(config.getInt("rightHeight",68)),
+            threshold,NavigationTuning.sideDistance(config.getInt("rightDistance",threshold)),
+            area("home"),area("recents"),area("carousel"),NavigationTuning.hold(config.getInt("holdMs",300)),config.getBoolean("carouselEnabled",false),NavigationPrefs.profile(this))
     }
     private fun refresh(force:Boolean=false){
         if(!usable()){removeStrips();return}
@@ -538,6 +539,7 @@ class NavigationGestureService:AccessibilityService(){
         /** Query actual window coordinates, including position-only changes after rotation. Main thread only. */
         internal fun currentGeometryReady():Boolean=owner?.let{it.applied==it.geometry()&&it.applied!=null}==true
         internal fun currentFeedbackText():String?=owner?.feedbackText?.text?.toString()
+        internal fun tapAvailable():Boolean=owner?.tapEnabled()==true
         internal fun replayInProgress():Boolean=owner?.replaying==true
         internal fun replayDiagnostic():String=owner?.replayStatus ?: "no service"
         internal fun currentIndicatorVisible():Boolean=owner?.bottomIndicator?.visibility==View.VISIBLE

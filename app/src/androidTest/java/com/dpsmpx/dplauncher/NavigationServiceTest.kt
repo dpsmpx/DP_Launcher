@@ -135,14 +135,28 @@ class NavigationServiceTest{
         }
         fun launchProbe(){
             var previous:NavigationProbeActivity?=null
-            inst.runOnMainSync{
-                previous=NavigationProbeActivity.instance
-                context.startActivity(Intent(context,NavigationProbeActivity::class.java)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+            fun start(){
+                inst.runOnMainSync{
+                    previous=NavigationProbeActivity.instance
+                    context.startActivity(Intent(context,NavigationProbeActivity::class.java)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+                }
             }
-            waitFor("Fresh probe must be foreground and focused"){
-                NavigationProbeActivity.instance!=null&&NavigationProbeActivity.instance!==previous&&NavigationProbeActivity.resumed&&NavigationProbeActivity.focused
-            }
+            start()
+            var recovered=false
+            val deadline=SystemClock.elapsedRealtime()+25_000
+            do{
+                var focused=false
+                inst.runOnMainSync{focused=NavigationProbeActivity.instance!=null&&NavigationProbeActivity.instance!==previous&&NavigationProbeActivity.resumed&&NavigationProbeActivity.focused}
+                if(focused)return
+                if(!recovered&&QaWindows.closeStockLauncherAnr(automation)){
+                    recovered=true;SystemClock.sleep(500);start()
+                }
+                SystemClock.sleep(100)
+            }while(SystemClock.elapsedRealtime()<deadline)
+            val root=automation.rootInActiveWindow
+            try{fail("Fresh probe must be foreground and focused; active package="+root?.packageName+"; external ANR recovery="+recovered)}
+            finally{root?.recycle()}
         }
         fun finishProbe(){
             // Background Activity destruction is asynchronous and is not the navigation contract.

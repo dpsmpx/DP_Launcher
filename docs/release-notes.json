@@ -158,5 +158,15 @@
     "ru": [
       "Офлайн-история установленной версии, улучшенный диалог обновления и ограниченная накопительная история выпусков."
     ]
+  },
+  {
+    "code": 70,
+    "version": "0.1.5-dev.70",
+    "en": [
+      "Navigation settings display current values and active zone dimensions, with a geometry reset and tap-through availability status."
+    ],
+    "ru": [
+      "Настройки навигации показывают текущие значения и размеры активных зон; добавлены сброс геометрии и статус доступности пропуска касаний."
+    ]
   }
 ]
