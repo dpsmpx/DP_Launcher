@@ -269,7 +269,9 @@ class HomeGestureTest{
                         val row=results.getChildAt(0) as? ViewGroup
                         if(field.width>0&&row!=null&&row.childCount==2&&row.height>0){
                             assertEquals(android.widget.LinearLayout.VERTICAL,parent.orientation)
-                            assertTrue("Input occupies the available width",field.width>=parent.width-2)
+                            val input=field.parent as android.widget.LinearLayout
+                            assertTrue("Input and clear control occupy available width",input.width>=parent.width-2)
+                            assertTrue("Input retains usable width",field.width>0&&field.width<input.width)
                             assertTrue("Prefix must have an accessible name",!prefix.contentDescription.isNullOrBlank())
                             assertEquals(1,results.adapter.count)
                             assertEquals(name,(row.getChildAt(1) as android.widget.TextView).text.toString())
@@ -439,7 +441,11 @@ class HomeGestureTest{
                 await("Hidden folder must disappear immediately"){
                     activity.findViewById<ListView>(R.id.search_results)?.adapter?.count==0&&hiddenKey in hidden.entries()
                 }
-                inst.runOnMainSync{hidden.restore(hiddenKey);activity.refreshSearchResults()}
+                inst.runOnMainSync{
+                    val undo=findText(activity.window.decorView,ctx.getString(R.string.search_undo_hide))
+                    assertNotNull("Undo control must be visible",undo)
+                    assertTrue(requireNotNull(undo).performClick())
+                }
                 await("Restoring search visibility restores result"){
                     activity.findViewById<ListView>(R.id.search_results)?.adapter?.count==1
                 }
@@ -451,11 +457,15 @@ class HomeGestureTest{
                     assertEquals("apps/",prefix.text.toString())
                     assertEquals(name,field.text.toString())
                     assertEquals(0,results.adapter.count)
-                    field.setText("FOLDERS/"+name)
+                    field.setText("FOLDERS/  "+name)
                     assertEquals("folders/",prefix.text.toString())
                     assertEquals(name,field.text.toString())
                     assertEquals(1,results.adapter.count)
                     assertEquals("FOLDERS",prefs.getString("mode",null))
+                    val clear=(field.parent as android.widget.LinearLayout).getChildAt(1)
+                    assertTrue(clear.performClick());assertEquals("",field.text.toString())
+                    assertFalse(clear.isEnabled);field.setText(name)
+                    assertTrue(clear.isEnabled);assertEquals(1,results.adapter.count)
                 }
                 var recreated:HomeActivity?=null
                 try{

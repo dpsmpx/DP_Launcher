@@ -436,4 +436,12 @@
     <string name="search_order_title">Full search source priority</string>
     <string name="search_order_local">Local results</string>
     <string name="search_order_current">Current order: %1$s</string>
+    <string name="search_hidden_filter">Filter hidden results</string>
+    <string name="search_hidden_all_types">All types</string>
+    <string name="search_hidden_selection">Visible: %1$d of %2$d · Selected: %3$d</string>
+    <string name="search_hidden_restore_selected">Restore selected</string>
+    <string name="search_clear_query">Clear search query</string>
+    <string name="search_undo_hide">Undo hide</string>
+    <string name="search_record_history">Record search history</string>
+    <string name="search_clear_history_confirm">Clear search history?</string>
 </resources>

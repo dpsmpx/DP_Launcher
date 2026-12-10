@@ -19,6 +19,11 @@ internal enum class SearchMode(val prefix:String){
         fun fromStored(value:String?)=entries.firstOrNull{it.name==value||it.prefix==value} ?: FULL
         /** Only known leading commands are consumed; URLs and ordinary slash text are not. */
         fun typedPrefix(value:CharSequence):SearchMode?=entries.firstOrNull{value.startsWith(it.prefix,ignoreCase=true)}
+        fun prefixLength(value:CharSequence,mode:SearchMode):Int{
+            var end=mode.prefix.length.coerceAtMost(value.length)
+            while(end<value.length&&value[end].isWhitespace())end++
+            return end
+        }
     }
 }
 

@@ -23,11 +23,17 @@ internal class SearchHidden(context:Context){
         next[key]=label.take(256)
         write(next);return true
     }
-    fun restore(key:String){val next=entries().toMutableMap();next.remove(key);write(next)}
+    fun restore(key:String)=restoreAll(setOf(key))
+    fun restoreAll(keys:Set<String>){val next=entries().toMutableMap();keys.forEach{next.remove(it)};write(next)}
     fun clear(){prefs.edit().remove("items").apply()}
     private fun write(next:Map<String,String>){prefs.edit().putString("items",JSONObject(next).toString()).apply()}
     companion object{
         const val LIMIT=2000
+        fun filtered(items:Map<String,String>,query:String,category:String):List<Map.Entry<String,String>>{
+            val normalized=com.dpsmpx.dplauncher.core.SearchMatcher.normalize(query)
+            return items.entries.filter{(category.isEmpty()||it.key.startsWith(category))&&com.dpsmpx.dplauncher.core.SearchMatcher.normalize(it.value).contains(normalized)}
+                .sortedWith(compareBy({com.dpsmpx.dplauncher.core.SearchMatcher.normalize(it.value)},{it.key}))
+        }
         fun app(id:String)="app:"+id
         private fun digest(value:String):String=buildString(64){
             val hex="0123456789abcdef"

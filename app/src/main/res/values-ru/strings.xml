@@ -436,4 +436,12 @@
     <string name="search_order_title">Приоритет источников полного поиска</string>
     <string name="search_order_local">Локальные результаты</string>
     <string name="search_order_current">Текущий порядок: %1$s</string>
+    <string name="search_hidden_filter">Фильтр скрытых результатов</string>
+    <string name="search_hidden_all_types">Все типы</string>
+    <string name="search_hidden_selection">Видно: %1$d из %2$d · Выбрано: %3$d</string>
+    <string name="search_hidden_restore_selected">Восстановить выбранные</string>
+    <string name="search_clear_query">Очистить поисковый запрос</string>
+    <string name="search_undo_hide">Отменить скрытие</string>
+    <string name="search_record_history">Записывать историю поиска</string>
+    <string name="search_clear_history_confirm">Очистить историю поиска?</string>
 </resources>

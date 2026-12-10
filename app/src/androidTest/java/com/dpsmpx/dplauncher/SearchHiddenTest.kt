@@ -31,6 +31,13 @@ class SearchHiddenTest{
             hidden.restore(app)
             assertFalse(SearchHidden(ctx).entries().containsKey(app))
             assertTrue(SearchHidden(ctx).entries().containsKey(contact))
+            val web=SearchHidden.web("https://example.test/")
+            val items=hidden.entries()
+            assertEquals(listOf(contact),SearchHidden.filtered(items,"demo","contact:").map{it.key})
+            assertEquals(listOf(web),SearchHidden.filtered(items,"","web:").map{it.key})
+            assertTrue(SearchHidden.filtered(items,"nonexistent","").isEmpty())
+            hidden.restoreAll(setOf(contact,web,"missing"))
+            assertTrue(SearchHidden(ctx).entries().isEmpty())
             hidden.clear()
             assertTrue(SearchHidden(ctx).entries().isEmpty())
         }finally{

@@ -39,6 +39,13 @@ class SearchModeTest{
             assertNull(text,SearchMode.typedPrefix(text))
         }
     }
+    @Test fun commandSeparatorWhitespaceIsConsumedButQueryTextRemains(){
+        val text="FOLDERS/  Tools / Work"
+        val mode=requireNotNull(SearchMode.typedPrefix(text))
+        assertEquals("Tools / Work",text.substring(SearchMode.prefixLength(text,mode)))
+        assertEquals(5,SearchMode.prefixLength("apps/",SearchMode.APPS))
+        assertEquals(7,SearchMode.prefixLength("apps/  ",SearchMode.APPS))
+    }
     @Test fun customSourceOrderControlsEnterAndAsyncWait(){
         assertEquals(SearchOrder.LOCAL_CONTACT_WEB,SearchOrder.fromStored("invalid"))
         for(order in SearchOrder.entries){
