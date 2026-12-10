@@ -12,12 +12,12 @@ import android.view.View
 import com.dpsmpx.dplauncher.core.BottomFeedback
 import com.dpsmpx.dplauncher.core.BottomPhase
 import kotlin.math.abs
-import kotlin.math.floor
-import kotlin.math.ceil
+import com.dpsmpx.dplauncher.core.CarouselLayout
 
 /** Non-interactive translucent models, never task screenshots or captured window content. */
 internal class NavigationCarouselView(context:Context):View(context){
     private val density=resources.displayMetrics.density
+    private var compactScale=1f
     private val paint=android.text.TextPaint(Paint.ANTI_ALIAS_FLAG)
     private val rect=RectF()
     private var cards=emptyList<NavigationRecents.Card>()
@@ -31,10 +31,12 @@ internal class NavigationCarouselView(context:Context):View(context){
     }
     fun update(items:List<NavigationRecents.Card>,feedback:BottomFeedback,pending:Boolean){
         if(cards===items&&state==feedback&&loading==pending)return
+        // A replaced model list must never authorize a selection drawn from an old list.
+        if(cards!==items)presentedPackage=null
         cards=items;state=feedback;loading=pending
         invalidate()
     }
-    private fun dp(value:Float)=value*density
+    private fun dp(value:Float)=value*density*compactScale
     private fun rounded(c:Canvas,l:Float,t:Float,r:Float,b:Float,radius:Float,color:Int){
         paint.style=Paint.Style.FILL;paint.color=color
         rect.set(l,t,r,b);c.drawRoundRect(rect,dp(radius),dp(radius),paint)
@@ -48,13 +50,15 @@ internal class NavigationCarouselView(context:Context):View(context){
     }
     override fun onDraw(canvas:Canvas){
         super.onDraw(canvas)
-        if(width<=0||height<=0)return
+        if(width<=0||height<=0){presentedPackage=null;return}
         val w=width.toFloat();val h=height.toFloat()
         val cx=w/2f
-        val top=dp(10f)
-        val modelH=(h-dp(82f)).coerceAtLeast(dp(60f))
-        val modelW=minOf(w*0.56f,modelH*0.78f,dp(232f))
-        val gap=modelW*0.68f
+        val layout=CarouselLayout.fit(w/density,h/density) ?: run{presentedPackage=null;return}
+        compactScale=layout.scale
+        val top=layout.top*density
+        val modelH=layout.modelHeight*density
+        val modelW=layout.modelWidth*density
+        val gap=layout.gap*density
         val selected=state.offset.coerceIn(0,(cards.size-1).coerceAtLeast(0))
         val position=state.position.coerceIn(0f,(cards.size-1).coerceAtLeast(0).toFloat())
         // A light translucent backdrop, leaving the foreground app recognizable.
@@ -64,12 +68,10 @@ internal class NavigationCarouselView(context:Context):View(context){
                 cx,h/2f,w-dp(24f),15f,Color.WHITE,true)
             presentedPackage=null
         }else{
-            val from=floor(position-2.5f).toInt().coerceAtLeast(0)
-            val to=ceil(position+2.5f).toInt().coerceAtMost(cards.lastIndex)
             // Far windows first, selected window last. Continuous fractional translation
             // follows the finger without queuing an animation for every MotionEvent.
-            for(i in from..to)if(i!=selected)drawCard(canvas,cards[i],i-position,cx,top,modelW,modelH,gap,false)
-            drawCard(canvas,cards[selected],selected-position,cx,top,modelW,modelH,gap,true)
+            for(i in CarouselLayout.drawOrder(position,selected,cards.size))
+                drawCard(canvas,cards[i],i-position,cx,top,modelW,modelH,gap,i==selected)
             text(canvas,AppLanguage.text(context,R.string.nav_feedback_card,cards[selected].label,selected+1,cards.size),
                 cx,h-dp(44f),w-dp(24f),16f,Color.WHITE,true)
             if(state.phase==BottomPhase.CAROUSEL)presentedPackage=cards[selected].packageName

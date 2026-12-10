@@ -109,10 +109,11 @@ class NavigationGestureService:AccessibilityService(){
     private var feedbackKey=""
     private var carouselView:NavigationCarouselView?=null
     private var cardsReady=false
+    private var cardsRequested=false
     private var activeBottomTick:Runnable?=null
     private fun stopFeedback(){
         activeBottomTick?.let{handler.removeCallbacks(it)};activeBottomTick=null
-        session++;recentFuture?.cancel(true);recentFuture=null;cards=emptyList();cardsReady=false
+        session++;recentFuture?.cancel(true);recentFuture=null;cards=emptyList();cardsReady=false;cardsRequested=false
         hideFeedback()
     }
     private fun hideHint(){
@@ -126,6 +127,7 @@ class NavigationGestureService:AccessibilityService(){
     private fun hideFeedback(){hideHint();hideCarousel()}
     private fun showCarousel(state:BottomFeedback){
         hideHint()
+        if(cards.isNotEmpty()&&!recentApps.allowed()){cards=emptyList();cardsReady=true}
         var view=carouselView
         if(view==null){
             val next=NavigationCarouselView(this)
@@ -172,11 +174,15 @@ class NavigationGestureService:AccessibilityService(){
         feedbackIcon?.apply{visibility=if(card==null)View.GONE else View.VISIBLE;setImageDrawable(card?.icon)}
     }
     private fun loadRecents(onLoaded:()->Unit){
+        if(cardsRequested)return
+        cardsRequested=true
         val token=++session
         recentFuture?.cancel(true);cards=emptyList();cardsReady=false
         recentFuture=recentWorker.submit{
             val result=runCatching{recentApps.load()}.getOrDefault(emptyList())
-            handler.post{if(token==session&&usable()){cards=result;cardsReady=true;onLoaded()}}
+            handler.post{if(token==session&&usable()){
+                cards=if(recentApps.allowed())result else emptyList();cardsReady=true;onLoaded()
+            }}
         }
     }
     private fun cardFor(offset:Int)=cards.getOrNull(offset.coerceIn(0,(cards.size-1).coerceAtLeast(0)))
@@ -415,7 +421,14 @@ class NavigationGestureService:AccessibilityService(){
         val tap=EdgeTap(ViewConfiguration.get(this).scaledTouchSlop.toFloat().coerceAtLeast(1f))
         var tapEpoch=0L
         val density=geometry.density
-        fun feedback(state:BottomFeedback){showBottom(geometry.profile.feedback(state),config.getBoolean("feedback",true))}
+        fun feedback(state:BottomFeedback){
+            if(state.phase==BottomPhase.CAROUSEL&&!cardsRequested){
+                loadRecents{if(pointer>=0&&touchOwnership.owns(view)){
+                    bottom.setCardCount(cards.size);showBottom(geometry.profile.feedback(bottom.current()),config.getBoolean("feedback",true))
+                }}
+            }
+            showBottom(geometry.profile.feedback(state),config.getBoolean("feedback",true))
+        }
         fun clearLocal(){pointer=-1;tap.cancel();gesture.cancel();bottom.cancel()}
         fun finishStream(){
             if(touchOwnership.owns(view))stopFeedback()
@@ -459,7 +472,6 @@ class NavigationGestureService:AccessibilityService(){
                         fun inArea(a:Area)=event.y>=v.height-dp(a.height)
                         val canCarousel=geometry.profile.bottom==BottomMode.DP&&geometry.carouselEnabled&&recentApps.allowed()&&inArea(geometry.carousel)
                         bottom.down(x,y,now,geometry.profile.bottomZones(inArea(geometry.home),inArea(geometry.recents),canCarousel))
-                        if(canCarousel)loadRecents{if(pointer>=0&&touchOwnership.owns(v)){bottom.setCardCount(cards.size);feedback(bottom.current())}}
                         val tick=object:Runnable{
                             override fun run(){
                                 if(pointer<0||strips[edge]!==v||!usable()||!touchOwnership.owns(v)){clearLocal();return}

@@ -1,0 +1,22 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package com.dpsmpx.dplauncher.core
+
+/** In-memory, per-gesture foreground history; timestamps, not enumeration order, determine recency. */
+internal class RecentRanking(private val self:String,private val from:Long,private val to:Long){
+    private val latest=mutableMapOf<String,Long>()
+    private var foreground:String?=null
+    private var foregroundTime=Long.MIN_VALUE
+    fun accept(pkg:String?,time:Long){
+        if(pkg.isNullOrBlank()||time !in from..to)return
+        latest[pkg]=maxOf(latest[pkg] ?: Long.MIN_VALUE,time)
+        if(time>=foregroundTime){foregroundTime=time;foreground=pkg}
+    }
+    fun ranked():List<String> = latest.entries.asSequence()
+        .filter{it.key!=self&&it.key!=foreground}
+        .sortedWith(compareByDescending<Map.Entry<String,Long>>{it.value}.thenBy{it.key})
+        .map{it.key}.toList()
+    companion object{
+        const val MAX_EVENTS=50000
+        const val MAX_CARDS=12
+    }
+}

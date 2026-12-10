@@ -54,4 +54,22 @@ class NavigationCarouselViewTest{
             }finally{first.recycle()}
         }
     }
+    @Test fun compactLandscapeAndReplacementDoNotAuthorizeOldCard(){
+        val inst=InstrumentationRegistry.getInstrumentation()
+        inst.runOnMainSync{
+            val ctx=inst.targetContext
+            val view=NavigationCarouselView(ctx)
+            val d=ctx.resources.displayMetrics.density
+            val w=(640*d).toInt();val h=(120*d).toInt()
+            view.layout(0,0,w,h)
+            fun card(id:String)=NavigationRecents.Card(id,id,ColorDrawable(Color.BLUE),Intent())
+            fun draw(){val bmp=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);try{view.draw(Canvas(bmp))}finally{bmp.recycle()}}
+            view.update(listOf(card("old")),BottomFeedback(BottomPhase.CAROUSEL),false);draw()
+            assertEquals("old",view.presentedPackage)
+            view.update(listOf(card("new")),BottomFeedback(BottomPhase.OPEN),false)
+            assertNull(view.presentedPackage);draw();assertNull(view.presentedPackage)
+            view.update(listOf(card("new")),BottomFeedback(BottomPhase.CAROUSEL),false);draw()
+            assertEquals("new",view.presentedPackage)
+        }
+    }
 }

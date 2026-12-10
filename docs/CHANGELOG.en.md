@@ -1,5 +1,10 @@
 # DP Launcher changelog
 
+## 0.1.5-dev.72 (versionCode 72)
+
+- Query usage history only on carousel entry, once per gesture. Bound event processing, rank by timestamps, skip disabled apps and recheck usage access and the launch intent.
+- Compact carousel layout, distance-based drawing order, invalidate stale presented selections on list replacement. Dev.71 CI and Device QA passed; dev.72 is not published.
+
 ## 0.1.5-dev.71 (versionCode 71)
 
 - Exclusive gesture ownership across edges: overlapping touches, multiple pointers and duplicate DOWN cancel navigation until all streams end. Stale windows cannot reset newer gestures.
