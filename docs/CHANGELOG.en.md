@@ -155,3 +155,8 @@ Automated emulator tests are not physical HyperOS acceptance. See [physical QA](
 
 - Batch folder scroll saves, reduce memory during atomic storage reads and verification, and reuse the bundled category manifest without skipping database validation.
 - Retain exact byte verification and fsync; roll back the anchor batch if saving fails. JVM and Android regressions. Not published.
+
+## 0.1.5-dev.101 — unreleased development
+
+- Bound empty-search ranking, reuse decoded search preferences and avoid exclusion hashing when a result type has no exclusions.
+- Preserve ranking, profile filtering and live preference changes. Release derived caches under memory pressure. Not published.

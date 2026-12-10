@@ -10,30 +10,45 @@ import com.dpsmpx.dplauncher.core.SearchSources
 /** Device-local explicit exclusions. Never mutate the workspace or export contact/query data. */
 internal class SearchHidden(context:Context){
     private val prefs=context.getSharedPreferences("search_hidden_results",Context.MODE_PRIVATE)
-    fun entries():Map<String,String>{
-        val data=runCatching{JSONObject(prefs.getString("items","{}").orEmpty())}.getOrDefault(JSONObject())
-        return data.keys().asSequence().filterNot{it.startsWith("app:folder:")||it.startsWith("app:system:")}.take(LIMIT).mapNotNull{key->
-            val label=data.opt(key) as? String
-            if(key.length<=1024&&label!=null)key to label else null
-        }.toMap()
-    }
+    private val snapshot=com.dpsmpx.dplauncher.core.RawPreferenceSnapshot<Map<String,String>>()
+    fun clearCache()=snapshot.clear()
+    fun entries():Map<String,String> =
+        snapshot.get(prefs.getString("items","{}").orEmpty()){raw->
+            val data=runCatching{JSONObject(raw)}.getOrDefault(JSONObject())
+            java.util.Collections.unmodifiableMap(data.keys().asSequence().filterNot{it.startsWith("app:folder:")||it.startsWith("app:system:")}.take(LIMIT).mapNotNull{key->
+                val label=data.opt(key) as? String
+                if(key.length<=1024&&label!=null)key to label else null
+            }.toMap())
+        }
     fun hide(key:String,label:String):Boolean{
-        if(key.startsWith("app:folder:")||key.startsWith("app:system:"))return false
-        val next=entries().toMutableMap()
-        if(key !in next&&next.size>=LIMIT)return false
-        next[key]=label.take(256)
+        if(key.length>1024||key.startsWith("app:folder:")||key.startsWith("app:system:"))return false
+        val before=entries()
+        val title=label.take(256)
+        if(before[key]==title)return true
+        if(key !in before&&before.size>=LIMIT)return false
+        val next=before.toMutableMap()
+        next[key]=title
         write(next);return true
     }
     fun restore(key:String)=restoreAll(setOf(key))
-    fun restoreAll(keys:Set<String>){val next=entries().toMutableMap();keys.forEach{next.remove(it)};write(next)}
-    fun clear(){prefs.edit().remove("items").apply()}
-    private fun write(next:Map<String,String>){prefs.edit().putString("items",JSONObject(next).toString()).apply()}
+    fun restoreAll(keys:Set<String>){
+        val before=entries()
+        if(keys.none{it in before})return
+        val next=before.toMutableMap();keys.forEach{next.remove(it)};write(next)
+    }
+    fun clear(){prefs.edit().remove("items").apply();clearCache()}
+    private fun write(next:Map<String,String>){
+        val raw=JSONObject(next).toString()
+        prefs.edit().putString("items",raw).apply()
+        snapshot.get(raw){java.util.Collections.unmodifiableMap(LinkedHashMap(next))}
+    }
     companion object{
         const val LIMIT=2000
         fun filtered(items:Map<String,String>,query:String,category:String):List<Map.Entry<String,String>>{
             val normalized=com.dpsmpx.dplauncher.core.SearchMatcher.normalize(query)
-            return items.entries.filter{(category.isEmpty()||it.key.startsWith(category))&&com.dpsmpx.dplauncher.core.SearchMatcher.normalize(it.value).contains(normalized)}
-                .sortedWith(compareBy({com.dpsmpx.dplauncher.core.SearchMatcher.normalize(it.value)},{it.key}))
+            return items.entries.asSequence().filter{category.isEmpty()||it.key.startsWith(category)}
+                .map{it to com.dpsmpx.dplauncher.core.SearchMatcher.normalize(it.value)}
+                .filter{normalized in it.second}.sortedWith(compareBy({it.second},{it.first.key})).map{it.first}.toList()
         }
         fun app(id:String)="app:"+id
         private fun digest(value:String):String=buildString(64){

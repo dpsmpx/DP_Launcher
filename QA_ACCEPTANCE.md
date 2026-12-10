@@ -157,3 +157,6 @@ Dev.98 Android CI 48648316761 / Device QA 48648316657 SUCCESS. JVM tests: bounde
 
 ## dev.100 — bounded storage and batched scroll
 Dev.99 Android CI 48651709998 / Device QA 48651710066 SUCCESS. New tests: exact private file read, recovery, limits, fragmented streams, corruption and EOF checks, manifest identity and retry/bounds, folder anchor batch persistence once, no-op/invalid anchors, rollback and independent orientations. CI and physical performance measurements pending.
+
+## dev.101 — search ranking and preference snapshots
+Dev.100 Android CI 48655362610 / Device QA 48655363096 SUCCESS. New tests: stable bounded ranking vs full sort at 50/200/500/2000 entries, limits/duplicates/Unicode, lazy exclusion keys and immutable snapshot, external preference edits, no-op exclusions and corrupt values. New CI pending; no device performance claim.

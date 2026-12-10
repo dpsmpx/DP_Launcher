@@ -65,8 +65,8 @@ internal class UsageSnapshotCache{
     private var system:Map<String,LaunchStat>?=null
     private var merged:Map<String,LaunchStat>?=null
     fun get(a:Map<String,LaunchStat>,b:Map<String,LaunchStat>):Map<String,LaunchStat>{
-        if(b.isEmpty())return a
-        if(a.isEmpty())return b
+        if(b.isEmpty()){clear();return a}
+        if(a.isEmpty()){clear();return b}
         if(a===local&&b===system)merged?.let{return it}
         val next=LinkedHashMap(a)
         for((id,stat) in b){

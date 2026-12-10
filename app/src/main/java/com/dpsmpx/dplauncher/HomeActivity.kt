@@ -67,7 +67,8 @@ class HomeActivity : Activity() {
     private var contactSignal:android.os.CancellationSignal?=null
     private var contactPending:Runnable?=null
     private fun cancelContactSearch(){contactPending?.let{handler.removeCallbacks(it)};contactPending=null;contactSignal?.cancel();contactSignal=null}
-    private val hiddenSearch by lazy{SearchHidden(this)}
+    private val hiddenSearchDelegate=lazy{SearchHidden(this)}
+    private val hiddenSearch by hiddenSearchDelegate
     private val contactPrefs by lazy{getSharedPreferences("contact_search",MODE_PRIVATE)}
     private fun contactsEnabled()=contactPrefs.getBoolean("enabled",false)
     private fun webSearchEnabled()=contactPrefs.getBoolean("web",true)
@@ -156,6 +157,9 @@ class HomeActivity : Activity() {
     private val scanSamples=PerfSamples()
     private val reconcileSamples=PerfSamples()
     private val observedPreference=RawPreferenceSnapshot<Map<String,Long>>()
+    private val aliasesPreference=RawPreferenceSnapshot<Map<String,List<String>>>()
+    private val historyPreference=RawPreferenceSnapshot<List<String>>()
+    private val localStatsPreference=RawPreferenceSnapshot<Map<String,LaunchStat>>()
     private val usageMergeCache=UsageSnapshotCache()
     private var reconcileNoOps=0L
     private var createdCells=0L
@@ -513,6 +517,8 @@ class HomeActivity : Activity() {
     private fun releaseSearchIndex(){
         searchIndex=null;searchIndexEntries=emptyList();searchIndexAliases=""
         observedPreference.clear();usageMergeCache.clear()
+        aliasesPreference.clear();historyPreference.clear();localStatsPreference.clear()
+        if(hiddenSearchDelegate.isInitialized())hiddenSearch.clearCache()
     }
     private fun releaseWorkspaceProjections(){
         if(::workspace.isInitialized)workspace.releaseProjections()
@@ -1261,23 +1267,20 @@ class HomeActivity : Activity() {
             if(workspace.get(id)?.unopened==true){mutate{workspace.markOpened(id)};if(::surface.isInitialized)invalidateIcons(surface)}
         }catch(e:Exception){startedExternal=false;if(ProfileIdentity.secondary(id))hideSecondaryUntilScan();markCatalogDirty();refresh();Toast.makeText(this,R.string.launch_error,Toast.LENGTH_SHORT).show()}
     }
-    private var cachedStatsRaw:String?=null
-    private var cachedLocalStats=emptyMap<String,LaunchStat>()
-    private fun localStats():Map<String,LaunchStat>{
-        val raw=prefs.getString("launchStats","{}") ?: "{}"
-        if(raw==cachedStatsRaw)return cachedLocalStats
-        val json=runCatching{JSONObject(raw)}.getOrDefault(JSONObject())
-        cachedLocalStats=json.keys().asSequence().mapNotNull{key->json.optJSONObject(key)?.let{key to LaunchStat(it.optLong("count"),it.optLong("last"))}}.toMap()
-        cachedStatsRaw=raw
-        return cachedLocalStats
-    }
+    private fun localStats():Map<String,LaunchStat> =
+        localStatsPreference.get(prefs.getString("launchStats","{}") ?: "{}"){raw->
+            val json=runCatching{JSONObject(raw)}.getOrDefault(JSONObject())
+            java.util.Collections.unmodifiableMap(json.keys().asSequence().mapNotNull{key->
+                json.optJSONObject(key)?.let{key to LaunchStat(it.optLong("count"),it.optLong("last"))}
+            }.toMap())
+        }
     private fun recordLaunch(id:String){
         val old=localStats().toMutableMap();val stat=old[id]
         old[id]=LaunchStat((stat?.count?:0)+1,System.currentTimeMillis())
         val json=JSONObject();old.forEach{(key,value)->json.put(key,JSONObject().put("count",value.count).put("last",value.last))}
         val raw=json.toString()
         prefs.edit().putString("launchStats",raw).apply()
-        cachedStatsRaw=raw;cachedLocalStats=java.util.Collections.unmodifiableMap(old)
+        localStatsPreference.get(raw){java.util.Collections.unmodifiableMap(old)}
     }
     private fun stats():Map<String,LaunchStat>{
         val local=localStats()
@@ -1302,13 +1305,14 @@ class HomeActivity : Activity() {
         prefs.edit().putString("observed",raw).apply()
         observedPreference.get(raw){next}
     }
-    private fun aliases():Map<String,List<String>>{
-        val data=runCatching{JSONObject(prefs.getString("aliases","{}") ?: "{}")}.getOrDefault(JSONObject())
-        return data.keys().asSequence().filter{!it.startsWith("folder:")&&!it.startsWith("system:")}.associateWith{id->
-            val a=data.optJSONArray(id) ?: JSONArray()
-            (0 until a.length()).map{a.optString(it)}.filter{it.isNotBlank()}
+    private fun aliases(raw:String=prefs.getString("aliases","{}").orEmpty()):Map<String,List<String>> =
+        aliasesPreference.get(raw){value->
+            val data=runCatching{JSONObject(value)}.getOrDefault(JSONObject())
+            java.util.Collections.unmodifiableMap(data.keys().asSequence().filter{!it.startsWith("folder:")&&!it.startsWith("system:")}.associateWith{id->
+                val a=data.optJSONArray(id) ?: JSONArray()
+                java.util.Collections.unmodifiableList((0 until a.length()).map{a.optString(it)}.filter{it.isNotBlank()})
+            })
         }
-    }
     private fun editAliases(e:Entry){
         val edit=EditText(this).apply{setText(aliases()[e.id].orEmpty().joinToString(", "));hint=getString(R.string.alias_hint)}
         AlertDialog.Builder(this).setTitle(R.string.aliases).setView(edit).setPositiveButton(android.R.string.ok){_,_->
@@ -1328,7 +1332,7 @@ class HomeActivity : Activity() {
         // change. An identity fast path avoids a full catalog comparison per query.
         if(searchIndex==null||raw!=searchIndexAliases||extended!=searchIndexExtended||
             (entries!==searchIndexEntries&&entries!=searchIndexEntries)){
-            searchIndex=SearchMatcher.prepare(entries,aliases(),extended)
+            searchIndex=SearchMatcher.prepare(entries,aliases(raw),extended)
             searchIndexAliases=raw;searchIndexExtended=extended
         }
         searchIndexEntries=entries
@@ -1350,12 +1354,18 @@ class HomeActivity : Activity() {
                 showSettings()
             }.setNegativeButton(android.R.string.cancel,null).show()
     }
-    private fun history():List<String>{
-        val a=runCatching{JSONArray(prefs.getString("history","[]"))}.getOrDefault(JSONArray())
-        return (0 until a.length()).map{a.optString(it)}.filter{it.isNotBlank()}
-    }
+    private fun history():List<String> =
+        historyPreference.get(prefs.getString("history","[]") ?: "[]"){raw->
+            val a=runCatching{JSONArray(raw)}.getOrDefault(JSONArray())
+            java.util.Collections.unmodifiableList((0 until a.length()).map{a.optString(it)}.filter{it.isNotBlank()})
+        }
     private fun remember(q:String){if(q.isBlank()||!contactPrefs.getBoolean("recordHistory",true))return
-        prefs.edit().putString("history",JSONArray((listOf(q)+history().filter{it!=q}).take(30)).toString()).apply()
+        val before=history()
+        val next=(listOf(q)+before.filter{it!=q}).take(30)
+        if(next==before)return
+        val raw=JSONArray(next).toString()
+        prefs.edit().putString("history",raw).apply()
+        historyPreference.get(raw){java.util.Collections.unmodifiableList(next)}
     }
     private sealed interface SearchRow{
         data class App(val entry:Entry):SearchRow
@@ -1686,25 +1696,25 @@ class HomeActivity : Activity() {
             val started=SystemClock.elapsedRealtime()
             clearQuery.isEnabled=q.isNotEmpty()
             val excluded=hiddenSearch.entries().keys
-            val hasContactExclusions=excluded.any{it.startsWith("contact:")}
+            val exclusions=SearchExclusions(excluded)
             cancelContactSearch()
             localRows=emptyList();contactRows=emptyList();webRows=emptyList();contactsLoading=false;contactsUnavailable=false;pendingEnter=false
             if(q.isBlank()){
                 val emptyMode=runCatching{EmptySearch.valueOf(prefs.getString("emptySearch","HISTORY") ?: "HISTORY")}.getOrDefault(EmptySearch.HISTORY)
-                if(mode==SearchMode.FULL&&emptyMode==EmptySearch.HISTORY)localRows=history().filterNot{SearchHidden.history(it) in excluded}.map{SearchRow.History(it)}
+                if(mode==SearchMode.FULL&&emptyMode==EmptySearch.HISTORY)localRows=history().filterNot{exclusions.contains("history:"){SearchHidden.history(it)}}.map{SearchRow.History(it)}
                 else if(mode!=SearchMode.CONTACTS&&mode!=SearchMode.WEB){
-                    val entries=workspace.searchEntries().filter{mode.allows(it.kind)&&SearchHidden.app(it.id) !in excluded}
+                    val entries=workspace.searchEntries().asSequence().filter{mode.allows(it.kind)&&!exclusions.contains("app:"){SearchHidden.app(it.id)}}
                     localRows=if(emptyMode==EmptySearch.HISTORY)
-                        entries.sortedBy{SearchMatcher.normalize(it.label)}.take(30).map{SearchRow.App(it)}
+                        EmptySearchRanking.alphabetical(entries,30).map{SearchRow.App(it)}
                     else UsageRanking.rank(entries,stats(),emptyMode==EmptySearch.FREQUENT,30).map{SearchRow.App(it)}
                 }
                 if(mode==SearchMode.CONTACTS&&(!contactsEnabled()||!ContactSearch.allowed(this))){
                     contactRows=listOf(SearchRow.ContactPermission)
                 }
             }else{
-                if(mode!=SearchMode.CONTACTS)localRows=matches(q,mode).filterNot{SearchHidden.app(it.id) in excluded}.map{SearchRow.App(it)}
+                if(mode!=SearchMode.CONTACTS)localRows=matches(q,mode).filterNot{exclusions.contains("app:"){SearchHidden.app(it.id)}}.map{SearchRow.App(it)}
                 if(mode.web(webSearchEnabled())){
-                    webRows=listOfNotNull(SearchSources.direct(q)?.let{SearchRow.Web(it,true)},SearchSources.web(q,webEngine())?.let{SearchRow.Web(it,false)}).filterNot{SearchHidden.web(it.url) in excluded}
+                    webRows=listOfNotNull(SearchSources.direct(q)?.let{SearchRow.Web(it,true)},SearchSources.web(q,webEngine())?.let{SearchRow.Web(it,false)}).filterNot{exclusions.contains("web:"){SearchHidden.web(it.url)}}
                 }
                 if(mode.contacts(contactsEnabled())&&contactsEnabled()&&ContactSearch.allowed(this)&&q.trim().length>=2){
                     val signal=android.os.CancellationSignal()
@@ -1715,7 +1725,7 @@ class HomeActivity : Activity() {
                         contactPending=null
                         if(signal.isCanceled||isDestroyed)return@Runnable
                         contactWorker.execute{
-                            val found=runCatching{ContactSearch.find(applicationContext,q,signal){hit->hasContactExclusions&&SearchHidden.contact(hit) in excluded}}
+                            val found=runCatching{ContactSearch.find(applicationContext,q,signal){hit->exclusions.contains("contact:"){SearchHidden.contact(hit)}}}
                             handler.post{
                                 if(!signal.isCanceled&&contactSignal===signal&&searching&&updateResumed&&field.isAttachedToWindow&&
                                     field.text.toString()==q&&mode.contacts(contactsEnabled())&&contactsEnabled()&&ContactSearch.allowed(this)){

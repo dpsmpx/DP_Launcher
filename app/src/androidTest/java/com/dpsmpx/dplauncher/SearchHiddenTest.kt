@@ -11,6 +11,36 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class SearchHiddenTest{
+    @Test fun cachedExclusionsTrackExternalEditsAndAreImmutable(){
+        val ctx=InstrumentationRegistry.getInstrumentation().targetContext
+        val prefs=ctx.getSharedPreferences("search_hidden_results",Context.MODE_PRIVATE)
+        val old=prefs.getString("items",null)
+        val hidden=SearchHidden(ctx)
+        try{
+            hidden.clear()
+            assertTrue(hidden.hide("app:app:one","One"))
+            val snapshot=hidden.entries()
+            assertSame(snapshot,hidden.entries())
+            assertTrue(hidden.hide("app:app:one","One"))
+            hidden.restoreAll(setOf("missing"))
+            assertSame(snapshot,hidden.entries())
+            assertTrue(runCatching{(snapshot as MutableMap<String,String>).clear()}.isFailure)
+            assertFalse(hidden.hide("app:"+"x".repeat(1024),"Too long"))
+            assertTrue(prefs.edit().putString("items","{\"app:app:two\":\"Two\"}").commit())
+            val replaced=hidden.entries()
+            assertEquals(mapOf("app:app:two" to "Two"),replaced)
+            assertEquals(mapOf("app:app:one" to "One"),snapshot)
+            hidden.clearCache()
+            assertEquals(replaced,hidden.entries())
+            assertNotSame(replaced,hidden.entries())
+            assertTrue(prefs.edit().putString("items","broken").commit())
+            assertTrue(hidden.entries().isEmpty())
+            hidden.restoreAll(setOf("missing"))
+            assertEquals("broken",prefs.getString("items",null))
+        }finally{
+            if(old==null)prefs.edit().remove("items").commit() else prefs.edit().putString("items",old).commit()
+        }
+    }
     @Test fun persistedExclusionsAreIndependentOfWorkspaceAndRestorable(){
         val ctx=InstrumentationRegistry.getInstrumentation().targetContext
         val prefs=ctx.getSharedPreferences("search_hidden_results",Context.MODE_PRIVATE)
