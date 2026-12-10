@@ -9,7 +9,7 @@ data class Entry(val id: String, val kind: Kind, val label: String, val parent: 
     fun slot(o: Orientation) = if (o == Orientation.PORTRAIT) portrait else landscape
     fun at(o: Orientation, slot: Int) = if (o == Orientation.PORTRAIT) copy(portrait = slot) else copy(landscape = slot)
 }
-data class CatalogItem(val id: String, val label: String, val category: String?)
+data class CatalogItem(val id: String, val label: String, val category: String?, val categoryKey: String? = null)
 class Workspace {
     companion object {
         const val ROOT = "root"
@@ -219,10 +219,16 @@ class Workspace {
                     val restored=prior.copy(label=app.label);map[app.id]=restored;reserve(restored);continue
                 }
                 val category = app.category
-                val dest = if (first && !category.isNullOrBlank()) {
-                    val id = "category:" + category
-                    if (id !in map && next(ROOT,orientation)<rootCapacity) insert(id,Kind.FOLDER,category,ROOT)
-                    if(id in map)id else NEW
+                val dest = if ((first || app.categoryKey != null) && !category.isNullOrBlank()) {
+                    val id = "category:" + (app.categoryKey ?: category)
+                    val legacy = "category:" + category
+                    val target = when {
+                        map[id]?.kind == Kind.FOLDER -> id
+                        map[legacy]?.kind == Kind.FOLDER -> legacy
+                        else -> id
+                    }
+                    if (target !in map && next(ROOT,orientation)<rootCapacity && !locked) insert(target,Kind.FOLDER,category,ROOT)
+                    if(map[target]?.kind==Kind.FOLDER)target else NEW
                 } else NEW
                 insert(app.id,Kind.APP,app.label,dest)
             }; true

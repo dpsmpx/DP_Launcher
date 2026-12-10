@@ -522,4 +522,8 @@
     <string name="widget_health_not_listening">Widget host not listening</string>
     <string name="widget_health_entry">%1$s · ID %2$d\n%3$s</string>
     <string name="widget_health_refresh">Check again</string>
+    <string name="settings_about">About</string>
+    <string name="about_description">DP Launcher is a local Android launcher with nested folders, command search, gestures, widgets, customizable video and script wallpapers, offline categorization, backups and no required account.</string>
+    <string name="about_categories_missing">Category database information is unavailable.</string>
+    <string name="about_licenses">Source licenses</string>
 </resources>

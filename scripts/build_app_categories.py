@@ -1,0 +1,271 @@
+#!/usr/bin/env python3
+"""DP Launcher standalone Android package/category database builder.
+Python 3.10+ standard library only. Never touches the launcher repository.
+Default: fetch public datasets, merge, verify, atomically write SQLite. --foss adds F-Droid and IzzyOnDroid plus exact Komi repository matches.
+--seed-db: reuse the supplied verified starter database. --seed-only: no large archives.
+--local-appgoblin: optionally supply a more recent licensed .tsv.xz export.
+"""
+import argparse, csv, gzip, hashlib, io, json, lzma, os, re, shutil, sqlite3, tarfile, urllib.request, zipfile
+from collections import Counter
+from pathlib import Path
+
+SEED_URL='https://raw.githubusercontent.com/heysupratim/android-app-categories/master/apps_with_category.txt'
+ANDRO_URL='https://raw.githubusercontent.com/Trustworthy-Software/Revisiting-Android-App-Categorization/main/0_Data/CSV/0_AndroCatSet.csv'
+PLAY_BASE='https://raw.githubusercontent.com/gauthamp10/Google-Playstore-Dataset/main/dataset/'
+GOBLIN_BASE='https://raw.githubusercontent.com/appgoblin-dev/appgoblin-data/main/data/'
+PACKAGE=re.compile(r'[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+\Z')
+GAMES=set('action adventure arcade board card casino casual educational music puzzle racing role_playing simulation strategy trivia word'.split())
+ALIASES={'media_and_video':'video_players','media_and_videos':'video_players','media_and_vide0':'video_players','video_players_and_editors':'video_players','media_and_audio':'music_audio','music_and_audio':'music_audio','travel_and_locale':'travel_local','travel_and_local':'travel_local','transportation':'maps_navigation','transport':'maps_navigation','maps_and_navigation':'maps_navigation','libraries_and_demo':'libraries_demo','library_and_demos':'libraries_demo','health_and_fitness':'health_fitness','news_and_magazines':'news_magazines','books_and_reference':'books_reference','art_and_design':'art_design','food_and_drink':'food_drink','auto_and_vehicles':'auto_vehicles','house_and_home':'house_home','utilities':'tools','offic':'productivity','office':'productivity','puzles':'game_puzzle','brain_games':'game_puzzle','board_games':'game_board','racing_games':'game_racing','quiz':'game_trivia','sport':'sports','general_culture':'education','game':'games','game_games':'games','library_and_demo':'libraries_demo','libraries_and_demos':'libraries_demo'}
+LABELS={
+ 'art_design':('Art & design','Искусство и дизайн'), 'auto_vehicles':('Auto & vehicles','Авто и транспорт'), 'beauty':('Beauty','Красота'), 'books_reference':('Books & reference','Книги и справочники'), 'business':('Business','Бизнес'), 'comics':('Comics','Комиксы'), 'communication':('Communication','Связь'), 'dating':('Dating','Знакомства'), 'development':('Development','Разработка'), 'education':('Education','Образование'), 'entertainment':('Entertainment','Развлечения'), 'events':('Events','События'), 'finance':('Finance','Финансы'), 'food_drink':('Food & drink','Еда и напитки'), 'health_fitness':('Health & fitness','Здоровье и фитнес'), 'house_home':('House & home','Дом'), 'libraries_demo':('Libraries & demos','Библиотеки и демо'), 'lifestyle':('Lifestyle','Образ жизни'), 'maps_navigation':('Maps & navigation','Карты и навигация'), 'medical':('Medical','Медицина'), 'music_audio':('Music & audio','Музыка и аудио'), 'news_magazines':('News & magazines','Новости и журналы'), 'parenting':('Parenting','Родительство'), 'personalization':('Personalization','Персонализация'), 'photography':('Photography','Фотография'), 'productivity':('Productivity','Продуктивность'), 'shopping':('Shopping','Покупки'), 'social':('Social','Социальные сети'), 'sports':('Sports','Спорт'), 'tools':('Tools','Инструменты'), 'travel_local':('Travel & local','Путешествия'), 'video_players':('Video players & editors','Видео'), 'weather':('Weather','Погода'), 'games':('Games','Игры'), 'game_action':('Action','Экшен'), 'game_adventure':('Adventure','Приключения'), 'game_arcade':('Arcade','Аркады'), 'game_board':('Board','Настольные игры'), 'game_card':('Card','Карточные игры'), 'game_casino':('Casino','Казино'), 'game_casual':('Casual','Казуальные игры'), 'game_educational':('Educational games','Обучающие игры'), 'game_music':('Music games','Музыкальные игры'), 'game_puzzle':('Puzzle','Головоломки'), 'game_racing':('Racing','Гонки'), 'game_role_playing':('Role-playing','Ролевые игры'), 'game_simulation':('Simulation','Симуляторы'), 'game_sports':('Sports games','Спортивные игры'), 'game_strategy':('Strategy','Стратегии'), 'game_trivia':('Trivia','Викторины'), 'game_word':('Word games','Словесные игры'), 'game_family':('Family games','Семейные игры')}
+CONFLICT_FINE={'com.aloha.browser','com.wacom.bamboopapertab','com.lw.highstylelauncher','com.reebee.reebee'}
+SOURCES={
+ 1:('heysupratim/android-app-categories','Unlicense','https://github.com/heysupratim/android-app-categories','Historical Play Store snapshot; date not asserted. Source blob b614f9eefc7d90a8fcc3076e36df64ebeb2a2281.'),
+ 2:('Gautham Prakash / Google-Playstore-Dataset','MIT','https://github.com/gauthamp10/Google-Playstore-Dataset','June 2021 snapshot; see original LICENSE.'),
+ 3:('Alecci et al. / AndroCatSet','GPL-3.0','https://github.com/Trustworthy-Software/Revisiting-Android-App-Categorization','ICSE 2024 artifact, DOI 10.5281/zenodo.10378629; selected store categories and manually annotated classes. Source blob e3241dafc25862815a040a6a25bc9a5b3cdd30ad.'),
+ 4:('AppGoblin metrics','CC BY 4.0','https://appgoblin.info/free-app-datasets','Data provided by AppGoblin. https://creativecommons.org/licenses/by/4.0/; GitHub compressed snapshot.'),
+ 5:('AppGoblin all known apps','CC BY 4.0','https://appgoblin.info/free-app-datasets','Data provided by AppGoblin. https://creativecommons.org/licenses/by/4.0/; GitHub compressed snapshot.'),
+ 6:('AppGoblin live apps','CC BY 4.0','https://appgoblin.info/free-app-datasets','Data provided by AppGoblin. https://creativecommons.org/licenses/by/4.0/; GitHub compressed snapshot.'),
+ 8:('IzzyOnDroid','GPL-2.0-or-later (repository project; package/category facts only)','https://izzyondroid.org/','Index package/category facts; APKs and descriptions not included.'),
+ 9:('F-Droid Data','AGPL-3.0 (metadata project; package/category facts only)','https://gitlab.com/fdroid/fdroiddata','Index package/category facts; APKs and descriptions not included.'),
+ 7:('AppGoblin user-supplied export','CC BY 4.0','https://appgoblin.info/free-app-datasets','Data provided by AppGoblin. https://creativecommons.org/licenses/by/4.0/; user-supplied licensed file.')}
+
+def slug(s): return re.sub(r'[^a-z0-9]+','_',str(s or '').strip().lower().replace('&',' and ')).strip('_')
+def category(s):
+    k=slug(s)
+    if not k or k in {'unknown','undefined','null','none','uncategorized','n_a','application','applications'}: return None
+    k=ALIASES.get(k,k)
+    if k in GAMES: k='game_'+k
+    return k if k in LABELS else None
+
+def schema(db):
+    db.executescript('''PRAGMA page_size=4096; PRAGMA journal_mode=DELETE; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON; PRAGMA user_version=1;
+CREATE TABLE sources(source_id INTEGER PRIMARY KEY,name TEXT NOT NULL,license TEXT NOT NULL,url TEXT NOT NULL,notes TEXT NOT NULL,accepted_rows INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE categories(category_id INTEGER PRIMARY KEY,key TEXT NOT NULL UNIQUE,folder_key TEXT NOT NULL,label_en TEXT NOT NULL,label_ru TEXT NOT NULL);
+CREATE TABLE apps(package_name TEXT PRIMARY KEY COLLATE BINARY,category_id INTEGER NOT NULL REFERENCES categories(category_id),source_id INTEGER NOT NULL REFERENCES sources(source_id)) WITHOUT ROWID;
+CREATE TABLE fine_classes(package_name TEXT PRIMARY KEY COLLATE BINARY REFERENCES apps(package_name),class_name TEXT NOT NULL,source_id INTEGER NOT NULL REFERENCES sources(source_id)) WITHOUT ROWID;
+CREATE TABLE metadata(key TEXT PRIMARY KEY,value TEXT NOT NULL) WITHOUT ROWID;
+CREATE VIEW app_categories AS SELECT a.package_name,c.key AS category,c.folder_key,c.label_en,c.label_ru,f.class_name AS fine_category,s.name AS source FROM apps a JOIN categories c USING(category_id) JOIN sources s ON s.source_id=a.source_id LEFT JOIN fine_classes f USING(package_name);
+''')
+    db.executemany('INSERT INTO sources(source_id,name,license,url,notes) VALUES(?,?,?,?,?)',[(i,*s) for i,s in SOURCES.items()])
+    db.executemany('INSERT INTO metadata VALUES(?,?)',[('schema','1'),('purpose','Offline Android package-name classification for DP Launcher'),('package_case','case sensitive'),('category_precedence','higher source_id wins; first valid observation within a source wins'),('fine_class_policy','AndroCatSet labels independent of broad category; conflicting fine annotations omitted'),('license_policy','Retain source notices. Verify applicable dataset rights before public distribution; AppGoblin attribution required.')])
+
+class Loader:
+    def __init__(self,db): self.db=db; self.ids={}; self.counts=Counter(); self.invalid=Counter()
+    def cid(self,k):
+        if k not in self.ids:
+            en,ru=LABELS.get(k,(k.replace('_',' ').title(),k.replace('_',' ')))
+            folder='games' if k.startswith('game_') else k
+            self.ids[k]=self.db.execute('INSERT INTO categories(key,folder_key,label_en,label_ru) VALUES(?,?,?,?)',(k,folder,en,ru)).lastrowid
+        return self.ids[k]
+    def add(self,rows,source):
+        buf=[]; fine=[]; count=0; invalid=0
+        before_ids=self.ids.copy()
+        def flush():
+            self.db.executemany('INSERT INTO apps VALUES(?,?,?) ON CONFLICT(package_name) DO UPDATE SET category_id=excluded.category_id,source_id=excluded.source_id WHERE excluded.source_id>apps.source_id',buf)
+            self.db.executemany('INSERT OR IGNORE INTO fine_classes VALUES(?,?,?)',fine)
+            buf.clear();fine.clear()
+        self.db.execute('SAVEPOINT source_input')
+        try:
+            for p,c,*rest in rows:
+                p=str(p or '').strip();k=category(c)
+                if not PACKAGE.fullmatch(p) or not k or len(p)>255: invalid+=1;continue
+                buf.append((p,self.cid(k),source)); count+=1
+                if rest and rest[0] and p not in CONFLICT_FINE: fine.append((p,str(rest[0])[:100],source))
+                if len(buf)>=25000:flush()
+            if buf:flush()
+            self.db.execute('UPDATE sources SET accepted_rows=? WHERE source_id=?',(self.counts[source]+count,source))
+            self.db.execute('RELEASE source_input');self.db.commit()
+        except BaseException:
+            self.db.execute('ROLLBACK TO source_input');self.db.execute('RELEASE source_input')
+            self.ids=before_ids;raise
+        self.counts[source]+=count;self.invalid[source]+=invalid
+        print(f'{SOURCES[source][0]}: {count:,} accepted rows; {invalid:,} invalid/uncategorized skipped',flush=True)
+        return count
+
+def download(url,cache):
+    name=hashlib.sha256(url.encode()).hexdigest()[:16]+'-'+url.rsplit('/',1)[-1]; path=cache/name
+    if path.exists() and path.stat().st_size>0:return path
+    temp=path.with_suffix(path.suffix+'.part')
+    print('Downloading',url,flush=True)
+    try:
+        req=urllib.request.Request(url,headers={'User-Agent':'DP-App-Categories-Builder/1.0'})
+        with urllib.request.urlopen(req,timeout=120) as response,temp.open('wb') as out:
+            shutil.copyfileobj(response,out,1024*1024)
+        if temp.stat().st_size==0:raise ValueError('empty download')
+        temp.replace(path)
+    finally:
+        if temp.exists():temp.unlink()
+    return path
+
+def seed_json(path):
+    with path.open(encoding='utf-8-sig') as f: data=json.load(f)
+    for a in data['apps']:yield a.get('packagename'),a.get('type')
+
+def andro_csv(path):
+    with path.open(encoding='utf-8-sig',newline='') as f:
+        for a in csv.DictReader(f):yield a.get('pkgName'),a.get('googlePlayCategoryID'),a.get('classID')
+
+def play_tar(path):
+    with tarfile.open(path,'r:gz') as archive:
+        for member in archive:
+            if member.isfile() and member.name.lower().endswith('.csv'):
+                with archive.extractfile(member) as binary,io.TextIOWrapper(binary,encoding='utf-8-sig',newline='') as f:
+                    reader=csv.DictReader(f)
+                    if not {'App Id','Category'}.issubset(reader.fieldnames or []):raise ValueError(f'Unexpected Google Play headers: {reader.fieldnames}')
+                    for a in reader:yield a.get('App Id'),a.get('Category')
+
+def appgoblin(path):
+    opener=lzma.open if path.suffix=='.xz' else gzip.open if path.suffix=='.gz' else open
+    with opener(path,'rt',encoding='utf-8-sig',newline='') as f:
+        reader=csv.DictReader(f,delimiter='\t'); fields={slug(k):k for k in reader.fieldnames or []}
+        def pick(*names):return next((fields[n] for n in names if n in fields),None)
+        pk=pick('store_id','app_id','package_name','packagename');cat=pick('app_category','category','genre');store=pick('store','appstore','platform','app_store')
+        if not (pk and cat and store):raise ValueError(f'No store/package/category columns in {path.name}: {reader.fieldnames}')
+        for a in reader:
+            if slug(a.get(store)) in {'android','google','google_play','googleplay','play_store','playstore','google_play_store'}:yield a.get(pk),a.get(cat)
+
+FDROID_URL='https://f-droid.org/repo/index-v1.jar'
+IZZY_URL='https://apt.izzysoft.de/fdroid/repo/index-v1.jar'
+KOMI_BASE='https://raw.githubusercontent.com/komi-store/komi-store-backend-data/main/cached-data/'
+FD_MAP={
+ 'connectivity':'communication','development':'development','games':'games','graphics':'art_design',
+ 'internet':'communication','money':'finance','multimedia':'video_players','navigation':'maps_navigation',
+ 'phone_and_sms':'communication','reading':'books_reference','science_and_education':'education',
+ 'security':'tools','sports_and_health':'health_fitness','system':'tools','time':'productivity',
+ 'writing':'productivity','theming':'personalization','office':'productivity','news':'news_magazines',
+ 'weather':'weather','food':'food_drink','shopping':'shopping','pass_wallet':'finance',
+ 'music_and_audio':'music_audio','social_network':'social','file_management':'tools',
+ 'multimedia_and_graphics':'video_players','education':'education','productivity':'productivity'}
+def fdroid_apps(path):
+    with zipfile.ZipFile(path) as z:
+        info=z.getinfo('index-v1.json')
+        if info.file_size>256*1024*1024:raise ValueError('F-Droid index too large')
+        data=json.loads(z.read(info))
+    apps=data.get('apps')
+    if not isinstance(apps,list):raise ValueError('Unexpected F-Droid index')
+    return apps
+def fdroid_category(app):
+    categories=app.get('categories',[])
+    for item in categories:
+        key=FD_MAP.get(slug(item)) or category(item)
+        if key:return key
+    return None
+def fdroid_rows(apps):
+    for app in apps:
+        yield app.get('packageName'),fdroid_category(app)
+def github_repo(url):
+    from urllib.parse import urlparse
+    p=urlparse(str(url or ''))
+    if p.scheme not in ('http','https') or p.hostname!='github.com':return None
+    parts=p.path.strip('/').split('/')
+    if len(parts)<2:return None
+    return (parts[0]+'/'+parts[1].removesuffix('.git')).lower()
+def komi_repos(cache):
+    repos=set()
+    for name in ('trending','new-releases','most-popular'):
+        data=json.loads(download(KOMI_BASE+name+'/android.json',cache).read_text(encoding='utf-8'))
+        rows=data.get('repositories')
+        if not isinstance(rows,list):raise ValueError('Unexpected Komi catalog')
+        for row in rows:
+            repo=github_repo(row.get('htmlUrl'))
+            if repo:repos.add(repo)
+    if not repos:raise ValueError('Empty Komi catalog')
+    return repos
+def add_foss(loader,cache,run):
+    apps=[]
+    for sid,url in ((8,IZZY_URL),(9,FDROID_URL)):
+        def load(sid=sid,url=url):
+            rows=fdroid_apps(download(url,cache))
+            count=loader.add(fdroid_rows(rows),sid)
+            apps.extend(rows)
+            if count<100:raise ValueError('Unexpectedly small index')
+            return count
+        run(SOURCES[sid][0],load)
+    def komi():
+        repos=komi_repos(cache)
+        matched={a.get('packageName') for a in apps if github_repo(a.get('sourceCode')) in repos and fdroid_category(a)}
+        loader.db.executemany('INSERT INTO metadata VALUES(?,?)',[
+            ('komi_repositories',str(len(repos))),('komi_exact_package_matches',str(len(matched)))])
+        loader.db.commit()
+        return len(repos)
+    run('Komi Store cached catalog (exact repository matches only)',komi)
+
+def staged(path):
+    seed=[];andro=[];dest=seed
+    for line in path.read_text(encoding='utf-8-sig').splitlines():
+        if line.startswith('package_name'):continue
+        if line=='#ANDROCATSET':dest=andro;continue
+        if not line.strip():continue
+        parts=re.split(r'\t| {2,}',line.strip())
+        if len(parts)!=(2 if dest is seed else 3):raise ValueError(f'malformed staged row: {line[:100]}')
+        dest.append(parts)
+    if len(seed)!=18940 or len(andro)!=4995:raise ValueError('unexpected staged counts')
+    return seed,andro
+
+def copy_seed(loader,path):
+    uri=path.resolve().as_uri()+'?mode=ro'; src=sqlite3.connect(uri,uri=True)
+    try:
+        # The supplied starter includes only sources 1 and 3. Preserve provenance.
+        for sid in (1,3):
+            rows=src.execute('SELECT a.package_name,c.key,f.class_name FROM apps a JOIN categories c USING(category_id) LEFT JOIN fine_classes f USING(package_name) WHERE a.source_id=?',(sid,))
+            loader.add(rows,sid)
+    finally:src.close()
+
+def build(args):
+    out=args.output.resolve();out.parent.mkdir(parents=True,exist_ok=True)
+    if out.exists() and not args.replace:raise SystemExit('Output already exists; choose another path or use --replace')
+    temp=out.with_name(out.name+'.building');
+    if temp.exists():raise SystemExit('Stale temporary database: '+str(temp))
+    args.cache_dir.mkdir(parents=True,exist_ok=True)
+    db=sqlite3.connect(temp); errors=[]; successes=[]
+    try:
+        schema(db);loader=Loader(db)
+        def run(label,fn):
+            try:
+                n=fn()
+                if n is not None and n<=0:raise ValueError('no usable records')
+                successes.append(label)
+            except Exception as exc:
+                errors.append(f'{label}: {exc}');print('FAILED',errors[-1],flush=True)
+                if not args.allow_partial:raise
+        if args.staging_export:
+            a,b=staged(args.staging_export);loader.add(a,1);loader.add(b,3);successes.extend(['heysupratim','AndroCatSet'])
+        elif args.seed_db:
+            copy_seed(loader,args.seed_db);successes.append('verified starter DB')
+        else:
+            run('heysupratim',lambda:loader.add(seed_json(download(SEED_URL,args.cache_dir)),1))
+            run('AndroCatSet',lambda:loader.add(andro_csv(download(ANDRO_URL,args.cache_dir)),3))
+        if not args.seed_only:
+            for i in range(1,4):
+                name=f'Part{i}.csv.tar.gz';run(name,lambda name=name:loader.add(play_tar(download(PLAY_BASE+name,args.cache_dir)),2))
+            for sid,name in [(4,'store_apps_metrics.tsv.xz'),(5,'store_apps.tsv.xz'),(6,'live_store_apps.tsv.xz')]:
+                # The ID-only dump may not include categories. Its omission is explicit.
+                if sid==5:
+                    try: n=loader.add(appgoblin(download(GOBLIN_BASE+name,args.cache_dir)),sid);successes.append(name) if n else errors.append(name+': no usable categories')
+                    except Exception as exc: errors.append(name+': '+str(exc));print('OPTIONAL',errors[-1],flush=True)
+                else:run(name,lambda sid=sid,name=name:loader.add(appgoblin(download(GOBLIN_BASE+name,args.cache_dir)),sid))
+        for path in args.local_appgoblin:run(str(path),lambda path=path:loader.add(appgoblin(path),7))
+        if args.foss:add_foss(loader,args.cache_dir,run)
+        n=db.execute('SELECT count(*) FROM apps').fetchone()[0]
+        if n==0:raise ValueError('No classified apps; refusing empty database')
+        db.execute('DELETE FROM sources WHERE accepted_rows=0')
+        db.execute('DELETE FROM categories WHERE category_id NOT IN (SELECT category_id FROM apps)')
+        db.executemany('INSERT INTO metadata VALUES(?,?)',[('build_scope','starter only' if args.seed_only else 'merged public snapshots'),('completed_inputs',json.dumps(successes)),('input_warnings',json.dumps(errors)),('unique_packages',str(n))]);db.commit()
+        if db.execute('PRAGMA foreign_key_check').fetchone():raise ValueError('foreign key check failed')
+        db.execute('VACUUM'); assert db.execute('PRAGMA integrity_check').fetchone()==('ok',)
+        result={'packages':n,'categories':db.execute('SELECT count(*) FROM categories').fetchone()[0],'fine_classes':db.execute('SELECT count(*) FROM fine_classes').fetchone()[0],'warnings':errors}
+    except BaseException:
+        db.close();temp.unlink(missing_ok=True);raise
+    db.close();temp.replace(out)
+    result.update(bytes=out.stat().st_size,sha256=file_sha256(out));print(json.dumps(result,ensure_ascii=False,indent=2));return result
+
+def file_sha256(path):
+    h=hashlib.sha256()
+    with path.open('rb') as f:
+        for chunk in iter(lambda:f.read(1024*1024),b''):h.update(chunk)
+    return h.hexdigest()
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--output',type=Path,default=Path('dp_app_categories.sqlite'));p.add_argument('--cache-dir',type=Path,default=Path('dp_app_sources'));p.add_argument('--seed-db',type=Path);p.add_argument('--seed-only',action='store_true');p.add_argument('--local-appgoblin',type=Path,action='append',default=[]);p.add_argument('--foss',action='store_true');p.add_argument('--allow-partial',action='store_true');p.add_argument('--replace',action='store_true');p.add_argument('--staging-export',type=Path,help=argparse.SUPPRESS);a=p.parse_args();build(a)
+if __name__=='__main__':main()

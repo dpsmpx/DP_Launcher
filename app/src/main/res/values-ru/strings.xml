@@ -522,4 +522,8 @@
     <string name="widget_health_not_listening">Хост не принимает обновления</string>
     <string name="widget_health_entry">%1$s · ID %2$d\n%3$s</string>
     <string name="widget_health_refresh">Проверить снова</string>
+    <string name="settings_about">О приложении</string>
+    <string name="about_description">DP Launcher — локальный Android-лаунчер с вложенными папками, командным поиском, жестами, виджетами, видео- и скриптовыми обоями, автономной категоризацией, резервными копиями и без обязательного аккаунта.</string>
+    <string name="about_categories_missing">Информация о базе категорий недоступна.</string>
+    <string name="about_licenses">Лицензии источников</string>
 </resources>

@@ -480,7 +480,7 @@ class HomeActivity : Activity() {
         iconCache.evictAll();pinnedIconCache.evictAll();releaseSearchIndex()
     }
     override fun onDestroy(){ cancelContactSearch();videoConversion?.close();videoConversion=null; if(profileReceiverRegistered)unregisterReceiver(profileReceiver); NotificationBadges.unobserve(badgeObserver); if(Build.VERSION.SDK_INT>=33)platformBack?.let{onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it)}; handler.removeCallbacksAndMessages(null); if(callbackRegistered){launcher.unregisterCallback(callback);prefs.unregisterOnSharedPreferenceChangeListener(backupSettingsListener)}; worker.shutdownNow(); contactWorker.shutdownNow(); documentWorker.shutdownNow();updateWorker.shutdownNow(); super.onDestroy() }
-    private fun category(info:LauncherActivityInfo):String?=when(info.applicationInfo.category){
+    private fun androidCategory(info:LauncherActivityInfo):String?=when(info.applicationInfo.category){
         ApplicationInfo.CATEGORY_GAME -> getString(R.string.games)
         ApplicationInfo.CATEGORY_AUDIO,ApplicationInfo.CATEGORY_VIDEO,ApplicationInfo.CATEGORY_IMAGE -> getString(R.string.media)
         ApplicationInfo.CATEGORY_SOCIAL -> getString(R.string.social)
@@ -521,10 +521,34 @@ class HomeActivity : Activity() {
             val loaded=runCatching {
                 val scan=profileCatalog.scan(includeProfiles)
                 scanEnd=SystemClock.elapsedRealtime()
-                val metadata=scan.apps.map{(id,a)->
-                    val info=a.first()
-                    val label=runCatching{info.label.toString()}.getOrDefault(info.componentName.packageName)
-                    CatalogItem(id,label,category(info))
+                val metadata=OfflineCategories.open(this).use { categories ->
+                    val russian=resources.configuration.locales[0].language=="ru"
+                    scan.apps.map{(id,a)->
+                        val info=a.first()
+                        val label=runCatching{info.label.toString()}.getOrDefault(info.componentName.packageName)
+                        val found=categories.find(info.componentName.packageName)
+                        val fallback=androidCategory(info)
+                        val group=when(found?.key){
+                            "games"->"games" to getString(R.string.games)
+                            "music_audio","video_players","photography"->"media" to getString(R.string.media)
+                            "social","communication"->"social" to getString(R.string.social)
+                            "maps_navigation","travel_local"->"maps" to getString(R.string.maps)
+                            "news_magazines"->"news" to getString(R.string.news)
+                            "productivity"->"productivity" to getString(R.string.productivity)
+                            null->null
+                            else->found.key to if(russian)found.ru else found.en
+                        }
+                        val fallbackKey=when(info.applicationInfo.category){
+                            ApplicationInfo.CATEGORY_GAME->"games"
+                            ApplicationInfo.CATEGORY_AUDIO,ApplicationInfo.CATEGORY_VIDEO,ApplicationInfo.CATEGORY_IMAGE->"media"
+                            ApplicationInfo.CATEGORY_SOCIAL->"social"
+                            ApplicationInfo.CATEGORY_PRODUCTIVITY->"productivity"
+                            ApplicationInfo.CATEGORY_MAPS->"maps"
+                            ApplicationInfo.CATEGORY_NEWS->"news"
+                            else->null
+                        }
+                        CatalogItem(id,label,group?.second?:fallback,group?.first?:fallbackKey)
+                    }
                 }
                 scan to metadata
             }
@@ -1648,7 +1672,7 @@ class HomeActivity : Activity() {
     private fun toggle(label:Int,checked:Boolean,action:(Boolean)->Unit){(settingsBody?:root).addView(Switch(this).apply{text=getString(label);minHeight=dp(48);setPadding(dp(8),dp(6),dp(8),dp(6));isChecked=checked;setOnCheckedChangeListener{_,v->action(v)}})}
     private enum class SettingsPage(val title:Int){
         WORKSPACE(R.string.settings_workspace),FOLDERS(R.string.settings_folders),SEARCH(R.string.settings_search),
-        APPEARANCE(R.string.settings_appearance),SYSTEM(R.string.settings_system),DATA(R.string.settings_data)
+        APPEARANCE(R.string.settings_appearance),SYSTEM(R.string.settings_system),DATA(R.string.settings_data),ABOUT(R.string.settings_about)
     }
     private var settingsPage:SettingsPage?=null
     private fun showSettings(){
@@ -1839,6 +1863,26 @@ class HomeActivity : Activity() {
                         else startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
                     }else startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
                 }
+            }
+            SettingsPage.ABOUT->{
+                body.addView(text(getString(R.string.about_description)))
+                body.addView(text("dpsmpx · GPL-3.0-only"))
+                body.addView(text("https://github.com/dpsmpx/DP_Launcher").apply{
+                    android.text.util.Linkify.addLinks(this,android.text.util.Linkify.WEB_URLS)
+                })
+                val notice=runCatching{assets.open("category_sources.txt").bufferedReader().use{it.readText()}}.getOrNull()
+                body.addView(text(notice?:getString(R.string.about_categories_missing)).apply{
+                    android.text.util.Linkify.addLinks(this,android.text.util.Linkify.WEB_URLS)
+                    setTextIsSelectable(true)
+                })
+                button(R.string.about_licenses){
+                    val licenses=runCatching{assets.open("category_licenses.txt").bufferedReader().use{it.readText()}}.getOrDefault(getString(R.string.about_categories_missing))
+                    AlertDialog.Builder(this).setTitle(R.string.about_licenses).setMessage(licenses)
+                        .setPositiveButton(android.R.string.ok,null).show()
+                }
+                body.addView(text("AndroidX Media3 — Apache-2.0\nhttps://github.com/androidx/media").apply{
+                    android.text.util.Linkify.addLinks(this,android.text.util.Linkify.WEB_URLS)
+                })
             }
             SettingsPage.DATA->{
                 button(R.string.backup_title){backupMenu()}

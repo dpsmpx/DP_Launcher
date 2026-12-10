@@ -1,0 +1,35 @@
+# Offline application categorization
+
+The APK build generates the SQLite catalog with Python 3 (3.11+ recommended).
+It combines the previous DP category generator's public Google Play snapshots,
+F-Droid and IzzyOnDroid indexes; AppGoblin is attempted with attribution.
+Komi Store cached data is cross-matched only against exact GitHub repository
+URLs from the F-Droid-compatible indexes. Trending and popularity are not
+application categories. The Komi catalog does not establish package identity
+for arbitrary GitHub repositories, so unmatched repositories are not guessed.
+No hosted Komi API scraping, APK downloading, descriptions or icons.
+
+The build requires at least one million unique package IDs, 1000 F-Droid rows
+and 100 IzzyOnDroid rows. Partial upstream input failures are disclosed in
+the generated About source report. Original license notices accompany the
+derived factual mappings; the launcher retains GPL-3.0-only. F-Droid data
+project uses AGPL-3.0; IzzyOnDroid project uses GPL-2.0-or-later. Their indexes
+are independent data inputs; no application code or textual descriptions
+are copied. Review source-specific redistribution obligations before release.
+
+On device the database is copied into no-backup private storage once per
+APK install/update and opened read-only by the existing catalog worker.
+Exact primary-key lookup with bounded per-scan cache avoids loading the full
+catalog into heap. Fallback: Android's own category, otherwise New.
+Category folder identifiers are stable across locales; existing matching legacy
+folders, manual placement, reinstallation history, root capacity and locked
+layout are respected. Unknown packages remain New. APK size increases
+intentionally; CI reports compressed and uncompressed catalog sizes.
+
+The input cache is in .gradle/dp-category-downloads. Delete it to refresh
+upstream snapshots. Generate separately with:
+    python3 scripts/package_app_categories.py --output-dir app/build/generated/dpCategoryAssets --cache-dir .gradle/dp-category-downloads
+
+About includes dpsmpx, the project link, actual included sources, licenses,
+source warnings and database size. Data provided by AppGoblin:
+https://appgoblin.info/free-app-datasets

@@ -13,7 +13,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -25,6 +25,8 @@ jobs:
           gradle-version: '8.13'
       - name: Check bilingual resources and release notes
         run: python3 scripts/test-localization-and-release-notes.py
+      - name: Test category database generator
+        run: python3 scripts/test-app-categories.py
       - name: Prepare Android SDK 36
         shell: bash
         run: |
@@ -62,6 +64,7 @@ jobs:
           set -euo pipefail
           apk=app/build/outputs/apk/debug/app-debug.apk
           bytes="$(stat -c '%s' "$apk")"
+          python3 -c 'import sys,zipfile; z=zipfile.ZipFile(sys.argv[1]); i=z.getinfo("assets/dp_app_categories.sqlite"); print(f"Category DB bytes: {i.file_size}; compressed in APK: {i.compress_size}"); assert i.file_size > 1000000' "$apk"
           mkdir -p app/build/reports
           printf 'APK bytes: %s\nProvisional budget: 5242880 bytes\n' "$bytes" | tee app/build/reports/apk-size.txt
           if (( bytes > 5242880 )); then echo "::warning::Debug APK exceeds provisional 5 MiB budget"; fi

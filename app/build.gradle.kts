@@ -7,7 +7,19 @@ val copyReleaseHistory = tasks.register<Sync>("copyReleaseHistory") {
     from(rootProject.file("docs/release-notes.json"))
     into(historyAssets)
 }
+val categoryAssets = layout.buildDirectory.dir("generated/dpCategoryAssets")
+val generateCategories = tasks.register<Exec>("generateCategories") {
+    val script = rootProject.file("scripts/package_app_categories.py")
+    val builder = rootProject.file("scripts/build_app_categories.py")
+    inputs.files(script,builder)
+    outputs.dir(categoryAssets)
+    workingDir(rootProject.projectDir)
+    val python = System.getenv("DP_PYTHON") ?: if (System.getProperty("os.name").startsWith("Windows",true)) "python" else "python3"
+    commandLine(python,script.absolutePath,"--output-dir",categoryAssets.get().asFile.absolutePath,
+        "--cache-dir",rootProject.file(".gradle/dp-category-downloads").absolutePath)
+}
 android {
+    sourceSets.getByName("main").assets.srcDir(categoryAssets)
     sourceSets.getByName("main").assets.srcDir(historyAssets)
     namespace = "com.dpsmpx.dplauncher"
     compileSdk = 36
@@ -16,8 +28,8 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         minSdk = 26
         targetSdk = 36
-        versionCode = 82
-        versionName = "0.1.5-dev.82"
+        versionCode = 83
+        versionName = "0.1.5-dev.83"
     }
     val releaseStore = System.getenv("DP_RELEASE_KEYSTORE")
     val releasePassword = System.getenv("KEYSTORE_PASSWORD")
@@ -40,7 +52,7 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
 }
-tasks.named("preBuild").configure { dependsOn(copyReleaseHistory) }
+tasks.named("preBuild").configure { dependsOn(copyReleaseHistory,generateCategories) }
 // Only the disposable emulator upgrade probe may override a debug APK code.
 // Production release identity and signing are deliberately unaffected.
 androidComponents {

@@ -288,5 +288,15 @@
     "ru": [
       "Оптимизация частичного согласования рабочего стола, повторное использование статистики и отдельная диагностика."
     ]
+  },
+  {
+    "code": 83,
+    "version": "0.1.5-dev.83",
+    "en": [
+      "Offline package classification database, indexed lookups, categorization of newly installed apps and About with source attribution."
+    ],
+    "ru": [
+      "Автономная база категорий, индексированный поиск, категоризация новых приложений и раздел «О приложении» с источниками."
+    ]
   }
 ]
