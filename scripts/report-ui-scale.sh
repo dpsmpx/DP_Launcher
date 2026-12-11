@@ -3,7 +3,8 @@
 set -euo pipefail
 out=app/build/reports/emulator-benchmark
 mkdir -p "$out"
-adb logcat -d -s DPLauncherScale:I '*:S' > "$out/ui-scale.txt"
+adb logcat -d -s DPLauncherScale:I DPLauncherRealCatalog:I '*:S' > "$out/ui-scale.txt"
+
 if grep -q 'entries=2000 query_samples=' "$out/ui-scale.txt"; then
     matches="$(grep -E 'entries=2000 query_samples=|catalog_scale=(50|200|500|2000) items=|broad_cold_us=[0-9]+ broad_warm_us=[0-9]+|cache_refresh_us=[0-9]+|query_pacing=' "$out/ui-scale.txt")"
     printf '%s\n' "$matches"
@@ -17,4 +18,18 @@ if grep -q 'entries=2000 query_samples=' "$out/ui-scale.txt"; then
 else
     grep -E 'list_state|grid_state|catalog_scale=' "$out/ui-scale.txt" || true
     echo '::warning::UI scale timing record unavailable; see ui-scale.txt'
+fi
+
+real_matches="$(grep -E 'personal_packages=[0-9]+ launchable_activities=[0-9]+' "$out/ui-scale.txt" || true)"
+if [[ -n "$real_matches" ]]; then
+    printf '%s\n' "$real_matches"
+    {
+        echo '### Real LauncherApps personal catalog on disposable emulator (not physical-device acceptance)'
+        echo
+        echo '~~~text'
+        printf '%s\n' "$real_matches"
+        echo '~~~'
+    } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+else
+    echo '::warning::Real LauncherApps catalog record unavailable; see ui-scale.txt'
 fi

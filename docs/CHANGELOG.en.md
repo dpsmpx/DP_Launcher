@@ -1,9 +1,15 @@
 # DP Launcher changelog
 
+## 0.1.5-dev.121 (versionCode 121)
+
+- Device QA records the actual emulator personal LauncherApps catalog: package/activity counts, direct platform query, first/repeat ProfileCatalog scan and process PSS.
+- Parser/report keep real emulator catalog evidence separate from synthetic folder scale. No host-dependent performance thresholds or physical-device SLA; CI pending. Not published.
+
 ## 0.1.5-dev.120 (versionCode 120)
 
-- Exercise synthetic folder grids at 50/200/500/2000 entries; verify real-item reachability, bounded attached views, open/scroll request timings, PSS and per-size Window FrameMetrics. Not an installed-APK catalog or physical-device SLA. CI pending. Not published.
-
+- Synthetic folder grids at 50/200/500/2000 passed Device QA on API 26/35; last real item is bound and attached views remain bounded.
+- Actual measurements and limitations: docs/benchmarks/DEV120_EMULATOR.md. PSS is process-wide/cumulative; synchronous request timings are not presentation latency.
+- Android CI and Device QA passed. Physical catalogs, OEM/HyperOS and battery acceptance remain open.
 ## 0.1.5-dev.82 (versionCode 82)
 
 - Sort only new catalog entries during incremental reconciliation; skip slot allocation indexes for removal/rename-only scans. Reuse unchanged removal history and usage/preference snapshots. Separate reconciliation timing and no-op diagnostics, bilingual UI and synthetic scale regressions. Not published.

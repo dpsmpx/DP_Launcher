@@ -668,5 +668,15 @@
     "ru": [
       "Проверка синтетических сеток папок на 50/200/500/2000 элементов: ограничение View, последняя ячейка, время запросов, PSS и покадровая диагностика."
     ]
+  },
+  {
+    "code": 121,
+    "version": "0.1.5-dev.121",
+    "en": [
+      "Measure the actual personal LauncherApps catalog on disposable emulators, separating platform enumeration from first and repeated ProfileCatalog scans."
+    ],
+    "ru": [
+      "Измерение фактического личного каталога LauncherApps на эмуляторах с разделением системного перечисления и первого/повторного сканирования ProfileCatalog."
+    ]
   }
 ]

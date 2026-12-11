@@ -90,6 +90,16 @@ def catalog_scale_records(text):
              int(pss), bound == "true")
             for size, items, adapter, attached, opened, scrolled, pss, bound in pattern.findall(text)]
 
+def catalog_real_records(text):
+    pattern = re.compile(
+        r"personal_packages=(\d+) launchable_activities=(\d+) direct_query_us=(\d+) "
+        r"first_scan_us=(\d+) repeat_scan_us=(\d+) process_pss_kib=(\d+) "
+        r"personal_state=(READY|EMPTY) authoritative=(true|false)(?:\s|$)"
+    )
+    return [(int(packages), int(activities), int(direct), int(first), int(repeat),
+             int(pss), state, authoritative == "true")
+            for packages, activities, direct, first, repeat, pss, state, authoritative in pattern.findall(text)]
+
 
 def window_intervals(text):
     pattern = re.compile(r"DP_WINDOW_INTERVAL scenario=(\w+) elapsed_ns=(\d+)(?:\s|$)")
@@ -300,9 +310,25 @@ def summarize(directory):
             if not valid:
                 result.append(f"- Synthetic folder grid {size}: invalid/incomplete record.")
             else:
-                result.append(f"- Synthetic folder grid {size}: {attached}/{items} real items attached; "
+                result.append(f"- Synthetic folder grid {size}: {attached} attached views for {items} real items; "
                               f"open request {opened/1000:.2f} ms, scroll request {scrolled/1000:.2f} ms, "
                               f"process PSS {scale_pss} KiB. Timings are synchronous requests, not presentation latency.")
+        real_records = catalog_real_records(scale_file.read_text())
+        if len(real_records) != 1:
+            result.append(f"- Real LauncherApps personal catalog: missing/ambiguous record ({len(real_records)}).")
+        else:
+            packages, activities, direct, first, repeat, real_pss, state, authoritative = real_records[0]
+            valid = activities >= packages and real_pss > 0 and state in ("READY", "EMPTY")
+            if not valid:
+                result.append("- Real LauncherApps personal catalog: invalid/incomplete record.")
+            else:
+                result.append(f"- Real LauncherApps personal catalog: {packages} packages / {activities} launchable activities; "
+                              f"direct query {direct/1000:.2f} ms, ProfileCatalog first scan {first/1000:.2f} ms, "
+                              f"repeat scan {repeat/1000:.2f} ms; process PSS {real_pss} KiB, state {state}, "
+                              f"authoritative scope {str(authoritative).lower()}.")
+                result.append("- Counts describe apps visible to the disposable emulator's personal profile, not a physical/OEM catalog acceptance.")
+        if scale_records:
+            result.append("- Synthetic fixture PSS snapshots are process-wide: all four folders (2,750 WEB entries) coexist, so per-size values are cumulative, not isolated memory measurements.")
     result.append("- gfxinfo retained rows: " + ", ".join(f"{key}={value}" for key,value in frame_counts.items()) + ".")
     for scenario,received,dropped,invalid,overflow,first,drained,samples in window_frames:
         result.append(f"- Window FrameMetrics {scenario}: received={received}, dropped={dropped}, invalid={invalid}, overflow={overflow}, first_draw={first}, drained={drained}.")
