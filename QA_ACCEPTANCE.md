@@ -188,3 +188,6 @@ Dev.108 Android CI 48742312216 / Device QA 48742312138 SUCCESS. New renderer tes
 ## dev.110 — measured emulator baseline
 Dev.109 code 7f85564: CI 48747281133 SUCCESS, QA 48747281135 API35 FAIL (post-QS/wake Back probe not destroyed); API26 SUCCESS. Docs-only descendant 5ede673 reran CI 48751196455 and QA 48751196432 SUCCESS on both APIs. Failure not reproduced; root cause remains unconfirmed. Keep destruction assertion and add focus/IME/geometry precondition, accepted BACK and diagnostics of touch ownership, generation and probe state.
 See docs/benchmarks/DEV109_EMULATOR.md for actual log evidence. New benchmark fields and lifecycle tests pending CI. No physical SLA or power claim.
+
+## dev.111 — cold metadata phases
+Dev.110 CI and both device APIs success. New tests: digest all byte values, locale/canonical group reuse and fallback, extraction flag on repair/reopen, parser rejects incomplete diagnostics. See docs/benchmarks/DEV110_EMULATOR.md for measured previous version. New CI pending.

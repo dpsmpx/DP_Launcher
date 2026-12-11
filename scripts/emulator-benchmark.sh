@@ -38,7 +38,7 @@ for i in 1 2 3 4 5; do
         done
     fi
     if [[ "$pid" =~ ^[0-9]+$ && "$ready" =~ ^[0-9]+$ ]]; then
-        phase="$(adb logcat -d --pid="$pid" -s DPLauncherPerf:I '*:S' | grep -E 'startup_storage_ms=|catalog_pack_ms=' | tail -n 2 || true)"
+        phase="$(adb logcat -d --pid="$pid" -s DPLauncherPerf:I '*:S' | grep -E 'startup_storage_ms=|catalog_pack_ms=|category_lookup_ms=' | tail -n 3 || true)"
         if [[ -n "$phase" ]]; then printf '%s\n' "$phase" >> "$out/startup-phases.txt"; fi
     fi
     printf '%s,%s,%s,%s,%s,%s\n' "$i" "$ms" "$ready" "$wait_ms" "$this_ms" "$status" >> "$out/launch.csv"

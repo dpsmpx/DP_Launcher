@@ -82,6 +82,16 @@ def catalog_phases(text):
     return [tuple(map(int, match.groups())) for match in pattern.finditer(text)]
 
 
+def category_phases(text):
+    pattern = re.compile(
+        r"category_lookup_ms=(\d+) category_packages=(\d+) category_batch_queries=(\d+) "
+        r"category_single_queries=(\d+) category_available=(true|false) category_open_ms=(\d+) "
+        r"category_sql_ms=(\d+) category_projection_ms=(\d+) category_extracted=(true|false)(?:\s|$)"
+    )
+    return [(int(a), int(b), int(c), int(d), e == "true", int(f), int(g), int(h), i == "true")
+            for a,b,c,d,e,f,g,h,i in pattern.findall(text)]
+
+
 def rows(directory, filename):
     with (directory / filename).open(newline="") as stream:
         return list(csv.DictReader(stream))
@@ -157,6 +167,7 @@ def summarize(directory):
     phase_text = phases_file.read_text() if phases_file.exists() else ""
     phases = startup_phases(phase_text)
     catalog = catalog_phases(phase_text)
+    categories = category_phases(phase_text)
     result = [
         stats("Emulator cold activity launch (am start -W TotalTime)", cold_ms),
         stats(f"Activity creation to ready pre-draw ({len(ready)}/{len(cold)})", ready),
@@ -190,6 +201,15 @@ def summarize(directory):
                   "Usage statistics", "Catalog UI queue")
         for index, label in enumerate(labels):
             result.append(stats(label, [row[index] for row in catalog]))
+    if categories:
+        available = [row for row in categories if row[4]]
+        result.append(f"- Category database available: {len(available)}/{len(categories)} startup samples.")
+        for extracted, label in ((True, "extracted/repaired"), (False, "already extracted")):
+            group = [row for row in available if row[8] == extracted]
+            if group:
+                for index, field in ((5, "open/validate"), (6, "batch lookup"), (7, "metadata projection")):
+                    result.append(stats(f"Category {label} {field}", [row[index] for row in group]))
+        result.append(stats("Metadata projection (including fallback)", [row[7] for row in categories]))
     result.append("Foreground return does not prove Activity reuse. Pre-draw is not frame presentation; "
                   "gfxinfo samples are retained frame history, not every produced frame. "
                   "Five launch samples give descriptive diagnostics, not a reliable population p95. "

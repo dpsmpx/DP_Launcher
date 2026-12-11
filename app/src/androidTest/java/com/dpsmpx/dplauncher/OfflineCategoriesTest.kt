@@ -29,6 +29,31 @@ class OfflineCategoriesTest {
         assertEquals(modified,file.lastModified())
         assertTrue(context.assets.open("category_sources.txt").bufferedReader().use{it.readText()}.contains("F-Droid"))
     }
+    @Test fun digestEncodingMatchesReferenceForEveryByte(){
+        val bytes=ByteArray(256){it.toByte()}
+        val expected=bytes.joinToString(""){"%02x".format(java.util.Locale.ROOT,it.toInt() and 255)}
+        assertEquals(expected,OfflineCategories.digestHex(bytes))
+        assertEquals("",OfflineCategories.digestHex(byteArrayOf()))
+    }
+    @Test fun localizedGroupsReuseResourcesAndPreserveFallback(){
+        var reads=0
+        val labels=CatalogCategoryLabels(true){reads++;it.toString()}
+        val music=OfflineCategory("music_audio","Music","Музыка")
+        val photo=OfflineCategory("photography","Photo","Фото")
+        val game=OfflineCategory("games","Games","Игры")
+        assertEquals("media" to R.string.media.toString(),labels.group(music,-1))
+        assertSame(labels.group(music,-1),labels.group(photo,-1))
+        assertSame(labels.group(photo,-1),labels.group(null,android.content.pm.ApplicationInfo.CATEGORY_AUDIO))
+        assertEquals(1,reads)
+        assertEquals("games" to R.string.games.toString(),labels.group(game,-1))
+        assertSame(labels.group(game,-1),labels.group(null,android.content.pm.ApplicationInfo.CATEGORY_GAME))
+        assertEquals(2,reads)
+        val custom=OfflineCategory("tools","Tools","Инструменты")
+        assertEquals("tools" to "Инструменты",labels.group(custom,android.content.pm.ApplicationInfo.CATEGORY_GAME))
+        assertEquals("tools" to "Tools",CatalogCategoryLabels(false){error("not needed")}.group(custom,-1))
+        assertNull(labels.group(null,-1))
+        assertEquals(2,reads)
+    }
     @Test fun lookupCacheBoundsMissesAndDoesNotCacheFailures(){
         val cache=OfflineCategoryCache(2)
         val category=OfflineCategory("tools","Tools","Инструменты")
@@ -137,10 +162,10 @@ class OfflineCategoriesTest {
             val unrelated=java.io.File(directory,"unrelated.sqlite").apply{writeText("keep")}
             var opens=0
             fun open()=OfflineCategories.openExtracted(directory,digest,bytes.size.toLong()){opens++;bytes.inputStream()}
-            open().use{assertEquals("tools",it.find("org.fdroid.fdroid")?.key)}
+            open().use{assertTrue(it.extracted);assertEquals("tools",it.find("org.fdroid.fdroid")?.key)}
             assertArrayEquals(bytes,target.readBytes())
             assertEquals(1,opens)
-            open().use{assertEquals("tools",it.find("org.fdroid.fdroid")?.key)}
+            open().use{assertFalse(it.extracted);assertEquals("tools",it.find("org.fdroid.fdroid")?.key)}
             assertEquals(1,opens)
             val other="b".repeat(64)
             assertTrue(runCatching{OfflineCategories.openExtracted(directory,other,bytes.size.toLong()){bytes.inputStream()}}.isFailure)

@@ -73,6 +73,14 @@ FrameCompleted,Flags,IntendedVsync,
             (directory / "memory-background30.txt").unlink()
             self.assertIn("unavailable", benchmark.lifecycle_memory(directory)[1])
 
+    def test_category_phase_parser_separates_extraction_and_fallback(self):
+        prefix = "category_lookup_ms=70 category_packages=50 category_batch_queries=1 category_single_queries=0 "
+        text = (prefix + "category_available=true category_open_ms=60 category_sql_ms=10 category_projection_ms=12 category_extracted=true\n"
+                + prefix + "category_available=false category_open_ms=70 category_sql_ms=0 category_projection_ms=4 category_extracted=false\n"
+                + prefix + "category_available=true\n")
+        self.assertEqual([(70,50,1,0,True,60,10,12,True),(70,50,1,0,False,70,0,4,False)],
+                         benchmark.category_phases(text))
+
     def test_summary_excludes_missing_and_restarted_returns(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)

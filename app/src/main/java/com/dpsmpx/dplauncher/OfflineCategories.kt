@@ -57,9 +57,11 @@ internal class OfflineCategoryCache(private val capacity:Int=2048){
     @Synchronized fun size()=values.size
 }
 
-internal class OfflineCategories private constructor(private val db:SQLiteDatabase?,private val cache:OfflineCategoryCache?):Closeable {
+internal class OfflineCategories private constructor(private val db:SQLiteDatabase?,private val cache:OfflineCategoryCache?,
+    internal val extracted:Boolean=false):Closeable {
     private var loggedFailure=false
-    data class LookupStats(val packages:Int,val batchQueries:Int,val singleQueries:Int,val available:Boolean)
+    data class LookupStats(val packages:Int,val batchQueries:Int,val singleQueries:Int,val available:Boolean,
+        val openMs:Long=0,val queryMs:Long=0,val projectionMs:Long=0,val extracted:Boolean=false)
     data class BatchResult(val matches:Map<String,OfflineCategory>,val stats:LookupStats)
     private fun logFailure(e:Exception){
         if(!loggedFailure){
@@ -83,8 +85,9 @@ internal class OfflineCategories private constructor(private val db:SQLiteDataba
         val matches=LinkedHashMap<String,OfflineCategory>()
         var batches=0
         var singles=0
-        for(keys in names.chunked(128)){
+        for(start in names.indices step 128){
             if(Thread.currentThread().isInterrupted)throw InterruptedException()
+            val keys=names.subList(start,minOf(start+128,names.size))
             try{
                 matches.putAll(requireNotNull(cache).findBatch(keys){pending->
                     batches++
@@ -133,6 +136,13 @@ internal class OfflineCategories private constructor(private val db:SQLiteDataba
             val bytes=json.getLong("bytes")
             require(shaPattern.matches(digest)&&bytes>0)
             return Manifest(digest,bytes)
+        }
+        internal fun digestHex(bytes:ByteArray):String{
+            val digits="0123456789abcdef"
+            return String(CharArray(bytes.size*2){index->
+                val value=bytes[index/2].toInt() and 255
+                digits[if(index%2==0)value ushr 4 else value and 15]
+            })
         }
         private fun query(db:SQLiteDatabase,packageName:String):OfflineCategory? =
             db.rawQuery("SELECT c.folder_key,c.label_en,c.label_ru FROM apps a JOIN categories c USING(category_id) WHERE a.package_name=? AND c.key<>'unknown'",arrayOf(packageName)).use{
@@ -194,7 +204,7 @@ internal class OfflineCategories private constructor(private val db:SQLiteDataba
                             output.fd.sync()
                         }
                     }
-                    val actual=md.digest().joinToString(""){ "%02x".format(java.util.Locale.ROOT,it.toInt() and 255) }
+                    val actual=digestHex(md.digest())
                     check(written==size&&actual==digest)
                     validated(tmp).close()
                     check(tmp.renameTo(target))
@@ -204,8 +214,8 @@ internal class OfflineCategories private constructor(private val db:SQLiteDataba
             }
             val database=requireNotNull(opened)
             val cache=cacheFor(target,replaced)
-            directory.listFiles()?.filter{it!=target&&filename.matches(it.name)&&it.isFile}?.forEach{it.delete()}
-            OfflineCategories(database,cache)
+            directory.listFiles()?.forEach{if(it!=target&&filename.matches(it.name)&&it.isFile)it.delete()}
+            OfflineCategories(database,cache,replaced)
         }
         fun open(context:Context):OfflineCategories = try{
             val assets=context.assets

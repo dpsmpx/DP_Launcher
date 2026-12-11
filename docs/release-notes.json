@@ -568,5 +568,15 @@
     "ru": [
       "Расширены диагностика запуска и памяти в эмуляторе, нагрузочные тесты восстановления каталога и проверки навигации после пробуждения."
     ]
+  },
+  {
+    "code": 111,
+    "version": "0.1.5-dev.111",
+    "en": [
+      "Reuse localized catalog groups, reduce category extraction and batch allocation overhead, and record separate database open, query and projection timings."
+    ],
+    "ru": [
+      "Переиспользуются локализованные категории, сокращены аллокации при извлечении и пакетном чтении базы, отдельно измеряются открытие, SQL и формирование метаданных."
+    ]
   }
 ]

@@ -205,3 +205,8 @@ Automated emulator tests are not physical HyperOS acceptance. See [physical QA](
 
 - Extend emulator lifecycle memory and launch timing diagnostics, catalog recovery stress tests and post-wake navigation assertions.
 - Test and diagnostic changes only; no application behavior change. Not published.
+
+## 0.1.5-dev.111 — unreleased development
+
+- Reuse localized catalog groups, reduce category extraction and batch allocation overhead, and record separate database open, query and projection timings.
+- Preserve SHA-256, fsync, atomic repair and profile permission checks. Not published.

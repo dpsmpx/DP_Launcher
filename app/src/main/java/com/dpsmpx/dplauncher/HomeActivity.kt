@@ -577,15 +577,7 @@ class HomeActivity : Activity() {
         iconCache.evictAll();pinnedIconCache.evictAll();releaseSearchIndex();releaseWorkspaceProjections();OfflineCategories.clearCache()
     }
     override fun onDestroy(){ widgetScrollGrid?.releasePool();cancelContactSearch();videoConversion?.close();videoConversion=null; if(profileReceiverRegistered)unregisterReceiver(profileReceiver); NotificationBadges.unobserve(badgeObserver); if(Build.VERSION.SDK_INT>=33)platformBack?.let{onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it)}; handler.removeCallbacksAndMessages(null); if(callbackRegistered){launcher.unregisterCallback(callback);prefs.unregisterOnSharedPreferenceChangeListener(backupSettingsListener)}; worker.shutdownNow(); contactWorker.shutdownNow(); documentWorker.shutdownNow();updateWorker.shutdownNow(); super.onDestroy() }
-    private fun androidCategory(info:LauncherActivityInfo):String?=when(info.applicationInfo.category){
-        ApplicationInfo.CATEGORY_GAME -> getString(R.string.games)
-        ApplicationInfo.CATEGORY_AUDIO,ApplicationInfo.CATEGORY_VIDEO,ApplicationInfo.CATEGORY_IMAGE -> getString(R.string.media)
-        ApplicationInfo.CATEGORY_SOCIAL -> getString(R.string.social)
-        ApplicationInfo.CATEGORY_PRODUCTIVITY -> getString(R.string.productivity)
-        ApplicationInfo.CATEGORY_MAPS -> getString(R.string.maps)
-        ApplicationInfo.CATEGORY_NEWS -> getString(R.string.news)
-        else -> null
-    }
+
     private var refreshing=false
     private var pending=false
     private var lastCatalogScan=0L
@@ -625,36 +617,23 @@ class HomeActivity : Activity() {
                 val lookup=if(scan.apps.isEmpty())OfflineCategories.BatchResult(emptyMap(),
                     OfflineCategories.LookupStats(0,0,0,false))
                 else OfflineCategories.open(this).use{categories->
-                    categories.findAll(scan.apps.values.mapTo(linkedSetOf()){it.first().componentName.packageName})
+                    val openedAt=SystemClock.elapsedRealtime()
+                    val batch=categories.findAll(scan.apps.values.asSequence().map{it.first().componentName.packageName}.asIterable())
+                    batch.copy(stats=batch.stats.copy(openMs=openedAt-lookupStart,
+                        queryMs=SystemClock.elapsedRealtime()-openedAt,extracted=categories.extracted))
                 }
-                val lookupMs=SystemClock.elapsedRealtime()-lookupStart
-                val russian=resources.configuration.locales[0].language=="ru"
+                val projectionStart=SystemClock.elapsedRealtime()
+                val lookupMs=projectionStart-lookupStart
+                val labels=CatalogCategoryLabels(resources.configuration.locales[0].language=="ru",::getString)
                 val metadata=scan.apps.map{(id,a)->
-                        val info=a.first()
-                        val label=runCatching{info.label.toString()}.getOrDefault(info.componentName.packageName)
-                        val found=lookup.matches[info.componentName.packageName]
-                        val group=when(found?.key){
-                            "games"->"games" to getString(R.string.games)
-                            "music_audio","video_players","photography"->"media" to getString(R.string.media)
-                            "social","communication"->"social" to getString(R.string.social)
-                            "maps_navigation","travel_local"->"maps" to getString(R.string.maps)
-                            "news_magazines"->"news" to getString(R.string.news)
-                            "productivity"->"productivity" to getString(R.string.productivity)
-                            null->null
-                            else->found?.let{it.key to if(russian)it.ru else it.en}
-                        }
-                        val fallbackKey=if(group==null)when(info.applicationInfo.category){
-                            ApplicationInfo.CATEGORY_GAME->"games"
-                            ApplicationInfo.CATEGORY_AUDIO,ApplicationInfo.CATEGORY_VIDEO,ApplicationInfo.CATEGORY_IMAGE->"media"
-                            ApplicationInfo.CATEGORY_SOCIAL->"social"
-                            ApplicationInfo.CATEGORY_PRODUCTIVITY->"productivity"
-                            ApplicationInfo.CATEGORY_MAPS->"maps"
-                            ApplicationInfo.CATEGORY_NEWS->"news"
-                            else->null
-                        }else null
-                        CatalogItem(id,label,group?.second?:androidCategory(info),group?.first?:fallbackKey)
+                    check(!Thread.currentThread().isInterrupted)
+                    val info=a.first()
+                    val pkg=info.componentName.packageName
+                    val label=runCatching{info.label.toString()}.getOrDefault(pkg)
+                    val group=labels.group(lookup.matches[pkg],info.applicationInfo.category)
+                    CatalogItem(id,label,group?.second,group?.first)
                 }
-                Triple(scan,metadata,lookup.stats to lookupMs)
+                Triple(scan,metadata,lookup.stats.copy(projectionMs=SystemClock.elapsedRealtime()-projectionStart) to lookupMs)
             }
             val metadataEnd=SystemClock.elapsedRealtime()
             val usage=if(allowUsage)runCatching{systemUsage.read(loaded.getOrNull()?.first?.apps?.keys?.filter{!ProfileIdentity.secondary(it)}?.toSet() ?: emptySet())}.getOrDefault(emptyMap())else emptyMap()
@@ -676,7 +655,7 @@ class HomeActivity : Activity() {
                     }
                     lastCategoryLookup=lookup.first
                     categoryLookupSamples.add(lookup.second)
-                    if(!ready)android.util.Log.i("DPLauncherPerf","category_lookup_ms=${lookup.second} category_packages=${lookup.first.packages} category_batch_queries=${lookup.first.batchQueries} category_single_queries=${lookup.first.singleQueries} category_available=${lookup.first.available}")
+                    if(!ready)android.util.Log.i("DPLauncherPerf","category_lookup_ms=${lookup.second} category_packages=${lookup.first.packages} category_batch_queries=${lookup.first.batchQueries} category_single_queries=${lookup.first.singleQueries} category_available=${lookup.first.available} category_open_ms=${lookup.first.openMs} category_sql_ms=${lookup.first.queryMs} category_projection_ms=${lookup.first.projectionMs} category_extracted=${lookup.first.extracted}")
                     if(reloadPack){iconPack=nextPack;loadedIconPackId=packId}
                     val resetAllIcons=reloadPack||overrides!=individualIcons||changes.full
                     if(resetAllIcons)iconCache.evictAll()
