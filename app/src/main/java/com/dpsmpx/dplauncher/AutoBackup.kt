@@ -28,7 +28,7 @@ object AutoBackup {
     // asynchronous jobFinished callback is processed by the system.
     private var changeFinishing=false
     internal fun pendingChange(p:android.content.SharedPreferences):String?=
-        p.all[CHANGE_TOKEN] as? String
+        runCatching{p.getString(CHANGE_TOKEN,null)}.getOrNull()
     internal fun recordChange(p:android.content.SharedPreferences):String=synchronized(scheduleLock){
         val token=UUID.randomUUID().toString()
         check(p.edit().putString(CHANGE_TOKEN,token).commit()){"Change marker not durable"}

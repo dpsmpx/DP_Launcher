@@ -175,3 +175,6 @@ Dev.104 Android CI SUCCESS, Device QA initially running. Tests cover large sidew
 
 ## dev.106 — desktop allocation reductions
 Dev.105 Android CI 48724592660 / Device QA 48724592668 SUCCESS. New regressions: dock parity on 500 entries, capacity/duplicates/archive, badge label reuse, widget records cache/external edits/corrupt and legacy values, folder highlight drawable reuse and recovery. No physical RAM or frame measurements. New CI pending.
+
+## dev.107 — background sampling and early gates
+Dev.106 Android CI 48727056241 / Device QA 48727056258 SUCCESS. New tests: public sample TTL, failed read retry/clear/clock reversal, source group partition, immediate clock/battery consent removal, typed dirty token. Existing navigation, backup and wallpaper integration checks retained. Physical battery measurements pending.

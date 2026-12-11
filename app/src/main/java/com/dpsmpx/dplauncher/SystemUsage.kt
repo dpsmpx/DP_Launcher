@@ -18,7 +18,7 @@ class SystemUsage(private val context:Context) {
     }.getOrDefault(false)
     // Only on a worker; no continuous polling, no external transmission.
     fun read(ids:Set<String>,days:Int=30):Map<String,LaunchStat>{
-        if(!allowed())return emptyMap()
+        if(ids.isEmpty()||Thread.currentThread().isInterrupted||!allowed())return emptyMap()
         val end=System.currentTimeMillis()
         val service=context.getSystemService(UsageStatsManager::class.java)
         val events=service.queryEvents(end-days.coerceIn(1,90)*UnusedPolicy.DAY_MS,end) ?: return emptyMap()
@@ -26,6 +26,7 @@ class SystemUsage(private val context:Context) {
         val event=UsageEvents.Event()
         var lastPackage:String?=null
         while(events.hasNextEvent()){
+            if(Thread.currentThread().isInterrupted)return emptyMap()
             if(!events.getNextEvent(event))break
             if(event.eventType!=UsageEvents.Event.MOVE_TO_FOREGROUND)continue // same event code on Android 8+
             val id="app:"+event.packageName
@@ -36,6 +37,6 @@ class SystemUsage(private val context:Context) {
             }
             lastPackage=event.packageName
         }
-        return result
+        return if(Thread.currentThread().isInterrupted||!allowed())emptyMap() else result
     }
 }

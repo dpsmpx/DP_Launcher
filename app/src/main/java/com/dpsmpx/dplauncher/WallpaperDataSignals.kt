@@ -9,6 +9,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import com.dpsmpx.dplauncher.core.SceneValueSource
+import com.dpsmpx.dplauncher.core.WallpaperDataPolicy
 
 /** Register only while a visible scene consumes opted-in data. */
 internal class WallpaperDataSignals(private val context:Context,private val changed:()->Unit){
@@ -19,12 +20,12 @@ internal class WallpaperDataSignals(private val context:Context,private val chan
     private val notification:()->Unit={main.removeCallbacks(dispatch);main.post(dispatch)}
     private val receiver=object:BroadcastReceiver(){override fun onReceive(context:Context,intent:Intent){notification()}}
     fun select(sources:Set<SceneValueSource>,privateHome:Boolean,visible:Boolean){
-        val prefs=DpWallpaperSettings.prefs(context)
         var next=0
-        if(visible){
-            if(prefs.getBoolean(WallpaperLiveData.CLOCK,false)&&sources.any{it==SceneValueSource.TIME||it==SceneValueSource.TIME_SECONDS||it==SceneValueSource.DATE||it==SceneValueSource.NEXT_ALARM})next=next or 1
-            if(prefs.getBoolean(WallpaperLiveData.BATTERY,false)&&sources.any{it==SceneValueSource.BATTERY||it==SceneValueSource.CHARGING})next=next or 2
-            if(privateHome&&prefs.getBoolean(WallpaperNotificationData.KEY,false)&&sources.any{it==SceneValueSource.NOTIFICATIONS||it==SceneValueSource.NOTIFICATION_COUNT})next=next or 4
+        if(visible&&sources.isNotEmpty()){
+            val prefs=DpWallpaperSettings.prefs(context)
+            if(WallpaperDataPolicy.clock(sources)&&prefs.getBoolean(WallpaperLiveData.CLOCK,false))next=next or 1
+            if(WallpaperDataPolicy.battery(sources)&&prefs.getBoolean(WallpaperLiveData.BATTERY,false))next=next or 2
+            if(privateHome&&WallpaperDataPolicy.notifications(sources)&&prefs.getBoolean(WallpaperNotificationData.KEY,false))next=next or 4
         }
         if(next==key)return
         stop();key=next

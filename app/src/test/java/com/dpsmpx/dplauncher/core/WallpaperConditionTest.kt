@@ -21,6 +21,33 @@ class WallpaperConditionTest{
             assertTrue(bad,runCatching{WallpaperDsl.parse(header+bad)}.isFailure)
         assertTrue(runCatching{WallpaperDsl.parse(header+"when day particles 32 .5 .5 .01 #ffffff .1 .1 4\n".repeat(2)+"when night circle .5 .5 .1 #ffffff")}.isFailure)
     }
+    @Test fun publicSamplesReuseSuccessfulReadsAndRetryFailures(){
+        val sample=WallpaperPublicSample<String>(15_000)
+        var reads=0
+        fun get(now:Long)=sample.get(now){"sample "+(++reads)}
+        assertEquals("sample 1",get(100))
+        assertEquals("sample 1",get(15_099))
+        assertEquals("sample 2",get(15_100))
+        assertEquals("sample 3",get(99)) // monotonic clock reset
+        sample.clear()
+        assertEquals("sample 4",get(100))
+        sample.clear()
+        assertNull(sample.get(101){reads++;null})
+        assertEquals("sample 6",get(102))
+        assertEquals(6,reads)
+        assertTrue(runCatching{WallpaperPublicSample<String>(0)}.isFailure)
+    }
+    @Test fun publicSourceGroupsAreIndependent(){
+        for(source in SceneValueSource.entries){
+            val set=setOf(source)
+            assertEquals(source in listOf(SceneValueSource.TIME,SceneValueSource.TIME_SECONDS,SceneValueSource.DATE,SceneValueSource.NEXT_ALARM),WallpaperDataPolicy.clock(set))
+            assertEquals(source in listOf(SceneValueSource.BATTERY,SceneValueSource.CHARGING),WallpaperDataPolicy.battery(set))
+            assertEquals(source in listOf(SceneValueSource.NOTIFICATIONS,SceneValueSource.NOTIFICATION_COUNT),WallpaperDataPolicy.notifications(set))
+        }
+        assertFalse(WallpaperDataPolicy.clock(emptySet()))
+        assertFalse(WallpaperDataPolicy.battery(emptySet()))
+        assertFalse(WallpaperDataPolicy.notifications(emptySet()))
+    }
     @Test fun refreshCadence(){
         assertEquals(59_000L,WallpaperDataPolicy.refreshDelay(setOf(SceneValueSource.TIME),false,false,1000L))
         assertEquals(1000L,WallpaperDataPolicy.refreshDelay(setOf(SceneValueSource.TIME_SECONDS),false,false,1000L))

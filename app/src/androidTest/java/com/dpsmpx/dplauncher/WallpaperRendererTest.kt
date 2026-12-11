@@ -332,6 +332,42 @@ class WallpaperRendererTest{
             assertEquals(0,renderer.cachedTextLayouts())
         }finally{java.util.Locale.setDefault(old);bitmap.recycle()}
     }
+    @Test fun liveDataConsentChangesInvalidateCachedValuesImmediately(){
+        val inst=InstrumentationRegistry.getInstrumentation()
+        val ctx=inst.targetContext
+        val prefs=DpWallpaperSettings.prefs(ctx)
+        inst.runOnMainSync{
+            val keys=listOf(WallpaperLiveData.CLOCK,WallpaperLiveData.BATTERY)
+            val old=prefs.all.filterKeys{it in keys}
+            try{
+                val live=WallpaperLiveData(ctx)
+                val sources=setOf(SceneValueSource.TIME_SECONDS,SceneValueSource.NEXT_ALARM,SceneValueSource.BATTERY)
+                prefs.edit().putBoolean(WallpaperLiveData.CLOCK,true).putBoolean(WallpaperLiveData.BATTERY,true).commit()
+                assertTrue(live.enabled(sources,false))
+                val first=live.read(sources,false)
+                assertTrue(SceneValueSource.TIME_SECONDS in first.values)
+                assertTrue(SceneValueSource.NEXT_ALARM in first.values)
+                prefs.edit().putBoolean(WallpaperLiveData.CLOCK,false).putBoolean(WallpaperLiveData.BATTERY,false).commit()
+                assertFalse(live.enabled(sources,false))
+                assertTrue(live.read(sources,false).values.isEmpty())
+                assertTrue(live.read(sources,false).conditions.isEmpty())
+                prefs.edit().putBoolean(WallpaperLiveData.CLOCK,true).commit()
+                val restored=live.read(sources,false)
+                assertTrue(SceneValueSource.TIME_SECONDS in restored.values)
+                assertFalse(SceneValueSource.BATTERY in restored.values)
+                assertTrue(live.read(emptySet(),false).values.isEmpty())
+                live.clear()
+                assertTrue(SceneValueSource.TIME_SECONDS in live.read(sources,false).values)
+            }finally{
+                val editor=prefs.edit()
+                for(key in keys){
+                    val value=old[key]
+                    if(value is Boolean)editor.putBoolean(key,value) else editor.remove(key)
+                }
+                editor.commit()
+            }
+        }
+    }
     @Test fun portableWallpaperSettingsAndBounds(){
         val context=InstrumentationRegistry.getInstrumentation().targetContext
         val documents=BackupDocuments(context,WorkspaceStore(context))

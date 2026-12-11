@@ -14,6 +14,20 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class AndroidBackupIntegrationTest{
+    @Test fun dirtyMarkerReadsOnlyValidStringValues(){
+        val ctx=InstrumentationRegistry.getInstrumentation().targetContext
+        val name="backup-marker-"+java.util.UUID.randomUUID()
+        val p=ctx.getSharedPreferences(name,android.content.Context.MODE_PRIVATE)
+        try{
+            assertNull(AutoBackup.pendingChange(p))
+            assertTrue(p.edit().putInt("pendingChangeToken",7).commit())
+            assertNull(AutoBackup.pendingChange(p))
+            val marker=AutoBackup.recordChange(p)
+            assertEquals(marker,AutoBackup.pendingChange(p))
+            assertTrue(p.edit().remove("pendingChangeToken").commit())
+            assertNull(AutoBackup.pendingChange(p))
+        }finally{ctx.deleteSharedPreferences(name)}
+    }
     @Test fun periodicScheduleIsIdempotentAndChangesOnlyWhenRequired(){
         org.junit.Assume.assumeTrue(InstrumentationRegistry.getArguments().getString("dpDisposable")=="true")
         assertTrue(android.os.Build.HARDWARE in listOf("ranchu","goldfish")||

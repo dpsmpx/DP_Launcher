@@ -185,3 +185,8 @@ Automated emulator tests are not physical HyperOS acceptance. See [physical QA](
 
 - Reduce repeated dock ranking, badge and folder drawing allocations, reuse validated widget record snapshots and avoid repeated provider label normalization.
 - Preserve widget ownership/identity validation and live preference changes. Not published.
+
+## 0.1.5-dev.107 — unreleased development
+
+- Reuse short-lived public battery/alarm samples with event invalidation, apply data consent immediately, and skip unnecessary usage, navigation and backup preference work.
+- Public samples expire after 15 seconds and invalidate on signals/lifecycle; private permission checks are not cached. Not published.

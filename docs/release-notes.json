@@ -528,5 +528,15 @@
     "ru": [
       "Снижены повторные вычисления дока и аллокации значков; переиспользуются проверенные записи виджетов и нормализованные названия провайдеров."
     ]
+  },
+  {
+    "code": 107,
+    "version": "0.1.5-dev.107",
+    "en": [
+      "Reuse short-lived public battery/alarm samples with event invalidation, apply data consent immediately, and skip unnecessary usage, navigation and backup preference work."
+    ],
+    "ru": [
+      "Сокращены запросы батареи и будильника с обновлением по событиям, немедленно учитывается отзыв согласия, исключена лишняя работа статистики, навигации и резервного копирования."
+    ]
   }
 ]

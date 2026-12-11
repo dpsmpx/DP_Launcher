@@ -22,6 +22,10 @@ enum class SceneCondition(val source:SceneValueSource){
 }
 data class SceneDataSnapshot(val values:Map<SceneValueSource,List<String>> = emptyMap(),val conditions:Set<SceneCondition> = emptySet())
 object WallpaperDataPolicy{
+    fun clock(s:Set<SceneValueSource>)=SceneValueSource.TIME in s||SceneValueSource.TIME_SECONDS in s||
+        SceneValueSource.DATE in s||SceneValueSource.NEXT_ALARM in s
+    fun battery(s:Set<SceneValueSource>)=SceneValueSource.BATTERY in s||SceneValueSource.CHARGING in s
+    fun notifications(s:Set<SceneValueSource>)=SceneValueSource.NOTIFICATIONS in s||SceneValueSource.NOTIFICATION_COUNT in s
     fun refreshDelay(sources:Set<SceneValueSource>,privateHome:Boolean,powerSave:Boolean,wallClockMs:Long):Long{
         if(powerSave)return 60_000L
         if(SceneValueSource.TIME_SECONDS in sources||
@@ -49,4 +53,18 @@ data class MatrixGrid(val width:Int,val height:Int,val columns:Int,val rows:Int)
             return MatrixGrid(w,h,columns,rows)
         }
     }
+}
+
+// UI-thread cache only for non-private system samples. Broadcasts, lifecycle
+// and consent changes invalidate it; TTL is a fallback if a signal was missed.
+internal class WallpaperPublicSample<T:Any>(private val ttlMs:Long=15_000L){
+    init{require(ttlMs>0)}
+    private var value:T?=null
+    private var sampledAt=0L
+    fun get(now:Long,load:()->T?):T?{
+        val previous=value
+        if(previous!=null&&now>=sampledAt&&now-sampledAt<ttlMs)return previous
+        return load().also{value=it;sampledAt=now}
+    }
+    fun clear(){value=null;sampledAt=0L}
 }

@@ -98,8 +98,8 @@ class NavigationGestureService:AccessibilityService(){
     private fun displayOn()=runCatching{
         displayManager.getDisplay(Display.DEFAULT_DISPLAY)?.state==Display.STATE_ON
     }.getOrDefault(false)
-    private fun shouldObserveScreen()=NavigationScreenPolicy.observe(ownsService(),NavigationPrefs.enabled(this),
-        NavigationPrefs.profile(this).edges().isNotEmpty(),screenAllowed,interactive())
+    private fun shouldObserveScreen()=ownsService()&&screenAllowed&&NavigationPrefs.enabled(this)&&
+        NavigationPrefs.profile(this).edges().isNotEmpty()&&interactive()
     private val screenObserver=object:Runnable{
         override fun run(){
             if(!shouldObserveScreen())return
@@ -338,14 +338,14 @@ class NavigationGestureService:AccessibilityService(){
         if(owner===this){attachedZoneCount=0;zoneBounds=emptyMap()}
         for(view in old)runCatching{wm.removeViewImmediate(view)}
     }
-    private fun screenReady()=NavigationScreenPolicy.ready(screenAllowed,interactive(),unlocked(),displayOn())
+    private fun screenReady()=screenAllowed&&interactive()&&unlocked()&&displayOn()
     private fun screenBounds(view:View):Rect?{
         if(!view.isAttachedToWindow||view.width<=0||view.height<=0)return null
         val xy=IntArray(2);view.getLocationOnScreen(xy)
         return Rect(xy[0],xy[1],xy[0]+view.width,xy[1]+view.height)
     }
-    private fun usable()=NavigationAvailability.canAttach(owner===this&&connected,NavigationPrefs.enabled(this),
-        NavigationPrefs.profile(this).edges().isNotEmpty(),accessibility.isTouchExplorationEnabled,screenReady())
+    private fun usable()=ownsService()&&NavigationPrefs.enabled(this)&&
+        NavigationPrefs.profile(this).edges().isNotEmpty()&&!accessibility.isTouchExplorationEnabled&&screenReady()
     private fun readiness()=NavigationAvailability.resolve(owner===this&&connected,NavigationPrefs.enabled(this),
         NavigationPrefs.profile(this).edges().isNotEmpty(),accessibility.isTouchExplorationEnabled,screenReady(),active)
     private fun tapEnabled()=config.getBoolean("tapThrough",false)&&

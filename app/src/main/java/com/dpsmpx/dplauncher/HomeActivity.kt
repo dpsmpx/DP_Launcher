@@ -1320,7 +1320,7 @@ class HomeActivity : Activity() {
     }
     private fun stats():Map<String,LaunchStat>{
         val local=localStats()
-        if(!prefs.getBoolean("systemUsage",false)||!systemUsage.allowed()){
+        if(usageSnapshot.isEmpty()||!prefs.getBoolean("systemUsage",false)||!systemUsage.allowed()){
             usageMergeCache.clear();return local
         }
         return usageMergeCache.get(local,usageSnapshot)

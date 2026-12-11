@@ -11,6 +11,7 @@ import com.dpsmpx.dplauncher.core.SceneValueSource
 import com.dpsmpx.dplauncher.core.SceneCondition
 import com.dpsmpx.dplauncher.core.SceneDataSnapshot
 import com.dpsmpx.dplauncher.core.WallpaperDataPolicy
+import com.dpsmpx.dplauncher.core.WallpaperPublicSample
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -41,59 +42,83 @@ internal class WallpaperLiveData(private val context:Context){
     private var last=-1000L
     private var sources=emptySet<SceneValueSource>()
     private var privateWas=false
+    private var clockWas=false
+    private var batteryWas=false
     private var cached=SceneDataSnapshot()
     private var notificationSnapshot:WallpaperNotificationData.Snapshot?=null
-    fun clear(){last=-1000L;sources=emptySet();cached=SceneDataSnapshot();privateWas=false;notificationSnapshot=null}
-    fun enabled(s:Set<SceneValueSource>,privateHome:Boolean):Boolean=s.any{source->
-        when(source){
-            SceneValueSource.TIME,SceneValueSource.TIME_SECONDS,SceneValueSource.DATE,SceneValueSource.NEXT_ALARM->prefs.getBoolean(CLOCK,false)
-            SceneValueSource.BATTERY,SceneValueSource.CHARGING->prefs.getBoolean(BATTERY,false)
-            SceneValueSource.NOTIFICATION_COUNT,SceneValueSource.NOTIFICATIONS->privateHome&&prefs.getBoolean(WallpaperNotificationData.KEY,false)
-            SceneValueSource.TEXT->false
+    private data class BatterySample(val percent:Int?,val charging:Boolean?)
+    private data class AlarmSample(val trigger:Long,val label:String)
+    private val batterySample=WallpaperPublicSample<BatterySample>()
+    private val alarmSample=WallpaperPublicSample<AlarmSample>()
+    private val batteryFilter=IntentFilter(Intent.ACTION_BATTERY_CHANGED)
+    fun clear(){
+        last=-1000L;sources=emptySet();cached=SceneDataSnapshot()
+        privateWas=false;clockWas=false;batteryWas=false;notificationSnapshot=null
+        batterySample.clear();alarmSample.clear()
+    }
+    private fun wantsClock(s:Set<SceneValueSource>)=WallpaperDataPolicy.clock(s)&&prefs.getBoolean(CLOCK,false)
+    private fun wantsBattery(s:Set<SceneValueSource>)=WallpaperDataPolicy.battery(s)&&prefs.getBoolean(BATTERY,false)
+    private fun wantsPrivate(s:Set<SceneValueSource>,privateHome:Boolean)=privateHome&&WallpaperDataPolicy.notifications(s)&&prefs.getBoolean(WallpaperNotificationData.KEY,false)
+    fun enabled(s:Set<SceneValueSource>,privateHome:Boolean)=wantsClock(s)||wantsBattery(s)||wantsPrivate(s,privateHome)
+    private fun sampleBattery():BatterySample?{
+        val battery=runCatching{context.registerReceiver(null,batteryFilter)}.getOrNull() ?: return null
+        val level=battery.getIntExtra(BatteryManager.EXTRA_LEVEL,-1);val scale=battery.getIntExtra(BatteryManager.EXTRA_SCALE,-1)
+        val percent=if(level>=0&&scale>0)(100L*level/scale).coerceIn(0,100).toInt() else null
+        val charging=when(battery.getIntExtra(BatteryManager.EXTRA_STATUS,-1)){
+            BatteryManager.BATTERY_STATUS_CHARGING,BatteryManager.BATTERY_STATUS_FULL->true
+            BatteryManager.BATTERY_STATUS_DISCHARGING,BatteryManager.BATTERY_STATUS_NOT_CHARGING->false
+            else->null
         }
+        return BatterySample(percent,charging)
+    }
+    private fun sampleAlarm():AlarmSample?{
+        val result=runCatching{context.getSystemService(android.app.AlarmManager::class.java).nextAlarmClock}
+        if(result.isFailure)return null
+        val alarm=result.getOrNull()
+        if(alarm==null||alarm.triggerTime<=System.currentTimeMillis())return AlarmSample(0L,context.getString(R.string.wallpaper_no_alarm))
+        val whenText=java.time.Instant.ofEpochMilli(alarm.triggerTime).atZone(java.time.ZoneId.systemDefault())
+            .format(DateTimeFormatter.ofPattern("EEE, dd MMM HH:mm",Locale.getDefault()))
+        return AlarmSample(alarm.triggerTime,context.getString(R.string.wallpaper_next_alarm,whenText))
     }
     fun read(s:Set<SceneValueSource>,privateHome:Boolean):SceneDataSnapshot{
         if(s.isEmpty()){if(sources.isNotEmpty())clear();return cached}
         val now=SystemClock.elapsedRealtime()
-        val wantPrivate=privateHome&&prefs.getBoolean(WallpaperNotificationData.KEY,false)&&
-            (SceneValueSource.NOTIFICATIONS in s||SceneValueSource.NOTIFICATION_COUNT in s)
-        val privateAllowed=wantPrivate&&WallpaperDataPolicy.privateAllowed(true,NotificationBadges.allowed(context),privateHome,
-            runCatching{context.getSystemService(KeyguardManager::class.java).isKeyguardLocked}.getOrDefault(true))
+        val clock=wantsClock(s)
+        val battery=wantsBattery(s)
+        if(!clock||SceneValueSource.NEXT_ALARM !in s)alarmSample.clear()
+        if(!battery)batterySample.clear()
+        // Check private permission and keyguard on every read. No TTL for consent.
+        val privateAllowed=wantsPrivate(s,privateHome)&&NotificationBadges.allowed(context)&&
+            !runCatching{context.getSystemService(KeyguardManager::class.java).isKeyguardLocked}.getOrDefault(true)
         val notifications=if(privateAllowed)WallpaperNotificationData.snapshot else null
-        if(s==sources&&privateWas==privateAllowed&&notificationSnapshot===notifications&&now-last<1000)return cached
-        sources=s;privateWas=privateAllowed;last=now;notificationSnapshot=notifications
+        if(s==sources&&clockWas==clock&&batteryWas==battery&&privateWas==privateAllowed&&notificationSnapshot===notifications&&now-last in 0 until 1000)return cached
+        sources=s;clockWas=clock;batteryWas=battery;privateWas=privateAllowed;last=now;notificationSnapshot=notifications
         val next=linkedMapOf<SceneValueSource,List<String>>()
         var hour:Int?=null;var percent:Int?=null;var charging:Boolean?=null
-        if(prefs.getBoolean(CLOCK,false)&&(SceneValueSource.TIME in s||SceneValueSource.TIME_SECONDS in s||SceneValueSource.DATE in s)){
+        if(clock&&(SceneValueSource.TIME in s||SceneValueSource.TIME_SECONDS in s||SceneValueSource.DATE in s)){
             val dt=LocalDateTime.now();hour=dt.hour
             if(SceneValueSource.TIME in s)next[SceneValueSource.TIME]=listOf(dt.format(time))
             if(SceneValueSource.TIME_SECONDS in s)next[SceneValueSource.TIME_SECONDS]=listOf(dt.format(seconds))
             if(SceneValueSource.DATE in s)next[SceneValueSource.DATE]=listOf(dt.format(date))
         }
-        if(prefs.getBoolean(CLOCK,false)&&SceneValueSource.NEXT_ALARM in s){
-            val alarm=runCatching{context.getSystemService(android.app.AlarmManager::class.java).nextAlarmClock}.getOrNull()
-            val label=if(alarm!=null&&alarm.triggerTime>System.currentTimeMillis()){
-                val whenText=java.time.Instant.ofEpochMilli(alarm.triggerTime).atZone(java.time.ZoneId.systemDefault())
-                    .format(DateTimeFormatter.ofPattern("EEE, dd MMM HH:mm",Locale.getDefault()))
-                context.getString(R.string.wallpaper_next_alarm,whenText)
-            }else context.getString(R.string.wallpaper_no_alarm)
-            next[SceneValueSource.NEXT_ALARM]=listOf(label)
+        if(clock&&SceneValueSource.NEXT_ALARM in s){
+            var alarm=alarmSample.get(now,::sampleAlarm)
+            // Do not display an expired alarm while waiting for the next signal.
+            if(alarm!=null&&alarm.trigger>0&&alarm.trigger<=System.currentTimeMillis()){
+                alarmSample.clear();alarm=alarmSample.get(now,::sampleAlarm)
+            }
+            next[SceneValueSource.NEXT_ALARM]=listOf(alarm?.label ?: context.getString(R.string.wallpaper_no_alarm))
         }
-        if(prefs.getBoolean(BATTERY,false)&&(SceneValueSource.BATTERY in s||SceneValueSource.CHARGING in s)){
-            val battery=runCatching{context.registerReceiver(null,IntentFilter(Intent.ACTION_BATTERY_CHANGED))}.getOrNull()
-            if(battery!=null){
-                val level=battery.getIntExtra(BatteryManager.EXTRA_LEVEL,-1);val scale=battery.getIntExtra(BatteryManager.EXTRA_SCALE,-1)
-                if(level>=0&&scale>0&&SceneValueSource.BATTERY in s){
-                    val measured=(100L*level/scale).coerceIn(0,100).toInt();percent=measured
-                    next[SceneValueSource.BATTERY]=listOf("$measured%")
+        if(battery){
+            batterySample.get(now,::sampleBattery)?.let{sample->
+                if(SceneValueSource.BATTERY in s){
+                    percent=sample.percent
+                    sample.percent?.let{next[SceneValueSource.BATTERY]=listOf("$it%")}
                 }
                 if(SceneValueSource.CHARGING in s){
-                    val status=battery.getIntExtra(BatteryManager.EXTRA_STATUS,-1)
-                    if(status==BatteryManager.BATTERY_STATUS_CHARGING||status==BatteryManager.BATTERY_STATUS_FULL){
-                        charging=true;next[SceneValueSource.CHARGING]=listOf(context.getString(R.string.wallpaper_data_charging))
-                    }else if(status==BatteryManager.BATTERY_STATUS_DISCHARGING||status==BatteryManager.BATTERY_STATUS_NOT_CHARGING){
-                        charging=false;next[SceneValueSource.CHARGING]=listOf(context.getString(R.string.wallpaper_data_on_battery))
-                    }
+                    charging=sample.charging
+                    sample.charging?.let{next[SceneValueSource.CHARGING]=listOf(context.getString(
+                        if(it)R.string.wallpaper_data_charging else R.string.wallpaper_data_on_battery))}
                 }
             }
         }
