@@ -79,5 +79,53 @@ class InstalledCatalogScaleTest {
                     "sort_us=${timing.sortNs/1000} publish_us=${timing.publishNs/1000} "+
                     "other_us=${(scanNs-accounted)/1000}")
         }
+        // Separate classification probe, outside the three scan samples.
+        // Include a known positive control even if F-Droid is not installed.
+        if(phase=="installed"){
+            val names=(launcher.getActivityList(null,user)
+                .filter{it.user==user&&it.componentName.packageName!=ctx.packageName}
+                .map{it.componentName.packageName}+"org.fdroid.fdroid").distinct()
+            assertTrue(names.containsAll(expected))
+            OfflineCategories.open(ctx).use{db->
+                OfflineCategories.clearCache()
+                fun probe(kind:String):OfflineCategories.BatchResult{
+                    val cpuStart=Debug.threadCpuTimeNanos()
+                    val start=SystemClock.elapsedRealtimeNanos()
+                    val result=db.findAll(names)
+                    val elapsed=SystemClock.elapsedRealtimeNanos()-start
+                    val cpuEnd=Debug.threadCpuTimeNanos()
+                    val validCpu=cpuStart>=0&&cpuEnd>=cpuStart
+                    assertTrue(result.stats.available)
+                    assertEquals(names.size,result.stats.packages)
+                    assertEquals(0,result.stats.singleQueries)
+                    assertNotNull(result.matches["org.fdroid.fdroid"])
+                    assertTrue(result.matches.keys.none{it in expected})
+                    val identities=java.util.IdentityHashMap<OfflineCategory,Boolean>()
+                    for(category in result.matches.values)identities[category]=true
+                    val runtime=Runtime.getRuntime()
+                    val heap=runtime.totalMemory()-runtime.freeMemory()
+                    android.util.Log.i("DPLauncherCatalogScale",
+                        "run_id=$runId phase=category_lookup fixture_packages=$count kind=$kind "+
+                            "packages=${names.size} matches=${result.matches.size} "+
+                            "distinct_values=${result.matches.values.toSet().size} distinct_objects=${identities.size} "+
+                            "batch_queries=${result.stats.batchQueries} single_queries=${result.stats.singleQueries} "+
+                            "elapsed_us=${elapsed/1000} cpu_valid=$validCpu "+
+                            "cpu_us=${if(validCpu)(cpuEnd-cpuStart)/1000 else 0} "+
+                            "java_heap_bytes=$heap process_pss_kib=${Debug.getPss()}")
+                    return result
+                }
+                val cold=probe("cold")
+                assertEquals((names.size+127)/128,cold.stats.batchQueries)
+                val warm=probe("warm")
+                assertEquals(cold.matches,warm.matches)
+                if(names.size<=2048)assertEquals(0,warm.stats.batchQueries)
+                // Independently check every package via the existing single
+                // SQL path, after timing and without reusing batch cache.
+                OfflineCategories.clearCache()
+                val reference=names.mapNotNull{pkg->db.find(pkg)?.let{pkg to it}}.toMap()
+                assertEquals(reference,cold.matches)
+                OfflineCategories.clearCache()
+            }
+        }
     }
 }

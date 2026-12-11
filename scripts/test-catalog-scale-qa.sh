@@ -52,6 +52,12 @@ shell)
             done
         else
         for i in 1 2 3; do echo "run_id=$run_id phase=$phase sample=$i fixture_packages=$count personal_packages=99 launchable_activities=100 direct_query_us=10 scan_us=20 process_pss_kib=1000 platform_query_us=12 grouping_us=3 sort_us=1 publish_us=1 other_us=3" >> "$LOG"; done
+        if [[ "$phase" == installed ]]; then
+            for kind in cold warm; do
+                if [[ "$kind" == cold ]]; then queries=1; else queries=0; fi
+                echo "run_id=$run_id phase=category_lookup fixture_packages=$count kind=$kind packages=99 matches=3 distinct_values=2 distinct_objects=2 batch_queries=$queries single_queries=0 elapsed_us=100 cpu_valid=true cpu_us=50 java_heap_bytes=1024 process_pss_kib=1000" >> "$LOG"
+            done
+        fi
         fi
         echo 'OK (1 test)'
         ;;
@@ -147,6 +153,8 @@ test ! -s "$STATE"
 out=app/build/reports/emulator-benchmark/installed-catalog-50
 for phase in baseline installed recovered; do [[ "$(wc -l < "$out/$phase-records.txt")" == 3 ]]; done
 grep -q 'fixture_packages=50' "$out/installed-records.txt"
+[[ "$(wc -l < "$out/category-lookup-records.txt")" == 2 ]]
+for kind in cold warm; do [[ "$(grep -c "kind=$kind packages=" "$out/category-lookup-records.txt")" == 1 ]]; done
 [[ "$(wc -l < "$out/ui-records.txt")" == 1 ]]
 grep -q 'phase=ui fixture_packages=50' "$out/ui-records.txt"
 [[ "$(wc -l < "$out/ui-sample-records.txt")" == 10 ]]

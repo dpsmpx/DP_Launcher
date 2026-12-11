@@ -333,3 +333,8 @@ Dev.139 both CI success; four actual early aborts before metadata on API35 immed
 ## 0.1.6-dev.141 — category batch cancellation
 
 Dev.140 both CI success; actual worker CPU and two pre-scan skips documented. DistinctCatalogBatches keeps one deduplication set and one 128-entry batch, checks cancellation before/after batches and during duplicate iteration. OfflineCategories checks interruption/epoch outside database catch, including fallback queries. Completed immutable cache results stay valid; unvisited entries must query. Six pure batching tests, two real SQLite cancellation/warm-cache regressions. Existing exact installed catalog and live burst checks remain. No claimed new memory or CPU reduction before CI.
+
+
+## 0.1.6-dev.142 — category pool and cold/warm probe
+
+Dev.141 both CI success. Cache shares immutable category objects by complete localized value in bounded pool, clears pool with generation, rejects stale publication. Three regressions for identity, distinct translations, bounds and stale read/failure. Installed scale measures cold/warm classification after enumeration; real package IDs plus positive control, exact independent single-query parity, no fixture matches, exact cold batch count and warm zero SQL within 2048 entries. Two unique records mandatory; heap/PSS are process snapshots, no forced GC or isolated allocations. One-time 500 fixture marker, normal 50. New CI pending.

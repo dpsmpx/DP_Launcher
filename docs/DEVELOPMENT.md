@@ -142,3 +142,8 @@ Dev.139 evidence confirms metadata cancellation on API35 immediate reference. Be
 ## 0.1.6-dev.141 — streamed category lookup
 
 Dev.140 paired worker-only CPU evidence saved. Replace full distinct list plus batch sublists with a deduplication set and reusable bounded batch, synchronous consumer only. Optional checkpoint propagated from catalog epoch; check between SQLite batches, periodically during duplicate input and between fallback single reads. Cancellation is not swallowed as SQL failure; completed immutable cache entries may be reused, no partial catalog returned. Tests cover ordering, case, duplicates, empty, cancellation before and between batches, long duplicates, cold/warm actual SQLite cancellation and exact cache recovery. CI pending; no battery or RAM measurement inferred.
+
+
+## 0.1.6-dev.142 — category value sharing
+
+Keep database validation and connection lifetime unchanged. Package cache canonicalizes equal immutable OfflineCategory objects in a bounded LRU (max 64 and <= cache capacity) only for the current cache generation, preserving full translated value and confirmed misses. Clear both maps together; stale reads cannot repopulate either. Installed probe runs cold then warm on actual package IDs plus known F-Droid positive control, checks query counts, independent single SQL parity, reports object identity counts, heap/PSS snapshots and CPU/wall timing outside existing scan samples. Three cache tests and host evidence checks. New CI pending at 500 actual fixtures per API. No new RAM or battery claim.

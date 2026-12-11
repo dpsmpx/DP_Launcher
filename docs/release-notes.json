@@ -890,5 +890,15 @@
     "ru": [
       "Потоковая обработка уникальных пакетов ограниченными порциями; отмена устаревших запросов между SQLite-пакетами и резервными запросами с сохранением подтверждённого кеша."
     ]
+  },
+  {
+    "code": 142,
+    "version": "0.1.6-dev.142",
+    "en": [
+      "Share immutable category values in a bounded generation-local pool; measure cold/warm classification on actual installed packages, with independent single-query parity."
+    ],
+    "ru": [
+      "Переиспользование неизменяемых объектов категорий в ограниченном пуле; замеры холодной и тёплой классификации установленных пакетов с независимой проверкой SQL."
+    ]
   }
 ]

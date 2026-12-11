@@ -1,5 +1,10 @@
 # DP Launcher changelog
 
+## 0.1.6-dev.142 (versionCode 142)
+
+- Share immutable category values in a bounded generation-local pool; measure cold/warm classification on actual installed packages, with independent single-query parity.
+- dev.141 both CI passed; new 500-APK comparison pending.
+
 ## 0.1.6-dev.141 (versionCode 141)
 
 - Stream distinct category lookups in bounded batches; stop obsolete work between SQLite batches and fallback queries, preserving confirmed cache results.

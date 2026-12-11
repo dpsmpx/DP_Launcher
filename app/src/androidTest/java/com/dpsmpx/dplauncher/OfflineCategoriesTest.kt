@@ -96,6 +96,48 @@ class OfflineCategoriesTest {
         assertTrue(runCatching{cache.findBatch(listOf("a","a")){emptyMap()}}.isFailure)
     }
 
+    @Test fun sharedCategoriesReuseExactValuesAcrossSingleAndBatchReads(){
+        val cache=OfflineCategoryCache()
+        val first=cache.find("a"){OfflineCategory("tools","Tools","Инструменты")}
+        val next=cache.find("b"){OfflineCategory("tools","Tools","Инструменты")}
+        assertSame(first,next)
+        val batch=cache.findBatch(listOf("c","d","missing")){
+            mapOf("c" to OfflineCategory("tools","Tools","Инструменты"),
+                "d" to OfflineCategory("tools","Other","Инструменты"))
+        }
+        assertSame(first,batch["c"])
+        assertNotSame(first,batch["d"])
+        assertEquals("Other",batch["d"]?.en)
+        assertFalse(batch.containsKey("missing"))
+        assertEquals(2,cache.pooledCategoryCount())
+        assertSame(first,cache.find("c"){error("cached")})
+    }
+    @Test fun categoryPoolIsBoundedAndClearedWithGeneration(){
+        val cache=OfflineCategoryCache(100)
+        repeat(90){n->cache.find("pkg$n"){OfflineCategory("cat$n","English$n","Русский$n")}}
+        assertEquals(90,cache.size())
+        assertEquals(64,cache.pooledCategoryCount())
+        val old=cache.find("pkg89"){error("cached")}
+        cache.clear()
+        assertEquals(0,cache.size())
+        assertEquals(0,cache.pooledCategoryCount())
+        val fresh=cache.find("pkg89"){OfflineCategory("cat89","English89","Русский89")}
+        assertEquals(old,fresh)
+        assertNotSame(old,fresh)
+    }
+    @Test fun staleReadsCannotRepopulateCategoryPool(){
+        val cache=OfflineCategoryCache(4)
+        val category=OfflineCategory("tools","Tools","Инструменты")
+        assertSame(category,cache.find("single"){cache.clear();category})
+        assertEquals(0,cache.size())
+        assertEquals(0,cache.pooledCategoryCount())
+        val result=cache.findBatch(listOf("batch")){cache.clear();mapOf("batch" to category)}
+        assertSame(category,result["batch"])
+        assertEquals(0,cache.size())
+        assertEquals(0,cache.pooledCategoryCount())
+        assertTrue(runCatching{cache.findBatch(listOf("fail")){error("SQL failure")}}.isFailure)
+        assertEquals(0,cache.pooledCategoryCount())
+    }
     @Test fun bundledBatchLookupMatchesSingleQueriesAndReusesWarmCache(){
         val context=InstrumentationRegistry.getInstrumentation().targetContext
         val names=listOf("org.fdroid.fdroid","ORG.FDROID.FDROID")+(0 until 260).map{"org.dp.fixture.absent.p"+it}

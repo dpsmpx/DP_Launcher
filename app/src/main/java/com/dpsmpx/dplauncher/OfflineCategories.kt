@@ -21,6 +21,16 @@ internal class OfflineCategoryCache(private val capacity:Int=2048){
     private val values=object:LinkedHashMap<String,OfflineCategory?>(128,0.75f,true){
         override fun removeEldestEntry(eldest:MutableMap.MutableEntry<String,OfflineCategory?>?)=size>capacity
     }
+    // Categories are immutable value objects. Many package IDs share the
+    // same category and translations; reuse the whole value (not only key).
+    // The small pool is scoped to the cache generation and bounded even
+    // when a custom database contains many distinct category values.
+    private val poolCapacity=minOf(64,capacity)
+    private val categories=object:LinkedHashMap<OfflineCategory,OfflineCategory>(16,0.75f,true){
+        override fun removeEldestEntry(eldest:MutableMap.MutableEntry<OfflineCategory,OfflineCategory>?)=size>poolCapacity
+    }
+    private fun canonical(value:OfflineCategory?):OfflineCategory?=
+        value?.let{categories.getOrPut(it){it}}
     private var generation=0L
     fun find(key:String,read:()->OfflineCategory?):OfflineCategory?{
         val before=synchronized(this){
@@ -28,8 +38,10 @@ internal class OfflineCategoryCache(private val capacity:Int=2048){
             generation
         }
         val value=read()
-        synchronized(this){if(generation==before)values[key]=value}
-        return value
+        return synchronized(this){
+            if(generation!=before)value
+            else canonical(value).also{values[key]=it}
+        }
     }
     /** One immutable lookup batch. Confirmed misses are stored as null, but a
      * failed reader must not publish any of its pending keys. */
@@ -48,15 +60,15 @@ internal class OfflineCategoryCache(private val capacity:Int=2048){
         val found=read(pending)
         synchronized(this){
             for(key in pending){
-                val value=found[key]
-                if(generation==before)values[key]=value
+                val value=if(generation==before)canonical(found[key]).also{values[key]=it}else found[key]
                 if(value!=null)hits[key]=value
             }
         }
         return hits
     }
-    @Synchronized fun clear(){values.clear();generation++}
+    @Synchronized fun clear(){values.clear();categories.clear();generation++}
     @Synchronized fun size()=values.size
+    @Synchronized internal fun pooledCategoryCount()=categories.size
 }
 
 internal class OfflineCategories private constructor(private val db:SQLiteDatabase?,private val cache:OfflineCategoryCache?,

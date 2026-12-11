@@ -74,6 +74,14 @@ phase(){
         [[ "$(grep -c "run_id=$run_id phase=$name sample=$sample fixture_packages=$expected " "$out/$name-records.txt" || true)" == 1 ]]
     done
     cat "$out/$name-records.txt"
+    if [[ "$name" == installed ]]; then
+        grep -E "run_id=$run_id phase=category_lookup fixture_packages=$expected kind=(cold|warm) packages=[0-9]+ matches=[0-9]+ distinct_values=[0-9]+ distinct_objects=[0-9]+ batch_queries=[0-9]+ single_queries=0 elapsed_us=[0-9]+ cpu_valid=(true|false) cpu_us=[0-9]+ java_heap_bytes=[0-9]+ process_pss_kib=[0-9]+" "$out/$name-logcat.txt" > "$out/category-lookup-records.txt"
+        [[ "$(wc -l < "$out/category-lookup-records.txt")" == 2 ]]
+        for kind in cold warm; do
+            [[ "$(grep -c "kind=$kind packages=" "$out/category-lookup-records.txt" || true)" == 1 ]]
+        done
+        cat "$out/category-lookup-records.txt"
+    fi
 }
 phase baseline 0
 keytool -genkeypair -keystore "$tmp/fixture.p12" -storetype PKCS12 -storepass onlyfortest \
