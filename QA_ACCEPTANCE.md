@@ -178,3 +178,6 @@ Dev.105 Android CI 48724592660 / Device QA 48724592668 SUCCESS. New regressions:
 
 ## dev.107 — background sampling and early gates
 Dev.106 Android CI 48727056241 / Device QA 48727056258 SUCCESS. New tests: public sample TTL, failed read retry/clear/clock reversal, source group partition, immediate clock/battery consent removal, typed dirty token. Existing navigation, backup and wallpaper integration checks retained. Physical battery measurements pending.
+
+## dev.108 — notification projection and catalog guard
+Dev.107 Android CI 48730614146 / Device QA 48730614174 SUCCESS. New tests: notification projection parity and consent isolation, safeText previous formula parity and surrogate boundaries, asymmetric root reservation fallback. Existing tests retained. New CI pending.

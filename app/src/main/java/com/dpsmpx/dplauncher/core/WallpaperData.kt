@@ -36,8 +36,16 @@ object WallpaperDataPolicy{
     fun privateAllowed(optIn:Boolean,permission:Boolean,homeFocused:Boolean,locked:Boolean)=
         optIn&&permission&&homeFocused&&!locked
     fun safeText(value:String,limit:Int=96):String{
-        val out=value.filter{!it.isISOControl()&&Character.getType(it)!=Character.FORMAT.toInt()}.take(limit)
-        return if(out.lastOrNull()?.isHighSurrogate()==true)out.dropLast(1) else out
+        require(limit>=0)
+        if(limit==0)return ""
+        val out=StringBuilder(minOf(value.length,limit))
+        for(c in value){
+            if(c.isISOControl()||Character.getType(c)==Character.FORMAT.toInt())continue
+            out.append(c)
+            if(out.length==limit)break
+        }
+        if(out.lastOrNull()?.isHighSurrogate()==true)out.setLength(out.length-1)
+        return out.toString()
     }
 }
 /** Integer partition: every pixel belongs to exactly one complete cell, including the last row/column. */

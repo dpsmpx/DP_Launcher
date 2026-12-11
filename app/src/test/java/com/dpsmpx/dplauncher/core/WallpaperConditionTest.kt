@@ -48,6 +48,15 @@ class WallpaperConditionTest{
         assertFalse(WallpaperDataPolicy.battery(emptySet()))
         assertFalse(WallpaperDataPolicy.notifications(emptySet()))
     }
+    @Test fun safeTextBoundedPrefixMatchesPreviousSanitization(){
+        val inputs=listOf("", "hello", "a\u202eb\ncd", "\uD83D\uDE00x", "abc\uD83D\uDE00", "\u0000".repeat(1000)+"x", "a".repeat(100_000))
+        for(input in inputs)for(limit in listOf(0,1,2,3,4,32,96)){
+            val previous=input.filter{!it.isISOControl()&&Character.getType(it)!=Character.FORMAT.toInt()}.take(limit)
+            val expected=if(previous.lastOrNull()?.isHighSurrogate()==true)previous.dropLast(1) else previous
+            assertEquals(expected,WallpaperDataPolicy.safeText(input,limit))
+        }
+        assertTrue(runCatching{WallpaperDataPolicy.safeText("x",-1)}.isFailure)
+    }
     @Test fun refreshCadence(){
         assertEquals(59_000L,WallpaperDataPolicy.refreshDelay(setOf(SceneValueSource.TIME),false,false,1000L))
         assertEquals(1000L,WallpaperDataPolicy.refreshDelay(setOf(SceneValueSource.TIME_SECONDS),false,false,1000L))

@@ -190,3 +190,8 @@ Automated emulator tests are not physical HyperOS acceptance. See [physical QA](
 
 - Reuse short-lived public battery/alarm samples with event invalidation, apply data consent immediately, and skip unnecessary usage, navigation and backup preference work.
 - Public samples expire after 15 seconds and invalidate on signals/lifecycle; private permission checks are not cached. Not published.
+
+## 0.1.5-dev.108 — unreleased development
+
+- Bound notification ranking and sanitization, coalesce badge redraws, reduce catalog query work and require capacity in both orientations for category folders.
+- No new retention of private notification text; permission and profile filtering preserved. Not published.

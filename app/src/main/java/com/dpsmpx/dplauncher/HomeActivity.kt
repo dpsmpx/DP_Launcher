@@ -261,10 +261,12 @@ class HomeActivity : Activity() {
         val before=widgetDesktop(w,h,cellDp(),widgetTiles(records,cellDp()))
         return widgetChangeAllowed(before,widgetDesktop(w,h,cellDp(),tiles),tiles.map{it.id}.toSet())
     }
+    private val badgeRefresh=Runnable{
+        if(!isDestroyed&&::surface.isInitialized)invalidateIcons(surface)
+    }
     private val badgeObserver:()->Unit={
-        handler.post{
-            if(!isDestroyed&&::surface.isInitialized)invalidateIcons(surface)
-        }
+        handler.removeCallbacks(badgeRefresh)
+        handler.post(badgeRefresh)
     }
     private var settingsBody:LinearLayout?=null
     private var rootCapacity=Int.MAX_VALUE
@@ -622,7 +624,7 @@ class HomeActivity : Activity() {
                 val lookup=if(scan.apps.isEmpty())OfflineCategories.BatchResult(emptyMap(),
                     OfflineCategories.LookupStats(0,0,0,false))
                 else OfflineCategories.open(this).use{categories->
-                    categories.findAll(scan.apps.values.map{it.first().componentName.packageName})
+                    categories.findAll(scan.apps.values.mapTo(linkedSetOf()){it.first().componentName.packageName})
                 }
                 val lookupMs=SystemClock.elapsedRealtime()-lookupStart
                 val russian=resources.configuration.locales[0].language=="ru"
@@ -707,7 +709,7 @@ class HomeActivity : Activity() {
                     val catalogPresentationChanged=changedIcons.isNotEmpty()
                     catalog=next
                     catalogMetadata=mergedMetadata
-                    val currentUsage=if(prefs.getBoolean("systemUsage",false)&&systemUsage.allowed())usage else emptyMap()
+                    val currentUsage=if(usage.isNotEmpty()&&prefs.getBoolean("systemUsage",false)&&systemUsage.allowed())usage else emptyMap()
                     // Stable snapshots also preserve the merged-statistics cache.
                     if(currentUsage!=usageSnapshot)usageSnapshot=currentUsage
                     val before=workspace.snapshot(); val wasInitialized=workspace.initialized

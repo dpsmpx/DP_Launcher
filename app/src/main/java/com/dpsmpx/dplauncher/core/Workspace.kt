@@ -370,7 +370,7 @@ class Workspace {
                 val category = app.category
                 val dest = if (autoCategories && (first || app.categoryKey != null) && !category.isNullOrBlank()) {
                     val target = categoryTarget(map,app)
-                    if (target !in map && !locked && next(ROOT,orientation)<=MAX_SLOT && next(ROOT,Orientation.LANDSCAPE)<=MAX_SLOT && next(ROOT,orientation)<capacity) insert(target,Kind.FOLDER,category,ROOT)
+                    if (target !in map && !locked && next(ROOT,Orientation.PORTRAIT)<=MAX_SLOT && next(ROOT,Orientation.LANDSCAPE)<=MAX_SLOT && next(ROOT,orientation)<capacity) insert(target,Kind.FOLDER,category,ROOT)
                     if(map[target]?.kind==Kind.FOLDER)target else NEW
                 } else NEW
                 insert(app.id,Kind.APP,app.label,dest)

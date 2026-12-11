@@ -41,6 +41,7 @@ class ProfileCatalog(private val context:Context,private val launcher:LauncherAp
     }.getOrDefault(false)
     internal fun scan(include:Boolean):Scan{
         val own=Process.myUserHandle()
+        val ownPackage=context.packageName
         val result=if(include)runCatching{launcher.profiles} else Result.success(emptyList<UserHandle>())
         val profiles=result.getOrDefault(emptyList()).toSet()
         var personal=ProfileScanState.UNAVAILABLE
@@ -60,9 +61,10 @@ class ProfileCatalog(private val context:Context,private val launcher:LauncherAp
             val grouped=linkedMapOf<String,MutableList<LauncherActivityInfo>>()
             var foreign=false
             for(info in list){
+                check(!Thread.currentThread().isInterrupted)
                 if(info.user!=user){foreign=true;break}
                 val pkg=info.componentName.packageName
-                if(pkg==context.packageName)continue
+                if(pkg==ownPackage)continue
                 grouped.getOrPut(scope+pkg){ArrayList(1)}.add(info)
             }
             if(foreign){report(user,ProfileScanState.UNAVAILABLE);continue}

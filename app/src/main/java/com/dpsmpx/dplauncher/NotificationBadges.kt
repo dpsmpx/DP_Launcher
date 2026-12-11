@@ -10,6 +10,8 @@ import android.os.Process
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import java.util.concurrent.CopyOnWriteArraySet
+import com.dpsmpx.dplauncher.core.NotificationProjection
+import com.dpsmpx.dplauncher.core.WallpaperDataPolicy
 
 /** Ephemeral package counts only. No notification text, history, networking or disk storage. */
 object NotificationBadges {
@@ -47,19 +49,30 @@ class LauncherNotificationListener:NotificationListenerService(){
         if(!connected||(!badges&&!wallpaper)||!NotificationBadges.allowed(this)){
             NotificationBadges.replace(emptyMap());WallpaperNotificationData.replace(null);return
         }
-        val active=runCatching{activeNotifications.orEmpty().filter{
-            it.user==Process.myUserHandle()&&it.packageName!=packageName&&it.notification.flags and Notification.FLAG_GROUP_SUMMARY==0
-        }}.getOrDefault(emptyList())
-        NotificationBadges.replace(if(badges)active.groupingBy{"app:"+it.packageName}.eachCount() else emptyMap())
+        val own=Process.myUserHandle()
+        val ownPackage=packageName
+        val active=runCatching{activeNotifications.orEmpty()}.getOrNull()
+        if(active==null){
+            NotificationBadges.replace(emptyMap());WallpaperNotificationData.replace(null);return
+        }
+        val projection=NotificationProjection.collect(active.asSequence(),badges,wallpaper,
+            eligible={it.user==own&&it.packageName!=ownPackage&&it.notification.flags and Notification.FLAG_GROUP_SUMMARY==0},
+            packageName={it.packageName},visible={it.notification.visibility!=Notification.VISIBILITY_SECRET},timestamp={it.postTime})
+        NotificationBadges.replace(projection.counts)
         if(wallpaper){
-            val visible=active.filter{it.notification.visibility!=Notification.VISIBILITY_SECRET}
-            val lines=visible.sortedByDescending{it.postTime}.take(8).map{
-                val app=runCatching{packageManager.getApplicationLabel(packageManager.getApplicationInfo(it.packageName,0)).toString()}.getOrDefault(it.packageName)
+            // Cache public application labels only within this refresh; never
+            // retain titles or StatusBarNotification objects across refreshes.
+            val labels=HashMap<String,String>()
+            val pm=packageManager
+            val lines=projection.recent.map{
+                val app=labels.getOrPut(it.packageName){
+                    WallpaperDataPolicy.safeText(runCatching{pm.getApplicationLabel(pm.getApplicationInfo(it.packageName,0)).toString()}
+                        .getOrDefault(it.packageName),32)
+                }
                 val title=it.notification.extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
-                com.dpsmpx.dplauncher.core.WallpaperDataPolicy.safeText(
-                    com.dpsmpx.dplauncher.core.WallpaperDataPolicy.safeText(app,32)+(if(title.isBlank())"" else ": "+com.dpsmpx.dplauncher.core.WallpaperDataPolicy.safeText(title,64)))
+                WallpaperDataPolicy.safeText(app+(if(title.isBlank())"" else ": "+WallpaperDataPolicy.safeText(title,64)))
             }
-            WallpaperNotificationData.replace(WallpaperNotificationData.Snapshot(visible.size,lines))
+            WallpaperNotificationData.replace(WallpaperNotificationData.Snapshot(projection.visibleCount,lines))
         }else WallpaperNotificationData.replace(null)
     }
     override fun onDestroy(){

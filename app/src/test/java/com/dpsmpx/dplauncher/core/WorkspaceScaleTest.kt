@@ -447,6 +447,17 @@ class WorkspaceScaleTest{
         assertTrue(w.reconcile(listOf(a,b,d),rootCapacityProvider=measure))
         assertEquals(2,calls)
     }
+    @Test fun categoryFolderRequiresRoomInBothOrientations(){
+        val w=Workspace()
+        val initial=CatalogItem("app:a","A",null)
+        assertTrue(w.reconcile(listOf(initial)))
+        val reserved=(0..Workspace.MAX_SLOT).toSet()
+        val next=CatalogItem("app:b","B","Tools","tools")
+        assertTrue(w.reconcile(listOf(initial,next),orientation=Orientation.LANDSCAPE,
+            rootReservationProvider={mapOf(Orientation.PORTRAIT to reserved)}))
+        assertEquals(Workspace.NEW,w.get(next.id)?.parent)
+        assertNull(w.get("category:tools"))
+    }
     @Test fun rootReinstallChecksLazyCapacityAndFallsBackWithoutDisplacing(){
         val w=Workspace()
         val a=CatalogItem("app:a","A",null)
