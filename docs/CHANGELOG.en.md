@@ -1,5 +1,11 @@
 # DP Launcher changelog
 
+## 0.1.5-dev.124 (versionCode 124)
+
+- dev.123 Device QA passed API35 but pm disable failed on API26; keep strict catalog tests.
+- Isolated testOnly APK changes its own fixed alias using PackageManager, via explicit DUMP-permission-gated broadcast. Verify actual state, acknowledgement, invalid request rejection and recovery.
+- New CI pending; no production app change except version metadata.
+
 ## 0.1.5-dev.123 (versionCode 123)
 
 - Fix dev.122 Device QA: explicitly mark the separate fixture testOnly, install with adb install -t, verify PackageManager state before catalog polling, restore the original default-state.

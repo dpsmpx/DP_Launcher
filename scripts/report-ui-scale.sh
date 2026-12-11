@@ -34,6 +34,11 @@ else
     echo '::warning::Real LauncherApps catalog record unavailable; see ui-scale.txt'
 fi
 
+# Keep transition evidence in job logs even if the final delta assertion fails.
+fixture_actions="$(grep -E 'fixture_alias_action=' "$out/ui-scale.txt" || true)"
+if [[ -n "$fixture_actions" ]]; then
+    printf '%s\n' "$fixture_actions"
+fi
 fixture_matches="$(grep -E 'fixture_primary_delta=passed disable_ms=[0-9]+ restore_ms=[0-9]+ aliases=2' "$out/ui-scale.txt" || true)"
 if [[ -n "$fixture_matches" ]]; then
     printf '%s\n' "$fixture_matches"

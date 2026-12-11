@@ -27,8 +27,11 @@ grep -q 'personal_packages=12' "$GITHUB_STEP_SUMMARY"
 grep -q 'fixture_primary_delta=passed' "$GITHUB_STEP_SUMMARY"
 grep -q 'query_p95_us=1000' app/build/reports/emulator-benchmark/ui-scale.txt
 test ! -s stderr
-export FAKE_ADB_OUTPUT='DPLauncherScale: list_state first=0'
+export FAKE_ADB_OUTPUT='DPLauncherScale: list_state first=0
+DPLauncherRealCatalog: fixture_alias_action=disable state=0 shell_output='
 bash "$script" > stdout 2> stderr
 grep -q 'timing record unavailable' stdout
 grep -q 'list_state first=0' app/build/reports/emulator-benchmark/ui-scale.txt
+grep -q 'fixture_alias_action=disable state=0' stdout
+grep -q 'Installed fixture delta record unavailable' stdout
 echo 'UI scale report tests passed'

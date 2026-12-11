@@ -698,5 +698,15 @@
     "ru": [
       "Исправление QA смены компонентов тестового APK: установка testOnly, проверка фактического состояния PackageManager и точное восстановление; строгие проверки реального каталога сохранены."
     ]
+  },
+  {
+    "code": 124,
+    "version": "0.1.5-dev.124",
+    "en": [
+      "Preserve real catalog lifecycle QA across Android versions using an isolated test-only APK that changes its own fixed alias, with verified state, rejection of invalid requests and failure diagnostics."
+    ],
+    "ru": [
+      "Проверка реального жизненного цикла каталога на разных версиях Android через изолированный testOnly APK, меняющий собственный фиксированный alias; верификация состояния, отказ некорректным запросам и диагностика."
+    ]
   }
 ]

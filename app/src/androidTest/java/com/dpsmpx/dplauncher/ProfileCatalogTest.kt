@@ -79,6 +79,8 @@ class ProfileCatalogTest{
         assertEquals("true",InstrumentationRegistry.getArguments().getString("dpDisposable"))
         assertTrue(android.os.Build.HARDWARE in listOf("ranchu","goldfish")||
             android.os.Build.FINGERPRINT.startsWith("generic"))
+        assertEquals("Fixture QA requires disposable primary user 0",
+            android.os.UserHandle.getUserHandleForUid(0),Process.myUserHandle())
         val inst=InstrumentationRegistry.getInstrumentation()
         val context=inst.targetContext
         val launcher=context.getSystemService(LauncherApps::class.java)
@@ -91,13 +93,18 @@ class ProfileCatalogTest{
             inst.uiAutomation.executeShellCommand(command)).bufferedReader().use{it.readText().trim()}
         val pm=context.packageManager
         val primary=ComponentName(pkg,alpha)
+        fun request(action:String,state:Int)=shell("am broadcast --user 0 -a $pkg.$action "+
+            "-n $pkg/.CatalogControlReceiver -f 0x20 --ei state $state")
         fun transition(action:String,expectedState:Int){
-            val output=shell("pm $action --user current $pkg/$alpha")
+            // Explicit ordered broadcast to the separately installed fixture.
+            // Its own UID performs the state change, on API26 as well as API35.
+            // Include freshly installed (stopped) packages without launching an activity.
+            val output=request("SET_ALPHA_STATE",expectedState)
             val state=pm.getComponentEnabledSetting(primary)
             android.util.Log.i("DPLauncherRealCatalog","fixture_alias_action=$action state=$state shell_output=$output")
-            // UiAutomation may omit stderr and returns only a stream, not an exit code.
-            // Verify the actual package-manager setting before polling the catalog.
-            assertEquals("pm $action did not change $primary; stdout=$output",expectedState,state)
+            assertEquals("Fixture $action did not change $primary; stdout=$output",expectedState,state)
+            assertTrue("Fixture $action failed to acknowledge: $output",
+                output.contains("result=-1")&&output.contains("state=$expectedState"))
         }
         fun scanExpected(expected:List<String>):ProfileCatalog.Scan{
             val deadline=SystemClock.elapsedRealtime()+15000L
@@ -119,7 +126,7 @@ class ProfileCatalogTest{
         }
         val before=scanExpected(listOf(alpha,beta))
         val oldPrimary=before.apps.getValue(id).first()
-        assertTrue("Fixture must be marked testOnly for shell component changes",
+        assertTrue("Fixture must be marked testOnly for controlled component changes",
             (oldPrimary.applicationInfo.flags and ApplicationInfo.FLAG_TEST_ONLY)!=0)
         assertTrue(catalog.launchable(oldPrimary,id))
         val initialState=pm.getComponentEnabledSetting(primary)
@@ -127,6 +134,15 @@ class ProfileCatalogTest{
             PackageManager.COMPONENT_ENABLED_STATE_DEFAULT,initialState)
         var failure:Throwable?=null
         try{
+            // A request for an unsupported state or action must not change the alias.
+            val invalidState=request("SET_ALPHA_STATE",PackageManager.COMPONENT_ENABLED_STATE_ENABLED)
+            assertTrue("Unexpected state was not rejected: $invalidState",
+                invalidState.contains("result=0")&&invalidState.contains("invalid fixture state"))
+            assertEquals(initialState,pm.getComponentEnabledSetting(primary))
+            val invalidAction=request("INVALID_ACTION",PackageManager.COMPONENT_ENABLED_STATE_DISABLED)
+            assertTrue("Unexpected action was not rejected: $invalidAction",
+                invalidAction.contains("result=0")&&invalidAction.contains("fixture guard rejected"))
+            assertEquals(initialState,pm.getComponentEnabledSetting(primary))
             val start=SystemClock.elapsedRealtime()
             transition("disable",PackageManager.COMPONENT_ENABLED_STATE_DISABLED)
             val after=scanExpected(listOf(beta))

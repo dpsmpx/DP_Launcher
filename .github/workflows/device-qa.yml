@@ -31,6 +31,7 @@ on:
       - 'scripts/test-release-evidence.py'
       - 'scripts/emulator-benchmark.sh'
       - 'scripts/catalog-fixture.sh'
+      - 'scripts/fixtures/catalog/**'
       - 'scripts/test-catalog-fixture.sh'
       - 'scripts/device-qa-run.sh'
       - 'scripts/test-device-qa-run.sh'

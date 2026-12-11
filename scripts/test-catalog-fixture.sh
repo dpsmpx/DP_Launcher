@@ -33,11 +33,54 @@ set -euo pipefail
 echo 'aapt2' >> "$TRACE"
 while (($#)); do
     case "$1" in
-    --manifest) grep -q 'android:testOnly="true"' "$2"; grep -q 'android:name=".Alpha"' "$2"; grep -q 'android:name=".Beta"' "$2"; shift;;
+    --manifest) grep -q 'android:hasCode="true"' "$2"; grep -q 'android:name=".CatalogControlReceiver"' "$2"; grep -q 'android:permission="android.permission.DUMP"' "$2"; grep -q 'android:testOnly="true"' "$2"; grep -q 'android:name=".Alpha"' "$2"; grep -q 'android:name=".Beta"' "$2"; shift;;
     -o) touch "$2"; shift;;
     esac
     shift
 done
+SH
+cat > "$work/bin/javac" <<'SH'
+#!/usr/bin/env bash
+set -euo pipefail
+echo 'javac' >> "$TRACE"
+if [[ "${FAIL_JAVAC:-}" == true ]]; then exit 1; fi
+out=""
+source=""
+while (($#)); do
+    case "$1" in
+    -d) out="$2"; shift;;
+    */CatalogControlReceiver.java) source="$1";;
+    esac
+    shift
+done
+test -n "$out"
+test -f "$source"
+grep -q 'setComponentEnabledSetting(alpha, state, PackageManager.DONT_KILL_APP)' "$source"
+mkdir -p "$out/com/dpsmpx/dplauncher/qacatalog"
+touch "$out/com/dpsmpx/dplauncher/qacatalog/CatalogControlReceiver.class"
+SH
+cat > "$ANDROID_SDK_ROOT/build-tools/36.0.0/d8" <<'SH'
+#!/usr/bin/env bash
+set -euo pipefail
+echo 'd8' >> "$TRACE"
+out=""
+while (($#)); do
+    case "$1" in
+    --min-api) test "$2" = 26; shift;;
+    --output) out="$2"; shift;;
+    *.class) test -f "$1";;
+    esac
+    shift
+done
+test -n "$out"
+touch "$out/classes.dex"
+SH
+cat > "$work/bin/zip" <<'SH'
+#!/usr/bin/env bash
+set -euo pipefail
+echo 'zip dex' >> "$TRACE"
+test "$1" = -q && test "$2" = -j
+test -f "$3" && test -f "$4"
 SH
 cat > "$ANDROID_SDK_ROOT/build-tools/36.0.0/zipalign" <<'SH'
 #!/usr/bin/env bash
@@ -65,8 +108,11 @@ if SERIAL=physical-device run setup; then exit 1; fi
 if INSTALLED=package:com.dpsmpx.dplauncher.qacatalog run setup; then exit 1; fi
 ! grep -q 'aapt2\|adb install\|adb uninstall' "$TRACE"
 : > "$TRACE"
+if FAIL_JAVAC=true run setup; then exit 1; fi
+! grep -q 'd8\|adb install' "$TRACE"
+: > "$TRACE"
 run setup
-for stage in 'aapt2' 'zipalign' 'keytool' 'apksigner sign' 'apksigner verify' 'adb install '; do
+for stage in 'aapt2' 'javac' 'd8' 'zip dex' 'zipalign' 'keytool' 'apksigner sign' 'apksigner verify' 'adb install '; do
     grep -q "^$stage" "$TRACE"
 done
 grep -q '^adb install -t ' "$TRACE"

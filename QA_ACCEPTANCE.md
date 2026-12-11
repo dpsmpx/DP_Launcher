@@ -231,3 +231,7 @@ Dev.121 Device QA на API26/35 и Android CI SUCCESS. Измерения: docs/
 ## 0.1.5-dev.123 — исправление компонента тестового APK
 
 Dev.122 Android CI SUCCESS; Device QA API26/35 FAILURE: installedFixturePrimaryComponentChangesAndRecovers ожидал Beta, но сканирование продолжало возвращать Alpha и Beta. Причина shell transition не была видна из старого лога; тестовый APK не был помечен testOnly, несмотря на AOSP ограничение shell. В dev.123 проверяем флаг testOnly, фактическое состояние PackageManager до опроса, прямой LauncherApps и полное сканирование, live launchability, неизменность package ID, смену/возврат первичного компонента, exact default-state restoration. Лог фиксирует команду и state, ошибки cleanup не скрывают исходную ошибку. Новый CI ожидается; без физических claim.
+
+## 0.1.5-dev.124 — переходы собственного компонента fixture
+
+dev.123 Android CI SUCCESS, Device QA API35 SUCCESS (реально наблюдаемые disable 71 ms / restore 47 ms), API26 FAILURE (PM state remained 0, stdout empty). Новый тестовый APK меняет только собственный Alpha из receiver, защищённого DUMP, через app-UID API. Проверяем emulator, primary user, testOnly, rejection, ordered result, фактический PM state, прямой LauncherApps и scan, launchability, unchanged package identity и icon comparator, restoration; не ослабляем критерии PASS. Новые device результаты ожидаются; физические 50/200/500/2000 APK не проверены.
