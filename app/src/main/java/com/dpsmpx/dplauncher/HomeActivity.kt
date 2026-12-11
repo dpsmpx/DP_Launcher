@@ -296,6 +296,9 @@ class HomeActivity : Activity() {
     private val handler=Handler(Looper.getMainLooper())
     private val packageRefreshBatch=CatalogRefreshBatch()
     internal var catalogRefreshTraceForTest:CatalogRefreshTrace?=null
+    // Only the guarded live instrumentation test can attach a trace and
+    // request the unbatched reference. No setting or persistent override.
+    internal var immediateCatalogReferenceForTest=false
     internal fun catalogSettledForTest()=ready&&!refreshing&&!pending&&!catalogDirty&&packageRefreshBatch.deadline==null
     private val packageRefreshTask=object:Runnable{
         override fun run(){
@@ -453,7 +456,7 @@ class HomeActivity : Activity() {
         // or secondary-profile events must request a scan immediately.
         val canBatch=coalesce&&scope==ProfileIdentity.PERSONAL&&available!=false
         catalogRefreshTraceForTest?.event(packages,canBatch)
-        if(canBatch)schedulePackageRefresh()
+        if(canBatch&&!(catalogRefreshTraceForTest!=null&&immediateCatalogReferenceForTest))schedulePackageRefresh()
         else refresh()
     }
     private val callback=object: LauncherApps.Callback(){

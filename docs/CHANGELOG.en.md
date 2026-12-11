@@ -1,5 +1,10 @@
 # DP Launcher changelog
 
+## 0.1.6-dev.138 (versionCode 138)
+
+- Tune personal package batching to a 240 ms quiet window, retaining the 500 ms cap; compare actual immediate and batched refreshes on the same live fixtures.
+- dev.137 PR #9 passed both CI and merged. New comparison pending.
+
 ## 0.1.6-dev.137 (versionCode 137)
 
 - Fix disposable package-burst commands: individual PM acknowledgements and verified states, preserve primary failures during restoration, collect partial diagnostics.

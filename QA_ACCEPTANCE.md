@@ -313,3 +313,8 @@ Dev.135 both CI success; exact final visible shortcut remained bound after memor
 ## 0.1.6-dev.137 — package command repair
 
 PR dev.136 build success, Device QA both failed in cleanup acknowledgement; real baseline/installed enumeration passed, no successful real burst. UiAutomation command chain replaced by one pm command per target, exact output and state checks preserved. Restoration attempts every changed fixture, retains primary failure, no namespace expansion. Always collect UI logcat even on failed command or assertion; fake SDK regression asserts failure and cleanup. Trace tests validate unique targets, snapshots, cross-thread actual scan counting. No relaxed catalog/settled assertions; new CI pending.
+
+
+## 0.1.6-dev.138 — paired package burst comparison
+
+Dev.137 PR #9 passed both APIs, merged. Real records 6/7 scans API26 and 1/2 API35 for eight disable/restore callbacks per phase. New quiet window 240 ms, same 500 ms hard cap; regression covers 180 ms cadence. Guarded in-memory test reference bypasses batching only with attached trace; no user setting. Execute both modes on same packages, reversed order across API matrix; require exact IDs, PM states, target callback set, settled catalog, actual scan accounting and zero merged reference requests. Host requires four mode/kind records. No A/B energy or latency SLA, new CI pending.

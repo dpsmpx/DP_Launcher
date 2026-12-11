@@ -7,31 +7,31 @@ import org.junit.Test
 class CatalogRefreshBatchTest{
     @Test fun singleEventHasQuietDeadline(){
         val batch=CatalogRefreshBatch()
-        assertEquals(1120L,batch.offer(1000))
-        assertFalse(batch.consumeIfDue(1119))
-        assertEquals(1120L,batch.deadline)
-        assertTrue(batch.consumeIfDue(1120))
+        assertEquals(1240L,batch.offer(1000))
+        assertFalse(batch.consumeIfDue(1239))
+        assertEquals(1240L,batch.deadline)
+        assertTrue(batch.consumeIfDue(1240))
         assertNull(batch.deadline)
-        assertFalse(batch.consumeIfDue(1121))
+        assertFalse(batch.consumeIfDue(1241))
     }
     @Test fun burstExtendsQuietWindowWithoutStartingAnotherBatch(){
         val batch=CatalogRefreshBatch()
-        assertEquals(120L,batch.offer(0))
-        assertEquals(160L,batch.offer(40))
-        assertEquals(200L,batch.offer(80))
-        assertFalse(batch.consumeIfDue(199))
-        assertTrue(batch.consumeIfDue(200))
-        assertEquals(321L,batch.offer(201))
+        assertEquals(240L,batch.offer(0))
+        assertEquals(280L,batch.offer(40))
+        assertEquals(320L,batch.offer(80))
+        assertFalse(batch.consumeIfDue(319))
+        assertTrue(batch.consumeIfDue(320))
+        assertEquals(561L,batch.offer(321))
     }
     @Test fun continuousEventsCannotPostponeHardDeadline(){
         val batch=CatalogRefreshBatch()
         for(now in 0L..490L step 10){
-            assertEquals(minOf(now+120,500),batch.offer(now))
+            assertEquals(minOf(now+240,500),batch.offer(now))
             assertFalse(batch.consumeIfDue(now))
         }
         assertEquals(500L,batch.offer(500))
         assertTrue(batch.consumeIfDue(500))
-        assertEquals(621L,batch.offer(501))
+        assertEquals(741L,batch.offer(501))
     }
     @Test fun immediateRefreshCancelsOutstandingBatchAndStartsFresh(){
         val batch=CatalogRefreshBatch()
@@ -39,9 +39,9 @@ class CatalogRefreshBatchTest{
         batch.clear()
         assertNull(batch.deadline)
         assertFalse(batch.consumeIfDue(190))
-        assertEquals(210L,batch.offer(90))
+        assertEquals(330L,batch.offer(90))
         assertFalse(batch.consumeIfDue(190))
-        assertTrue(batch.consumeIfDue(210))
+        assertTrue(batch.consumeIfDue(330))
     }
     @Test fun lateHandlerConsumesOnce(){
         val batch=CatalogRefreshBatch()
@@ -59,7 +59,16 @@ class CatalogRefreshBatchTest{
         val batch=CatalogRefreshBatch()
         batch.clear();batch.clear()
         assertFalse(batch.consumeIfDue(0))
-        assertEquals(120L,batch.offer(0))
+        assertEquals(240L,batch.offer(0))
+    }
+    @Test fun slowerPackageCallbacksStillCoalesce(){
+        val batch=CatalogRefreshBatch()
+        assertEquals(240L,batch.offer(0))
+        assertEquals(420L,batch.offer(180))
+        assertEquals(500L,batch.offer(360))
+        assertFalse(batch.consumeIfDue(499))
+        assertTrue(batch.consumeIfDue(500))
+        assertEquals(780L,batch.offer(540))
     }
     @Test fun invalidWindowsRejected(){
         for((quiet,max) in listOf(0L to 500L,120L to 119L,-1L to 10L)){

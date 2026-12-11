@@ -5,7 +5,7 @@ package com.dpsmpx.dplauncher.core
  * coalesces bursts, while a hard deadline prevents indefinite postponement.
  * Only noncritical personal package additions/changes use this policy. */
 internal class CatalogRefreshBatch(
-    private val quietMs:Long=120,
+    private val quietMs:Long=240,
     private val maxMs:Long=500
 ){
     init{require(quietMs>0&&maxMs>=quietMs)}

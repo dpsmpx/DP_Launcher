@@ -122,3 +122,8 @@ CatalogRefreshTrace is attached only for an explicitly guarded disposable fixtur
 ## 0.1.6-dev.137 — command compatibility and failure evidence
 
 Dev.136 device logs show only first restored package acknowledgement, no shell marker; stack points to finally. UiAutomation.executeShellCommand receives a command, not a shell chain. Use individual fixed pm commands, check exact acknowledgement and state, log run ID and output. Restore all changed fixtures even on error and attach cleanup failure as suppressed to the primary error. Host collects UI logs before failing the instrumentation status check and verifies cleanup in stub failure regression. Real burst records required unchanged. Main remains dev.135 until PR checks pass. No real performance result yet.
+
+
+## 0.1.6-dev.138 — measured tuning
+
+Dev.137 evidence indicates slower package events on API26 often exceed the 120 ms quiet period. Increase to 240 ms, preserve 500 ms hard cap and immediate security/removal/direct paths. Compare immediate scheduling (test-only reference active solely with trace) with production batching, same fixture transitions, opposite order by API. Reference still respects existing in-flight coalescing; this is not a historical binary comparison. Report raw counts and elapsed time, not battery estimates. All exact catalog checks and cleanup remain. PR #9 merged, new CI pending.

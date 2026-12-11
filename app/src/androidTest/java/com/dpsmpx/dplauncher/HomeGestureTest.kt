@@ -612,10 +612,11 @@ class HomeGestureTest{
                     if(adapter.count!=wanted.size)return false
                     return (0 until adapter.count).map{(adapter.getItem(it) as? SearchRow.App)?.entry?.id}.toSet()==wanted
                 }
-                fun transition(restore:Boolean,wanted:Set<String>){
+                fun transition(restore:Boolean,wanted:Set<String>,reference:Boolean){
                     val trace=CatalogRefreshTrace(targets)
                     inst.runOnMainSync{
                         assertTrue(home.catalogSettledForTest())
+                        home.immediateCatalogReferenceForTest=reference
                         home.catalogRefreshTraceForTest=trace
                     }
                     val started=SystemClock.elapsedRealtime()
@@ -631,19 +632,25 @@ class HomeGestureTest{
                         assertTrue(measured.callbacks>0&&measured.scans>0&&measured.published>0)
                         assertTrue(measured.eligible<=measured.callbacks&&measured.merged<=measured.eligible)
                         assertEquals(measured.scans,measured.published+measured.discarded)
+                        if(reference)assertEquals("Immediate reference must not merge scheduled events",0L,measured.merged)
                         android.util.Log.i("DPLauncherCatalogScale",
-                            "run_id=$runId phase=event_burst fixture_packages=$count kind=${if(restore)"restore" else "disable"} "+
+                            "run_id=$runId phase=event_burst fixture_packages=$count mode=${if(reference)"immediate" else "batched"} kind=${if(restore)"restore" else "disable"} "+
                                 "changed_packages=${targets.size} callbacks=${measured.callbacks} eligible=${measured.eligible} "+
                                 "merged=${measured.merged} scans=${measured.scans} published=${measured.published} "+
                                 "discarded=${measured.discarded} elapsed_ms=${SystemClock.elapsedRealtime()-started}")
-                    }finally{inst.runOnMainSync{home.catalogRefreshTraceForTest=null}}
+                    }finally{inst.runOnMainSync{home.catalogRefreshTraceForTest=null;home.immediateCatalogReferenceForTest=false}}
                 }
                 inst.runOnMainSync{field.setText("DP Scale")}
                 await("Initial full fixture search and catalog settled"){exactRows()&&home.catalogSettledForTest()}
                 var primaryFailure:Throwable?=null
                 try{
-                    transition(false,expected-targets.map{com.dpsmpx.dplauncher.core.ProfileIdentity.PERSONAL+it}.toSet())
-                    transition(true,expected)
+                    val reduced=expected-targets.map{com.dpsmpx.dplauncher.core.ProfileIdentity.PERSONAL+it}.toSet()
+                    // Counterbalance order across the API matrix. Both modes
+                    // use the same eight packages and exactly the same checks.
+                    for(reference in if(Build.VERSION.SDK_INT>=35)listOf(false,true)else listOf(true,false)){
+                        transition(false,reduced,reference)
+                        transition(true,expected,reference)
+                    }
                 }catch(error:Throwable){
                     primaryFailure=error
                     throw error
