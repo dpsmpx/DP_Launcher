@@ -166,3 +166,6 @@ Dev.101 checks still running at iteration start. New Android tests: identical pi
 
 ## dev.103 — Matrix and video graphics work
 Dev.102 Android CI 48662527754 / Device QA 48662527747 SUCCESS. New regressions: exact formula and arrays across consecutive/reversed/large ticks, intensity changes and max 4096 cells; per-update write counts; exhaustive previous video lifecycle policy parity; crop reset and identical-geometry no-op. No measured physical performance gain yet; new CI pending.
+
+## dev.104 — hit bounds and gesture work
+Dev.103 Android CI 48721105821 / Device QA 48721105834 SUCCESS. New Android regressions compare single-pass bounds with original geometry under nested clipping, scroll, translation, visibility, invalid/zero-size views and reused scratch. Existing home gesture, widget and folder tests retained. New CI pending; no physical latency claim.

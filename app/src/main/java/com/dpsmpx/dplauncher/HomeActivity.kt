@@ -316,7 +316,19 @@ class HomeActivity : Activity() {
     private val targets=linkedMapOf<View,Target>()
     private var hovered:Target?=null
     private var hoverAt=0L
-    private var hoverTick:Runnable?=null
+    private val hoverTick=object:Runnable{
+        override fun run(){
+            if(drag==null)return
+            // Preserve stationary hover time and edge scrolling.
+            if(!scrollAtEdge(folderScroll,lastX,lastY)){
+                if(recycledGrid!=null)scrollAdapterAtEdge(recycledGrid,lastX,lastY)
+                else scrollAtEdge(gridScroll,lastX,lastY)
+            }
+            updateDrag(lastX,lastY,false)
+            if(drag!=null)handler.postDelayed(this,60)
+        }
+    }
+    private val hitScratch=android.graphics.RectF()
     private var highlighted:View?=null
     private var originalBackground:android.graphics.drawable.Drawable?=null
     private var refreshAfterGesture=false
@@ -1033,11 +1045,17 @@ class HomeActivity : Activity() {
             if(ranked.isNotEmpty())root.addView(virtualGrid(ranked,cols))
         }
         cellParent=currentFolder
-        val items=workspace.children(currentFolder,orientation())
+        val o=orientation()
+        val items=workspace.children(currentFolder,o)
         val panelIds=panels.mapTo(hashSetOf()){it.id}
-        val bySlot=items.filter{it.id !in panelIds}.associateBy { it.slot(orientation()) }
+        val bySlot=LinkedHashMap<Int,Entry>()
+        var last=0
+        for(item in items){
+            val slot=item.slot(o)
+            last=maxOf(last,slot+1)
+            if(item.id !in panelIds)bySlot[slot]=item
+        }
         cellEntries=bySlot
-        val last=(items.maxOfOrNull{it.slot(orientation())}?:-1)+1
         val desktop=currentFolder==Workspace.ROOT
         val fixed=desktop&&rootCapacity!=Int.MAX_VALUE
         val count=if(fixed)rootCapacity else GridSlots.count(cols,if(desktop)metrics.rows else 2,last)
@@ -3956,26 +3974,25 @@ class HomeActivity : Activity() {
         setColor(color);cornerRadius=dp(8).toFloat();if(stroke!=0)setStroke(dp(2),stroke)
     }
     private fun visibleAt(v:View,x:Float,y:Float):Boolean=
-        WindowHitBounds.visible(window.decorView,v)?.contains(x,y)==true
+        WindowHitBounds.contains(window.decorView,v,x,y,hitScratch)
+    private fun adapterSlotAt(grid:GridView,x:Float,y:Float):Int?{
+        if(!visibleAt(grid,x,y))return null
+        // Use actual clipped children, not pointToPosition during relayout.
+        val first=grid.firstVisiblePosition
+        val count=grid.count
+        for(i in 0 until grid.childCount){
+            val slot=first+i
+            if(slot in 0 until count&&visibleAt(grid.getChildAt(i),x,y))return slot
+        }
+        return null
+    }
     private fun cellAt(x:Float,y:Float):Int?{
         widgetScrollGrid?.let{grid->
             if(!visibleAt(grid,x,y))return null
             return grid.visibleCells().entries.firstOrNull{visibleAt(it.value,x,y)}?.key
         }
         val grid=recycledGrid
-        if(grid!=null){
-            if(!visibleAt(grid,x,y))return null
-            // GridView adapter positions can be invalid during child relayout. Resolve
-            // directly against clipped child layout bounds in window coordinates.
-            for(i in 0 until grid.childCount){
-                val child=grid.getChildAt(i)
-                if(visibleAt(child,x,y)){
-                    val slot=grid.firstVisiblePosition+i
-                    if(slot in 0 until grid.count)return slot
-                }
-            }
-            return null
-        }
+        if(grid!=null)return adapterSlotAt(grid,x,y)
         return cells.entries.firstOrNull{visibleAt(it.value,x,y)}?.key
     }
     private fun cellView(slot:Int):View?{
@@ -3991,7 +4008,7 @@ class HomeActivity : Activity() {
     private fun cancelChild(){
         val t=SystemClock.uptimeMillis()
         val ev=MotionEvent.obtain(downAt.coerceAtMost(t),t,MotionEvent.ACTION_CANCEL,downX,downY,0)
-        super.dispatchTouchEvent(ev);ev.recycle()
+        try{super.dispatchTouchEvent(ev)}finally{ev.recycle()}
     }
     private fun cancelHold(){hold?.let{handler.removeCallbacks(it)};hold=null}
     private fun clearHighlight(){
@@ -3999,7 +4016,7 @@ class HomeActivity : Activity() {
         highlighted=null;originalBackground=null
     }
     private fun clearGesture(){
-        cancelHold();hoverTick?.let{handler.removeCallbacks(it)};hoverTick=null
+        cancelHold();handler.removeCallbacks(hoverTick)
         clearHighlight()
         overlay?.let{if(::surface.isInitialized)surface.removeView(it)}
         overlay=null;floating=null;hint=null;folderScroll=null;quickGrid=null;quickEntries=emptyList();quickTick?.let{handler.removeCallbacks(it)};quickTick=null;targets.clear()
@@ -4101,34 +4118,30 @@ class HomeActivity : Activity() {
             DropAction.SWAP->R.string.swap;DropAction.APPEND_DISPLACED->R.string.append;DropAction.SHIFT->R.string.shift
         })
     }
-    private fun scrollAtEdge(sc:ScrollView?,x:Float,y:Float){
-        if(sc==null||!visibleAt(sc,x,y))return
-        val bounds=WindowHitBounds.visible(window.decorView,sc) ?: return
+    private fun scrollAtEdge(sc:ScrollView?,x:Float,y:Float):Boolean{
+        if(sc==null||!visibleAt(sc,x,y))return false
+        val delta=edgeScrollDelta(y,hitScratch.top,hitScratch.bottom)
+        if(delta!=0&&sc.canScrollVertically(if(delta<0)-1 else 1))sc.scrollBy(0,delta)
+        // The folder-action panel consumes edge scrolling even at its limits.
+        return true
+    }
+    private fun edgeScrollDelta(y:Float,top:Float,bottom:Float):Int{
         val edge=dp(30)
-        if(y<bounds.top+edge)sc.scrollBy(0,-dp(24))
-        else if(y>bounds.bottom-edge)sc.scrollBy(0,dp(24))
+        return when{
+            y<top+edge->-dp(24)
+            y>bottom-edge->dp(24)
+            else->0
+        }
     }
     private fun scrollAdapterAtEdge(grid:GridView?,x:Float,y:Float){
         val g=grid ?: return
         if(!visibleAt(g,x,y))return
-        val bounds=WindowHitBounds.visible(window.decorView,g) ?: return
-        val delta=when{
-            y<bounds.top+dp(30)->-dp(24)
-            y>bounds.bottom-dp(30)->dp(24)
-            else->0
-        }
-        if(delta!=0){clearHighlight();g.scrollListBy(delta)}
+        val delta=edgeScrollDelta(y,hitScratch.top,hitScratch.bottom)
+        if(delta!=0&&g.canScrollVertically(if(delta<0)-1 else 1)){clearHighlight();g.scrollListBy(delta)}
     }
     private fun scheduleHover(){
-        hoverTick?.let{handler.removeCallbacks(it)}
-        hoverTick=Runnable{
-            if(drag!=null){
-                // Keep hover time advancing even when the finger is stationary.
-                if(folderScroll?.let{visibleAt(it,lastX,lastY)}==true)scrollAtEdge(folderScroll,lastX,lastY)
-                else if(recycledGrid!=null)scrollAdapterAtEdge(recycledGrid,lastX,lastY) else scrollAtEdge(gridScroll,lastX,lastY)
-                updateDrag(lastX,lastY,false);scheduleHover()
-            }
-        }.also{handler.postDelayed(it,60)}
+        handler.removeCallbacks(hoverTick)
+        handler.postDelayed(hoverTick,60)
     }
     private fun updateDrag(x:Float,y:Float,reschedule:Boolean=true){
         lastX=x;lastY=y
@@ -4140,7 +4153,10 @@ class HomeActivity : Activity() {
             clearHighlight();hovered=target;if(changed)hoverAt=SystemClock.uptimeMillis()
             if(view!=null){highlighted=view;originalBackground=view.background;view.background=rounded(0x8879BFC6.toInt(),0xFFD4F7FF.toInt())}
         }
-        hint?.text=preview(target)
+        hint?.let{view->
+            val next=preview(target)
+            if(!android.text.TextUtils.equals(view.text,next))view.text=next
+        }
         if(reschedule)scheduleHover()
     }
     private fun mutate(panelEdit:String?=null,block:()->Boolean):Boolean{
@@ -4410,13 +4426,10 @@ class HomeActivity : Activity() {
     }
     private fun updateQuick(x:Float,y:Float){
         val g=quickGrid
-        val position=if(g!=null&&visibleAt(g,x,y)){
-            (0 until g.childCount).firstOrNull{visibleAt(g.getChildAt(it),x,y)}
-                ?.let{g.firstVisiblePosition+it} ?: AdapterView.INVALID_POSITION
-        }else AdapterView.INVALID_POSITION
+        val position=g?.let{adapterSlotAt(it,x,y)} ?: AdapterView.INVALID_POSITION
         val entry=quickEntries.getOrNull(position)
         val target=entry?.let{Target("quick",it.id)}
-        val view=if(g==null)null else GridSlots.visibleChildIndex(position,g.firstVisiblePosition,g.childCount)?.let{g.getChildAt(it)}
+        val view=if(g==null||entry==null)null else GridSlots.visibleChildIndex(position,g.firstVisiblePosition,g.childCount)?.let{g.getChildAt(it)}
         if(view!==highlighted||target!=hovered){
             clearHighlight();hovered=target
             view?.let{highlighted=it;originalBackground=it.background;it.background=rounded(0x9979BFC6.toInt(),0xFFD4F7FF.toInt())}

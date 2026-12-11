@@ -20,24 +20,32 @@ internal object WindowHitBounds{
         return x to y
     }
     fun visible(decor:View,view:View):RectF?{
-        if(view.width<=0||view.height<=0||view.visibility!=View.VISIBLE)return null
-        val (x,y)=origin(decor,view) ?: return null
-        val rect=RectF(x,y,x+view.width,y+view.height)
+        val out=RectF()
+        return if(visibleInto(decor,view,out))out else null
+    }
+    /** Walk up once, translating the current rectangle into each parent's
+     * local coordinates before clipping. No screen location, no per-ancestor
+     * origin walk. The caller owns the scratch rectangle and may reuse it. */
+    fun visibleInto(decor:View,view:View,out:RectF):Boolean{
+        out.setEmpty()
+        if(view.width<=0||view.height<=0||view.visibility!=View.VISIBLE)return false
+        out.set(0f,0f,view.width.toFloat(),view.height.toFloat())
         var node=view
         while(node!==decor){
-            val parent=node.parent as? ViewGroup ?: return null
-            if(parent.visibility!=View.VISIBLE)return null
-            val (px,py)=origin(decor,parent) ?: return null
-            // GridView and ScrollView clip scrolling children to the viewport.
+            val parent=node.parent as? ViewGroup ?: return false
+            if(parent.visibility!=View.VISIBLE)return false
+            out.offset(node.left+node.translationX-parent.scrollX,node.top+node.translationY-parent.scrollY)
             if(parent.clipChildren||parent.clipToPadding||parent===decor){
                 val l=if(parent.clipToPadding)parent.paddingLeft else 0
                 val t=if(parent.clipToPadding)parent.paddingTop else 0
                 val r=if(parent.clipToPadding)parent.paddingRight else 0
                 val b=if(parent.clipToPadding)parent.paddingBottom else 0
-                if(!rect.intersect(px+l,py+t,px+parent.width-r,py+parent.height-b))return null
+                if(!out.intersect(l.toFloat(),t.toFloat(),(parent.width-r).toFloat(),(parent.height-b).toFloat()))return false
             }
             node=parent
         }
-        return rect.takeIf{it.intersect(0f,0f,decor.width.toFloat(),decor.height.toFloat())}
+        return out.intersect(0f,0f,decor.width.toFloat(),decor.height.toFloat())&&!out.isEmpty
     }
+    fun contains(decor:View,view:View,x:Float,y:Float,scratch:RectF):Boolean=
+        visibleInto(decor,view,scratch)&&scratch.contains(x,y)
 }

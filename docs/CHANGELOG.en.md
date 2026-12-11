@@ -170,3 +170,8 @@ Automated emulator tests are not physical HyperOS acceptance. See [physical QA](
 
 - Update only changed Matrix glyphs and colors, reuse video crop transforms and consolidate playback eligibility checks without changing the existing visuals or decoder retention window.
 - Formula parity, sequential/reversed ticks, intensity, bounds and playback lifecycle regressions. Not published.
+
+## 0.1.5-dev.104 — unreleased development
+
+- Reduce gesture hit-testing and drag timer work, skip scrolling at the edge limit, and build desktop slot projections in one pass.
+- Preserve gesture priority and clipping; nested View, scroll and translation regressions. Not published.
