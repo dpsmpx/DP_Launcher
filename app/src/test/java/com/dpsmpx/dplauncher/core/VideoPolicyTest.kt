@@ -25,6 +25,29 @@ class VideoPolicyTest{
         }
         assertTrue(runCatching{VideoPolicy.copy(huge,sink)}.isFailure)
     }
+    @Test fun homePlaybackActionsPreserveAllEligibilityGates(){
+        val flags=listOf(false,true)
+        for(visible in flags)for(ready in flags)for(interactive in flags)for(powerSave in flags)
+        for(preview in flags)for(sameSource in flags)for(solid in flags)for(still in flags)
+        for(speed in listOf(0,100))for(prepared in flags){
+            val oldPlay=(preview||!solid&&sameSource)&&VideoPolicy.playing(visible,ready,interactive,powerSave,!preview&&still,if(preview)100 else speed)
+            val oldRetain=!oldPlay&&!preview&&sameSource&&interactive&&!powerSave&&!solid&&!still&&speed>0&&ready&&prepared
+            val expected=if(oldPlay)VideoPolicy.HomeAction.PLAY else if(oldRetain)VideoPolicy.HomeAction.RETAIN_PAUSED else VideoPolicy.HomeAction.RELEASE
+            assertEquals(expected,VideoPolicy.homeAction(visible,ready,interactive,powerSave,preview,sameSource,solid,still,speed,prepared))
+        }
+    }
+    @Test fun cropStateSkipsOnlyIdenticalValidGeometry(){
+        val state=VideoCropState()
+        assertNull(state.update(0,200,200,100))
+        assertEquals(VideoPolicy.cropScale(100,200,200,100),state.update(100,200,200,100))
+        assertNull(state.update(100,200,200,100))
+        assertNull(state.update(100,200,0,100))
+        assertEquals(VideoPolicy.cropScale(200,100,200,100),state.update(200,100,200,100))
+        assertEquals(VideoPolicy.cropScale(200,100,100,200),state.update(200,100,100,200))
+        assertNull(state.update(200,100,100,200))
+        state.reset()
+        assertEquals(VideoPolicy.cropScale(200,100,100,200),state.update(200,100,100,200))
+    }
     @Test fun lifecycleAndCrop(){
         assertTrue(VideoPolicy.playing(true,true,true,false,false,100))
         assertFalse(VideoPolicy.playing(false,true,true,false,false,100))

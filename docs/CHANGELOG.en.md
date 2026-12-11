@@ -165,3 +165,8 @@ Automated emulator tests are not physical HyperOS acceptance. See [physical QA](
 
 - Reuse unchanged public wallpaper text layouts and bounded configuration, without retaining private notification text or changing animation settings.
 - Invalidate on scene, visibility, GIF/solid, viewport, locale and data changes. Not published.
+
+## 0.1.5-dev.103 — unreleased development
+
+- Update only changed Matrix glyphs and colors, reuse video crop transforms and consolidate playback eligibility checks without changing the existing visuals or decoder retention window.
+- Formula parity, sequential/reversed ticks, intensity, bounds and playback lifecycle regressions. Not published.

@@ -163,3 +163,6 @@ Dev.100 Android CI 48655362610 / Device QA 48655363096 SUCCESS. New tests: stabl
 
 ## dev.102 — wallpaper text layout reuse
 Dev.101 checks still running at iteration start. New Android tests: identical pixels on repeated frames, changed data/size/locale, mutable inputs, private data excluded from cache and absent data clears pixels. JVM bounded config identity. New CI pending; no battery or FPS claim.
+
+## dev.103 — Matrix and video graphics work
+Dev.102 Android CI 48662527754 / Device QA 48662527747 SUCCESS. New regressions: exact formula and arrays across consecutive/reversed/large ticks, intensity changes and max 4096 cells; per-update write counts; exhaustive previous video lifecycle policy parity; crop reset and identical-geometry no-op. No measured physical performance gain yet; new CI pending.

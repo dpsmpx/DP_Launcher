@@ -12,6 +12,8 @@ import android.view.Surface
 import android.view.TextureView
 import android.view.View
 import com.dpsmpx.dplauncher.core.VideoPolicy
+import com.dpsmpx.dplauncher.core.VideoCropState
+import com.dpsmpx.dplauncher.core.WallpaperConfig
 import java.io.File
 import java.io.InputStream
 import java.util.UUID
@@ -97,6 +99,8 @@ internal class VideoWallpaperView(
     private var timeout:Runnable?=null
     private var videoW=0
     private var videoH=0
+    private val cropState=VideoCropState()
+    private val cropMatrix=Matrix()
     private var homeVisible=true
     private var prepared=false
     private var seeking=false
@@ -136,18 +140,20 @@ internal class VideoWallpaperView(
     override fun onSurfaceTextureUpdated(texture:SurfaceTexture){
         if(!currentFrame&&playing)player?.let{markFrame(it)}
     }
-    private fun allowed():Boolean{
-        val config=DpWallpaperSettings.read(context)
-        return (preview||(config.solidColor==null&&VideoWallpaperStore.selected(context)?.let{VideoWallpaperStore.file(context,it)==source}==true))&&
-            VideoPolicy.playing(homeVisible&&isAttachedToWindow&&isShown&&windowVisibility==VISIBLE,
-            isAvailable,power.isInteractive,power.isPowerSaveMode,!preview&&config.still,if(preview)100 else config.speed)
-    }
+    private fun sameSource()=!preview&&VideoWallpaperStore.selected(context)?.let{VideoWallpaperStore.file(context,it)==source}==true
+    private fun playbackAction(config:WallpaperConfig,sameSource:Boolean)=VideoPolicy.homeAction(
+        homeVisible&&isAttachedToWindow&&isShown&&windowVisibility==VISIBLE,isAvailable,
+        power.isInteractive,power.isPowerSaveMode,preview,sameSource,config.solidColor!=null,
+        config.still,config.speed,prepared)
+    // Decoder callbacks always recheck live eligibility. Within one refresh
+    // use one settings/source snapshot rather than reading it twice.
+    private fun allowed()=playbackAction(DpWallpaperSettings.read(context),sameSource())==VideoPolicy.HomeAction.PLAY
     private fun refresh(){
-        if(!allowed()){
-            val config=DpWallpaperSettings.read(context)
-            val sameSource=VideoWallpaperStore.selected(context)?.let{VideoWallpaperStore.file(context,it)==source}==true
-            if(!preview&&sameSource&&power.isInteractive&&!power.isPowerSaveMode&&
-                config.solidColor==null&&!config.still&&config.speed>0&&isAvailable&&prepared){
+        val config=DpWallpaperSettings.read(context)
+        val sameSource=sameSource()
+        val action=playbackAction(config,sameSource)
+        if(action!=VideoPolicy.HomeAction.PLAY){
+            if(action==VideoPolicy.HomeAction.RETAIN_PAUSED){
                 player?.let{mp->
                     if(playing)runCatching{mp.pause()}.onFailure{stop(remember=true,keepFrame=true)}
                 }
@@ -218,9 +224,9 @@ internal class VideoWallpaperView(
         cancelTimeout();currentFrame=true;rendered=true;alpha=1f;state(true)
     }
     private fun crop(){
-        if(width<=0||height<=0||videoW<=0||videoH<=0)return
-        val (sx,sy)=VideoPolicy.cropScale(width,height,videoW,videoH)
-        setTransform(Matrix().apply{setScale(sx,sy,width/2f,height/2f)})
+        val (sx,sy)=cropState.update(width,height,videoW,videoH) ?: return
+        cropMatrix.setScale(sx,sy,width/2f,height/2f)
+        setTransform(cropMatrix)
     }
     private fun cancelTimeout(){timeout?.let{releaseHandler.removeCallbacks(it)};timeout=null}
     private fun fail(){failed=true;val hadPlayer=player!=null;stop();if(!hadPlayer)state(false)}
@@ -237,7 +243,7 @@ internal class VideoWallpaperView(
         runCatching{old?.release()}
         val surface=output;output=null
         runCatching{surface?.release()}
-        videoW=0;videoH=0
+        videoW=0;videoH=0;cropState.reset()
         if(old!=null)state(false)
     }
 }

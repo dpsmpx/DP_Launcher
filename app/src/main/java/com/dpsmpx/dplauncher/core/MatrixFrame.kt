@@ -38,25 +38,57 @@ internal class MatrixFrame(val grid:MatrixGrid){
     }
     private var lastTick=-1
     private var lastIntensity=-1
+    private val heads=IntArray(grid.columns){-1}
+    private val trailEpochs=IntArray(grid.columns)
+    // Diagnostics are per update, not retained telemetry.
+    internal var glyphWrites=0
+        private set
+    internal var colorWrites=0
+        private set
     /** Returns true only if the cell data changed. Same arrays reused for all ticks. */
     fun update(tick:Int,intensity:Int):Boolean{
         require(tick>=0)
         val level=intensity.coerceIn(0,100)
+        glyphWrites=0;colorWrites=0
         if(tick==lastTick&&level==lastIntensity)return false
-        if(lastIntensity!=level)prepareColors(level)
-        lastTick=tick;lastIntensity=level
+        val first=lastTick<0
+        val recolor=lastIntensity!=level
+        val backgroundEpoch=tick/12
+        val backgroundChanged=first||backgroundEpoch!=lastTick/12
+        if(recolor)prepareColors(level)
         for(col in 0 until grid.columns){
             val seed=seeds[col];val length=lengths[col];val cycle=cycles[col]
             val step=(tick.toLong()*(1+seed%3)/2+seed%cycle)
             val head=(step%cycle).toInt()
-            for(row in 0 until grid.rows){
+            // Keep the original Int conversion and overflow semantics of the glyph formula.
+            val trailEpoch=step.toInt()/3
+            val previousHead=heads[col]
+            val trailChanged=first||trailEpoch!=trailEpochs[col]
+            val headChanged=first||head!=previousHead
+            heads[col]=head;trailEpochs[col]=trailEpoch
+            if(!recolor&&!headChanged&&!trailChanged&&!backgroundChanged)continue
+            val start=col*grid.rows
+            // Outside the old and new trails neither the color nor the symbol
+            // can change until the next background epoch (or intensity change).
+            val from=if(recolor||backgroundChanged)0 else maxOf(0,minOf(head,previousHead)-length+1)
+            val until=if(recolor||backgroundChanged)grid.rows else minOf(grid.rows,maxOf(head,previousHead)+1)
+            for(row in from until until){
                 val distance=head-row
+                val oldDistance=previousHead-row
                 val inTrail=distance in 0 until length
-                val i=col*grid.rows+row
-                colors[i]=if(inTrail)trailColors[col][distance] else backgroundColor
-                glyphs[i]=ALPHABET[hash(seed xor (row*7919) xor ((if(inTrail)step.toInt()/3 else tick/12)*31337))%ALPHABET.length]
+                val wasInTrail=!first&&oldDistance in 0 until length
+                val i=start+row
+                if(recolor||(headChanged&&(inTrail||wasInTrail))){
+                    colors[i]=if(inTrail)trailColors[col][distance] else backgroundColor
+                    colorWrites++
+                }
+                if(first||inTrail!=wasInTrail||(if(inTrail)trailChanged else backgroundChanged)){
+                    glyphs[i]=ALPHABET[hash(seed xor (row*7919) xor ((if(inTrail)trailEpoch else backgroundEpoch)*31337))%ALPHABET.length]
+                    glyphWrites++
+                }
             }
         }
+        lastTick=tick;lastIntensity=level
         return true
     }
 }

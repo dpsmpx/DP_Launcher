@@ -66,6 +66,50 @@ class MatrixDataTest{
             }
         }
     }
+    @Test fun incrementalMatrixMatchesFullFormulaAcrossAdjacentAndReversedTicks(){
+        fun hash(x:Int):Int{
+            var v=x;v=(v xor (v ushr 16))*0x45d9f3b;v=(v xor (v ushr 16))*0x45d9f3b
+            return (v xor (v ushr 16)) and Int.MAX_VALUE
+        }
+        for(grid in listOf(MatrixGrid.fit(1080,2400),MatrixGrid.fit(2400,1080),MatrixGrid.fit(1,1),SceneGrid(64,64).fit(1000,1000))){
+            val incremental=MatrixFrame(grid)
+            val ticks=(0..35).toList()+listOf(35,12,11,0,999999,Int.MAX_VALUE,0,1,2,12)
+            for((index,tick) in ticks.withIndex()){
+                val level=if(index%13==0)0 else if(index%9==0)50 else 100
+                incremental.update(tick,level)
+                val fresh=MatrixFrame(grid)
+                fresh.update(tick,level)
+                assertArrayEquals(fresh.glyphs,incremental.glyphs)
+                assertArrayEquals(fresh.colors,incremental.colors)
+                for(col in 0 until grid.columns){
+                    val seed=hash(col+127);val length=4+seed%maxOf(1,grid.rows/2)
+                    val cycle=grid.rows+length+4+seed%11
+                    val step=tick.toLong()*(1+seed%3)/2+seed%cycle
+                    val head=(step%cycle).toInt()
+                    for(row in 0 until grid.rows){
+                        val distance=head-row
+                        val inTrail=distance in 0 until length
+                        val epoch=if(inTrail)step.toInt()/3 else tick/12
+                        assertEquals(MatrixFrame.ALPHABET[hash(seed xor (row*7919) xor (epoch*31337))%MatrixFrame.ALPHABET.length],incremental.glyphs[col*grid.rows+row])
+                    }
+                }
+            }
+        }
+    }
+    @Test fun adjacentTicksAvoidFullGlyphAndColorWrites(){
+        val frame=MatrixFrame(MatrixGrid.fit(1080,2400))
+        val cells=frame.glyphs.size
+        assertTrue(frame.update(0,100))
+        assertEquals(cells,frame.glyphWrites);assertEquals(cells,frame.colorWrites)
+        assertFalse(frame.update(0,100))
+        assertEquals(0,frame.glyphWrites);assertEquals(0,frame.colorWrites)
+        assertTrue(frame.update(1,100))
+        assertTrue(frame.glyphWrites<cells);assertTrue(frame.colorWrites<cells)
+        assertTrue(frame.update(1,50))
+        assertEquals(0,frame.glyphWrites);assertEquals(cells,frame.colorWrites)
+        assertTrue(frame.update(2,50))
+        assertTrue(frame.glyphWrites<cells);assertTrue(frame.colorWrites<cells)
+    }
     @Test fun matrixAndDataFieldsParseAndBoundsAreEnforced(){
         val scene=WallpaperDsl.parse(WallpaperDsl.MATRIX_EXAMPLE)
         assertTrue(scene.matrix&&scene.animated)

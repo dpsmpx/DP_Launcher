@@ -488,5 +488,15 @@
     "ru": [
       "Повторное использование неизменившейся текстовой разметки обоев и конфигурации без кеширования приватных уведомлений и изменения настроек анимации."
     ]
+  },
+  {
+    "code": 103,
+    "version": "0.1.5-dev.103",
+    "en": [
+      "Update only changed Matrix glyphs and colors, reuse video crop transforms and consolidate playback eligibility checks without changing the existing visuals or decoder retention window."
+    ],
+    "ru": [
+      "Инкрементальное обновление символов и цветов Matrix, повторное использование видеотрансформаций и единая проверка условий воспроизведения без изменения графики и времени удержания декодера."
+    ]
   }
 ]

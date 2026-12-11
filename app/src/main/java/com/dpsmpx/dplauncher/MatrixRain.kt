@@ -20,6 +20,8 @@ internal class MatrixRain{
     private var layout:com.dpsmpx.dplauncher.core.SceneGrid?=null
     private var baseline=0f
     private val bounds=Rect()
+    // Design metrics depend only on this renderer's fixed typeface, not viewport.
+    private val designMetrics by lazy(LazyThreadSafetyMode.NONE){paint.textSize=100f;measure()}
     private fun measure():Triple<Float,Int,Int>{
         var maxWidth=1f;var maxTop=0;var maxBottom=0
         for(c in alphabet){
@@ -35,8 +37,7 @@ internal class MatrixRain{
         layout=custom
         val g=custom?.fit(w,h) ?: MatrixGrid.fit(w,h)
         val cellW=(w/g.columns).toFloat();val cellH=(h/g.rows).toFloat()
-        paint.textSize=100f
-        val (width,top,bottom)=measure()
+        val (width,top,bottom)=designMetrics
         paint.textSize=100f*min(cellW*.92f/width,cellH*.94f/(bottom-top).coerceAtLeast(1))
         // Re-measure hinted glyphs at actual size, not merely scaled design metrics.
         // Leave one raster pixel on each edge when the viewport permits it.
@@ -61,6 +62,7 @@ internal class MatrixRain{
         val data=prepare(canvas.width,canvas.height,custom)
         val g=data.grid
         data.update(MatrixFrame.tick(elapsed,config.speed,config.still),config.intensity)
+        var lastColor=0
         for(col in 0 until g.columns){
             val x=data.x[col]
             for(row in 0 until g.rows){
@@ -69,8 +71,8 @@ internal class MatrixRain{
                 val alpha=if(overlay)color ushr 8 and 255 else 255
                 // Zero-alpha glyphs do not affect the video; black on black is identical.
                 if(alpha==0||(!overlay&&color==Color.BLACK))continue
-                paint.color=color
-                paint.alpha=alpha
+                val argb=(color and 0xffffff) or (alpha shl 24)
+                if(argb!=lastColor){paint.color=argb;lastColor=argb}
                 canvas.drawText(data.glyphs,i,1,x,data.y[row]+baseline,paint)
             }
         }
