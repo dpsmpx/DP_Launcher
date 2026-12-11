@@ -94,14 +94,62 @@ def stats(label, values, units="ms"):
             f"p95 {nearest_rank(values, .95):.2f} {units}, max {max(values):.2f} {units}.")
 
 
+def positive(row, key):
+    value = row.get(key, "")
+    return int(value) if value.isascii() and value.isdigit() and int(value) > 0 else None
+
+
+def valid_start(row):
+    # Legacy reports lack status; preserve their historical interpretation.
+    return row.get("status", "ok") == "ok"
+
+
+def timings(rows, field):
+    return [v for row in rows if (v := positive(row, field)) is not None]
+
+
+def timing_warnings(rows, label):
+    result = []
+    for row in rows:
+        total, wait = positive(row, "total_time_ms"), positive(row, "wait_time_ms")
+        # A diagnostic flag, not an outlier rejection criterion or latency SLA.
+        if total is not None and wait is not None and total > 2 * wait and total - wait > 1000:
+            result.append(f"- {label} run {row['run']}: TotalTime {total} ms vs WaitTime {wait} ms; retained, inconsistent timing fields.")
+    return result
+
+
+def lifecycle_memory(directory):
+    path = directory / "lifecycle.csv"
+    if not path.exists():
+        return []
+    result = []
+    expected = None
+    for row in rows(directory, "lifecycle.csv"):
+        phase = row["phase"]
+        if phase not in ("foreground", "background30", "returned"):
+            continue
+        pid = row["pid_before"]
+        retained = pid.isdigit() and pid == row["pid_after"] and row["status"] == "ok"
+        if phase == "foreground":
+            expected = pid if retained else None
+        file = directory / f"memory-{phase}.txt"
+        pss = total_pss(file.read_text()) if file.exists() else None
+        if retained and expected == pid and pss is not None:
+            result.append(f"- Lifecycle {phase}: {pss} KiB PSS (PID retained).")
+        else:
+            result.append(f"- Lifecycle {phase}: unavailable for retained-process comparison.")
+    return result
+
+
 def summarize(directory):
     cold = rows(directory, "launch.csv")
     returns = rows(directory, "return.csv")
-    cold_ms = [int(r["total_time_ms"]) for r in cold]
-    ready = [int(r["ready_pre_draw_ms"]) for r in cold if r["ready_pre_draw_ms"].isdigit()]
-    return_ms = [int(r["total_time_ms"]) for r in returns
-                 if r["process_retained"] == "true" and r["status"] == "ok"
-                 and r["total_time_ms"].isdigit() and int(r["total_time_ms"]) > 0]
+    valid_cold = [r for r in cold if valid_start(r)]
+    valid_returns = [r for r in returns if r["process_retained"] == "true" and valid_start(r)
+                     and r.get("background_status", "ok") == "ok"]
+    cold_ms = timings(valid_cold, "total_time_ms")
+    ready = timings(valid_cold, "ready_pre_draw_ms")
+    return_ms = timings(valid_returns, "total_time_ms")
     frames = frame_durations((directory / "framestats.txt").read_text())
     memory = (directory / "meminfo.txt").read_text()
     pss = total_pss(memory)
@@ -115,6 +163,15 @@ def summarize(directory):
         stats(f"Foreground return with retained PID ({len(return_ms)}/{len(returns)} valid)", return_ms),
         stats("Unflagged gfxinfo frame durations after reset", frames),
     ]
+    result.extend([
+        stats("Cold launch WaitTime", timings(valid_cold, "wait_time_ms")),
+        stats("Cold launch ThisTime", timings(valid_cold, "this_time_ms")),
+        stats("Retained-process return WaitTime", timings(valid_returns, "wait_time_ms")),
+        f"- Valid cold TotalTime samples: {len(cold_ms)}/{len(cold)}.",
+    ])
+    result.extend(timing_warnings(valid_cold, "Cold"))
+    result.extend(timing_warnings(valid_returns, "Return"))
+    result.extend(lifecycle_memory(directory))
     if frames:
         result.append(f"- Frames above fixed 16.67 ms reference: {sum(v > 16.67 for v in frames)}/{len(frames)} "
                       "(not Android jank classification).")

@@ -200,3 +200,8 @@ Automated emulator tests are not physical HyperOS acceptance. See [physical QA](
 
 - Release inactive Matrix buffers, gradients and text resources, and discard detached desktop cell pools under memory pressure without disturbing active widgets.
 - Matrix frame rebuild parity; video decoder retention unchanged. Not published.
+
+## 0.1.5-dev.110 — unreleased development
+
+- Extend emulator lifecycle memory and launch timing diagnostics, catalog recovery stress tests and post-wake navigation assertions.
+- Test and diagnostic changes only; no application behavior change. Not published.

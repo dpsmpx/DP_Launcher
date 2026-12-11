@@ -659,8 +659,33 @@ class NavigationServiceTest{
                 NavigationGestureService.active&&NavigationGestureService.currentZoneBounds().size==3
             }
             launchProbe()
+            waitFor("Post-wake probe must have focus, hidden IME and valid zones"){
+                NavigationProbeActivity.instance?.let{
+                    NavigationProbeActivity.resumed&&NavigationProbeActivity.focused&&!imeVisible(it)&&zonesFitDisplay(it)
+                }==true
+            }
+            var wakeAction=0L
+            var wakeDown=0L
+            var wakeCancel=0L
+            var wakeGeneration=0L
+            inst.runOnMainSync{
+                wakeAction=NavigationGestureService.actionSequence
+                wakeDown=NavigationGestureService.touchDownSequence
+                wakeCancel=NavigationGestureService.touchCancelSequence
+                wakeGeneration=NavigationGestureService.zoneGeneration
+            }
             swipe(NavEdge.RIGHT)
-            waitFor("Back must still work after Quick Settings and screen cycle"){NavigationProbeActivity.instance==null}
+            try{
+                waitFor("Post-wake right-edge gesture must dispatch accepted BACK"){
+                    NavigationGestureService.actionSequence>wakeAction&&
+                        NavigationGestureService.lastAction==NavAction.BACK&&NavigationGestureService.lastActionAccepted
+                }
+                waitFor("Back must still work after Quick Settings and screen cycle"){NavigationProbeActivity.instance==null}
+            }finally{
+                inst.runOnMainSync{
+                    android.util.Log.i("DPNavigationTest","post-wake downs=${NavigationGestureService.touchDownSequence-wakeDown} cancels=${NavigationGestureService.touchCancelSequence-wakeCancel} generation=$wakeGeneration->${NavigationGestureService.zoneGeneration} action=${NavigationGestureService.lastAction} accepted=${NavigationGestureService.lastActionAccepted} sequence=$wakeAction->${NavigationGestureService.actionSequence} probe=${NavigationProbeActivity.instance!=null} resumed=${NavigationProbeActivity.resumed} focused=${NavigationProbeActivity.focused} bounds=${NavigationGestureService.currentZoneBounds()}")
+                }
+            }
             // Revoke only our service; any previous unrelated service setting is restored below.
             val remaining=existing.filterNot{ComponentName.unflattenFromString(it)==serviceComponent}
             // API 26 does not reliably clear the active service list with settings delete.

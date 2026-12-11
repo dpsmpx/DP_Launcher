@@ -48,6 +48,31 @@ FrameCompleted,Flags,IntendedVsync,
         self.assertEqual([(0, 123, 8, 2, 5)], benchmark.catalog_phases(detail))
         self.assertEqual([], benchmark.catalog_phases(phases))
 
+    def test_independent_timing_fields_keep_inconsistent_sample(self):
+        rows = [{"run": "1", "total_time_ms": "81831", "wait_time_ms": "626", "this_time_ms": "609", "status": "ok"},
+                {"run": "2", "total_time_ms": "400", "wait_time_ms": "430", "status": "ok"},
+                {"run": "3", "total_time_ms": "", "wait_time_ms": "bad", "status": "error"}]
+        self.assertEqual([81831, 400], benchmark.timings(rows, "total_time_ms"))
+        self.assertEqual([626, 430], benchmark.timings(rows, "wait_time_ms"))
+        self.assertEqual(1, len(benchmark.timing_warnings(rows, "Cold")))
+        self.assertIn("retained", benchmark.timing_warnings(rows, "Cold")[0])
+        self.assertFalse(benchmark.valid_start(rows[2]))
+        self.assertIsNone(benchmark.positive({"v": "0"}, "v"))
+        self.assertIsNone(benchmark.positive({"v": "²"}, "v"))
+
+    def test_lifecycle_rejects_restarted_or_missing_process(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            (directory / "lifecycle.csv").write_text("phase,pid_before,pid_after,status\nforeground,12,12,ok\nbackground30,12,12,ok\nreturned,13,13,ok\n")
+            for phase in ("foreground", "background30", "returned"):
+                (directory / f"memory-{phase}.txt").write_text("TOTAL PSS: 123")
+            result = benchmark.lifecycle_memory(directory)
+            self.assertIn("123 KiB PSS", result[0])
+            self.assertIn("123 KiB PSS", result[1])
+            self.assertIn("unavailable", result[2])
+            (directory / "memory-background30.txt").unlink()
+            self.assertIn("unavailable", benchmark.lifecycle_memory(directory)[1])
+
     def test_summary_excludes_missing_and_restarted_returns(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)

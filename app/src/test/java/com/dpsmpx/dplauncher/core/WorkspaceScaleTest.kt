@@ -27,6 +27,31 @@ class WorkspaceScaleTest{
         assertTrue(w.removedSnapshot().isEmpty())
         assertEquals(1,deleted.size)
     }
+    @Test fun catalogLifecycleMatrixRetainsDataAcrossProjectionRelease(){
+        for(size in listOf(50,200,500,2000)){
+            val w=Workspace()
+            val apps=(0 until size).map{CatalogItem("app:scale.$it","App $it",null)}
+            assertTrue(w.reconcile(apps))
+            val original=w.snapshot()
+            val search=w.searchEntries()
+            val portrait=w.children(Workspace.NEW,Orientation.PORTRAIT)
+            val landscape=w.children(Workspace.NEW,Orientation.LANDSCAPE)
+            repeat(3){
+                w.releaseProjections()
+                assertEquals(original,w.snapshot())
+                assertEquals(search,w.searchEntries())
+                assertEquals(portrait,w.children(Workspace.NEW,Orientation.PORTRAIT))
+                assertEquals(landscape,w.children(Workspace.NEW,Orientation.LANDSCAPE))
+                assertTrue(w.reconcile(apps.reversed()))
+            }
+            assertTrue(w.reconcile(apps.drop(1)))
+            assertEquals(1,w.removedSnapshot().size)
+            assertTrue(w.reconcile(apps))
+            assertEquals(size,w.searchEntries().size)
+            assertTrue(w.removedSnapshot().isEmpty())
+            assertEquals(size,w.children(Workspace.NEW,Orientation.LANDSCAPE).size)
+        }
+    }
     @Test fun catalog2000(){
         val w=Workspace()
         val apps=(0 until 2000).map{CatalogItem("app:"+it,"App "+it,null)}
