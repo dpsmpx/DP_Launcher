@@ -68,7 +68,7 @@ phase(){
         | tr -d '\r' | tee "$out/$name-instrumentation.txt"
     grep -Fq 'OK (1 test)' "$out/$name-instrumentation.txt"
     adb logcat -d -s DPLauncherCatalogScale:I '*:S' > "$out/$name-logcat.txt"
-    records="$(grep -E "run_id=$run_id phase=$name sample=[123] fixture_packages=$expected " "$out/$name-logcat.txt" || true)"
+    records="$(grep -E "run_id=$run_id phase=$name sample=[123] fixture_packages=$expected personal_packages=[0-9]+ launchable_activities=[0-9]+ direct_query_us=[0-9]+ scan_us=[0-9]+ process_pss_kib=[0-9]+ platform_query_us=[0-9]+ grouping_us=[0-9]+ sort_us=[0-9]+ publish_us=[0-9]+ other_us=[0-9]+" "$out/$name-logcat.txt" || true)"
     printf '%s\n' "$records" > "$out/$name-records.txt"
     for sample in 1 2 3; do
         [[ "$(grep -c "run_id=$run_id phase=$name sample=$sample fixture_packages=$expected " "$out/$name-records.txt" || true)" == 1 ]]

@@ -1,5 +1,10 @@
 # DP Launcher changelog
 
+## 0.1.6-dev.133 (versionCode 133)
+
+- Separate platform enumeration, grouping, sorting, publication and remaining scan cost using opt-in diagnostics; exercise 2000 distinct installed fixtures.
+- dev.132 both CI passed at 500 fixtures; 2000 workload pending. No release.
+
 ## 0.1.6-dev.132 (versionCode 132)
 
 - Isolate folder-grid acceptance from search/IME, verify the target adapter and visible last cell, and retain bounded scroll retry diagnostics.

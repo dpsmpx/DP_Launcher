@@ -46,7 +46,9 @@ class ProfileCatalog(private val context:Context,private val launcher:LauncherAp
     internal fun launchable(info:LauncherActivityInfo,expectedId:String):Boolean=runCatching{
         id(info)==expectedId&&state(info.user)==ProfileScanState.READY&&launcher.isActivityEnabled(info.componentName,info.user)
     }.getOrDefault(false)
-    internal fun scan(include:Boolean):Scan{
+    internal data class ScopeTiming(val scope:String,val queryNs:Long,val groupingNs:Long,val sortNs:Long,val publishNs:Long)
+    internal fun scan(include:Boolean,observe:((ScopeTiming)->Unit)?=null):Scan{
+        fun now()=if(observe!=null)android.os.SystemClock.elapsedRealtimeNanos()else 0L
         val own=Process.myUserHandle()
         val ownPackage=context.packageName
         val result=if(include)runCatching{launcher.profiles} else Result.success(emptyList<UserHandle>())
@@ -63,7 +65,9 @@ class ProfileCatalog(private val context:Context,private val launcher:LauncherAp
             // live profile membership, quiet mode, unlock and component availability.
             val state=scanState(user,user==own||user in profiles)
             if(state!=ProfileScanState.READY){report(user,state);continue}
+            val queryStart=now()
             val list=runCatching{launcher.getActivityList(null,user)}.getOrNull()
+            val queryEnd=now()
             if(list==null){report(user,ProfileScanState.UNAVAILABLE);continue}
             val grouped=linkedMapOf<String,MutableList<LauncherActivityInfo>>()
             var foreign=false
@@ -74,6 +78,7 @@ class ProfileCatalog(private val context:Context,private val launcher:LauncherAp
                 if(pkg==ownPackage)continue
                 grouped.getOrPut(scope+pkg){ArrayList(1)}.add(info)
             }
+            val groupingEnd=now()
             if(foreign){report(user,ProfileScanState.UNAVAILABLE);continue}
             // Quiet/lock transitions during the platform query must not publish
             // stale profile data. The live launch check is still independent.
@@ -81,10 +86,13 @@ class ProfileCatalog(private val context:Context,private val launcher:LauncherAp
             if(after!=ProfileScanState.READY){report(user,after);continue}
             report(user,if(list.isEmpty())ProfileScanState.EMPTY else ProfileScanState.READY)
             // Avoid intermediate filtered lists, copied groups and singleton sorts.
+            val sortStart=now()
             for(items in grouped.values)if(items.size>1)items.sortBy{it.componentName.className}
+            val sortEnd=now()
             // Empty results are not proof of mass uninstall.
             if(list.isNotEmpty())authoritative.add(scope)
             found.putAll(grouped)
+            if(observe!=null)observe(ScopeTiming(scope,queryEnd-queryStart,groupingEnd-queryEnd,sortEnd-sortStart,now()-sortEnd))
         }
         return Scan(found,authoritative,ProfileScanSummary(personal,include,result.isFailure,secondary.toList()))
     }

@@ -294,3 +294,8 @@ Dev.130 `336ef95`: Android CI 48852622311 / Device QA 48852622191 SUCCESS на A
 ## 0.1.6-dev.132 — стабилизация проверки папки
 
 Dev.131 `3bfe274`: Android CI 48855788406 SUCCESS; Device QA 48855788474 FAILURE (API26 SUCCESS, API35 FAILURE). API26 500 installed fixtures, exact search and all 10 samples passed; API35 failed earlier syntheticFolderGridScaleMatrixRemainsVirtualized, `Last real folder item 50 is bound`. Exact cause unproven; eliminate unrelated search/IME setup, identify correct adapter by final entry ID, verify actual visible cell geometry, retry selection on settled target adapter within original deadline (500 ms pacing), log state even if earlier search benchmark succeeded. Do not waive last-cell or virtualization assertions. Evidence [DEV131_INSTALLED_CATALOG.md](docs/benchmarks/DEV131_INSTALLED_CATALOG.md). Repeat 500 on both APIs before 2000; no search optimization claim based on cache-hit-only samples. New CI pending.
+
+
+## 0.1.6-dev.133 — максимальный масштаб и фазовая диагностика каталога
+
+Dev.132 `05cf0c5`: Android CI 48860947809 / Device QA 48860947799 SUCCESS на API26/35. 500 APK и все синтетические сетки успешно проверены, exact search/cleanup, все 10 UI samples. [DEV132_INSTALLED_CATALOG.md](docs/benchmarks/DEV132_INSTALLED_CATALOG.md). Повторные запросы быстры; отдельные вызовы LauncherApps и scan не дают причинного разложения. Добавить opt-in ScopeTiming внутри того же scan: platform query, grouping, sort, publish, residual; observer только для успешной scope, ordinary scan без чтения часов. Строгие assert scope/phase sum и host evidence. Разовый marker [catalog-scale-2000] выбирает 2000 на обеих API и 180 min budget; стандартный 50. 2000 не считается подтверждённым до CI. Физические/OEM/battery остаются открытыми.

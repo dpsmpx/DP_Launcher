@@ -40,7 +40,7 @@ shell)
                 done
             done
         else
-        for i in 1 2 3; do echo "run_id=$run_id phase=$phase sample=$i fixture_packages=$count personal_packages=99 launchable_activities=100 direct_query_us=10 scan_us=20 process_pss_kib=1000" >> "$LOG"; done
+        for i in 1 2 3; do echo "run_id=$run_id phase=$phase sample=$i fixture_packages=$count personal_packages=99 launchable_activities=100 direct_query_us=10 scan_us=20 process_pss_kib=1000 platform_query_us=12 grouping_us=3 sort_us=1 publish_us=1 other_us=3" >> "$LOG"; done
         fi
         echo 'OK (1 test)'
         ;;

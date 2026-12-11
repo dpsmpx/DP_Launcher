@@ -97,3 +97,8 @@ HomeActivity exposes an internal optional synchronous observer for explicit nonb
 ## 0.1.6-dev.132 — folder test stabilization
 
 The API35 dev.131 log only showed failure of the synthetic 50-item folder last-cell assertion. Remove unrelated search/IME transition; reissue selection on a settled correct adapter if layout displaced the request. Original 15 s deadline retained, minimum 500 ms retry interval; target ID, bound label, actual hit-tested visible geometry and bounded views required. Record grid state on pass or failure and surface it even if the preceding search-scale report exists. This is a QA change, not a confirmed production fix. Repeat 500 fixtures; 2000 deferred until both APIs pass. See DEV131 evidence.
+
+
+## 0.1.6-dev.133 — scan phase measurement
+
+The installed probe now observes one successful personal scope in ProfileCatalog.scan. Platform query duration is measured inside that scan (not inferred by subtracting an independent reference call). Grouping, sort, map publication and residual are separately reported; residual includes state checks, scope setup and other overhead. No clock reads on normal scans; no user package names logged by the observer. Host requires the full timing record for each baseline/installed/recovered sample. [catalog-scale-2000] requests 2000 distinct fixtures and an extended job budget; default 50. No claimed optimization or physical acceptance yet.

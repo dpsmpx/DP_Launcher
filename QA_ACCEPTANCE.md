@@ -288,3 +288,8 @@ Dev.130 both CI passed with 200 distinct APKs on API26/35; exact result and clea
 ## 0.1.6-dev.132 — folder-grid acceptance repair
 
 API26 dev.131 500 distinct installed APKs and ten UI phase samples success. API35 failed synthetic folder last item before installed scale. Test now opens HOME directly, validates exact adapter identity at last slot, bounds selection reissue by existing deadline and 500 ms interval, checks actual visible hit geometry and logs layout/touch/adapter state. No timeout extension or removed assertions. Root cause of displacement not proven; repeat same workload. New CI pending.
+
+
+## 0.1.6-dev.133 — maximum installed scale
+
+Dev.132 both CI green; 500 APKs and ten UI phase samples on API26/35, all four synthetic grid sizes pass. New optional successful-scope diagnostic records query/group/sort/publish and residual within the same scan, verifies nonnegative values and enclosing duration, requires complete run-scoped host records. No production timer reads without observer, existing safety semantics unchanged. Push marker requests 2000, with 180-minute job limit. New CI pending.

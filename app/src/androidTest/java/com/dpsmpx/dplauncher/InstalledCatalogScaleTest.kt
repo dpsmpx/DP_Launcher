@@ -45,9 +45,17 @@ class InstalledCatalogScaleTest {
             val reference=activities.filter{it.user==user&&it.componentName.packageName!=ctx.packageName}
                 .groupBy{ProfileIdentity.PERSONAL+it.componentName.packageName}
                 .mapValues{(_,items)->items.map{it.componentName.className}.sorted()}
+            val timings=mutableListOf<ProfileCatalog.ScopeTiming>()
             val start=SystemClock.elapsedRealtimeNanos()
-            val scan=catalog.scan(false)
-            val scanUs=(SystemClock.elapsedRealtimeNanos()-start)/1000
+            val scan=catalog.scan(false){timings.add(it)}
+            val scanNs=SystemClock.elapsedRealtimeNanos()-start
+            val scanUs=scanNs/1000
+            assertEquals("One successful personal scope",1,timings.size)
+            val timing=timings.single()
+            assertEquals(ProfileIdentity.PERSONAL,timing.scope)
+            assertTrue(timing.queryNs>=0&&timing.groupingNs>=0&&timing.sortNs>=0&&timing.publishNs>=0)
+            val accounted=timing.queryNs+timing.groupingNs+timing.sortNs+timing.publishNs
+            assertTrue("Subphases must fit their enclosing scan",accounted<=scanNs)
             assertEquals(ProfileScanState.READY,scan.summary.personal)
             assertFalse(scan.summary.enumerationFailed)
             assertFalse(scan.summary.secondaryEnabled)
@@ -66,7 +74,10 @@ class InstalledCatalogScaleTest {
             android.util.Log.i("DPLauncherCatalogScale",
                 "run_id=$runId phase=$phase sample=${index+1} fixture_packages=$count personal_packages=${scan.apps.size} "+
                     "launchable_activities=$totalActivities direct_query_us=$directUs scan_us=$scanUs "+
-                    "process_pss_kib=${Debug.getPss()}")
+                    "process_pss_kib=${Debug.getPss()} "+
+                    "platform_query_us=${timing.queryNs/1000} grouping_us=${timing.groupingNs/1000} "+
+                    "sort_us=${timing.sortNs/1000} publish_us=${timing.publishNs/1000} "+
+                    "other_us=${(scanNs-accounted)/1000}")
         }
     }
 }
