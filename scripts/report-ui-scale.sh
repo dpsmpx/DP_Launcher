@@ -39,7 +39,7 @@ fixture_actions="$(grep -E 'fixture_alias_action=' "$out/ui-scale.txt" || true)"
 if [[ -n "$fixture_actions" ]]; then
     printf '%s\n' "$fixture_actions"
 fi
-fixture_matches="$(grep -E 'fixture_primary_delta=passed disable_ms=[0-9]+ restore_ms=[0-9]+ aliases=2' "$out/ui-scale.txt" || true)"
+fixture_matches="$(grep -E 'fixture_primary_delta=passed disable_ms=[0-9]+ restore_ms=[0-9]+ aliases=(2|3)' "$out/ui-scale.txt" || true)"
 if [[ -n "$fixture_matches" ]]; then
     printf '%s\n' "$fixture_matches"
     {
@@ -51,4 +51,15 @@ if [[ -n "$fixture_matches" ]]; then
     } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
 else
     echo '::warning::Installed fixture delta record unavailable; see ui-scale.txt'
+fi
+
+search_matches="$(grep -E 'fixture_(search_icon|live_search)=passed disable_ms=[0-9]+ restore_ms=[0-9]+' "$out/ui-scale.txt" || true)"
+if [[ -n "$search_matches" ]]; then
+    printf '%s\n' "$search_matches"
+    {
+        echo '### Live search adapter transitions (request and polling; not frame latency)'
+        echo '~~~text'
+        printf '%s\n' "$search_matches"
+        echo '~~~'
+    } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
 fi

@@ -1,5 +1,20 @@
 # DP Launcher changelog
 
+## 0.1.6-dev.127 (versionCode 127)
+
+- Integrate live search icon refresh and verify real alias transitions with equal and changed labels, stable entries and separate timing records.
+- CI pending; no publication.
+
+## 0.1.6-dev.126 (versionCode 126)
+
+- Refresh affected search icons on real catalog changes even when result rows are logically equal; preserve unrelated rows and scroll anchors.
+- Add disposable fixture regression for identical labels with distinct icons and real package-component transitions.
+- New CI pending; no new publication.
+
+## 0.1.5 (versionCode 125) — stable
+
+- Published after exact-build Android CI, API26/35 device and production upgrade gates; owner confirmed successful installation. Physical acceptance remains incomplete. See the [release](https://github.com/dpsmpx/DP_Launcher/releases/tag/v0.1.5).
+
 ## 0.1.5-dev.124 (versionCode 124)
 
 - dev.123 Device QA passed API35 but pm disable failed on API26; keep strict catalog tests.

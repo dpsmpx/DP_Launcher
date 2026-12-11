@@ -102,7 +102,7 @@ def catalog_real_records(text):
 
 
 def catalog_fixture_records(text):
-    pattern = re.compile(r"fixture_primary_delta=passed disable_ms=(\d+) restore_ms=(\d+) aliases=2(?:\s|$)")
+    pattern = re.compile(r"fixture_primary_delta=passed disable_ms=(\d+) restore_ms=(\d+) aliases=(?:2|3)(?:\s|$)")
     return [(int(disabled), int(restored)) for disabled, restored in pattern.findall(text)]
 
 

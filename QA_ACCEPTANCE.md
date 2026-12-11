@@ -254,3 +254,12 @@ dev.123 Android CI SUCCESS, Device QA API35 SUCCESS (реально наблюд
 ### 0.1.5 (125) — повторный release gate после сбоя ADB
 
 Коммит `afba205`: [Android CI](https://github.com/dpsmpx/DP_Launcher/actions/runs/48824869579) SUCCESS; [Device QA](https://github.com/dpsmpx/DP_Launcher/actions/runs/48824869318) API35 SUCCESS, API26 FAILURE. После реальной перезагрузки в backup-reboot probe ADB вернул `device`, но 25 последовательных опросов не получили `sys.boot_completed` (stage transport-and-boot, таймаут 180 секунд). Прежняя реализация скрывала код ошибки shell и восстанавливала только offline transport. Исправлена обработка двух последовательных неуспешных shell probes: сохраняем exit code и вывод, переподключаем только данный emulator serial, требуем успешный getprop со значением 1. Таймаут и все проверки реальной перезагрузки/JobScheduler сохранены. Локальный stub regression прошёл, включая ложный вывод 1 при ненулевом exit, нормальный boot-in-progress, offline recovery и timeout. Точная причина сбоя внутри ADB/эмулятора не доказана; новый CI и production signing/upgrade ещё не подтверждены. APK versionCode остаётся 125; запуск stable publication повторяется после обоих зелёных CI.
+
+## 0.1.6-dev.126
+
+0.1.5 `32e3f6a` CI/Device QA SUCCESS (48828806628/48828806636), production upgrade и публикация SUCCESS (48830811314); владелец подтвердил успешную установку без утверждения всех физических сценариев. Новая JVM матрица проверяет scoped/full/no-op invalidation APP/PINNED/WEB/FOLDER; отдельный disposable fixture проверяет реальные изменения и восстановление видимой иконки поиска при равных логических строках, неизменном запросе и отсутствии ручного rescan. CI нового SHA ожидается; без публикации.
+
+
+## 0.1.6-dev.127 — объединённая регрессия
+
+Main dev.126 Android CI failed on version metadata, Device QA passed; PR #8 both passed. Test-only Alpha/Beta/Gamma fixture exercises same-label icon-only and different-label transitions in a single open search without manual scan; verifies entry identity/state, query, pixels and exact restoration. Fixture records accept historical 2 and current 3 aliases. New CI pending.

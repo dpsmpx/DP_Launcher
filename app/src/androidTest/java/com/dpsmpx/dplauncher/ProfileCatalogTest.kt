@@ -72,7 +72,7 @@ class ProfileCatalogTest{
                 "authoritative=${ProfileIdentity.PERSONAL in scan.authoritativeScopes} "+
                 "controlled_fixture=${ProfileIdentity.PERSONAL+"com.dpsmpx.dplauncher.qacatalog" in scan.apps}")
     }
-    /** A real, separately installed APK with two launcher aliases. Never mutate
+    /** A real, separately installed APK with three launcher aliases. Never mutate
      * an arbitrary device package or count this one fixture as a scale matrix. */
     @Test fun installedFixturePrimaryComponentChangesAndRecovers(){
         org.junit.Assume.assumeTrue(InstrumentationRegistry.getArguments().getString("dpCatalogFixture")=="true")
@@ -89,6 +89,7 @@ class ProfileCatalogTest{
         val id=ProfileIdentity.PERSONAL+pkg
         val alpha="$pkg.Alpha"
         val beta="$pkg.Beta"
+        val gamma="$pkg.Gamma"
         fun shell(command:String)=android.os.ParcelFileDescriptor.AutoCloseInputStream(
             inst.uiAutomation.executeShellCommand(command)).bufferedReader().use{it.readText().trim()}
         val pm=context.packageManager
@@ -124,7 +125,7 @@ class ProfileCatalogTest{
             throw AssertionError("Fixture expected $expected, observed $last; "+
                 "direct LauncherApps=$direct; primary state=${pm.getComponentEnabledSetting(primary)}")
         }
-        val before=scanExpected(listOf(alpha,beta))
+        val before=scanExpected(listOf(alpha,beta,gamma))
         val oldPrimary=before.apps.getValue(id).first()
         assertTrue("Fixture must be marked testOnly for controlled component changes",
             (oldPrimary.applicationInfo.flags and ApplicationInfo.FLAG_TEST_ONLY)!=0)
@@ -145,7 +146,7 @@ class ProfileCatalogTest{
             assertEquals(initialState,pm.getComponentEnabledSetting(primary))
             val start=SystemClock.elapsedRealtime()
             transition("disable",PackageManager.COMPONENT_ENABLED_STATE_DISABLED)
-            val after=scanExpected(listOf(beta))
+            val after=scanExpected(listOf(beta,gamma))
             assertFalse("Disabled primary must not be launchable",catalog.launchable(oldPrimary,id))
             assertTrue(catalog.launchable(after.apps.getValue(id).first(),id))
             val changes=com.dpsmpx.dplauncher.core.ProfileScanPolicy.changedKeys(before.apps,after.apps,::primaryCatalogIconSame)
@@ -154,13 +155,13 @@ class ProfileCatalogTest{
             val disableMs=SystemClock.elapsedRealtime()-start
             val restoreStart=SystemClock.elapsedRealtime()
             transition("default-state",initialState)
-            val restored=scanExpected(listOf(alpha,beta))
+            val restored=scanExpected(listOf(alpha,beta,gamma))
             assertTrue("Restored primary must be launchable",catalog.launchable(restored.apps.getValue(id).first(),id))
             assertTrue(id in com.dpsmpx.dplauncher.core.ProfileScanPolicy.changedKeys(after.apps,restored.apps,::primaryCatalogIconSame))
             assertEquals(before.apps.getValue(id).map{it.componentName},restored.apps.getValue(id).map{it.componentName})
             assertFalse(id in com.dpsmpx.dplauncher.core.ProfileScanPolicy.changedKeys(before.apps,restored.apps,::primaryCatalogIconSame))
             android.util.Log.i("DPLauncherRealCatalog","fixture_primary_delta=passed disable_ms=$disableMs "+
-                "restore_ms=${SystemClock.elapsedRealtime()-restoreStart} aliases=2")
+                "restore_ms=${SystemClock.elapsedRealtime()-restoreStart} aliases=3")
         }catch(error:Throwable){
             failure=error
             throw error

@@ -59,10 +59,11 @@ class HomeActivity : Activity() {
     private val documentWorker=Executors.newSingleThreadExecutor()
     private var catalog=emptyMap<String,List<LauncherActivityInfo>>()
     private var catalogMetadata=emptyList<CatalogItem>()
-    private var searchRefresh:(()->Unit)?=null
+    private var searchRefresh:((CatalogIconChanges)->Unit)?=null
     private var searchCancelSubmission:(()->Unit)?=null
     private var searchUndo:((String)->Unit)?=null
-    internal fun refreshSearchResults(){searchRefresh?.invoke()}
+    internal fun refreshSearchResults(){refreshSearchResults(CatalogIconChanges.NONE)}
+    private fun refreshSearchResults(icons:CatalogIconChanges){searchRefresh?.invoke(icons)}
     private val contactWorker=Executors.newSingleThreadExecutor()
     private var contactSignal:android.os.CancellationSignal?=null
     private var contactPending:Runnable?=null
@@ -716,7 +717,10 @@ class HomeActivity : Activity() {
                         render(preserveGrid=wasReady)
                         if(!wasReady)startupRenderMs=SystemClock.elapsedRealtime()-renderStart
                     }
-                    else if(searching&&(!wasReady||forced||catalogPresentationChanged||oldVisible!=workspace.visibleProfileApps||layoutChanged||oldUsage!=usageSnapshot))refreshSearchResults()
+                    else if(searching&&(!wasReady||forced||catalogPresentationChanged||oldVisible!=workspace.visibleProfileApps||layoutChanged||oldUsage!=usageSnapshot||resetAllIcons)){
+                        val searchIcons=if(resetAllIcons)CatalogIconChanges.FULL else changes.merge(CatalogIconChanges.forIds(changedIcons))
+                        refreshSearchResults(searchIcons)
+                    }
                 }.onFailure { markCatalogDirty();hideSecondaryUntilScan();Toast.makeText(this,R.string.launch_error,Toast.LENGTH_SHORT).show() }
                 if(pending){pending=false;refresh()}
             }
@@ -1641,7 +1645,7 @@ class HomeActivity : Activity() {
                 }
             }
         }
-        fun publish(reset:Boolean=false){
+        fun publish(reset:Boolean=false,icons:CatalogIconChanges=CatalogIconChanges.NONE){
             // Preserve a visible row and its offset during background catalog/contact updates.
             // New queries and explicit mode changes intentionally start at the top.
             val first=results.firstVisiblePosition
@@ -1661,8 +1665,10 @@ class HomeActivity : Activity() {
             }
             val next=SearchRows.join(groups)
             // Do not trigger AbsListView's data-change layout for an identical
-            // projection. Explicit queries still rebind their query-dependent labels.
-            if(!reset&&rows==next){
+            // projection unless an affected app/pinned icon changed independently.
+            // Explicit queries still rebind their query-dependent labels.
+            if(!reset&&rows==next&&
+                (icons==CatalogIconChanges.NONE||next.none{it is SearchRow.App&&icons.affectsRow(it.entry.kind,it.entry.id)})){
                 // Equal logical rows may still be affected by pending IME
                 // traversal. Retain the observed end without a data-change
                 // notification or unnecessary layout.
@@ -1715,7 +1721,7 @@ class HomeActivity : Activity() {
             pendingEnter=false
             return true
         }
-        fun update(q:String,reset:Boolean=true){
+        fun update(q:String,reset:Boolean=true,icons:CatalogIconChanges=CatalogIconChanges.NONE){
             val started=SystemClock.elapsedRealtime()
             clearQuery.isEnabled=q.isNotEmpty()
             val exclusions=hiddenSearch.exclusions()
@@ -1774,7 +1780,7 @@ class HomeActivity : Activity() {
                     contactRows=listOf(SearchRow.ContactPermission)
                 }
             }
-            publish(reset)
+            publish(reset,icons)
             searchSamples.add(SystemClock.elapsedRealtime()-started)
         }
         field.imeOptions=android.view.inputmethod.EditorInfo.IME_ACTION_GO
@@ -1830,7 +1836,7 @@ class HomeActivity : Activity() {
                 update(s.toString())
             }
         })
-        searchRefresh={update(field.text.toString(),reset=false)}
+        searchRefresh={icons->update(field.text.toString(),reset=false,icons=icons)}
         if(initialQuery.isNotEmpty())field.setText(initialQuery) else update("")
         field.requestFocus()
         val end=field.length()

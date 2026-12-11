@@ -12,14 +12,16 @@ import android.os.Build;
 import android.os.Process;
 import android.os.UserHandle;
 
-/** Test fixture only. Changes one component owned by this disposable APK. */
+/** Test fixture only. Changes only fixed components owned by this disposable APK. */
 public final class CatalogControlReceiver extends BroadcastReceiver {
-    private static final String ACTION = "com.dpsmpx.dplauncher.qacatalog.SET_ALPHA_STATE";
+    private static final String ALPHA_ACTION = "com.dpsmpx.dplauncher.qacatalog.SET_ALPHA_STATE";
+    private static final String BETA_ACTION = "com.dpsmpx.dplauncher.qacatalog.SET_BETA_STATE";
 
     @Override public void onReceive(Context context, Intent intent) {
         if (!isOrderedBroadcast()) return;
         setResultCode(Activity.RESULT_CANCELED);
-        if (!ACTION.equals(intent.getAction())
+        boolean alphaAction = ALPHA_ACTION.equals(intent.getAction());
+        if ((!alphaAction && !BETA_ACTION.equals(intent.getAction()))
                 || (context.getApplicationInfo().flags & ApplicationInfo.FLAG_TEST_ONLY) == 0
                 || !Process.myUserHandle().equals(UserHandle.getUserHandleForUid(0))
                 || !("ranchu".equals(Build.HARDWARE) || "goldfish".equals(Build.HARDWARE)
@@ -35,13 +37,13 @@ public final class CatalogControlReceiver extends BroadcastReceiver {
             return;
         }
         // Never allow the caller to choose a package or component. This is the
-        // APK's own alias, so Android's normal app-UID mutation API suffices.
-        ComponentName alpha = new ComponentName(context.getPackageName(),
-                context.getPackageName() + ".Alpha");
+        // APK's own fixed Alpha/Beta aliases; Gamma remains enabled.
+        ComponentName component = new ComponentName(context.getPackageName(),
+                context.getPackageName() + (alphaAction ? ".Alpha" : ".Beta"));
         try {
             PackageManager pm = context.getPackageManager();
-            pm.setComponentEnabledSetting(alpha, state, PackageManager.DONT_KILL_APP);
-            int actual = pm.getComponentEnabledSetting(alpha);
+            pm.setComponentEnabledSetting(component, state, PackageManager.DONT_KILL_APP);
+            int actual = pm.getComponentEnabledSetting(component);
             setResultData("state=" + actual);
             if (actual == state) setResultCode(Activity.RESULT_OK);
         } catch (RuntimeException error) {

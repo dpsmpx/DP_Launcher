@@ -29,11 +29,15 @@ setup)
             android:permission="android.permission.DUMP"/>
         <activity android:name="android.app.Activity" android:exported="false"/>
         <activity-alias android:name=".Alpha" android:targetActivity="android.app.Activity"
-            android:exported="true" android:label="DP Catalog Alpha">
+            android:exported="true" android:label="DP Catalog Fixture" android:icon="@android:drawable/ic_menu_add">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
         </activity-alias>
         <activity-alias android:name=".Beta" android:targetActivity="android.app.Activity"
-            android:exported="true" android:label="DP Catalog Beta">
+            android:exported="true" android:label="DP Catalog Fixture" android:icon="@android:drawable/ic_menu_delete">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".Gamma" android:targetActivity="android.app.Activity"
+            android:exported="true" android:label="DP Catalog Alternate" android:icon="@android:drawable/ic_menu_info_details">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
         </activity-alias>
     </application>

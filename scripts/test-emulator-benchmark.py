@@ -184,6 +184,8 @@ FrameCompleted,Flags,IntendedVsync,
             "fixture_primary_delta=passed disable_ms=103 restore_ms=121 aliases=2\n"
             "fixture_primary_delta=passed disable_ms=103 aliases=2\n"
             "fixture_primary_delta=passed disable_ms=103 restore_ms=121 aliases=1"))
+        self.assertEqual([(104,122)], benchmark.catalog_fixture_records(
+            "fixture_primary_delta=passed disable_ms=104 restore_ms=122 aliases=3"))
 
     def test_summary_reports_missing_and_valid_synthetic_scale_profiles(self):
         with tempfile.TemporaryDirectory() as temp:

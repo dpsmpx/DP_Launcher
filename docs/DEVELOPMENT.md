@@ -67,3 +67,8 @@ Source dev.124 `1a4f7dc` passed both Android CI and device QA (API26/35); no tes
 ## 0.1.6-dev.126 — live installed-package search regression
 
 The published v0.1.5 source passed Android CI, Device QA and signed release. The existing disposable catalog fixture now also exercises an already-open HOME search adapter: change the real primary alias using its own UID, observe Alpha → Beta → Alpha with no explicit refresh or query edit during transitions, check one stable package ID and identical entry placement/state, and restore component state and search mode. Log observed transition times separately from frame metrics. This tests adapter updates, not physical OEM behavior or the installed package scale matrix. New CI pending; no release markers.
+
+
+## 0.1.6-dev.127 — integration
+
+Merge both dev.126 histories. The new three-alias fixture preserves the verified equal-label icon regression and the changed-label live search regression; only Alpha/Beta can be toggled by the guarded receiver. Both UI timings are separately logged, and report parsing accepts earlier two-alias evidence. Correct the missing bilingual version history; version 127 is a development build only. No local Android execution; new exact-SHA CI pending.
