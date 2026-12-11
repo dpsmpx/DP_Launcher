@@ -1,5 +1,9 @@
 # DP Launcher changelog
 
+## 0.1.5-dev.120 (versionCode 120)
+
+- Exercise synthetic folder grids at 50/200/500/2000 entries; verify real-item reachability, bounded attached views, open/scroll request timings, PSS and per-size Window FrameMetrics. Not an installed-APK catalog or physical-device SLA. CI pending. Not published.
+
 ## 0.1.5-dev.82 (versionCode 82)
 
 - Sort only new catalog entries during incremental reconciliation; skip slot allocation indexes for removal/rename-only scans. Reuse unchanged removal history and usage/preference snapshots. Separate reconciliation timing and no-op diagnostics, bilingual UI and synthetic scale regressions. Not published.

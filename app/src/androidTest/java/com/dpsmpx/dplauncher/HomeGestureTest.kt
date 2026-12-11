@@ -740,6 +740,114 @@ class HomeGestureTest{
             if(oldHistory==null)ui.edit().remove("history").commit() else ui.edit().putString("history",oldHistory).commit()
         }
     }
+    /** Disposable synthetic folder grid matrix; not a substitute for installed APK catalogs. */
+    @Test fun syntheticFolderGridScaleMatrixRemainsVirtualized(){
+        org.junit.Assume.assumeTrue(InstrumentationRegistry.getArguments().getString("dpDisposable")=="true")
+        assertTrue(Build.HARDWARE in listOf("ranchu","goldfish")||Build.FINGERPRINT.startsWith("generic"))
+        val inst=InstrumentationRegistry.getInstrumentation()
+        val ctx=inst.targetContext
+        val store=WorkspaceStore(ctx)
+        val original=store.load()
+        val fixture=store.decodeWorkspace(store.encodeWorkspace(original))
+        val sizes=listOf(50,200,500,2000)
+        val token=java.util.UUID.randomUUID().toString().take(8)
+        val folderIds=sizes.associateWith{Workspace.newFolderId()}
+        val folderNames=sizes.associateWith{"DpScaleFolder\${it}_$token"}
+        for(size in sizes)assertTrue(fixture.createFolder(folderIds.getValue(size),folderNames.getValue(size),Workspace.ROOT))
+        val children=sizes.flatMap{size->
+            (0 until size).map{i->
+                val label="DpScaleItem\${size}_$token"+i.toString().padStart(4,'0')
+                val url="https://scale.example.test/$token/$size/$i"
+                com.dpsmpx.dplauncher.core.Entry(
+                    com.dpsmpx.dplauncher.core.WebLink.id(url),
+                    com.dpsmpx.dplauncher.core.Kind.WEB,label,folderIds.getValue(size),i,i,payload=url
+                )
+            }
+        }
+        val prepared=fixture.snapshot().map{if(it.id in folderIds.values)it.copy(folderModes=0)else it}+children
+        assertTrue(fixture.restore(prepared,true))
+        fun await(label:String,condition:()->Boolean){
+            val deadline=SystemClock.uptimeMillis()+15000L
+            do{
+                inst.waitForIdleSync()
+                var met=false
+                inst.runOnMainSync{met=condition()}
+                if(met)return
+                SystemClock.sleep(50)
+            }while(SystemClock.uptimeMillis()<deadline)
+            fail(label)
+        }
+        try{
+            store.save(fixture)
+            exercise(false){activity->
+                inst.runOnMainSync{
+                    activity.findViewById<EditText>(R.id.search_query).setText(folderNames.getValue(50))
+                    inst.callActivityOnNewIntent(activity,Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME))
+                }
+                for(size in sizes){
+                    val folderLabel=ctx.getString(R.string.folder_accessibility,folderNames.getValue(size))
+                    await("Root folder $size is visible"){
+                        val grid=find(activity.window.decorView,GridView::class.java)?:return@await false
+                        grid.isLaidOut&&!grid.isLayoutRequested&&
+                            (0 until grid.childCount).any{grid.getChildAt(it).contentDescription==folderLabel}
+                    }
+                    var openFolderUs=0L
+                    var scrollRequestUs=0L
+                    var adapterCount=0
+                    var attached=0
+                    var pss=0L
+                    var lastBound=false
+                    WindowFrameProbe(activity.window,"catalog_scale_$size").use{
+                        inst.runOnMainSync{
+                            val root=find(activity.window.decorView,GridView::class.java)!!
+                            val item=(0 until root.childCount).map{root.getChildAt(it)}
+                                .firstOrNull{it.contentDescription==folderLabel}
+                            assertNotNull("Folder $size is attached",item)
+                            val slot=root.getPositionForView(item!!)
+                            assertTrue("Folder $size has a valid root slot",slot>=0)
+                            val start=SystemClock.elapsedRealtimeNanos()
+                            assertTrue("Folder $size opens",root.performItemClick(item,slot,slot.toLong()))
+                            openFolderUs=(SystemClock.elapsedRealtimeNanos()-start)/1000
+                        }
+                        await("Folder $size has a bounded grid"){
+                            val grid=find(activity.window.decorView,GridView::class.java)?:return@await false
+                            grid.isLaidOut&&!grid.isLayoutRequested&&grid.count>=size&&
+                                grid.childCount in 1..minOf(grid.count,128)
+                        }
+                        inst.runOnMainSync{
+                            val grid=find(activity.window.decorView,GridView::class.java)!!
+                            adapterCount=grid.count
+                            attached=grid.childCount
+                            val start=SystemClock.elapsedRealtimeNanos()
+                            grid.setSelection(size-1)
+                            scrollRequestUs=(SystemClock.elapsedRealtimeNanos()-start)/1000
+                        }
+                        await("Last real folder item $size is bound"){
+                            val grid=find(activity.window.decorView,GridView::class.java)?:return@await false
+                            val index=size-1-grid.firstVisiblePosition
+                            val last=if(index in 0 until grid.childCount)grid.getChildAt(index)else null
+                            grid.lastVisiblePosition>=size-1&&
+                                grid.childCount in 1..minOf(grid.count,128)&&
+                                last?.contentDescription=="DpScaleItem\${size}_$token"+(size-1).toString().padStart(4,'0')
+                        }
+                        lastBound=true
+                        inst.runOnMainSync{pss=android.os.Debug.getPss()}
+                    }
+                    assertTrue("Adapter includes all real entries",adapterCount>=size)
+                    assertTrue("Grid attaches a bounded number of views",attached in 1..minOf(adapterCount,128))
+                    assertTrue("Last real item remains bound",lastBound)
+                    android.util.Log.i("DPLauncherScale",
+                        "catalog_scale=$size items=$size adapter_count=$adapterCount attached=$attached "+
+                        "open_folder_us=$openFolderUs scroll_request_us=$scrollRequestUs "+
+                        "process_pss_kib=$pss last_bound=$lastBound")
+                    inst.runOnMainSync{
+                        inst.callActivityOnNewIntent(activity,Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME))
+                    }
+                }
+            }
+        }finally{store.save(original)}
+    }
+
     @Test fun cancelledLongPressDragKeepsLayout(){
         val inst=InstrumentationRegistry.getInstrumentation()
         val ctx=inst.targetContext

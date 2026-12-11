@@ -5,16 +5,16 @@ out=app/build/reports/emulator-benchmark
 mkdir -p "$out"
 adb logcat -d -s DPLauncherScale:I '*:S' > "$out/ui-scale.txt"
 if grep -q 'entries=2000 query_samples=' "$out/ui-scale.txt"; then
-    matches="$(grep -E 'entries=2000 query_samples=|broad_cold_us=[0-9]+ broad_warm_us=[0-9]+|cache_refresh_us=[0-9]+|query_pacing=' "$out/ui-scale.txt")"
+    matches="$(grep -E 'entries=2000 query_samples=|catalog_scale=(50|200|500|2000) items=|broad_cold_us=[0-9]+ broad_warm_us=[0-9]+|cache_refresh_us=[0-9]+|query_pacing=' "$out/ui-scale.txt")"
     printf '%s\n' "$matches"
     {
-        echo '### Synthetic Android UI scale (not frame latency)'
+        echo '### Synthetic Android UI scale (not installed-app catalog, frame latency or physical-device SLA)'
         echo
         echo '~~~text'
         printf '%s\n' "$matches"
         echo '~~~'
     } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
 else
-    grep -E 'list_state|grid_state' "$out/ui-scale.txt" || true
+    grep -E 'list_state|grid_state|catalog_scale=' "$out/ui-scale.txt" || true
     echo '::warning::UI scale timing record unavailable; see ui-scale.txt'
 fi

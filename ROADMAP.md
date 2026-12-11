@@ -1,6 +1,6 @@
 # План развития DP Launcher
 
-**Состояние на 10 декабря 2026:** стабильный 0.1.4 опубликован. Активная разработка 0.1.5 возобновлена по указанию владельца; новые релизы только по отдельному указанию.
+**Состояние на 11 декабря 2026:** стабильный 0.1.4 опубликован. Активная разработка 0.1.5 возобновлена по указанию владельца; новые релизы только по отдельному указанию.
 
 ## Что реализовано
 
@@ -236,3 +236,6 @@ Dev.117 e33f931 Android CI 48780710439 / Device QA 48780710380 SUCCESS. All 9 br
 
 ### dev.119 — search end anchor regression
 Dev.118 Android CI 48784183714 SUCCESS; Device QA 48784183909 API26 SUCCESS, API35 FAILURE (largeShortcutSearchAndFolderGridRemainVirtualized: Background refresh preserves the final visible search row). Last row was reached before refresh; final state detail unavailable in captured log. Equal-result early return can bypass explicit end retention during pending IME traversal; retain observed end without unnecessary notify/layout. Root cause not conclusively reproduced; preserve strict original test and add state diagnostics and dedicated regression. All other branches integrated, no new work. No release.
+
+### dev.120 — матрица масштабирования сетки папок
+Dev.119 3efba71 Android CI 48792542730 / Device QA 48792542744 SUCCESS на API26/35. Расширить UI scale gate синтетическими папками на 50/200/500/2000 элементов; проверять adapter count с учётом пустых grid slots, bounded attached views, реальную привязку последнего элемента, измерять синхронные запросы открытия/прокрутки, PSS и отдельный Window FrameMetrics для каждого размера. Парсер отличает пропущенные/дублированные/неполные фазы от измерений; timings не являются временем презентации кадра. Эти папки содержат синтетические WEB-ссылки, не установленные APK. Реальные каталоги LauncherApps и физические батарея/производительность остаются открытыми. Без публикации.

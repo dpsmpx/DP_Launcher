@@ -73,10 +73,22 @@ def window_frame_metrics(text):
     return result
 
 
+CATALOG_SCALE_SIZES = (50, 200, 500, 2000)
 CATALOG_FRAME_PHASES = (
     "catalog_broad_cold", "catalog_broad_warm", "catalog_list_scroll",
     "catalog_cache_refresh", "catalog_query_paced", "catalog_folder_open", "catalog_grid_scroll",
+    "catalog_scale_50", "catalog_scale_200", "catalog_scale_500", "catalog_scale_2000",
 )
+
+
+def catalog_scale_records(text):
+    pattern = re.compile(
+        r"catalog_scale=(\d+) items=(\d+) adapter_count=(\d+) attached=(\d+) "
+        r"open_folder_us=(\d+) scroll_request_us=(\d+) process_pss_kib=(\d+) last_bound=(true|false)(?:\s|$)"
+    )
+    return [(int(size), int(items), int(adapter), int(attached), int(opened), int(scrolled),
+             int(pss), bound == "true")
+            for size, items, adapter, attached, opened, scrolled, pss, bound in pattern.findall(text)]
 
 
 def window_intervals(text):
@@ -274,6 +286,23 @@ def summarize(directory):
         stats(f"Foreground return with retained PID ({len(return_ms)}/{len(returns)} valid)", return_ms),
         stats("Unflagged gfxinfo frame durations after reset", frames),
     ]
+    scale_file = directory / "ui-scale.txt"
+    if scale_file.exists():
+        scale_records = catalog_scale_records(scale_file.read_text())
+        for size in CATALOG_SCALE_SIZES:
+            matches = [row for row in scale_records if row[0] == size]
+            if len(matches) != 1:
+                result.append(f"- Synthetic folder grid {size}: missing/ambiguous record ({len(matches)}).")
+                continue
+            _, items, adapter, attached, opened, scrolled, scale_pss, bound = matches[0]
+            valid = (items == size and adapter >= items and 0 < attached <= min(adapter, 128)
+                     and scale_pss > 0 and bound)
+            if not valid:
+                result.append(f"- Synthetic folder grid {size}: invalid/incomplete record.")
+            else:
+                result.append(f"- Synthetic folder grid {size}: {attached}/{items} real items attached; "
+                              f"open request {opened/1000:.2f} ms, scroll request {scrolled/1000:.2f} ms, "
+                              f"process PSS {scale_pss} KiB. Timings are synchronous requests, not presentation latency.")
     result.append("- gfxinfo retained rows: " + ", ".join(f"{key}={value}" for key,value in frame_counts.items()) + ".")
     for scenario,received,dropped,invalid,overflow,first,drained,samples in window_frames:
         result.append(f"- Window FrameMetrics {scenario}: received={received}, dropped={dropped}, invalid={invalid}, overflow={overflow}, first_draw={first}, drained={drained}.")

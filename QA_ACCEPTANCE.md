@@ -215,3 +215,7 @@ Dev.117 full CI success. Six of seven frame phases observed on each API; no cach
 
 ## dev.119 — anchor regression
 Dev.118 API35 failed exact end-row retention after cache refresh; API26 and JVM CI passed. Preserve original assertion and add no-op refresh anchor retention and diagnostics. Pending CI; no claim of confirmed fix or physical performance.
+
+## 0.1.5-dev.120 — синтетическая матрица сетки 50/200/500/2000
+
+Dev.119 Android CI 48792542730 и Device QA 48792542744 SUCCESS на API26/35; API35 регрессия последней строки поиска не воспроизвелась. Новый Device QA проверяет четыре размера синтетических папок: число реальных записей, bounded attached views, фактическую привязку последней ячейки, synchronous open/scroll request timings, PSS и отдельные Window FrameMetrics. Parser tests отвергают неполные/дублированные измерения; отсутствие данных не превращается в нулевую задержку. Синтетические WEB-ссылки не являются реальным списком установленных приложений. Физические 50/200/500/2000 APK, OEM/HyperOS и энергопотребление остаются открытыми. Новый SHA ожидает CI и Device QA.

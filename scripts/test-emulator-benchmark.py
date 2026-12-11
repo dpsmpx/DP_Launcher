@@ -42,15 +42,15 @@ FrameCompleted,Flags,IntendedVsync,
         phases = benchmark.CATALOG_FRAME_PHASES
         records = [(p,1,0,0,0,0,True,[16.0]) for p in phases]
         intervals = {p:100000000 for p in phases}
-        self.assertEqual(["observed"]*7,list(benchmark.catalog_frame_coverage(records,intervals).values()))
+        self.assertEqual(["observed"]*len(phases),list(benchmark.catalog_frame_coverage(records,intervals).values()))
         records[1]=(phases[1],1,2,0,0,0,True,[16.0])
         records[2]=(phases[2],0,0,0,0,0,True,[])
         records[3]=(phases[3],1,0,0,0,0,False,[16.0])
         intervals.pop(phases[4])
         records.append(records[5])
         self.assertEqual(["observed","partial (dropped/invalid/overflow)","no valid drained samples",
-                          "no valid drained samples","missing/ambiguous","missing/ambiguous","observed"],
-                         list(benchmark.catalog_frame_coverage(records,intervals).values()))
+                          "no valid drained samples","missing/ambiguous","missing/ambiguous","observed"]+
+                         ["observed"]*4,list(benchmark.catalog_frame_coverage(records,intervals).values()))
         text = ("DP_WINDOW_INTERVAL scenario=a elapsed_ns=12\n"
                 "DP_WINDOW_INTERVAL scenario=b elapsed_ns=42\n"
                 "DP_WINDOW_INTERVAL scenario=a elapsed_ns=14\n"
@@ -142,6 +142,41 @@ FrameCompleted,Flags,IntendedVsync,
             self.assertIn("retained PID (1/3 valid) (n=1): median 80.00", report)
             self.assertIn("no valid samples", report)
             self.assertIn("123 KiB", report)
+
+
+    def test_synthetic_folder_scale_records_require_complete_numeric_evidence(self):
+        text = ("catalog_scale=50 items=50 adapter_count=60 attached=48 open_folder_us=123 "
+                "scroll_request_us=456 process_pss_kib=42000 last_bound=true\n"
+                "catalog_scale=200 items=199 adapter_count=204 attached=80 open_folder_us=123 "
+                "scroll_request_us=456 process_pss_kib=42000 last_bound=true\n"
+                "catalog_scale=500 items=500 adapter_count=504 attached=90 open_folder_us=0 "
+                "scroll_request_us=456 process_pss_kib=42000 last_bound=false\n"
+                "catalog_scale=2000 items=2000 adapter_count=2005 attached=78 open_folder_us=123 "
+                "scroll_request_us=456 process_pss_kib=42000 last_bound=true\n"
+                "catalog_scale=2000 items=2000 adapter_count=2005 attached=78 open_folder_us=123 "
+                "scroll_request_us=456 process_pss_kib=42000 last_bound=true\n")
+        self.assertEqual([
+            (50,50,60,48,123,456,42000,True),
+            (200,199,204,80,123,456,42000,True),
+            (500,500,504,90,0,456,42000,False),
+            (2000,2000,2005,78,123,456,42000,True),
+            (2000,2000,2005,78,123,456,42000,True),
+        ],benchmark.catalog_scale_records(text))
+
+    def test_summary_reports_missing_and_valid_synthetic_scale_profiles(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            (directory / "launch.csv").write_text("run,total_time_ms,ready_pre_draw_ms\n1,300,200\n")
+            (directory / "return.csv").write_text("run,total_time_ms,process_retained,status\n1,80,true,ok\n")
+            (directory / "framestats.txt").write_text("")
+            (directory / "meminfo.txt").write_text("TOTAL PSS: 123")
+            (directory / "ui-scale.txt").write_text(
+                "catalog_scale=50 items=50 adapter_count=60 attached=48 open_folder_us=123 "
+                "scroll_request_us=456 process_pss_kib=42000 last_bound=true\n")
+            report = benchmark.summarize(directory)
+            self.assertIn("Synthetic folder grid 50: 48/50 real items attached", report)
+            self.assertIn("Synthetic folder grid 200: missing/ambiguous record", report)
+            self.assertIn("synchronous requests, not presentation latency", report)
 
 
 if __name__ == "__main__":

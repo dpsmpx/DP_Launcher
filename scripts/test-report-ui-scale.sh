@@ -13,10 +13,13 @@ chmod +x "$tmp/bin/adb"
 export PATH="$tmp/bin:$PATH"
 export GITHUB_STEP_SUMMARY="$tmp/summary"
 cd "$tmp"
-export FAKE_ADB_OUTPUT='DPLauncherScale: entries=2000 query_samples=40 query_p95_us=1000'
+export FAKE_ADB_OUTPUT='DPLauncherScale: entries=2000 query_samples=40 query_p95_us=1000
+DPLauncherScale: catalog_scale=50 items=50 adapter_count=60 attached=48 open_folder_us=123 scroll_request_us=456 process_pss_kib=42000 last_bound=true'
 bash "$script" > stdout 2> stderr
 grep -q 'query_p95_us=1000' stdout
 grep -q 'query_p95_us=1000' "$GITHUB_STEP_SUMMARY"
+grep -q 'catalog_scale=50' stdout
+grep -q 'catalog_scale=50' "$GITHUB_STEP_SUMMARY"
 grep -q 'query_p95_us=1000' app/build/reports/emulator-benchmark/ui-scale.txt
 test ! -s stderr
 export FAKE_ADB_OUTPUT='DPLauncherScale: list_state first=0'
