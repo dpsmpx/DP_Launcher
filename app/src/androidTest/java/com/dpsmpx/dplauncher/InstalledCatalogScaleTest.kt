@@ -25,6 +25,8 @@ class InstalledCatalogScaleTest {
         assumeTrue(raw!=null)
         val count=requireNotNull(raw).toInt()
         val phase=args.getString("dpCatalogScalePhase")
+        val runId=requireNotNull(args.getString("dpCatalogScaleRunId"))
+        assertTrue(runId.matches(Regex("[a-zA-Z0-9]{1,64}")))
         assertTrue(count in setOf(0,50,200,500,2000))
         assertTrue(if(count==0)phase in setOf("baseline","recovered") else phase=="installed")
         assertEquals("true",args.getString("dpDisposable"))
@@ -62,7 +64,7 @@ class InstalledCatalogScaleTest {
             }
             val totalActivities=scan.apps.values.sumOf{it.size}
             android.util.Log.i("DPLauncherCatalogScale",
-                "phase=$phase sample=${index+1} fixture_packages=$count personal_packages=${scan.apps.size} "+
+                "run_id=$runId phase=$phase sample=${index+1} fixture_packages=$count personal_packages=${scan.apps.size} "+
                     "launchable_activities=$totalActivities direct_query_us=$directUs scan_us=$scanUs "+
                     "process_pss_kib=${Debug.getPss()}")
         }

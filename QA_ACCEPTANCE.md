@@ -268,3 +268,8 @@ Main dev.126 Android CI failed on version metadata, Device QA passed; PR #8 both
 ## 0.1.6-dev.128 — installed package scale
 
 Dev.127 both CI green. New disposable APK scale probe records baseline, exact added distinct package set and recovered zero fixtures; direct and production scan parity, personal authoritative scope, three timing/PSS samples per phase. Regular QA defaults to 50 extra APKs; 200/500/2000 selectable. No physical acceptance, no timing threshold. New CI pending.
+
+
+## 0.1.6-dev.129 — installed scale harness repair
+
+API26 dev.128 completed 50 distinct installed APKs and recovery. API35 baseline passed; first incremental install reported Success followed by completion timing, causing the shell tail check to fail. Preserve exact catalog assertions and require both command exit and a per-command Success line. Run-scoped evidence avoids accepting stale records; non-incremental mode standardizes installation path. Host regressions explicitly exercise these cases. No claim of API35 full scale pass; new CI pending.

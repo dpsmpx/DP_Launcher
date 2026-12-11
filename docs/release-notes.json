@@ -760,5 +760,15 @@
     "ru": [
       "Измерение системного перечисления установленного каталога на эмуляторах с отдельными минимальными APK, точной сверкой состава и проверенной очисткой."
     ]
+  },
+  {
+    "code": 129,
+    "version": "0.1.6-dev.129",
+    "en": [
+      "Fix the installed-catalog harness for multiline ADB install acknowledgements, disable incremental installation and isolate measurement records by run."
+    ],
+    "ru": [
+      "Исправлена проверка многострочного ответа ADB при установке, отключена инкрементальная установка, измерения изолированы по идентификатору запуска."
+    ]
   }
 ]

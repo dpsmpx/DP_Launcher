@@ -26,6 +26,8 @@ sdk="${ANDROID_SDK_ROOT:-${ANDROID_HOME:?Android SDK missing}}"
 tools="$sdk/build-tools/36.0.0"
 jar="$sdk/platforms/android-36/android.jar"
 tmp="$(mktemp -d)"
+run_id="$(basename "$tmp" | tr -cd 'a-zA-Z0-9')"
+[[ -n "$run_id" ]]
 attempted=()
 cleaned=false
 cleanup(){
@@ -39,13 +41,13 @@ cleanup(){
     done
     if ! present="$(namespace)"; then failed=1
     elif [[ -n "$present" ]]; then printf '%s\n' "$present" >> "$out/cleanup.txt"; failed=1; fi
-    if (( failed == 0 )); then cleaned=true; fi
+    if (( failed == 0 )); then cleaned=true; echo "Verified empty fixture namespace" >> "$out/cleanup.txt"; fi
     return "$failed"
 }
 on_exit(){
     local rc=$?
     trap - EXIT
-    if [[ "$cleaned" != true ]]; then cleanup || rc=1; fi
+    if [[ "$cleaned" != true ]]; then cleanup || { echo "Fixture cleanup failed; see $out/cleanup.txt" >&2; rc=1; }; fi
     rm -rf -- "$tmp"
     exit "$rc"
 }
@@ -53,21 +55,23 @@ trap on_exit EXIT
 : > "$out/cleanup.txt"
 : > "$out/install.txt"
 : > "$out/expected-packages.txt"
+printf '%s\n' "$run_id" > "$out/run-id.txt"
+rm -f "$out/summary.txt" "$out/install-summary.txt" "$out/installed-packages.txt" "$out/"*-records.txt
 # The instrumentation APK may have been removed by Gradle's previous test runner.
-adb install -r -t app/build/outputs/apk/debug/app-debug.apk | tr -d '\r' > "$out/target-install.txt"
-adb install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk | tr -d '\r' > "$out/test-install.txt"
+adb install --no-incremental -r -t app/build/outputs/apk/debug/app-debug.apk | tr -d '\r' > "$out/target-install.txt"
+adb install --no-incremental -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk | tr -d '\r' > "$out/test-install.txt"
 grep -Fxq Success "$out/target-install.txt"
 grep -Fxq Success "$out/test-install.txt"
 phase(){
     local name="$1" expected="$2" records
-    timeout --kill-after=5s 600s adb shell am instrument -w -r -e class "$probe" -e dpDisposable true -e dpCatalogScaleCount "$expected" -e dpCatalogScalePhase "$name" "$runner" \
+    timeout --kill-after=5s 600s adb shell am instrument -w -r -e class "$probe" -e dpDisposable true -e dpCatalogScaleCount "$expected" -e dpCatalogScalePhase "$name" -e dpCatalogScaleRunId "$run_id" "$runner" \
         | tr -d '\r' | tee "$out/$name-instrumentation.txt"
     grep -Fq 'OK (1 test)' "$out/$name-instrumentation.txt"
     adb logcat -d -s DPLauncherCatalogScale:I '*:S' > "$out/$name-logcat.txt"
-    records="$(grep -E "phase=$name sample=[123] fixture_packages=$expected " "$out/$name-logcat.txt" || true)"
+    records="$(grep -E "run_id=$run_id phase=$name sample=[123] fixture_packages=$expected " "$out/$name-logcat.txt" || true)"
     printf '%s\n' "$records" > "$out/$name-records.txt"
     for sample in 1 2 3; do
-        [[ "$(grep -c "phase=$name sample=$sample fixture_packages=$expected " "$out/$name-records.txt" || true)" == 1 ]]
+        [[ "$(grep -c "run_id=$run_id phase=$name sample=$sample fixture_packages=$expected " "$out/$name-records.txt" || true)" == 1 ]]
     done
     cat "$out/$name-records.txt"
 }
@@ -94,8 +98,18 @@ XML
     attempted+=("$name")
     printf '%s\n' "$name" >> "$out/expected-packages.txt"
     # No -r: replacement of an existing package is not permitted.
-    adb install -t "$tmp/fixture.apk" | tr -d '\r' | tee -a "$out/install.txt"
-    tail -n 1 "$out/install.txt" | grep -Fxq Success
+    # ADB can print a completion timing after Success, particularly on API35.
+    # Check only this invocation's output AND its exit status; never reuse an
+    # earlier successful line. Disable incremental installs for comparable runs.
+    printf 'package=%s\n' "$name" | tee -a "$out/install.txt"
+    if ! adb install --no-incremental -t "$tmp/fixture.apk" 2>&1 | tr -d '\r' | tee "$tmp/install-result.txt" | tee -a "$out/install.txt"; then
+        echo "ADB install command failed: $name" >&2
+        exit 1
+    fi
+    if ! grep -Fxq Success "$tmp/install-result.txt" || grep -Eq '(^Failure|^adb: failed)' "$tmp/install-result.txt"; then
+        echo "ADB did not confirm successful installation: $name" >&2
+        exit 1
+    fi
     rm -f "$tmp/raw.apk" "$tmp/aligned.apk" "$tmp/fixture.apk" "$tmp/fixture.apk.idsig"
 done
 printf 'fixture_packages=%s install_wall_seconds=%s\n' "$count" "$((SECONDS-start))" | tee "$out/install-summary.txt"

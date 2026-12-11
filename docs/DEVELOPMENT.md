@@ -77,3 +77,8 @@ Merge both dev.126 histories. The new three-alias fixture preserves the verified
 ## 0.1.6-dev.128 — installed catalog scale
 
 Device QA accepts installed_catalog_count (50 default, 200/500/2000 opt-in). The host script builds resource-only testOnly APKs with one launchable component, one ephemeral signing key, no external dependencies; refuses an occupied reserved namespace, non-emulator or non-primary user. The probe compares LauncherApps against ProfileCatalog for baseline, installed and recovered states and stores three records per phase under emulator-benchmark/installed-catalog-N. Counts are additional fixtures, total catalog count is measured separately. PSS is instrumented process memory, not production HOME; installation wall time is not scan latency. Larger workloads remain unverified until actual runs. No new release.
+
+
+## 0.1.6-dev.129 — ADB acknowledgement and run evidence
+
+The API35 dev.128 failure occurred after a successful incremental install with a trailing timing line. The scale harness now uses --no-incremental, requires both exit status and exact Success in the current package's output, rejects failure lines, records package context, and scopes samples by run ID. Host regression uses multiline output, no acknowledgement and nonzero exit despite Success; stale logs cannot count toward the current run. API26 actual results are recorded in docs/benchmarks/DEV128_INSTALLED_CATALOG.md. No production code change beyond version metadata; new exact-SHA CI pending.

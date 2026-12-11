@@ -21,26 +21,32 @@ shell)
     pm) [[ "${FAIL_LIST:-}" != true ]] || exit 1; sed 's/^/package:/' "$STATE";;
     am)
         if [[ "$3" == get-current-user ]]; then echo "${USER_ID:-0}"; exit; fi
-        phase=""; count=""
+        phase=""; count=""; run_id=""
         while (($#)); do
             case "$1" in
             dpCatalogScalePhase) phase="$2"; shift;;
             dpCatalogScaleCount) count="$2"; shift;;
+            dpCatalogScaleRunId) run_id="$2"; shift;;
             esac
             shift
         done
         [[ "$(wc -l < "$STATE" | tr -d ' ')" == "$count" ]]
-        for i in 1 2 3; do echo "phase=$phase sample=$i fixture_packages=$count personal_packages=99 launchable_activities=100 direct_query_us=10 scan_us=20 process_pss_kib=1000" >> "$LOG"; done
+        [[ -n "$run_id" ]]
+        for i in 1 2 3; do echo "run_id=$run_id phase=$phase sample=$i fixture_packages=$count personal_packages=99 launchable_activities=100 direct_query_us=10 scan_us=20 process_pss_kib=1000" >> "$LOG"; done
         echo 'OK (1 test)'
         ;;
     esac;;
 install)
+    [[ "$2" == --no-incremental ]]; shift
     if [[ "$2" == -r ]]; then echo Success; exit; fi
     [[ "$2" == -t ]]
     name="$(cat "$3")"
-    if [[ "${FAIL_PACKAGE:-}" == "$name" ]]; then exit 1; fi
+    if [[ "${FAIL_PACKAGE:-}" == "$name" ]]; then echo 'Failure [INSTALL_FAILED_TEST]'; exit 1; fi
+    if [[ "${NO_SUCCESS_PACKAGE:-}" == "$name" ]]; then echo 'Install command complete in 94 ms'; exit 0; fi
+    if [[ "${FALSE_SUCCESS_PACKAGE:-}" == "$name" ]]; then echo Success; exit 1; fi
     echo "$name" >> "$STATE"
-    echo Success;;
+    echo Success
+    echo 'Install command complete in 94 ms';;
 uninstall)
     grep -Fxq "$2" "$STATE"
     grep -Fxv "$2" "$STATE" > "$STATE.tmp" || true
@@ -98,12 +104,22 @@ grep -Fxq com.dpsmpx.dplauncher.qascale.p9999 "$STATE"
 : > "$STATE"; : > "$LOG"
 if FAIL_PACKAGE=com.dpsmpx.dplauncher.qascale.p0003 run 50; then exit 1; fi
 test ! -s "$STATE"
-: > "$TRACE"; : > "$LOG"
+# A previous package's Success cannot hide a missing acknowledgement or a nonzero exit.
+: > "$LOG"
+if NO_SUCCESS_PACKAGE=com.dpsmpx.dplauncher.qascale.p0003 run 50; then exit 1; fi
+test ! -s "$STATE"
+: > "$LOG"
+if FALSE_SUCCESS_PACKAGE=com.dpsmpx.dplauncher.qascale.p0003 run 50; then exit 1; fi
+test ! -s "$STATE"
+# Keep stale records to verify per-run isolation.
+: > "$TRACE"
 run 50
 test ! -s "$STATE"
-[[ "$(grep -c '^adb install -t ' "$TRACE")" == 50 ]]
+[[ "$(grep -c '^adb install --no-incremental -t ' "$TRACE")" == 50 ]]
 [[ "$(grep -c '^adb uninstall ' "$TRACE")" == 50 ]]
 out=app/build/reports/emulator-benchmark/installed-catalog-50
 for phase in baseline installed recovered; do [[ "$(wc -l < "$out/$phase-records.txt")" == 3 ]]; done
 grep -q 'fixture_packages=50' "$out/installed-records.txt"
-echo 'PASS: scale guards, partial failure cleanup, exact package set and three phases (stubbed SDK/adb)'
+grep -q 'Install command complete in 94 ms' "$out/install.txt"
+grep -q 'Verified empty fixture namespace' "$out/cleanup.txt"
+echo 'PASS: scale guards, ADB multiline acknowledgement, failure cleanup, exact package set and run-scoped samples (stubbed SDK/adb)'

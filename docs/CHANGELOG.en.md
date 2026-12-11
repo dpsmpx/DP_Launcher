@@ -1,5 +1,10 @@
 # DP Launcher changelog
 
+## 0.1.6-dev.129 (versionCode 129)
+
+- Fix the installed-catalog harness for multiline ADB install acknowledgements, disable incremental installation and isolate measurement records by run.
+- API26 dev.128 completed the 50-APK scale; API35 stopped after its first successful install due to the final-line check. New CI pending.
+
 ## 0.1.6-dev.128 (versionCode 128)
 
 - Measure real installed package enumeration at scale on disposable emulators using distinct minimal QA APKs, exact catalog parity and verified cleanup.
