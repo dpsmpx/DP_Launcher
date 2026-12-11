@@ -120,6 +120,51 @@ class OfflineCategoriesTest {
         }
     }
 
+    @Test fun cancelledCategoryBatchPropagatesWithoutPublishingPartialResult(){
+        val context=InstrumentationRegistry.getInstrumentation().targetContext
+        val names=listOf("org.fdroid.fdroid")+(0 until 259).map{"org.dp.fixture.cancel.p"+it}
+        OfflineCategories.open(context).use{db->
+            OfflineCategories.clearCache()
+            var checks=0
+            val epoch=com.dpsmpx.dplauncher.core.CatalogScanEpoch()
+            val token=epoch.capture()
+            val result=runCatching{
+                db.findAll(names){
+                    checks++
+                    // Initial check, 128 input items, before first batch,
+                    // then after its completed immutable database results.
+                    if(checks==4)epoch.invalidate()
+                    epoch.requireCurrent(token)
+                }
+            }
+            assertTrue(result.exceptionOrNull() is com.dpsmpx.dplauncher.core.CatalogScanEpoch.Superseded)
+            assertEquals(4,checks)
+            // Confirmed results from the completed first batch remain valid;
+            // the unvisited keys must still be queried, not cached as misses.
+            val remaining=db.findAll(names)
+            assertNotNull(remaining.matches["org.fdroid.fdroid"])
+            assertEquals(260,remaining.stats.packages)
+            assertEquals(2,remaining.stats.batchQueries)
+            assertEquals(0,remaining.stats.singleQueries)
+            assertEquals(0,db.findAll(names).stats.batchQueries)
+        }
+    }
+    @Test fun cancelledWarmLookupAlsoPropagates(){
+        val context=InstrumentationRegistry.getInstrumentation().targetContext
+        OfflineCategories.open(context).use{db->
+            val names=listOf("org.fdroid.fdroid","org.dp.fixture.cancel.warm")
+            assertNotNull(db.findAll(names).matches[names.first()])
+            var checks=0
+            val result=runCatching{db.findAll(names){
+                if(++checks==3)throw com.dpsmpx.dplauncher.core.CatalogScanEpoch.Superseded()
+            }}
+            assertTrue(result.exceptionOrNull() is com.dpsmpx.dplauncher.core.CatalogScanEpoch.Superseded)
+            assertEquals(3,checks)
+            val warm=db.findAll(names)
+            assertEquals(0,warm.stats.batchQueries)
+            assertNotNull(warm.matches[names.first()])
+        }
+    }
     @Test fun manifestCacheUsesIdentityAndNeverCachesFailedReads(){
         val cache=OfflineCategories.Companion.ManifestCache()
         val a=Any();val b=Any()

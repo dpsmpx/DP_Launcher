@@ -1,5 +1,10 @@
 # DP Launcher changelog
 
+## 0.1.6-dev.141 (versionCode 141)
+
+- Stream distinct category lookups in bounded batches; stop obsolete work between SQLite batches and fallback queries, preserving confirmed cache results.
+- dev.140 both CI passed; worker CPU 94.335/24.609 ms API26, 57.206/11.899 ms API35, immediate/batched. New CI pending.
+
 ## 0.1.6-dev.140 (versionCode 140)
 
 - Skip obsolete catalog tasks before icon preparation or platform scan; measure worker CPU and wall time, distinguishing queued cancellations from actual scans.

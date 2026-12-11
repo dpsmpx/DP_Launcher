@@ -8,6 +8,7 @@ import java.io.File
 import java.io.InputStream
 import android.os.SystemClock
 import com.dpsmpx.dplauncher.core.VerifiedCategoryCopy
+import com.dpsmpx.dplauncher.core.DistinctCatalogBatches
 import org.json.JSONObject
 
 internal data class OfflineCategory(val key:String,val en:String,val ru:String)
@@ -83,31 +84,36 @@ internal class OfflineCategories private constructor(private val db:SQLiteDataba
     /** Only installed package IDs are looked up. Each SQL statement uses at
      * most 128 bound parameters, including on the oldest supported Android.
      */
-    fun findAll(packageNames:Iterable<String>):BatchResult{
-        val names=packageNames.distinct()
-        val database=db ?: return BatchResult(emptyMap(),LookupStats(names.size,0,0,false))
+    fun findAll(packageNames:Iterable<String>,checkpoint:()->Unit={}):BatchResult{
+        val database=db
         val matches=LinkedHashMap<String,OfflineCategory>()
         var batches=0
         var singles=0
-        for(start in names.indices step 128){
+        fun checkActive(){
             if(Thread.currentThread().isInterrupted)throw InterruptedException()
-            val keys=names.subList(start,minOf(start+128,names.size))
-            try{
-                matches.putAll(requireNotNull(cache).findBatch(keys){pending->
-                    batches++
-                    queryBatch(database,pending)
-                })
-            }catch(e:Exception){
-                // Retain individual-query semantics when a batch fails. A
-                // failing read is never treated as a confirmed negative hit.
-                logFailure(e)
-                for(key in keys){
-                    if(Thread.currentThread().isInterrupted)throw InterruptedException()
-                    findOne(key){singles++}?.let{matches[key]=it}
+            checkpoint()
+        }
+        val count=DistinctCatalogBatches.visit(packageNames,::checkActive){keys->
+            if(database!=null){
+                // Only database/cache work belongs inside the catch. A
+                // supersession checkpoint must never be treated as a SQL
+                // failure or a confirmed negative lookup.
+                try{
+                    matches.putAll(requireNotNull(cache).findBatch(keys){pending->
+                        batches++
+                        queryBatch(database,pending)
+                    })
+                }catch(e:Exception){
+                    checkActive()
+                    logFailure(e)
+                    for(key in keys){
+                        checkActive()
+                        findOne(key){singles++}?.let{matches[key]=it}
+                    }
                 }
             }
         }
-        return BatchResult(matches,LookupStats(names.size,batches,singles,true))
+        return BatchResult(matches,LookupStats(count,batches,singles,database!=null))
     }
     override fun close(){db?.close()}
     companion object {

@@ -675,7 +675,9 @@ class HomeActivity : Activity() {
                 else OfflineCategories.open(this).use{categories->
                     val openedAt=SystemClock.elapsedRealtime()
                     catalogEpoch.requireCurrent(epoch)
-                    val batch=categories.findAll(scan.apps.values.asSequence().map{it.first().componentName.packageName}.asIterable())
+                    val batch=categories.findAll(scan.apps.values.asSequence().map{it.first().componentName.packageName}.asIterable()){
+                        catalogEpoch.requireCurrent(epoch)
+                    }
                     batch.copy(stats=batch.stats.copy(openMs=openedAt-lookupStart,
                         queryMs=SystemClock.elapsedRealtime()-openedAt,extracted=categories.extracted,extraction=categories.extraction))
                 }

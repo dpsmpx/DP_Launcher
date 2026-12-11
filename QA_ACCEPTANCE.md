@@ -328,3 +328,8 @@ Dev.138 both CI passed with same-run immediate/batched comparison; fewer scans o
 ## 0.1.6-dev.140 — pre-scan cancellation and worker timing
 
 Dev.139 both CI success; four actual early aborts before metadata on API35 immediate reference. New epoch checks before/within icon preparation and before platform query; prepared Result follows existing UI completion path even if stale or fails. Actual attempts, scan calls, pre-scan skips, CPU sample count and worker CPU/wall duration measured only with attached trace. Successful fixture requires exact attempts/outcome/scan accounting; unavailable CPU clock is not counted as a valid zero sample. All four run-scoped records mandatory. No claimed CPU reduction or physical power evidence. New CI pending.
+
+
+## 0.1.6-dev.141 — category batch cancellation
+
+Dev.140 both CI success; actual worker CPU and two pre-scan skips documented. DistinctCatalogBatches keeps one deduplication set and one 128-entry batch, checks cancellation before/after batches and during duplicate iteration. OfflineCategories checks interruption/epoch outside database catch, including fallback queries. Completed immutable cache results stay valid; unvisited entries must query. Six pure batching tests, two real SQLite cancellation/warm-cache regressions. Existing exact installed catalog and live burst checks remain. No claimed new memory or CPU reduction before CI.

@@ -137,3 +137,8 @@ Actual dev.138 paired evidence: API26 16 vs 10 scans, API35 13 vs 3; retain 240 
 ## 0.1.6-dev.140 — serial worker cancellation
 
 Dev.139 evidence confirms metadata cancellation on API35 immediate reference. Before doing icon preparation or platform enumeration, check captured epoch; check between pack loads and at query boundary. Preparation is a Result, so expected stale cancellation and genuine errors use existing completion paths; no interruption of Android calls. The trace counts worker attempts separately from actual scan starts and pre-scan skips. Debug.threadCpuTimeNanos and elapsedRealtimeNanos are called only with the opt-in trace, accumulate worker-only CPU/wall time, and report valid CPU sample count (not main thread, system service, total app, or energy). Exact UI and state checks unchanged. Two additional trace unit tests. New CI pending.
+
+
+## 0.1.6-dev.141 — streamed category lookup
+
+Dev.140 paired worker-only CPU evidence saved. Replace full distinct list plus batch sublists with a deduplication set and reusable bounded batch, synchronous consumer only. Optional checkpoint propagated from catalog epoch; check between SQLite batches, periodically during duplicate input and between fallback single reads. Cancellation is not swallowed as SQL failure; completed immutable cache entries may be reused, no partial catalog returned. Tests cover ordering, case, duplicates, empty, cancellation before and between batches, long duplicates, cold/warm actual SQLite cancellation and exact cache recovery. CI pending; no battery or RAM measurement inferred.

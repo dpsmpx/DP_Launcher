@@ -880,5 +880,15 @@
     "ru": [
       "Отмена устаревших задач до подготовки иконок или системного сканирования; измерение CPU-времени и длительности фонового потока отдельно от отменённых запросов."
     ]
+  },
+  {
+    "code": 141,
+    "version": "0.1.6-dev.141",
+    "en": [
+      "Stream distinct category lookups in bounded batches; stop obsolete work between SQLite batches and fallback queries, preserving confirmed cache results."
+    ],
+    "ru": [
+      "Потоковая обработка уникальных пакетов ограниченными порциями; отмена устаревших запросов между SQLite-пакетами и резервными запросами с сохранением подтверждённого кеша."
+    ]
   }
 ]
