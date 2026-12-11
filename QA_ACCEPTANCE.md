@@ -293,3 +293,8 @@ API26 dev.131 500 distinct installed APKs and ten UI phase samples success. API3
 ## 0.1.6-dev.133 — maximum installed scale
 
 Dev.132 both CI green; 500 APKs and ten UI phase samples on API26/35, all four synthetic grid sizes pass. New optional successful-scope diagnostic records query/group/sort/publish and residual within the same scan, verifies nonnegative values and enclosing duration, requires complete run-scoped host records. No production timer reads without observer, existing safety semantics unchanged. Push marker requests 2000, with 180-minute job limit. New CI pending.
+
+
+## 0.1.6-dev.134 — bounded package event batching
+
+Dev.133 maximum installed scale passed both APIs with 2000 controlled APKs. New scheduler only delays personal added/changed/available refresh by 120 ms quiet window, hard bound 500 ms from first event; icon invalidation/dirty state immediate. Removal, unavailability, secondary profile and direct requests use original immediate path. Direct refresh cancels queued batch; stale results preserve invalidations and cannot publish. Eight policy unit regressions cover single, burst, continuous, direct cancellation, late callback, custom bounds, idempotent clear, invalid bounds. Existing real fixture callback UI checks retained. No actual scan-count or power saving measured yet; new CI pending.

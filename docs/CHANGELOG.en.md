@@ -1,5 +1,10 @@
 # DP Launcher changelog
 
+## 0.1.6-dev.134 (versionCode 134)
+
+- Coalesce personal package additions and changes within a 120 ms quiet window bounded by 500 ms; preserve immediate invalidation, removals, profile security and explicit refreshes.
+- dev.133 both CI passed at 2000 installed fixtures. Eight deterministic scheduling regressions; new CI pending.
+
 ## 0.1.6-dev.133 (versionCode 133)
 
 - Separate platform enumeration, grouping, sorting, publication and remaining scan cost using opt-in diagnostics; exercise 2000 distinct installed fixtures.

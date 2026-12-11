@@ -810,5 +810,15 @@
     "ru": [
       "Раздельные замеры системного перечисления, группировки, сортировки, публикации и остальных затрат сканирования; проверка 2000 установленных APK."
     ]
+  },
+  {
+    "code": 134,
+    "version": "0.1.6-dev.134",
+    "en": [
+      "Coalesce personal package additions and changes within a 120 ms quiet window bounded by 500 ms; preserve immediate invalidation, removals, profile security and explicit refreshes."
+    ],
+    "ru": [
+      "Объединение событий добавления и изменения личных приложений с окном 120 мс и пределом 500 мс; немедленная инвалидация, удаление, безопасность профилей и принудительные обновления сохранены."
+    ]
   }
 ]

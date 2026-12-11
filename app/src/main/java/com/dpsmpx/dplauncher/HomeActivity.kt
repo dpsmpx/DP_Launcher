@@ -294,6 +294,25 @@ class HomeActivity : Activity() {
     private fun selectedIconPack()=prefs.getString("iconPack","") ?: ""
     private var cellParent=Workspace.ROOT
     private val handler=Handler(Looper.getMainLooper())
+    private val packageRefreshBatch=CatalogRefreshBatch()
+    private val packageRefreshTask=object:Runnable{
+        override fun run(){
+            val deadline=packageRefreshBatch.deadline?:return
+            if(packageRefreshBatch.consumeIfDue(SystemClock.uptimeMillis()))refresh()
+            else handler.postAtTime(this,deadline)
+        }
+    }
+    private fun schedulePackageRefresh(){
+        if(loadFailed||isDestroyed||!callbackRegistered||setupPending)return
+        val deadline=packageRefreshBatch.offer(SystemClock.uptimeMillis())
+        handler.removeCallbacks(packageRefreshTask)
+        handler.postAtTime(packageRefreshTask,deadline)
+    }
+    private fun cancelPackageRefresh(){
+        if(packageRefreshBatch.deadline==null)return
+        packageRefreshBatch.clear()
+        handler.removeCallbacks(packageRefreshTask)
+    }
     private var downX=0f; private var downY=0f
     private var downAt=0L
     private var pointer=-1
@@ -410,7 +429,7 @@ class HomeActivity : Activity() {
     }
     private fun geometry(cell:Int=cellDp()):Pair<Int,Int> = gridMetrics(cell).let{it.columns to it.capacity}
     private fun capacityFor(folder:String)=if(folder==Workspace.ROOT)rootCapacity else Int.MAX_VALUE
-    private fun packageCatalogChanged(packages:List<String>,user:android.os.UserHandle,available:Boolean?=null){
+    private fun packageCatalogChanged(packages:List<String>,user:android.os.UserHandle,available:Boolean?=null,coalesce:Boolean=false){
         val scope=profileCatalog.scope(user)
         if(scope==null)markCatalogDirty()
         else{
@@ -426,7 +445,11 @@ class HomeActivity : Activity() {
         // A pinned icon can change independently of the launcher activity.
         if(user==Process.myUserHandle())pinnedIconCache.evictAll()
         if(available==false&&user!=Process.myUserHandle())hideSecondaryUntilScan()
-        refresh()
+        // Invalidation happens immediately above. Only personal additions and
+        // changes can wait for a bounded burst window; removals and unavailable
+        // or secondary-profile events must request a scan immediately.
+        if(coalesce&&scope==ProfileIdentity.PERSONAL&&available!=false)schedulePackageRefresh()
+        else refresh()
     }
     private val callback=object: LauncherApps.Callback(){
         override fun onShortcutsChanged(packageName:String,shortcuts:MutableList<android.content.pm.ShortcutInfo>,user:android.os.UserHandle){
@@ -434,10 +457,10 @@ class HomeActivity : Activity() {
             pinnedIconCache.evictAll()
             if(workspace.snapshot().any{it.kind==Kind.PINNED&&it.publisher==packageName})packageCatalogChanged(listOf(packageName),user)
         }
-        override fun onPackageAdded(packageName:String,user:android.os.UserHandle){packageCatalogChanged(listOf(packageName),user,true)}
+        override fun onPackageAdded(packageName:String,user:android.os.UserHandle){packageCatalogChanged(listOf(packageName),user,true,coalesce=true)}
         override fun onPackageRemoved(packageName:String,user:android.os.UserHandle){packageCatalogChanged(listOf(packageName),user,true)}
-        override fun onPackageChanged(packageName:String,user:android.os.UserHandle){packageCatalogChanged(listOf(packageName),user)}
-        override fun onPackagesAvailable(packageNames:Array<out String>,user:android.os.UserHandle,replacing:Boolean){packageCatalogChanged(packageNames.asList(),user,true)}
+        override fun onPackageChanged(packageName:String,user:android.os.UserHandle){packageCatalogChanged(listOf(packageName),user,coalesce=true)}
+        override fun onPackagesAvailable(packageNames:Array<out String>,user:android.os.UserHandle,replacing:Boolean){packageCatalogChanged(packageNames.asList(),user,true,coalesce=true)}
         override fun onPackagesUnavailable(packageNames:Array<out String>,user:android.os.UserHandle,replacing:Boolean){packageCatalogChanged(packageNames.asList(),user,false)}
     }
     override fun onCreate(state:Bundle?){
@@ -574,12 +597,15 @@ class HomeActivity : Activity() {
         super.onLowMemory()
         iconCache.evictAll();pinnedIconCache.evictAll();releaseSearchIndex();releaseWorkspaceProjections();OfflineCategories.clearCache()
     }
-    override fun onDestroy(){ widgetScrollGrid?.releasePool();cancelContactSearch();videoConversion?.close();videoConversion=null; if(profileReceiverRegistered)unregisterReceiver(profileReceiver); NotificationBadges.unobserve(badgeObserver); if(Build.VERSION.SDK_INT>=33)platformBack?.let{onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it)}; handler.removeCallbacksAndMessages(null); if(callbackRegistered){launcher.unregisterCallback(callback);prefs.unregisterOnSharedPreferenceChangeListener(backupSettingsListener)}; worker.shutdownNow(); contactWorker.shutdownNow(); documentWorker.shutdownNow();updateWorker.shutdownNow(); super.onDestroy() }
+    override fun onDestroy(){ cancelPackageRefresh();widgetScrollGrid?.releasePool();cancelContactSearch();videoConversion?.close();videoConversion=null; if(profileReceiverRegistered)unregisterReceiver(profileReceiver); NotificationBadges.unobserve(badgeObserver); if(Build.VERSION.SDK_INT>=33)platformBack?.let{onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it)}; handler.removeCallbacksAndMessages(null); if(callbackRegistered){launcher.unregisterCallback(callback);prefs.unregisterOnSharedPreferenceChangeListener(backupSettingsListener)}; worker.shutdownNow(); contactWorker.shutdownNow(); documentWorker.shutdownNow();updateWorker.shutdownNow(); super.onDestroy() }
 
     private var refreshing=false
     private var pending=false
     private var lastCatalogScan=0L
     private fun refresh(){
+        // A direct refresh supersedes a scheduled package refresh, even if a
+        // gesture or in-flight scan will defer its actual work.
+        cancelPackageRefresh()
         if(loadFailed||isDestroyed||!callbackRegistered||setupPending)return
         if(tracking||drag!=null||quickFolder!=null||inlineEditLayer!=null){refreshAfterGesture=true;return}
         if(refreshing){pending=true;return};refreshing=true
@@ -649,7 +675,12 @@ class HomeActivity : Activity() {
                         pending=false;catalogDirty=true
                         // A newer event must not discard the invalidation captured by this scan.
                         iconChanges=iconChanges.merge(changes)
-                        refresh();return@runOnUiThread
+                        // A newer coalescible event already owns a bounded
+                        // scheduled refresh. Don't start a second scan before
+                        // that window expires. Direct/critical requests cancel
+                        // the batch, so they still restart immediately.
+                        if(packageRefreshBatch.deadline==null)refresh()
+                        return@runOnUiThread
                     }
                     lastCategoryLookup=lookup.first
                     categoryLookupSamples.add(lookup.second)

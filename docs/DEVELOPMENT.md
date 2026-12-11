@@ -102,3 +102,8 @@ The API35 dev.131 log only showed failure of the synthetic 50-item folder last-c
 ## 0.1.6-dev.133 — scan phase measurement
 
 The installed probe now observes one successful personal scope in ProfileCatalog.scan. Platform query duration is measured inside that scan (not inferred by subtracting an independent reference call). Grouping, sort, map publication and residual are separately reported; residual includes state checks, scope setup and other overhead. No clock reads on normal scans; no user package names logged by the observer. Host requires the full timing record for each baseline/installed/recovered sample. [catalog-scale-2000] requests 2000 distinct fixtures and an extended job budget; default 50. No claimed optimization or physical acceptance yet.
+
+
+## 0.1.6-dev.134 — catalog refresh batching
+
+ProfileCatalog phase evidence at 2000 installed APKs shows platform enumeration dominates. CatalogRefreshBatch is a main-thread pure policy with quiet deadline 120 ms and hard deadline 500 ms. HomeActivity schedules only personal added/changed/available callbacks, preserving immediate dirty and icon invalidation. Direct refresh cancels outstanding delayed work (including lifecycle teardown); critical removals, unavailable and secondary events bypass batch. A stale worker result retains all icon changes and waits for an already scheduled bounded batch instead of launching a redundant scan. No stale result publication or periodic reconciliation changes. Eight deterministic unit tests; standard CI 50 fixtures; real burst count and physical savings remain unmeasured.
