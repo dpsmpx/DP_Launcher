@@ -878,13 +878,16 @@ class HomeActivity : Activity() {
             }
         }
     }
-    private fun icon(e:Entry,reused:BadgeIcon?=null,cell:Int=cellDp())=(reused ?: BadgeIcon(e)).apply {
+    private fun icon(e:Entry,reused:BadgeIcon?=null,cell:Int=cellDp(),accessible:Boolean=true)=(reused ?: BadgeIcon(e)).apply {
+        val changedEntry=entry!=e
         entry=e
-        background=null
-        alpha=1f
-        contentDescription=iconDescription(e)
-        importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_YES
-        scaleType=ImageView.ScaleType.FIT_CENTER
+        if(background!=null)background=null
+        if(alpha!=1f)alpha=1f
+        val description=iconDescription(e)
+        if(!android.text.TextUtils.equals(contentDescription,description))contentDescription=description
+        val importance=if(accessible)View.IMPORTANT_FOR_ACCESSIBILITY_YES else View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        if(importantForAccessibility!=importance)importantForAccessibility=importance
+        if(scaleType!=ImageView.ScaleType.FIT_CENTER)scaleType=ImageView.ScaleType.FIT_CENTER
         if(e.kind==Kind.APP)setImageDrawable(appDrawable(e.id))
         else if(e.kind==Kind.WEB)setImageResource(android.R.drawable.ic_menu_compass)
         else if(e.kind==Kind.PINNED)setImageDrawable(pinnedDrawable(e) ?: getDrawable(android.R.drawable.ic_menu_compass))
@@ -892,7 +895,8 @@ class HomeActivity : Activity() {
             setImageDrawable(FolderIconDrawable.make(this@HomeActivity,e,e.folderIcon?.let(::appDrawable)))
         }
         val pad=dp(maxOf(2,(cell-iconDp())/2))
-        setPadding(pad,pad,pad,pad)
+        if(paddingLeft!=pad||paddingTop!=pad||paddingRight!=pad||paddingBottom!=pad)setPadding(pad,pad,pad,pad)
+        if(changedEntry)invalidate()
     }
     private fun text(s:String)=TextView(this).apply{ text=s;setTextColor(uiTextColor());textSize=16f;gravity=Gravity.CENTER_VERTICAL;setPadding(dp(8),dp(6),dp(8),dp(6)) }
     private fun virtualGrid(items:List<Entry>, cols:Int):GridLayout=GridLayout(this).apply{
@@ -1390,15 +1394,6 @@ class HomeActivity : Activity() {
         prefs.edit().putString("history",raw).apply()
         historyPreference.get(raw){java.util.Collections.unmodifiableList(next)}
     }
-    private sealed interface SearchRow{
-        data class App(val entry:Entry):SearchRow
-        data class History(val query:String):SearchRow
-        data class Contact(val hit:PhoneHit):SearchRow
-        data class Web(val url:String,val direct:Boolean):SearchRow
-        object ContactPermission:SearchRow
-        object ContactLoading:SearchRow
-        object ContactUnavailable:SearchRow
-    }
     private fun hiddenKey(row:SearchRow):String?=when(row){
         is SearchRow.App->if(row.entry.kind==Kind.FOLDER)null else SearchHidden.app(row.entry.id)
         is SearchRow.History->SearchHidden.history(row.query)
@@ -1609,11 +1604,11 @@ class HomeActivity : Activity() {
                             addView(BadgeIcon(e),LinearLayout.LayoutParams(dp(42),dp(42)))
                             addView(text(""),LinearLayout.LayoutParams(0,-2,1f))
                         }
-                        icon(e,row.getChildAt(0) as BadgeIcon,42).apply{
-                            // The adjacent label already names this result; avoid duplicate focus stops.
-                            importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                        }
-                        (row.getChildAt(1) as TextView).text=label(e)
+                        // The adjacent label already names this result; avoid duplicate focus stops.
+                        icon(e,row.getChildAt(0) as BadgeIcon,42,accessible=false)
+                        val title=row.getChildAt(1) as TextView
+                        val nextLabel=label(e)
+                        if(!android.text.TextUtils.equals(title.text,nextLabel))title.text=nextLabel
                         row
                     }
                     is SearchRow.Contact->{
@@ -1669,11 +1664,7 @@ class HomeActivity : Activity() {
                 }
                 group.takeIf{it.isNotEmpty()}
             }
-            val next=when(groups.size){
-                0->emptyList()
-                1->groups[0]
-                else->buildList(groups.sumOf{it.size}){for(group in groups)addAll(group)}
-            }
+            val next=SearchRows.join(groups)
             // Do not trigger AbsListView's data-change layout for an identical
             // projection. Explicit queries still rebind their query-dependent labels.
             if(!reset&&rows==next)return
@@ -1710,7 +1701,7 @@ class HomeActivity : Activity() {
         }
         fun submit():Boolean{
             if(field.text.toString().isBlank())return false
-            val firstLocal=localRows.firstOrNull{it is SearchRow.App}
+            val firstLocal=SearchRows.firstLocal(localRows)
             val firstContact=contactRows.firstOrNull{it is SearchRow.Contact}
             val firstWeb=webRows.firstOrNull()
             when(SearchSubmission.target(firstLocal!=null,firstContact!=null,firstWeb!=null,contactsLoading,contactsUnavailable,order())){
@@ -1734,9 +1725,9 @@ class HomeActivity : Activity() {
                 if(mode==SearchMode.FULL&&emptyMode==EmptySearch.HISTORY)localRows=history().filterNot{exclusions.contains("history:"){SearchHidden.history(it)}}.map{SearchRow.History(it)}
                 else if(mode!=SearchMode.CONTACTS&&mode!=SearchMode.WEB){
                     val entries=workspace.searchEntries().asSequence().filter{mode.allows(it.kind)&&!exclusions.contains("app:"){SearchHidden.app(it.id)}}
-                    localRows=if(emptyMode==EmptySearch.HISTORY)
-                        EmptySearchRanking.alphabetical(entries,30).map{SearchRow.App(it)}
-                    else UsageRanking.rank(entries,stats(),emptyMode==EmptySearch.FREQUENT,30).map{SearchRow.App(it)}
+                    localRows=SearchRows.local(if(emptyMode==EmptySearch.HISTORY)
+                        EmptySearchRanking.alphabetical(entries,30)
+                    else UsageRanking.rank(entries,stats(),emptyMode==EmptySearch.FREQUENT,30))
                 }
                 if(mode==SearchMode.CONTACTS&&(!contactsEnabled()||!ContactSearch.allowed(this))){
                     contactRows=listOf(SearchRow.ContactPermission)
@@ -1744,10 +1735,10 @@ class HomeActivity : Activity() {
             }else{
                 if(mode!=SearchMode.CONTACTS){
                     val matched=matches(q,mode)
-                    localRows=if(!exclusions.hasNamespace("app:"))matched.map{SearchRow.App(it)}
+                    localRows=SearchRows.local(if(!exclusions.hasNamespace("app:"))matched
                         else buildList{
-                            for(entry in matched)if(!exclusions.contains("app:"){SearchHidden.app(entry.id)})add(SearchRow.App(entry))
-                        }
+                            for(entry in matched)if(!exclusions.contains("app:"){SearchHidden.app(entry.id)})add(entry)
+                        })
                 }
                 if(mode.web(webSearchEnabled())){
                     webRows=listOfNotNull(SearchSources.direct(q)?.let{SearchRow.Web(it,true)},SearchSources.web(q,webEngine())?.let{SearchRow.Web(it,false)}).filterNot{exclusions.contains("web:"){SearchHidden.web(it.url)}}

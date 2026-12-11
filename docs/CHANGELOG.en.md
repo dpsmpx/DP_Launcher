@@ -240,3 +240,8 @@ Automated emulator tests are not physical HyperOS acceptance. See [physical QA](
 
 - Separate seven catalog frame scenarios, pace forty query updates across UI dispatches, and report observation intervals and incomplete frame coverage.
 - No production behavior change; preserve virtualization, ranking and anchor assertions. Not published.
+
+## 0.1.5-dev.118 — unreleased development
+
+- Project search rows on demand, join source lists without copying all entries, and avoid redundant icon and text view updates.
+- Preserve full results, ordering, exclusions and actual drawable rebinding. Not published.

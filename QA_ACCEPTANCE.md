@@ -209,3 +209,6 @@ Dev.115 full CI and Device QA SUCCESS. Actual separate window metrics available 
 
 ## dev.117 — separate UI frame phases
 Dev.116 both CI success. See docs/benchmarks/DEV116_EMULATOR.md. Seven frame phases, separate UI dispatches and coverage parser regression. Mandatory assertions unchanged; frame sample counts descriptive only. Pending new CI; actual LauncherApps catalog refresh and physical QA remain open.
+
+## dev.118 — search result projection
+Dev.117 full CI success. Six of seven frame phases observed on each API; no cache-refresh callback is not zero latency. Prior evidence docs/benchmarks/DEV117_EMULATOR.md. New projection contract tests: complete virtual list, bounds, structural equality/hash, anchors and source order across group splits. Drawable permission and invalidation preserved. New CI pending.
