@@ -21,7 +21,7 @@ setup)
     cat > "$tmp/AndroidManifest.xml" <<'XML'
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.dpsmpx.dplauncher.qacatalog" android:versionCode="1" android:versionName="1">
-    <application android:hasCode="false" android:label="DP Catalog QA Fixture" android:allowBackup="false">
+    <application android:testOnly="true" android:hasCode="false" android:label="DP Catalog QA Fixture" android:allowBackup="false">
         <activity android:name="android.app.Activity" android:exported="false"/>
         <activity-alias android:name=".Alpha" android:targetActivity="android.app.Activity"
             android:exported="true" android:label="DP Catalog Alpha">
@@ -42,7 +42,9 @@ XML
     "$tools/apksigner" sign --ks "$tmp/fixture.p12" --ks-pass pass:onlyfortest --ks-key-alias fixture \
         --out "$tmp/fixture.apk" "$tmp/aligned.apk"
     "$tools/apksigner" verify "$tmp/fixture.apk"
-    adb install "$tmp/fixture.apk"
+    # The package manager permits shell to change individual components only
+    # for test-only packages. Do not require root or grant privileged permissions.
+    adb install -t "$tmp/fixture.apk"
     ;;
 *) echo "Unknown catalog fixture action" >&2; exit 2;;
 esac

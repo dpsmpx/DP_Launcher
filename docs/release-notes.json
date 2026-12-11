@@ -688,5 +688,15 @@
     "ru": [
       "Проверка изменения и восстановления основного компонента запуска на отдельно установленном тестовом APK с сохранением фактических данных каталога."
     ]
+  },
+  {
+    "code": 123,
+    "version": "0.1.5-dev.123",
+    "en": [
+      "Fix the disposable APK component lifecycle QA: explicit test-only install, verified PackageManager state and exact restoration; retain the strict real catalog checks."
+    ],
+    "ru": [
+      "Исправление QA смены компонентов тестового APK: установка testOnly, проверка фактического состояния PackageManager и точное восстановление; строгие проверки реального каталога сохранены."
+    ]
   }
 ]

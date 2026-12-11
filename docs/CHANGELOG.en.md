@@ -1,5 +1,10 @@
 # DP Launcher changelog
 
+## 0.1.5-dev.123 (versionCode 123)
+
+- Fix dev.122 Device QA: explicitly mark the separate fixture testOnly, install with adb install -t, verify PackageManager state before catalog polling, restore the original default-state.
+- Preserve strict LauncherApps, package identity and primary-icon assertions. dev.122 Android CI passed; Device QA failed on API26/35. New CI pending.
+
 ## 0.1.5-dev.122 (versionCode 122)
 
 - Real installed QA fixture: disable/restore the primary launcher alias, keep the same package identity, verify catalog and primary-icon invalidation comparison.

@@ -227,3 +227,7 @@ Device QA добавляет прямое системное перечисле�
 ## 0.1.5-dev.122 — смена реального компонента
 
 Dev.121 Device QA на API26/35 и Android CI SUCCESS. Измерения: docs/benchmarks/DEV121_EMULATOR.md. Новая проверка на отдельном disposable APK с двумя launcher aliases: отключение и восстановление основного alias, неизменный package ID, проверка ProfileCatalog и того же comparator, который используют UI/catalog icon invalidation. Измеряемое время включает shell и polling, а не только scan или кадр. APK входит в число видимых пакетов на новом baseline, явно отмечается в отчёте. Установка тестового APK и новый CI ещё не подтверждены. Физические/OEM и реальные большие каталоги остаются открытыми.
+
+## 0.1.5-dev.123 — исправление компонента тестового APK
+
+Dev.122 Android CI SUCCESS; Device QA API26/35 FAILURE: installedFixturePrimaryComponentChangesAndRecovers ожидал Beta, но сканирование продолжало возвращать Alpha и Beta. Причина shell transition не была видна из старого лога; тестовый APK не был помечен testOnly, несмотря на AOSP ограничение shell. В dev.123 проверяем флаг testOnly, фактическое состояние PackageManager до опроса, прямой LauncherApps и полное сканирование, live launchability, неизменность package ID, смену/возврат первичного компонента, exact default-state restoration. Лог фиксирует команду и state, ошибки cleanup не скрывают исходную ошибку. Новый CI ожидается; без физических claim.

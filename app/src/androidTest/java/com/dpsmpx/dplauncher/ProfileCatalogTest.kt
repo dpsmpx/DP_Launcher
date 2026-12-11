@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dplauncher
 
+import android.content.ComponentName
+import android.content.pm.ApplicationInfo
 import android.content.pm.LauncherApps
+import android.content.pm.PackageManager
 import android.os.Debug
 import android.os.Process
 import android.os.SystemClock
@@ -86,6 +89,16 @@ class ProfileCatalogTest{
         val beta="$pkg.Beta"
         fun shell(command:String)=android.os.ParcelFileDescriptor.AutoCloseInputStream(
             inst.uiAutomation.executeShellCommand(command)).bufferedReader().use{it.readText().trim()}
+        val pm=context.packageManager
+        val primary=ComponentName(pkg,alpha)
+        fun transition(action:String,expectedState:Int){
+            val output=shell("pm $action --user current $pkg/$alpha")
+            val state=pm.getComponentEnabledSetting(primary)
+            android.util.Log.i("DPLauncherRealCatalog","fixture_alias_action=$action state=$state shell_output=$output")
+            // UiAutomation may omit stderr and returns only a stream, not an exit code.
+            // Verify the actual package-manager setting before polling the catalog.
+            assertEquals("pm $action did not change $primary; stdout=$output",expectedState,state)
+        }
         fun scanExpected(expected:List<String>):ProfileCatalog.Scan{
             val deadline=SystemClock.elapsedRealtime()+15000L
             var last:List<String>
@@ -93,35 +106,58 @@ class ProfileCatalogTest{
                 val scan=catalog.scan(false)
                 last=scan.apps[id].orEmpty().map{it.componentName.className}
                 if(last==expected&&scan.summary.personal==ProfileScanState.READY&&
-                    ProfileIdentity.PERSONAL in scan.authoritativeScopes)return scan
+                    ProfileIdentity.PERSONAL in scan.authoritativeScopes){
+                    val direct=launcher.getActivityList(pkg,Process.myUserHandle())
+                        .map{it.componentName.className}.sorted()
+                    if(direct==expected)return scan
+                }
                 SystemClock.sleep(100)
             }while(SystemClock.elapsedRealtime()<deadline)
-            throw AssertionError("Fixture expected $expected, observed $last")
+            val direct=launcher.getActivityList(pkg,Process.myUserHandle()).map{it.componentName.className}.sorted()
+            throw AssertionError("Fixture expected $expected, observed $last; "+
+                "direct LauncherApps=$direct; primary state=${pm.getComponentEnabledSetting(primary)}")
         }
         val before=scanExpected(listOf(alpha,beta))
         val oldPrimary=before.apps.getValue(id).first()
+        assertTrue("Fixture must be marked testOnly for shell component changes",
+            (oldPrimary.applicationInfo.flags and ApplicationInfo.FLAG_TEST_ONLY)!=0)
         assertTrue(catalog.launchable(oldPrimary,id))
+        val initialState=pm.getComponentEnabledSetting(primary)
+        assertEquals("Fresh fixture must start with its manifest state",
+            PackageManager.COMPONENT_ENABLED_STATE_DEFAULT,initialState)
+        var failure:Throwable?=null
         try{
             val start=SystemClock.elapsedRealtime()
-            val disabled=shell("pm disable --user current $pkg/$alpha")
+            transition("disable",PackageManager.COMPONENT_ENABLED_STATE_DISABLED)
             val after=scanExpected(listOf(beta))
-            assertTrue("Primary disable: $disabled",!catalog.launchable(oldPrimary,id))
+            assertFalse("Disabled primary must not be launchable",catalog.launchable(oldPrimary,id))
             assertTrue(catalog.launchable(after.apps.getValue(id).first(),id))
             val changes=com.dpsmpx.dplauncher.core.ProfileScanPolicy.changedKeys(before.apps,after.apps,::primaryCatalogIconSame)
             assertTrue("An unchanged package ID must still invalidate its primary icon",id in changes)
             assertTrue(id in before.apps&&id in after.apps)
             val disableMs=SystemClock.elapsedRealtime()-start
             val restoreStart=SystemClock.elapsedRealtime()
-            val enabled=shell("pm enable --user current $pkg/$alpha")
+            transition("default-state",initialState)
             val restored=scanExpected(listOf(alpha,beta))
-            assertTrue("Primary restore: $enabled",catalog.launchable(restored.apps.getValue(id).first(),id))
+            assertTrue("Restored primary must be launchable",catalog.launchable(restored.apps.getValue(id).first(),id))
             assertTrue(id in com.dpsmpx.dplauncher.core.ProfileScanPolicy.changedKeys(after.apps,restored.apps,::primaryCatalogIconSame))
             assertEquals(before.apps.getValue(id).map{it.componentName},restored.apps.getValue(id).map{it.componentName})
             assertFalse(id in com.dpsmpx.dplauncher.core.ProfileScanPolicy.changedKeys(before.apps,restored.apps,::primaryCatalogIconSame))
             android.util.Log.i("DPLauncherRealCatalog","fixture_primary_delta=passed disable_ms=$disableMs "+
                 "restore_ms=${SystemClock.elapsedRealtime()-restoreStart} aliases=2")
+        }catch(error:Throwable){
+            failure=error
+            throw error
         }finally{
-            shell("pm enable --user current $pkg/$alpha")
+            // Preserve the original assertion if recovery also fails; the outer
+            // disposable runner uninstalls this package even after a test failure.
+            try{
+                if(pm.getComponentEnabledSetting(primary)!=initialState)
+                    transition("default-state",initialState)
+            }catch(cleanup:Throwable){
+                val original=failure
+                if(original!=null)original.addSuppressed(cleanup) else throw cleanup
+            }
         }
     }
 }

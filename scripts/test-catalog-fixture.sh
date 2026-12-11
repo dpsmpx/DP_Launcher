@@ -14,7 +14,7 @@ echo "adb $*" >> "$TRACE"
 case "$1" in
 get-serialno) echo "${SERIAL:-emulator-5554}";;
 shell) printf '%s\n' "${INSTALLED:-}";;
-install) test -f "$2";;
+install) test "$2" = -t && test -f "$3";;
 uninstall) test "$2" = com.dpsmpx.dplauncher.qacatalog;;
 esac
 SH
@@ -29,10 +29,11 @@ exit 1
 SH
 cat > "$ANDROID_SDK_ROOT/build-tools/36.0.0/aapt2" <<'SH'
 #!/usr/bin/env bash
+set -euo pipefail
 echo 'aapt2' >> "$TRACE"
 while (($#)); do
     case "$1" in
-    --manifest) grep -q 'android:name=".Alpha"' "$2"; grep -q 'android:name=".Beta"' "$2"; shift;;
+    --manifest) grep -q 'android:testOnly="true"' "$2"; grep -q 'android:name=".Alpha"' "$2"; grep -q 'android:name=".Beta"' "$2"; shift;;
     -o) touch "$2"; shift;;
     esac
     shift
@@ -68,6 +69,7 @@ run setup
 for stage in 'aapt2' 'zipalign' 'keytool' 'apksigner sign' 'apksigner verify' 'adb install '; do
     grep -q "^$stage" "$TRACE"
 done
+grep -q '^adb install -t ' "$TRACE"
 ! grep -q '^adb install -r' "$TRACE"
 run cleanup
 grep -q '^adb uninstall com.dpsmpx.dplauncher.qacatalog$' "$TRACE"
