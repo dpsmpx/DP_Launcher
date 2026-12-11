@@ -195,3 +195,8 @@ Automated emulator tests are not physical HyperOS acceptance. See [physical QA](
 
 - Bound notification ranking and sanitization, coalesce badge redraws, reduce catalog query work and require capacity in both orientations for category folders.
 - No new retention of private notification text; permission and profile filtering preserved. Not published.
+
+## 0.1.5-dev.109 — unreleased development
+
+- Release inactive Matrix buffers, gradients and text resources, and discard detached desktop cell pools under memory pressure without disturbing active widgets.
+- Matrix frame rebuild parity; video decoder retention unchanged. Not published.

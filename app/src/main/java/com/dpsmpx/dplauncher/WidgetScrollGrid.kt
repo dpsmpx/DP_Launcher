@@ -22,6 +22,10 @@ internal class WidgetScrollGrid(context:Context,private val columns:Int,private 
     private var pooled=0
     private val poolLimit=64
     internal fun pooledCount()=pooled
+    /** Discard only detached recycled cells. The visible grid, provider
+     * views, scroll position and current window are not touched. */
+    fun releasePool(){pool.clear();pooled=0}
+    override fun onDetachedFromWindow(){releasePool();super.onDetachedFromWindow()}
     private val content=object:ViewGroup(context){
         override fun onMeasure(widthMeasureSpec:Int,heightMeasureSpec:Int){
             val w=MeasureSpec.getSize(widthMeasureSpec)
@@ -78,8 +82,11 @@ internal class WidgetScrollGrid(context:Context,private val columns:Int,private 
         }
         for(slot in range){
             if(slot in covered||slot in cells)continue
-            val recycled=pool[cellType(slot)]?.pollFirst()
+            val type=cellType(slot)
+            val queue=pool[type]
+            val recycled=queue?.pollFirst()
             if(recycled!=null)pooled--
+            if(queue?.isEmpty()==true)pool.remove(type)
             val view=makeCell(slot,recycled)
             rectangles[view]=WidgetGridCell(-1,slot,1,1)
             cells[slot]=view;content.addView(view)

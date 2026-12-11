@@ -551,6 +551,7 @@ class HomeActivity : Activity() {
     }
     private fun releaseWorkspaceProjections(){
         if(::workspace.isInitialized)workspace.releaseProjections()
+        widgetScrollGrid?.releasePool()
     }
     @Suppress("DEPRECATION")
     override fun onTrimMemory(level:Int){
@@ -575,7 +576,7 @@ class HomeActivity : Activity() {
         super.onLowMemory()
         iconCache.evictAll();pinnedIconCache.evictAll();releaseSearchIndex();releaseWorkspaceProjections();OfflineCategories.clearCache()
     }
-    override fun onDestroy(){ cancelContactSearch();videoConversion?.close();videoConversion=null; if(profileReceiverRegistered)unregisterReceiver(profileReceiver); NotificationBadges.unobserve(badgeObserver); if(Build.VERSION.SDK_INT>=33)platformBack?.let{onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it)}; handler.removeCallbacksAndMessages(null); if(callbackRegistered){launcher.unregisterCallback(callback);prefs.unregisterOnSharedPreferenceChangeListener(backupSettingsListener)}; worker.shutdownNow(); contactWorker.shutdownNow(); documentWorker.shutdownNow();updateWorker.shutdownNow(); super.onDestroy() }
+    override fun onDestroy(){ widgetScrollGrid?.releasePool();cancelContactSearch();videoConversion?.close();videoConversion=null; if(profileReceiverRegistered)unregisterReceiver(profileReceiver); NotificationBadges.unobserve(badgeObserver); if(Build.VERSION.SDK_INT>=33)platformBack?.let{onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it)}; handler.removeCallbacksAndMessages(null); if(callbackRegistered){launcher.unregisterCallback(callback);prefs.unregisterOnSharedPreferenceChangeListener(backupSettingsListener)}; worker.shutdownNow(); contactWorker.shutdownNow(); documentWorker.shutdownNow();updateWorker.shutdownNow(); super.onDestroy() }
     private fun androidCategory(info:LauncherActivityInfo):String?=when(info.applicationInfo.category){
         ApplicationInfo.CATEGORY_GAME -> getString(R.string.games)
         ApplicationInfo.CATEGORY_AUDIO,ApplicationInfo.CATEGORY_VIDEO,ApplicationInfo.CATEGORY_IMAGE -> getString(R.string.media)

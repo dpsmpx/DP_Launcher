@@ -548,5 +548,15 @@
     "ru": [
       "Ограничены сортировка и обработка уведомлений, объединены обновления бейджей, сокращена работа каталога, исправлена проверка места для категорий в обеих ориентациях."
     ]
+  },
+  {
+    "code": 109,
+    "version": "0.1.5-dev.109",
+    "en": [
+      "Release inactive Matrix buffers, gradients and text resources, and discard detached desktop cell pools under memory pressure without disturbing active widgets."
+    ],
+    "ru": [
+      "Освобождаются неактивные буферы Matrix, градиенты и текстовые ресурсы, а при нехватке памяти — пул отсоединённых ячеек без вмешательства в активные виджеты."
+    ]
   }
 ]

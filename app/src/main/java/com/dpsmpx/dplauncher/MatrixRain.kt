@@ -20,6 +20,8 @@ internal class MatrixRain{
     private var layout:com.dpsmpx.dplauncher.core.SceneGrid?=null
     private var baseline=0f
     private val bounds=Rect()
+    internal fun retainedCells()=frame?.glyphs?.size ?: 0
+    fun clear(){frame=null;layout=null;baseline=0f}
     // Design metrics depend only on this renderer's fixed typeface, not viewport.
     private val designMetrics by lazy(LazyThreadSafetyMode.NONE){paint.textSize=100f;measure()}
     private fun measure():Triple<Float,Int,Int>{
@@ -58,7 +60,7 @@ internal class MatrixRain{
     }
     fun draw(canvas:Canvas,config:WallpaperConfig,elapsed:Long,custom:com.dpsmpx.dplauncher.core.SceneGrid?=null,overlay:Boolean=false){
         if(!overlay)canvas.drawColor(Color.BLACK)
-        if(config.intensity<=0||canvas.width<=0||canvas.height<=0)return
+        if(config.intensity<=0||canvas.width<=0||canvas.height<=0){clear();return}
         val data=prepare(canvas.width,canvas.height,custom)
         val g=data.grid
         data.update(MatrixFrame.tick(elapsed,config.speed,config.still),config.intensity)

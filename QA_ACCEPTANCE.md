@@ -181,3 +181,6 @@ Dev.106 Android CI 48727056241 / Device QA 48727056258 SUCCESS. New tests: publi
 
 ## dev.108 — notification projection and catalog guard
 Dev.107 Android CI 48730614146 / Device QA 48730614174 SUCCESS. New tests: notification projection parity and consent isolation, safeText previous formula parity and surrogate boundaries, asymmetric root reservation fallback. Existing tests retained. New CI pending.
+
+## dev.109 — graphics resource lifecycle
+Dev.108 Android CI 48742312216 / Device QA 48742312138 SUCCESS. New renderer test checks release, mode switches, zero intensity, solid and pixel-identical deterministic rebuilding. Existing widget reuse/host tests retained; additional detached pool regression. No physical RAM claim. New CI pending.

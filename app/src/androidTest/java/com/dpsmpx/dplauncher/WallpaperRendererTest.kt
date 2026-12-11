@@ -10,6 +10,41 @@ import org.junit.Test
 import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class WallpaperRendererTest{
+    @Test fun rendererReleasesInactiveModesAndRebuildsIdenticalFrames(){
+        val renderer=DpWallpaperRenderer()
+        val first=Bitmap.createBitmap(120,200,Bitmap.Config.ARGB_8888)
+        val second=Bitmap.createBitmap(120,200,Bitmap.Config.ARGB_8888)
+        try{
+            val matrix=WallpaperConfig(preset=WallpaperPreset.MATRIX,intensity=100)
+            val preset=WallpaperConfig(preset=WallpaperPreset.AURORA,intensity=100)
+            val scene=WallpaperDsl.parse("DPW 1\nbackground #000000 #000000\nvalue text 0 0 1 .2 #ffffff template=TEST")
+            renderer.draw(Canvas(first),matrix,12345)
+            assertTrue(renderer.retainedMatrixCells()>0)
+            assertEquals(0,renderer.retainedGradients())
+            renderer.releaseResources()
+            assertEquals(0,renderer.retainedMatrixCells())
+            assertEquals(0,renderer.retainedGradients())
+            renderer.draw(Canvas(second),matrix,12345)
+            assertTrue(first.sameAs(second))
+            renderer.draw(Canvas(second),preset,12345)
+            assertEquals(0,renderer.retainedMatrixCells())
+            assertEquals(1,renderer.retainedGradients())
+            renderer.draw(Canvas(second),preset,12345,scene)
+            assertEquals(1,renderer.retainedGradients())
+            assertTrue(renderer.retainedFonts()>0)
+            assertTrue(renderer.cachedTextLayouts()>0)
+            renderer.draw(Canvas(second),WallpaperConfig(solidColor=android.graphics.Color.BLACK),0,scene)
+            assertEquals(0,renderer.retainedGradients())
+            assertEquals(0,renderer.retainedFonts())
+            assertEquals(0,renderer.cachedTextLayouts())
+            renderer.draw(Canvas(second),matrix,12345)
+            assertTrue(first.sameAs(second))
+            renderer.draw(Canvas(second),matrix.copy(intensity=0),12345)
+            assertEquals(0,renderer.retainedMatrixCells())
+            renderer.releaseResources();renderer.releaseResources()
+            assertEquals(0,renderer.retainedGradients())
+        }finally{first.recycle();second.recycle()}
+    }
     @Test fun videoOverlayKeepsUnderlyingPixelsAndDrawsScript(){
         val bitmap=Bitmap.createBitmap(120,200,Bitmap.Config.ARGB_8888)
         val base=android.graphics.Color.rgb(200,20,30)

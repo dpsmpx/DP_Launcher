@@ -78,9 +78,26 @@ internal class DpWallpaperRenderer{
     private var sceneHeight=0
     private var sceneStart=0
     private var sceneEnd=0
+    private fun clearPresetGradient(){
+        gradient=null;oldWidth=0;oldHeight=0;oldPalette=null
+    }
+    private fun clearSceneGradient(){
+        sceneGradient=null;sceneWidth=0;sceneHeight=0;sceneStart=0;sceneEnd=0
+    }
+    internal fun retainedMatrixCells()=rain.retainedCells()
+    internal fun retainedGradients()=(if(gradient!=null)1 else 0)+(if(sceneGradient!=null)1 else 0)
+    internal fun retainedFonts()=fonts.size
+    fun releaseResources(){
+        clearTextLayouts();rain.clear();clearPresetGradient();clearSceneGradient()
+        paint.shader=null
+        fonts.clear();dataPaint.typeface=android.graphics.Typeface.MONOSPACE
+    }
     private fun drawScene(canvas:Canvas,scene:WallpaperScene,config:WallpaperConfig,elapsedMs:Long,images:Map<Int,android.graphics.Bitmap>,data:Map<SceneValueSource,List<String>>,conditions:Set<SceneCondition>,overlay:Boolean){
         val w=canvas.width;val h=canvas.height
-        if(!overlay&&(sceneGradient==null||sceneWidth!=w||sceneHeight!=h||sceneStart!=scene.startColor||sceneEnd!=scene.endColor)){
+        clearPresetGradient()
+        if(scene.matrix||overlay)clearSceneGradient()
+        if(!scene.matrix)rain.clear()
+        if(!overlay&&!scene.matrix&&(sceneGradient==null||sceneWidth!=w||sceneHeight!=h||sceneStart!=scene.startColor||sceneEnd!=scene.endColor)){
             sceneWidth=w;sceneHeight=h;sceneStart=scene.startColor;sceneEnd=scene.endColor
             sceneGradient=LinearGradient(0f,0f,w.toFloat(),h.toFloat(),sceneStart,sceneEnd,Shader.TileMode.CLAMP)
         }
@@ -194,11 +211,15 @@ internal class DpWallpaperRenderer{
     fun draw(canvas:Canvas,config:WallpaperConfig,elapsedMs:Long,scene:WallpaperScene?=null,images:Map<Int,android.graphics.Bitmap> = emptyMap(),data:Map<SceneValueSource,List<String>> = emptyMap(),conditions:Set<SceneCondition> = emptySet(),overlay:Boolean=false){
         val w=canvas.width;val h=canvas.height
         if(w<=0||h<=0)return
-        if(config.solidColor!=null&&!overlay){clearTextLayouts();canvas.drawColor(config.solidColor);return}
+        if(config.solidColor!=null&&!overlay){releaseResources();canvas.drawColor(config.solidColor);return}
         if(scene!=null){drawScene(canvas,scene,config.bounded(),elapsedMs,images,data,conditions,overlay);return}
         if(layoutScene!=null)clearTextLayouts()
-        if(overlay)return
-        if(config.preset==WallpaperPreset.MATRIX||config.preset==WallpaperPreset.MATRIX_DATA){rain.draw(canvas,config.bounded(),elapsedMs);return}
+        clearSceneGradient()
+        if(overlay){releaseResources();return}
+        if(config.preset==WallpaperPreset.MATRIX||config.preset==WallpaperPreset.MATRIX_DATA){
+            clearPresetGradient();rain.draw(canvas,config.bounded(),elapsedMs);return
+        }
+        rain.clear()
         prepare(w,h,config.palette)
         paint.style=Paint.Style.FILL;paint.alpha=255;paint.shader=gradient
         canvas.drawRect(0f,0f,w.toFloat(),h.toFloat(),paint)
@@ -297,7 +318,7 @@ internal class DpWallpaperView(context:Context,private val previewScene:Wallpape
     }
     private fun active()=WallpaperPolicy.resourcesActive(homeVisible&&isShown&&windowVisibility==VISIBLE,isAttachedToWindow,power.isInteractive)
     private fun suspendFrames(){
-        timing?.pause();removeCallbacks(nextFrame);dataSignals.stop();liveData.clear();renderer.clearTextLayouts();assets.clear();gif.clear()
+        timing?.pause();removeCallbacks(nextFrame);dataSignals.stop();liveData.clear();renderer.releaseResources();assets.clear();gif.clear()
     }
     private fun refreshGif(){
         if(!active()){suspendFrames();return}
@@ -329,7 +350,7 @@ internal class DpWallpaperView(context:Context,private val previewScene:Wallpape
         val sources=if(config.solidColor==null&&movie==null&&shown&&!gif.loading)scene?.dataSources.orEmpty() else emptySet()
         dataSignals.select(sources,privateVisible,shown)
         val snapshot=liveData.read(sources,privateVisible)
-        if(movie!=null){renderer.clearTextLayouts();movie.draw(canvas,config,elapsed)} else renderer.draw(canvas,config,elapsed,scene,assets.images,snapshot.values,snapshot.conditions,videoOverlay)
+        if(movie!=null){renderer.releaseResources();movie.draw(canvas,config,elapsed)} else renderer.draw(canvas,config,elapsed,scene,assets.images,snapshot.values,snapshot.conditions,videoOverlay)
         val workMs=SystemClock.uptimeMillis()-frameStarted
         timing?.record(frameStarted,workMs,animate)
         if(animate)postDelayed(nextFrame,WallpaperPolicy.nextFrameDelay(config,workMs))
@@ -356,7 +377,7 @@ class DpWallpaperService:WallpaperService(){
         private val assets=DslImagePlayback(this@DpWallpaperService){requestFrame()}
         private fun active()=!dead&&WallpaperPolicy.resourcesActive(visible,ready,power.isInteractive)
         private fun suspendFrames(){
-            handler.removeCallbacks(frame);surfaceFailures=0;dataSignals.stop();liveData.clear();renderer.clearTextLayouts();assets.clear();gif.clear()
+            handler.removeCallbacks(frame);surfaceFailures=0;dataSignals.stop();liveData.clear();renderer.releaseResources();assets.clear();gif.clear()
         }
         private fun refreshGif(){
             if(!active()){suspendFrames();return}
@@ -401,7 +422,7 @@ class DpWallpaperService:WallpaperService(){
             val success=runCatching{
                 val canvas=surfaceHolder.lockCanvas() ?: return@runCatching false
                 try{val elapsed=if(animate)SystemClock.elapsedRealtime() else 0L
-                    if(movie!=null){renderer.clearTextLayouts();movie.draw(canvas,config,elapsed)} else renderer.draw(canvas,config,elapsed,scene,assets.images,snapshot.values,snapshot.conditions)}
+                    if(movie!=null){renderer.releaseResources();movie.draw(canvas,config,elapsed)} else renderer.draw(canvas,config,elapsed,scene,assets.images,snapshot.values,snapshot.conditions)}
                 finally{surfaceHolder.unlockCanvasAndPost(canvas)}
                 true
             }.getOrDefault(false)
