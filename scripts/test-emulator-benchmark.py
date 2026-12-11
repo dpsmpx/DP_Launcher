@@ -167,10 +167,10 @@ FrameCompleted,Flags,IntendedVsync,
         valid = ("personal_packages=12 launchable_activities=19 direct_query_us=123 "
                  "first_scan_us=456 repeat_scan_us=111 process_pss_kib=42000 "
                  "personal_state=READY authoritative=true")
-        text = (valid + "\\n"
+        text = (valid + "\n"
                 + "personal_packages=12 launchable_activities=19 direct_query_us=123 "
-                  "first_scan_us=456 process_pss_kib=42000 personal_state=READY authoritative=true\\n"
-                + valid.replace("personal_state=READY", "personal_state=FAILED") + "\\n")
+                  "first_scan_us=456 process_pss_kib=42000 personal_state=READY authoritative=true\n"
+                + valid.replace("personal_state=READY", "personal_state=FAILED") + "\n")
         self.assertEqual([(12,19,123,456,111,42000,"READY",True)],
                          benchmark.catalog_real_records(text))
 
@@ -183,10 +183,15 @@ FrameCompleted,Flags,IntendedVsync,
             (directory / "meminfo.txt").write_text("TOTAL PSS: 123")
             (directory / "ui-scale.txt").write_text(
                 "catalog_scale=50 items=50 adapter_count=60 attached=48 open_folder_us=123 "
-                "scroll_request_us=456 process_pss_kib=42000 last_bound=true\n")
+                "scroll_request_us=456 process_pss_kib=42000 last_bound=true\n"
+                "personal_packages=12 launchable_activities=19 direct_query_us=123 first_scan_us=456 "
+                "repeat_scan_us=111 process_pss_kib=42000 personal_state=READY authoritative=true\n")
             report = benchmark.summarize(directory)
             self.assertIn("Synthetic folder grid 50: 48 attached views for 50 real items", report)
             self.assertIn("Synthetic folder grid 200: missing/ambiguous record", report)
+            self.assertIn("Real LauncherApps personal catalog: 12 packages / 19 launchable activities", report)
+            self.assertIn("not a physical/OEM catalog acceptance", report)
+            self.assertIn("2,750 WEB entries", report)
             self.assertIn("synchronous requests, not presentation latency", report)
 
 
