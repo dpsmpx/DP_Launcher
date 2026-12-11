@@ -402,7 +402,7 @@
     <string name="nav_bottom_height">Recognition zone height</string>
     <string name="nav_hold">Recents hold duration</string>
     <string name="nav_carousel_enable">Enable recent-app carousel</string>
-    <string name="nav_carousel_help">Optional: grant Usage access to see recently used launchable apps. Lift, slide sideways to select, then move down and release to open; move higher or release without confirming to cancel. Cards show icons and names, not system task screenshots.</string>
+    <string name="nav_carousel_help">Optional: grant Usage access to see recently used launchable apps. After lifting, sideways motion shows the carousel. Move down and release to open the selected app; otherwise release for Home or hold before release for Recents. Cards show icons and names, not system task screenshots.</string>
     <string name="nav_usage_access">Open Usage access settings</string>
     <string name="nav_visual_feedback">Show gesture action hints</string>
     <string name="nav_feedback_home">↑ Home</string>
@@ -412,7 +412,9 @@
     <string name="nav_feedback_card">%1$s · %2$d / %3$d</string>
     <string name="nav_feedback_open">Release to open</string>
     <string name="nav_feedback_cancel">Release to cancel</string>
-    <string name="nav_feedback_choose">Slide sideways to select. Move down from any height and release to open; move up and release to cancel.</string>
+    <string name="nav_feedback_choose">Slide sideways to select; move down and release to open.</string>
+    <string name="nav_feedback_choose_home">Release: Home · Hold: Recents · Down: open app</string>
+    <string name="nav_feedback_choose_recents">Release: Recents · Down: open app</string>
     <string name="nav_full_width">Bottom gestures work across the available bottom edge. The handle is decorative; hiding it does not disable gestures or action hints.</string>
     <string name="nav_carousel_loading">Loading recent apps…</string>
     <string name="search_hide_result">Hide</string>

@@ -5,10 +5,12 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 internal enum class BottomPhase { IDLE, HOME, RECENTS, CAROUSEL, OPEN, CANCEL }
-internal data class BottomFeedback(val phase:BottomPhase,val offset:Int=0,val position:Float=offset.toFloat(),val direction:Int=1)
+internal data class BottomFeedback(val phase:BottomPhase,val offset:Int=0,val position:Float=offset.toFloat(),val direction:Int=1,
+    val releasePhase:BottomPhase=phase)
 internal data class BottomZones(val home:Boolean,val recents:Boolean,val carousel:Boolean)
 
-/** A single pointer owns the gesture. All coordinates in dp; no action before UP. */
+/** A single pointer owns the gesture. All coordinates in dp; no action before UP.
+ * Carousel presentation is independent of the normal Home/Recents decision. */
 internal class BottomGesture(
     private val homeDistance:Float=44f, private val recentsDistance:Float=44f,
     private val carouselDistance:Float=44f, private val holdMs:Long=300,
@@ -17,7 +19,6 @@ internal class BottomGesture(
     init{require(listOf(homeDistance,recentsDistance,carouselDistance,step).all{it.isFinite()&&it>0}&&holdMs>0)}
     private var active=false
     private var zones=BottomZones(false,false,false)
-    private var x0=0f
     private var y0=0f
     private var x=0f
     private var y=0f
@@ -25,9 +26,9 @@ internal class BottomGesture(
     private var holdSince:Long?=null
     private var anchorX=0f
     private var anchorY=0f
-    private var recents=false
     private var lifted=false
     private var carousel=false
+    private var open=false
     private var scroll=0f
     private var scrollLimit=11f
     private var direction=1f
@@ -36,14 +37,20 @@ internal class BottomGesture(
     private var minY=0f
     private var maxY=0f
     private var offset=0
-    private var phase=BottomPhase.IDLE
+    private var normal=BottomPhase.IDLE
     fun down(px:Float,py:Float,now:Long,allowed:BottomZones){
         cancel()
         if(!px.isFinite()||!py.isFinite()||now<0)return
-        active=true;zones=allowed;x0=px;y0=py;x=px;y=py;time=now;scrollLimit=11f
+        active=true;zones=allowed;y0=py;x=px;y=py;time=now;scrollLimit=11f
     }
-    fun cancel(){active=false;holdSince=null;recents=false;lifted=false;carousel=false;offset=0;scroll=0f;phase=BottomPhase.IDLE}
-    fun current()=BottomFeedback(phase,offset,scroll,direction.toInt())
+    fun cancel(){
+        active=false;holdSince=null;lifted=false;carousel=false;open=false
+        offset=0;scroll=0f;direction=1f;normal=BottomPhase.IDLE
+    }
+    fun current():BottomFeedback{
+        val phase=if(open)BottomPhase.OPEN else if(carousel)BottomPhase.CAROUSEL else normal
+        return BottomFeedback(phase,offset,scroll,direction.toInt(),if(open)BottomPhase.OPEN else normal)
+    }
     fun setCardCount(count:Int){
         scrollLimit=(count.coerceIn(0,12)-1).coerceAtLeast(0).toFloat()
         scroll=scroll.coerceIn(0f,scrollLimit);offset=scroll.roundToInt()
@@ -54,60 +61,65 @@ internal class BottomGesture(
         if(!px.isFinite()||!py.isFinite()||now<time){cancel();return current()}
         val previousX=x;val previousY=y
         x=px;y=py;time=now
-        val up=y0-y;val dx=x-x0
-        if(carousel){
-            val horizontal=x-lateralX
-            val vertical=y-lateralY
-            // Relative lateral motion scrolls fractional cards; reset the vertical
-            // origin on meaningful lateral movement, independent of screen height.
-            val lateralThreshold=if(phase==BottomPhase.CAROUSEL)2f else 12f
-            if(abs(horizontal)>=lateralThreshold&&abs(horizontal)>=abs(vertical)*1.25f){
-                scroll=(scroll+horizontal*direction/step).coerceIn(0f,scrollLimit)
-                offset=scroll.roundToInt()
-                lateralX=x;lateralY=y;minY=y;maxY=y;phase=BottomPhase.CAROUSEL
-                return current()
-            }
-            // Vertical strokes use the latest turning point, not the height at
-            // carousel entry. Freeze selection until another deliberate lateral stroke.
-            if(abs(y-previousY)>abs(x-previousX)){
-                lateralX=x;lateralY=y
-            }
-            minY=minOf(minY,y);maxY=maxOf(maxY,y)
-            if(phase!=BottomPhase.OPEN&&y-minY>=24f&&abs(y-lateralY)<=24f){
-                phase=BottomPhase.OPEN;maxY=y;lateralX=x;lateralY=y
-            }else if(phase!=BottomPhase.CANCEL&&maxY-y>=28f&&abs(y-lateralY)<=28f){
-                phase=BottomPhase.CANCEL;minY=y;lateralX=x;lateralY=y
-            }
-            return current()
-        }
-        // Capture the initial upward stroke; horizontal movement after lift is intentional.
-        if(zones.carousel&&up>=carouselDistance&&up>=abs(dx)*0.85f)lifted=true
-        if(lifted&&zones.carousel&&abs(dx)>=32f&&up>=carouselDistance*0.55f){
-            carousel=true;direction=if(dx>=0f)1f else -1f
-            scroll=((abs(dx)-32f)/step).coerceIn(0f,scrollLimit);offset=scroll.roundToInt()
-            lateralX=x;lateralY=y;minY=y;maxY=y
-            phase=BottomPhase.CAROUSEL;return current()
-        }
-        if(up<minOf(homeDistance,recentsDistance)*0.55f){
-            recents=false;holdSince=null;lifted=false;phase=BottomPhase.IDLE;return current()
-        }
-        val qualifiesRecents=zones.recents&&up>=recentsDistance&&up>=abs(dx)*0.85f
+        val up=y0-y
+
+        // Horizontal displacement does not invalidate either upward action.
+        // Motion beyond the hold tolerance restarts the stationary timer.
+        val qualifiesRecents=zones.recents&&up>=recentsDistance
         if(qualifiesRecents){
             if(holdSince==null||abs(x-anchorX)>14f||abs(y-anchorY)>14f){
                 anchorX=x;anchorY=y;holdSince=now
             }
-            if(holdSince?.let{now-it>=holdMs}==true)recents=true
         }else holdSince=null
-        phase=when{
-            recents&&qualifiesRecents->BottomPhase.RECENTS
-            zones.home&&up>=homeDistance&&up>=abs(dx)*0.85f->BottomPhase.HOME
+        normal=when{
+            qualifiesRecents&&holdSince?.let{now-it>=holdMs}==true->BottomPhase.RECENTS
+            zones.home&&up>=homeDistance->BottomPhase.HOME
             else->BottomPhase.IDLE
+        }
+
+        // First lift, then lateral movement. A tiny dp tolerance rejects
+        // stationary sensor jitter; no large horizontal activation threshold.
+        if(!lifted&&zones.carousel&&up>=carouselDistance){
+            lifted=true;lateralX=previousX;lateralY=y
+        }
+        if(!carousel){
+            if(up<carouselDistance*0.55f)lifted=false
+            if(lifted&&abs(x-lateralX)>=2f){
+                val horizontal=x-lateralX
+                carousel=true;direction=if(horizontal>=0f)1f else -1f
+                scroll=(abs(horizontal)/step).coerceIn(0f,scrollLimit);offset=scroll.roundToInt()
+                lateralX=x;lateralY=y;minY=y;maxY=y
+            }
+            return current()
+        }
+        val horizontal=x-lateralX
+        val vertical=y-lateralY
+        // A new deliberate lateral stroke changes the selection and clears
+        // confirmation. Pure vertical strokes never change the selected card.
+        val lateralThreshold=if(open)12f else 2f
+        if(abs(horizontal)>=lateralThreshold&&abs(horizontal)>=abs(vertical)*1.25f){
+            scroll=(scroll+horizontal*direction/step).coerceIn(0f,scrollLimit)
+            offset=scroll.roundToInt()
+            lateralX=x;lateralY=y;minY=y;maxY=y;open=false
+            return current()
+        }
+        if(abs(y-previousY)>abs(x-previousX)){lateralX=x;lateralY=y}
+        minY=minOf(minY,y);maxY=maxOf(maxY,y)
+        // Confirmation requires a distinct downward stroke after carousel entry,
+        // at any height. Upward reversal cancels confirmation, not Home/Recents.
+        if(!open&&y-minY>=24f&&abs(y-lateralY)<=24f){
+            open=true;maxY=y;lateralX=x;lateralY=y
+        }else if(open&&maxY-y>=28f&&abs(y-lateralY)<=28f){
+            open=false;minY=y;maxY=y;lateralX=x;lateralY=y
         }
         return current()
     }
     fun up(px:Float,py:Float,now:Long):BottomFeedback{
         val state=move(px,py,now)
-        val result=if(state.phase in listOf(BottomPhase.HOME,BottomPhase.RECENTS,BottomPhase.OPEN))state else BottomFeedback(BottomPhase.CANCEL)
+        val result=when(state.releasePhase){
+            BottomPhase.HOME,BottomPhase.RECENTS,BottomPhase.OPEN->state.copy(phase=state.releasePhase)
+            else->BottomFeedback(BottomPhase.CANCEL)
+        }
         cancel();return result
     }
 }

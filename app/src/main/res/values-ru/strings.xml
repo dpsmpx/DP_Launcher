@@ -402,7 +402,7 @@
     <string name="nav_bottom_height">Высота зоны распознавания</string>
     <string name="nav_hold">Время удержания для недавних</string>
     <string name="nav_carousel_enable">Включить карусель недавних приложений</string>
-    <string name="nav_carousel_help">Для карусели разрешите доступ к статистике использования. Свайп вверх, затем в сторону для выбора. Потяните вниз и отпустите для открытия; выше или отпустите без подтверждения для отмены. Карточки показывают иконки и названия, не скриншоты системных задач.</string>
+    <string name="nav_carousel_help">Для карусели разрешите доступ к статистике использования. После подъёма движение в сторону показывает карусель. Потяните вниз и отпустите для открытия выбранного приложения; иначе отпускание — Домой, удержание перед отпусканием — Недавние. Карточки показывают иконки и названия, не скриншоты системных задач.</string>
     <string name="nav_usage_access">Открыть доступ к статистике использования</string>
     <string name="nav_visual_feedback">Показывать распознанное действие</string>
     <string name="nav_feedback_home">↑ Домой</string>
@@ -412,7 +412,9 @@
     <string name="nav_feedback_card">%1$s · %2$d / %3$d</string>
     <string name="nav_feedback_open">Отпустите для открытия</string>
     <string name="nav_feedback_cancel">Отпустите для отмены</string>
-    <string name="nav_feedback_choose">В сторону — выбор. Вниз с любой высоты и отпустить — открыть; вверх и отпустить — отменить.</string>
+    <string name="nav_feedback_choose">В сторону — выбор; вниз и отпустить — открыть.</string>
+    <string name="nav_feedback_choose_home">Отпустить: Домой · Удержать: Недавние · Вниз: открыть</string>
+    <string name="nav_feedback_choose_recents">Отпустить: Недавние · Вниз: открыть приложение</string>
     <string name="nav_full_width">Нижние жесты работают по всей доступной ширине края. Полоска декоративная: её скрытие не отключает жесты и подсказки.</string>
     <string name="nav_carousel_loading">Загрузка недавних приложений…</string>
     <string name="search_hide_result">Скрыть</string>

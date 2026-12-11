@@ -508,5 +508,15 @@
     "ru": [
       "Оптимизированы проверка попадания жестов, таймер перетаскивания и построение сетки; устранена лишняя прокрутка на границах."
     ]
+  },
+  {
+    "code": 105,
+    "version": "0.1.5-dev.105",
+    "en": [
+      "Bottom gestures: release for Home, stationary hold then release for Recents, sideways preview without overriding either action, and a distinct downward confirmation to open a carousel app."
+    ],
+    "ru": [
+      "Нижний жест: отпускание — Домой, неподвижное удержание перед отпусканием — Недавние, движение вбок показывает карусель без отмены обычных действий; движение вниз подтверждает выбор приложения."
+    ]
   }
 ]

@@ -94,5 +94,6 @@ class NavGestureTest{
         assertNull(g.up(100f,520f,500))
         g.down(100f,600f);assertNull(g.up(100f,545f,500))
         g.down(100f,600f);assertNull(g.up(180f,550f,500))
+        g.down(100f,600f);assertEquals(NavAction.HOME,g.up(280f,530f,500))
     }
 }

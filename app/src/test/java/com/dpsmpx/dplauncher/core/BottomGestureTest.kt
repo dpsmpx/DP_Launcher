@@ -20,8 +20,8 @@ class BottomGestureTest{
         enter();g.move(220f,530f,200)
         assertEquals(BottomPhase.OPEN,g.move(220f,562f,250).phase)
         val open=g.up(220f,570f,300);assertEquals(BottomPhase.OPEN,open.phase);assertEquals(2,open.offset)
-        enter();assertEquals(BottomPhase.CANCEL,g.up(140f,480f,200).phase)
-        enter();assertEquals(BottomPhase.CANCEL,g.up(140f,530f,200).phase)
+        enter();assertEquals(BottomPhase.HOME,g.up(140f,480f,200).phase)
+        enter();assertEquals(BottomPhase.HOME,g.up(140f,530f,200).phase)
         enter();g.cancel();assertEquals(BottomPhase.CANCEL,g.up(140f,570f,200).phase)
     }
     @Test fun confirmsAtAnyHeightAfterLateralMovementOrVerticalReversal(){
@@ -35,10 +35,10 @@ class BottomGestureTest{
             assertEquals(chosen,g.up(220f,height+2f,190).offset)
         }
         g.down(100f,600f,0,all);g.move(100f,400f,100);g.move(140f,400f,120)
-        assertEquals(BottomPhase.CANCEL,g.move(140f,300f,140).phase)
+        assertEquals(BottomPhase.CAROUSEL,g.move(140f,300f,140).phase)
         assertEquals(BottomPhase.OPEN,g.move(140f,325f,160).phase)
-        assertEquals(BottomPhase.CANCEL,g.move(140f,290f,180).phase)
-        assertEquals(BottomPhase.CANCEL,g.up(140f,290f,190).phase)
+        assertEquals(BottomPhase.CAROUSEL,g.move(140f,290f,180).phase)
+        assertEquals(BottomPhase.HOME,g.up(140f,290f,190).phase)
     }
     @Test fun continuousScrollClampsWithoutDeadTravelAndFreezesOnVertical(){
         val g=BottomGesture()
@@ -54,6 +54,60 @@ class BottomGestureTest{
         assertEquals(before.position,g.current().position,0f)
         g.setCardCount(1);assertEquals(0f,g.current().position,0f)
         g.cancel();assertEquals(0f,g.current().position,0f)
+    }
+    @Test fun sidewaysPreviewDoesNotOverrideHomeOrStationaryRecents(){
+        val g=BottomGesture()
+        for(height in listOf(555f,430f,100f))for(side in listOf(-1f,1f)){
+            g.down(300f,600f,0,all);g.move(300f,height,100)
+            val lateral=300f+side*3f
+            assertEquals(BottomPhase.CAROUSEL,g.move(lateral,height,110).phase)
+            val far=300f+side*180f
+            val preview=g.move(far,height,120)
+            assertEquals(BottomPhase.CAROUSEL,preview.phase)
+            assertEquals(BottomPhase.HOME,preview.releasePhase)
+            assertEquals(BottomPhase.HOME,g.up(far,height,130).phase)
+            g.down(300f,600f,0,all);g.move(300f,height,100);g.move(far,height,120)
+            assertEquals(BottomPhase.HOME,g.tick(419).releasePhase)
+            assertEquals(BottomPhase.RECENTS,g.tick(420).releasePhase)
+            assertEquals(BottomPhase.CAROUSEL,g.current().phase)
+            assertEquals(BottomPhase.RECENTS,g.up(far,height,430).phase)
+        }
+    }
+    @Test fun onlyOrderedLiftLateralDownCanOpenAnotherApp(){
+        val g=BottomGesture()
+        g.down(100f,600f,0,all);g.move(220f,600f,40)
+        assertEquals(BottomPhase.HOME,g.move(220f,450f,100).phase)
+        assertEquals(BottomPhase.HOME,g.up(220f,450f,110).phase)
+        g.down(100f,600f,0,all);g.move(100f,450f,100)
+        assertEquals(BottomPhase.HOME,g.up(100f,480f,150).phase)
+        g.down(100f,600f,0,all);g.move(100f,450f,100);g.move(170f,450f,120)
+        assertEquals(BottomPhase.CAROUSEL,g.move(170f,473f,130).phase)
+        assertEquals(BottomPhase.OPEN,g.move(170f,474f,140).phase)
+        assertEquals(BottomPhase.OPEN,g.tick(500).releasePhase)
+        assertEquals(BottomPhase.OPEN,g.up(170f,474f,510).phase)
+    }
+    @Test fun lateralJitterAndDisabledCarouselDoNotInterfereWithNormalActions(){
+        val g=BottomGesture()
+        g.down(100f,600f,0,all);g.move(100f,530f,100)
+        assertEquals(BottomPhase.HOME,g.move(101f,530f,110).phase)
+        assertEquals(BottomPhase.CAROUSEL,g.move(102f,530f,120).phase)
+        assertEquals(BottomPhase.HOME,g.up(102f,530f,130).phase)
+        val disabled=BottomZones(true,true,false)
+        g.down(100f,600f,0,disabled);g.move(350f,530f,100)
+        assertEquals(BottomPhase.HOME,g.up(350f,530f,110).phase)
+        g.down(100f,600f,0,disabled);g.move(350f,530f,100)
+        assertEquals(BottomPhase.RECENTS,g.up(350f,530f,410).phase)
+    }
+    @Test fun holdRestartsAfterMovementAndLateralReopensSelection(){
+        val g=BottomGesture()
+        g.down(100f,600f,0,all);g.move(100f,420f,100);g.move(200f,420f,120)
+        assertEquals(BottomPhase.RECENTS,g.tick(420).releasePhase)
+        assertEquals(BottomPhase.HOME,g.move(230f,420f,430).releasePhase)
+        assertEquals(BottomPhase.HOME,g.up(230f,420f,440).phase)
+        g.down(100f,600f,0,all);g.move(100f,420f,100);g.move(200f,420f,120)
+        assertEquals(BottomPhase.OPEN,g.move(200f,450f,130).phase)
+        assertEquals(BottomPhase.CAROUSEL,g.move(250f,450f,140).phase)
+        assertEquals(BottomPhase.HOME,g.up(250f,450f,150).phase)
     }
     @Test fun independentZonesAndThresholds(){
         val g=BottomGesture(32f,64f,56f)

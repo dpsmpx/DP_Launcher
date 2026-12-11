@@ -79,7 +79,11 @@ internal class NavigationCarouselView(context:Context):View(context){
         val hint=AppLanguage.text(context,when(state.phase){
             BottomPhase.OPEN->R.string.nav_feedback_open
             BottomPhase.CANCEL->R.string.nav_feedback_cancel
-            else->R.string.nav_feedback_choose
+            else->when(state.releasePhase){
+                BottomPhase.HOME->R.string.nav_feedback_choose_home
+                BottomPhase.RECENTS->R.string.nav_feedback_choose_recents
+                else->R.string.nav_feedback_choose
+            }
         })
         val accent=when(state.phase){
             BottomPhase.OPEN->Color.rgb(125,244,184)

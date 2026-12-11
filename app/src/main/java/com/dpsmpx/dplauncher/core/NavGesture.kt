@@ -33,7 +33,7 @@ internal class NavGesture(private val edge:NavEdge, private val threshold:Float=
     private fun cross(x:Float,y:Float)=if(edge==NavEdge.BOTTOM)abs(x-x0) else abs(y-y0)
     private fun qualifies(x:Float,y:Float):Boolean{
         val p=primary(x,y)
-        return p>=threshold && p>=cross(x,y)*1.4f
+        return p>=threshold && (edge==NavEdge.BOTTOM||p>=cross(x,y)*1.4f)
     }
     fun move(x:Float,y:Float,now:Long){
         if(!active)return

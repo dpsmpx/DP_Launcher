@@ -175,3 +175,8 @@ Automated emulator tests are not physical HyperOS acceptance. See [physical QA](
 
 - Reduce gesture hit-testing and drag timer work, skip scrolling at the edge limit, and build desktop slot projections in one pass.
 - Preserve gesture priority and clipping; nested View, scroll and translation regressions. Not published.
+
+## 0.1.5-dev.105 — unreleased development
+
+- Bottom gestures: release for Home, stationary hold then release for Recents, sideways preview without overriding either action, and a distinct downward confirmation to open a carousel app.
+- Preserve configured lift/hold thresholds, 2 dp jitter tolerance and 24 dp downward confirmation. Not published.
