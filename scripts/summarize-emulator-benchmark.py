@@ -100,6 +100,26 @@ def extraction_phases(text):
     return [tuple(map(int, row)) for row in pattern.findall(text)]
 
 
+def extraction_cpu_phases(text):
+    pattern = re.compile(r"category_extracted=true category_copy_ms=(\d+) category_sync_ms=\d+ "
+                         r"category_validate_ms=\d+ category_publish_ms=\d+ "
+                         r"category_copy_cpu_ms=(\d+) category_read_calls=(\d+)(?:\s|$)")
+    return [tuple(map(int, row)) for row in pattern.findall(text)]
+
+
+def buffer_trials(text):
+    pattern = re.compile(r"DP_CATEGORY_IO round=(\d+) buffer=(\d+) bytes=(\d+) "
+                         r"copy_ms=(\d+) cpu_ms=(\d+) sync_ms=(\d+) reads=(\d+) sha256=([0-9a-f]{64})(?:\s|$)")
+    records = [(*map(int, row[:7]), row[7]) for row in pattern.findall(text)]
+    # Only complete, same-asset, unique trial series qualify for comparison.
+    expected = {(r, b) for r in (1, 2) for b in (32768, 131072, 524288)}
+    if len(records) != len(expected) or {(r[0],r[1]) for r in records} != expected:
+        return []
+    if len({(r[2],r[7]) for r in records}) != 1 or any(r[2]<=0 or r[6]<=0 for r in records):
+        return []
+    return records
+
+
 def rows(directory, filename):
     with (directory / filename).open(newline="") as stream:
         return list(csv.DictReader(stream))
@@ -177,6 +197,9 @@ def summarize(directory):
     catalog = catalog_phases(phase_text)
     categories = category_phases(phase_text)
     extraction = extraction_phases(phase_text)
+    copy_cpu = extraction_cpu_phases(phase_text)
+    trial_file = directory / "category-io-trials.txt"
+    trials = buffer_trials(trial_file.read_text()) if trial_file.exists() else []
     result = [
         stats("Emulator cold activity launch (am start -W TotalTime)", cold_ms),
         stats(f"Activity creation to ready pre-draw ({len(ready)}/{len(cold)})", ready),
@@ -222,6 +245,17 @@ def summarize(directory):
     if extraction:
         for index, field in enumerate(("stream/decompress/hash/write", "fsync", "validate candidate/close", "publish/reopen/validate")):
             result.append(stats(f"Category extraction {field}", [row[index] for row in extraction]))
+    if copy_cpu:
+        result.append(stats("Category copy thread CPU time", [row[1] for row in copy_cpu]))
+        result.append(stats("Category copy read calls", [row[2] for row in copy_cpu], "calls"))
+    if trials:
+        result.append("- Category buffer trials: two counter-ordered rounds, same verified asset; no cache flush or physical-device claim.")
+        for buffer in (32768, 131072, 524288):
+            group = [r for r in trials if r[1] == buffer]
+            for i, label in ((3,"copy wall"),(4,"copy thread CPU"),(5,"fsync")):
+                result.append(stats(f"Category buffer {buffer//1024} KiB {label}", [r[i] for r in group]))
+    elif trial_file.exists():
+        result.append("- Category buffer trials: no complete comparable series.")
     result.append("Foreground return does not prove Activity reuse. Pre-draw is not frame presentation; "
                   "gfxinfo samples are retained frame history, not every produced frame. "
                   "Five launch samples give descriptive diagnostics, not a reliable population p95. "

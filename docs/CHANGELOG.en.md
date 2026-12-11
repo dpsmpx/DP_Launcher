@@ -215,3 +215,8 @@ Automated emulator tests are not physical HyperOS acceptance. See [physical QA](
 
 - Verify exact streamed category bytes before fsync, remove abandoned extraction temporaries, and measure decompression/write, sync, validation and publication separately.
 - Preserve compressed APK asset, full catalog, both SQLite validation gates and atomic replacement. Not published.
+
+## 0.1.5-dev.113 — unreleased development
+
+- Check free space before category extraction, record copy CPU/read counts, and compare bounded buffer sizes on disposable emulator QA without changing the production buffer.
+- Never remove the committed database to make space. Choose buffer only from evidence. Not published.

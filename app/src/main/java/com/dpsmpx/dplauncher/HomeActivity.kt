@@ -657,7 +657,7 @@ class HomeActivity : Activity() {
                     categoryLookupSamples.add(lookup.second)
                     if(!ready){
                         val phases=lookup.first.extraction?.let{
-                            " category_copy_ms=${it.copyMs} category_sync_ms=${it.syncMs} category_validate_ms=${it.validateMs} category_publish_ms=${it.publishMs}"
+                            " category_copy_ms=${it.copyMs} category_sync_ms=${it.syncMs} category_validate_ms=${it.validateMs} category_publish_ms=${it.publishMs} category_copy_cpu_ms=${it.copyCpuMs} category_read_calls=${it.readCalls}"
                         }.orEmpty()
                         android.util.Log.i("DPLauncherPerf","category_lookup_ms=${lookup.second} category_packages=${lookup.first.packages} category_batch_queries=${lookup.first.batchQueries} category_single_queries=${lookup.first.singleQueries} category_available=${lookup.first.available} category_open_ms=${lookup.first.openMs} category_sql_ms=${lookup.first.queryMs} category_projection_ms=${lookup.first.projectionMs} category_extracted=${lookup.first.extracted}"+phases)
                     }

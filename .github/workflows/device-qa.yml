@@ -97,6 +97,8 @@ jobs:
             adb shell input keyevent 82 || true
             gradle --no-daemon :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.dpDisposable=true || { adb logcat -d -s DPNavigationTest:I DPNavigation:W '*:S' || true; bash scripts/report-ui-scale.sh || true; exit 1; }
             adb logcat -d -s DPNavigationTest:I DPNavigation:W '*:S' || true
+            mkdir -p app/build/reports/emulator-benchmark
+            adb logcat -d -s DPCategoryIO:I '*:S' | tee app/build/reports/emulator-benchmark/category-io-trials.txt
             bash scripts/report-ui-scale.sh
             DP_DISPOSABLE_EMULATOR=true bash scripts/crash-restore-qa.sh
             DP_DISPOSABLE_EMULATOR=true bash scripts/backup-reboot-qa.sh

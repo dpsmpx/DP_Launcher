@@ -588,5 +588,15 @@
     "ru": [
       "Проверяется точный размер и SHA-256 базы до fsync, удаляются незавершённые временные копии, отдельно измеряются распаковка/запись, синхронизация, проверка и публикация файла."
     ]
+  },
+  {
+    "code": 113,
+    "version": "0.1.5-dev.113",
+    "en": [
+      "Check free space before category extraction, record copy CPU/read counts, and compare bounded buffer sizes on disposable emulator QA without changing the production buffer."
+    ],
+    "ru": [
+      "Добавлена проверка места перед извлечением базы, измерение CPU и числа чтений, сравнительная проверка размеров буфера на тестовом эмуляторе без изменения рабочего буфера."
+    ]
   }
 ]

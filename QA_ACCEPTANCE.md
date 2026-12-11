@@ -194,3 +194,6 @@ Dev.110 CI and both device APIs success. New tests: digest all byte values, loca
 
 ## dev.112 — extraction I/O safety and observability
 Dev.111 CI and both device APIs success. New exact copy tests cover partial reads, boundary/overlength, wrong SHA-256, zero progress, interruption, output failure; device fixture checks orphan cleanup, unrelated files and extraction-only phase values. New parser regression. Previous actual measurements: docs/benchmarks/DEV111_EMULATOR.md. CI pending.
+
+## dev.113 — I/O tuning evidence
+Dev.112 CI and both device APIs success. New exact buffer bounds/read counts, space and interruption tests; disposable real-asset trials and strict parser; production buffer unchanged pending results. Prior logs: docs/benchmarks/DEV112_EMULATOR.md. Physical power, OEM, and valid API35 frames remain unverified. New CI pending.

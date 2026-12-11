@@ -88,6 +88,16 @@ FrameCompleted,Flags,IntendedVsync,
                 "category_extracted=true category_copy_ms=0 category_sync_ms=0 category_validate_ms=0 category_publish_ms=0\n")
         self.assertEqual([(100,20,3,4),(0,0,0,0)], benchmark.extraction_phases(text))
 
+    def test_buffer_trial_comparison_requires_complete_same_asset_series(self):
+        def row(r,b,digest="a"*64):
+            return f"DP_CATEGORY_IO round={r} buffer={b} bytes=1234 copy_ms=10 cpu_ms=8 sync_ms=2 reads=1 sha256={digest}\n"
+        rows = [row(r,b) for r in (1,2) for b in (32768,131072,524288)]
+        self.assertEqual(6,len(benchmark.buffer_trials("".join(rows))))
+        self.assertEqual([],benchmark.buffer_trials("".join(rows[:-1])))
+        self.assertEqual([],benchmark.buffer_trials("".join(rows[:-1]+[rows[0]])))
+        self.assertEqual([],benchmark.buffer_trials("".join(rows[:-1]+[row(2,524288,"b"*64)])))
+        self.assertEqual([(100,80,5)],benchmark.extraction_cpu_phases(
+            "category_extracted=true category_copy_ms=100 category_sync_ms=2 category_validate_ms=3 category_publish_ms=4 category_copy_cpu_ms=80 category_read_calls=5"))
     def test_summary_excludes_missing_and_restarted_returns(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)

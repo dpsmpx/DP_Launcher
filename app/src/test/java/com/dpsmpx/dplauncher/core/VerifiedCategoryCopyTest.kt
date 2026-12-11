@@ -12,6 +12,43 @@ import org.junit.Test
 
 class VerifiedCategoryCopyTest{
     private fun hash(bytes:ByteArray)=VerifiedCategoryCopy.hex(MessageDigest.getInstance("SHA-256").digest(bytes))
+    @Test fun bufferBoundsAndReadCountsAreExact(){
+        val bytes=ByteArray(131073){(it*17).toByte()}
+        for(buffer in listOf(8192,32768,131072,524288)){
+            val out=ByteArrayOutputStream()
+            val reads=VerifiedCategoryCopy.copy(bytes.inputStream(),out,bytes.size.toLong(),hash(bytes),buffer)
+            assertEquals((bytes.size.toLong()+buffer-1)/buffer,reads)
+            assertArrayEquals(bytes,out.toByteArray())
+        }
+        for(buffer in listOf(-1,8191,524289,Int.MAX_VALUE)){
+            val out=ByteArrayOutputStream()
+            assertTrue(runCatching{VerifiedCategoryCopy.copy(bytes.inputStream(),out,bytes.size.toLong(),hash(bytes),buffer)}.isFailure)
+            assertEquals(0,out.size())
+        }
+    }
+    @Test fun spacePreflightNeverAssumesUnknownIsZero(){
+        VerifiedCategoryCopy.requireSpace(100,null)
+        VerifiedCategoryCopy.requireSpace(100,100)
+        VerifiedCategoryCopy.requireSpace(100,Long.MAX_VALUE)
+        for(available in listOf(0L,99L,-1L))
+            assertTrue(runCatching{VerifiedCategoryCopy.requireSpace(100,available)}.isFailure)
+        assertTrue(runCatching{VerifiedCategoryCopy.requireSpace(0,null)}.isFailure)
+    }
+    @Test fun interruptionBetweenReadsCannotFinishCandidate(){
+        val bytes=ByteArray(16384)
+        val out=ByteArrayOutputStream()
+        val input=object:ByteArrayInputStream(bytes){
+            override fun read(b:ByteArray,off:Int,len:Int):Int{
+                val count=super.read(b,off,len)
+                Thread.currentThread().interrupt()
+                return count
+            }
+        }
+        try{
+            assertTrue(runCatching{VerifiedCategoryCopy.copy(input,out,bytes.size.toLong(),hash(bytes),8192)}.exceptionOrNull() is InterruptedException)
+            assertEquals(8192,out.size())
+        }finally{Thread.interrupted()}
+    }
     @Test fun exactCopyWithFragmentedReadsAndBoundaries(){
         for(size in listOf(1,8191,131072,131073,262177)){
             val bytes=ByteArray(size){(it*31).toByte()}

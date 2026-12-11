@@ -60,7 +60,8 @@ internal class OfflineCategoryCache(private val capacity:Int=2048){
 
 internal class OfflineCategories private constructor(private val db:SQLiteDatabase?,private val cache:OfflineCategoryCache?,
     internal val extracted:Boolean=false,internal val extraction:ExtractionTimings?=null):Closeable {
-    internal data class ExtractionTimings(val copyMs:Long,val syncMs:Long,val validateMs:Long,val publishMs:Long)
+    internal data class ExtractionTimings(val copyMs:Long,val syncMs:Long,val validateMs:Long,val publishMs:Long,
+        val copyCpuMs:Long,val readCalls:Long)
     private var loggedFailure=false
     data class LookupStats(val packages:Int,val batchQueries:Int,val singleQueries:Int,val available:Boolean,
         val openMs:Long=0,val queryMs:Long=0,val projectionMs:Long=0,val extracted:Boolean=false,
@@ -187,14 +188,22 @@ internal class OfflineCategories private constructor(private val db:SQLiteDataba
                 // Under the existing process-wide extraction lock. These are
                 // only our uncommitted temporary files, never committed catalogs.
                 directory.listFiles()?.forEach{if(temporary.matches(it.name)&&it.isFile)it.delete()}
+                VerifiedCategoryCopy.checkCancelled()
+                // Available space is advisory; the actual write and fsync
+                // remain authoritative. Never remove a committed catalog to make room.
+                VerifiedCategoryCopy.requireSpace(size,runCatching{android.os.StatFs(directory.path).availableBytes}.getOrNull())
                 val tmp=File.createTempFile("categories-extract-",".tmp",directory)
                 try{
                     val start=SystemClock.elapsedRealtime()
                     var copyEnd=start
                     var syncEnd=start
+                    var copyCpu=0L
+                    var reads=0L
                     source().use{input->
                         tmp.outputStream().use{output->
-                            VerifiedCategoryCopy.copy(input,output,size,digest)
+                            val cpuStart=SystemClock.currentThreadTimeMillis()
+                            reads=VerifiedCategoryCopy.copy(input,output,size,digest)
+                            copyCpu=SystemClock.currentThreadTimeMillis()-cpuStart
                             copyEnd=SystemClock.elapsedRealtime()
                             VerifiedCategoryCopy.checkCancelled()
                             // Do not sync a truncated, overlong or wrong-digest asset.
@@ -209,7 +218,7 @@ internal class OfflineCategories private constructor(private val db:SQLiteDataba
                     check(tmp.renameTo(target))
                     opened=validated(target)
                     timings=ExtractionTimings(copyEnd-start,syncEnd-copyEnd,validatedAt-syncEnd,
-                        SystemClock.elapsedRealtime()-validatedAt)
+                        SystemClock.elapsedRealtime()-validatedAt,copyCpu,reads)
                     replaced=true
                 }finally{tmp.delete()}
             }
