@@ -73,6 +73,39 @@ def window_frame_metrics(text):
     return result
 
 
+CATALOG_FRAME_PHASES = (
+    "catalog_broad_cold", "catalog_broad_warm", "catalog_list_scroll",
+    "catalog_cache_refresh", "catalog_query_paced", "catalog_folder_open", "catalog_grid_scroll",
+)
+
+
+def window_intervals(text):
+    pattern = re.compile(r"DP_WINDOW_INTERVAL scenario=(\w+) elapsed_ns=(\d+)(?:\s|$)")
+    result = {}
+    duplicates = set()
+    for scenario, elapsed in pattern.findall(text):
+        if scenario in result:
+            duplicates.add(scenario)
+        result[scenario] = int(elapsed)
+    return {k:v for k,v in result.items() if k not in duplicates and v>0}
+
+
+def catalog_frame_coverage(records, intervals):
+    # A missing/empty/undrained phase is not a zero-latency result.
+    states = {}
+    for phase in CATALOG_FRAME_PHASES:
+        matches = [r for r in records if r[0] == phase]
+        if len(matches) != 1 or phase not in intervals:
+            states[phase] = "missing/ambiguous"
+        elif not matches[0][6] or not matches[0][7]:
+            states[phase] = "no valid drained samples"
+        elif any(matches[0][i] for i in (2,3,4)):
+            states[phase] = "partial (dropped/invalid/overflow)"
+        else:
+            states[phase] = "observed"
+    return states
+
+
 def total_pss(text):
     # Modern Android app summary and older TOTAL table; both report KiB.
     match = re.search(r"TOTAL PSS:\s*(\d+)", text)
@@ -221,7 +254,9 @@ def summarize(directory):
     return_ms = timings(valid_returns, "total_time_ms")
     frames, frame_counts = frame_diagnostics((directory / "framestats.txt").read_text())
     frame_file = directory / "window-frame-metrics.txt"
-    window_frames = window_frame_metrics(frame_file.read_text()) if frame_file.exists() else []
+    frame_text = frame_file.read_text() if frame_file.exists() else ""
+    window_frames = window_frame_metrics(frame_text)
+    intervals = window_intervals(frame_text)
     memory = (directory / "meminfo.txt").read_text()
     pss = total_pss(memory)
     phases_file = directory / "startup-phases.txt"
@@ -245,6 +280,14 @@ def summarize(directory):
         result.append(stats(f"Window FrameMetrics {scenario} TOTAL_DURATION (bounded retained sample)", samples if drained else []))
     if frame_file.exists() and not window_frames:
         result.append("- Window FrameMetrics: no valid diagnostic record.")
+    if any(r[0] in CATALOG_FRAME_PHASES for r in window_frames) or any(p in intervals for p in CATALOG_FRAME_PHASES):
+        coverage = catalog_frame_coverage(window_frames, intervals)
+        result.append(f"- Paced catalog phases observed: {sum(v == 'observed' for v in coverage.values())}/{len(coverage)}.")
+        for phase, state in coverage.items():
+            elapsed = intervals.get(phase)
+            duration = f"; observation interval {elapsed/1e6:.2f} ms" if elapsed is not None else ""
+            result.append(f"- {phase}: {state}{duration}.")
+        result.append("- Phase callbacks include asynchronous rendering during the observation interval; not per-action presentation latency.")
     result.extend([
         stats("Cold launch WaitTime", timings(valid_cold, "wait_time_ms")),
         stats("Cold launch ThisTime", timings(valid_cold, "this_time_ms")),

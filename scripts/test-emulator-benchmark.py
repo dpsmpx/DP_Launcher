@@ -38,6 +38,25 @@ FrameCompleted,Flags,IntendedVsync,
         self.assertEqual([("folder_video",0,0,0,0,0,True,[])],
                          benchmark.window_frame_metrics("DP_WINDOW_FRAMES scenario=folder_video received=0 dropped=0 invalid=0 overflow=0 first_draw=0 drained=true samples_ns="))
 
+    def test_paced_phase_coverage_requires_unique_interval_and_drained_samples(self):
+        phases = benchmark.CATALOG_FRAME_PHASES
+        records = [(p,1,0,0,0,0,True,[16.0]) for p in phases]
+        intervals = {p:100000000 for p in phases}
+        self.assertEqual(["observed"]*7,list(benchmark.catalog_frame_coverage(records,intervals).values()))
+        records[1]=(phases[1],1,2,0,0,0,True,[16.0])
+        records[2]=(phases[2],0,0,0,0,0,True,[])
+        records[3]=(phases[3],1,0,0,0,0,False,[16.0])
+        intervals.pop(phases[4])
+        records.append(records[5])
+        self.assertEqual(["observed","partial (dropped/invalid/overflow)","no valid drained samples",
+                          "no valid drained samples","missing/ambiguous","missing/ambiguous","observed"],
+                         list(benchmark.catalog_frame_coverage(records,intervals).values()))
+        text = ("DP_WINDOW_INTERVAL scenario=a elapsed_ns=12\n"
+                "DP_WINDOW_INTERVAL scenario=b elapsed_ns=42\n"
+                "DP_WINDOW_INTERVAL scenario=a elapsed_ns=14\n"
+                "DP_WINDOW_INTERVAL scenario=c elapsed_ns=0\n")
+        self.assertEqual({"b":42},benchmark.window_intervals(text))
+
     def test_memory_and_percentile(self):
         self.assertEqual(12345, benchmark.total_pss("  TOTAL PSS: 12345 TOTAL RSS: 23456"))
         self.assertEqual(789, benchmark.total_pss("    TOTAL     789   123"))

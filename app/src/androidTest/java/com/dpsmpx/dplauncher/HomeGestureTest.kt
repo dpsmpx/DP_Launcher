@@ -572,13 +572,26 @@ class HomeGestureTest{
             store.save(fixture)
             assertTrue(prefs.edit().putString("mode","SHORTCUTS").commit())
             exercise(false){activity->
-                WindowFrameProbe(activity.window,"catalog_2000").use{
                 val samples=mutableListOf<Long>()
                 var broadQueryUs=0L
                 var warmBroadQueryUs=0L
                 var openFolderUs=0L
                 var listChildren=0
                 var gridChildren=0
+                // Allow scheduled traversal/render work between user-like actions.
+                // This pause is outside the synchronous action timing.
+                fun settle(){inst.waitForIdleSync();SystemClock.sleep(120);inst.waitForIdleSync()}
+                fun phase(name:String,block:()->Unit){
+                    settle()
+                    WindowFrameProbe(activity.window,name).use{block();settle()}
+                }
+                fun broadReady(){
+                    await("Initial large result list is laid out"){
+                        val list=activity.findViewById<ListView>(R.id.search_results)
+                        list.isLaidOut&&!list.isLayoutRequested&&list.childCount in 1 until 2000&&list.adapter.count==2000
+                    }
+                }
+                phase("catalog_broad_cold"){
                 inst.runOnMainSync{
                     val field=activity.findViewById<EditText>(R.id.search_query)
                     val list=activity.findViewById<ListView>(R.id.search_results)
@@ -586,21 +599,25 @@ class HomeGestureTest{
                     field.setText(prefix)
                     broadQueryUs=(SystemClock.elapsedRealtimeNanos()-start)/1000
                     assertEquals(2000,list.adapter.count)
-                    field.setText("")
-                    val warmStart=SystemClock.elapsedRealtimeNanos()
-                    field.setText(prefix)
-                    warmBroadQueryUs=(SystemClock.elapsedRealtimeNanos()-warmStart)/1000
-                    assertEquals(2000,list.adapter.count)
-                    android.util.Log.i("DPLauncherScale","broad_cold_us=$broadQueryUs broad_warm_us=$warmBroadQueryUs")
                 }
-                // notifyDataSetChanged and IME resizing schedule a new layout.
-                // Do not request the final position in the same event as setText.
-                await("Initial large result list is laid out"){
-                    val list=activity.findViewById<ListView>(R.id.search_results)
-                    list.isLaidOut&&!list.isLayoutRequested&&list.childCount in 1 until 2000&&list.adapter.count==2000
+                broadReady()
                 }
+                inst.runOnMainSync{activity.findViewById<EditText>(R.id.search_query).setText("")}
+                phase("catalog_broad_warm"){
+                    inst.runOnMainSync{
+                        val field=activity.findViewById<EditText>(R.id.search_query)
+                        val list=activity.findViewById<ListView>(R.id.search_results)
+                        val warmStart=SystemClock.elapsedRealtimeNanos()
+                        field.setText(prefix)
+                        warmBroadQueryUs=(SystemClock.elapsedRealtimeNanos()-warmStart)/1000
+                        assertEquals(2000,list.adapter.count)
+                    }
+                    broadReady()
+                }
+                android.util.Log.i("DPLauncherScale","broad_cold_us=$broadQueryUs broad_warm_us=$warmBroadQueryUs")
                 var lastPositionRequest=0L
                 var listState=""
+                phase("catalog_list_scroll"){
                 try{
                     await("Large result list scrolls without materializing all rows"){
                         val list=activity.findViewById<ListView>(R.id.search_results)
@@ -622,13 +639,19 @@ class HomeGestureTest{
                 }finally{
                     android.util.Log.i("DPLauncherScale","list_state $listState")
                 }
+                }
                 // Dropping caches under real memory-pressure callbacks must not
                 // lose results, the visible anchor or the prepared query semantics.
+                phase("catalog_cache_refresh"){
+                var refreshUs=0L
                 inst.runOnMainSync{
+                    val start=SystemClock.elapsedRealtimeNanos()
                     @Suppress("DEPRECATION")
                     activity.onTrimMemory(android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW)
                     activity.refreshSearchResults()
+                    refreshUs=(SystemClock.elapsedRealtimeNanos()-start)/1000
                 }
+                android.util.Log.i("DPLauncherScale","cache_refresh_us=$refreshUs")
                 try{
                     await("Background refresh preserves the final visible search row"){
                         val list=activity.findViewById<ListView>(R.id.search_results)
@@ -639,21 +662,30 @@ class HomeGestureTest{
                             last!=null&&findText(last,name(1999))!=null
                     }
                 }finally{android.util.Log.i("DPLauncherScale","after_refresh $listState")}
+                }
+                phase("catalog_query_paced"){
+                    for(i in 0 until 40){
+                        inst.runOnMainSync{
+                            val field=activity.findViewById<EditText>(R.id.search_query)
+                            val list=activity.findViewById<ListView>(R.id.search_results)
+                            val start=SystemClock.elapsedRealtimeNanos()
+                            field.setText(name(i*49))
+                            samples.add((SystemClock.elapsedRealtimeNanos()-start)/1000)
+                            assertTrue(list.adapter.count>=1)
+                            val first=list.adapter.getView(0,null,list)
+                            assertNotNull("Exact shortcut must rank first",findText(first,name(i*49)))
+                        }
+                        settle()
+                    }
+                }
                 inst.runOnMainSync{
                     val field=activity.findViewById<EditText>(R.id.search_query)
                     val list=activity.findViewById<ListView>(R.id.search_results)
-                    for(i in 0 until 40){
-                        val start=SystemClock.elapsedRealtimeNanos()
-                        field.setText(name(i*49))
-                        samples.add((SystemClock.elapsedRealtimeNanos()-start)/1000)
-                        assertTrue(list.adapter.count>=1)
-                        val first=list.adapter.getView(0,null,list)
-                        assertNotNull("Exact shortcut must rank first",findText(first,name(i*49)))
-                    }
                     field.setText(parentName)
                     assertEquals("Folder is not a search result",0,list.adapter.count)
                     inst.callActivityOnNewIntent(activity,Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME))
                 }
+                phase("catalog_folder_open"){
                 await("Parent folder is reachable on the actual desktop"){
                     val grid=find(activity.window.decorView,GridView::class.java) ?: return@await false
                     val item=(0 until grid.childCount).map{grid.getChildAt(it)}.firstOrNull{
@@ -670,8 +702,10 @@ class HomeGestureTest{
                     val grid=find(activity.window.decorView,GridView::class.java)
                     grid!=null&&grid.isLaidOut&&!grid.isLayoutRequested&&grid.count>=2000&&grid.childCount in 1 until 2000
                 }
+                }
                 var gridRequest=0L
                 var gridState=""
+                phase("catalog_grid_scroll"){
                 try{
                     await("Last folder cell is reachable"){
                         val grid=find(activity.window.decorView,GridView::class.java) ?: return@await false
@@ -692,9 +726,10 @@ class HomeGestureTest{
                 }finally{
                     android.util.Log.i("DPLauncherScale","grid_state $gridState")
                 }
+                }
                 val sorted=samples.sorted()
                 android.util.Log.i("DPLauncherScale","entries=2000 query_samples=${sorted.size} query_p95_us=${sorted[37]} query_max_us=${sorted.last()} broad_query_us=$broadQueryUs open_folder_us=$openFolderUs list_attached=$listChildren grid_attached=$gridChildren process_pss_kib=${android.os.Debug.getPss()}")
-                }
+                android.util.Log.i("DPLauncherScale","query_pacing=separate_ui_dispatches settle_ms=120 actions=${samples.size}")
             }
         }finally{
             store.save(original)

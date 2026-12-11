@@ -206,3 +206,6 @@ Dev.114 Android CI success; both device instrumentation tasks BUILD SUCCESSFUL, 
 
 ## dev.116 — search parity and frame baseline
 Dev.115 full CI and Device QA SUCCESS. Actual separate window metrics available for API26/35; API35 gfxinfo flagged five rows, no unflagged data. New search Unicode/overlap/reference tests and immutable exclusion snapshot tests. See docs/benchmarks/DEV115_EMULATOR.md. New CI pending; physical acceptance remains open.
+
+## dev.117 — separate UI frame phases
+Dev.116 both CI success. See docs/benchmarks/DEV116_EMULATOR.md. Seven frame phases, separate UI dispatches and coverage parser regression. Mandatory assertions unchanged; frame sample counts descriptive only. Pending new CI; actual LauncherApps catalog refresh and physical QA remain open.

@@ -235,3 +235,8 @@ Automated emulator tests are not physical HyperOS acceptance. See [physical QA](
 
 - Reduce local search ranking and transliteration allocations, reuse exclusion snapshots, and assemble result rows without intermediate lists while retaining complete ranking.
 - Preserve full results, ranking, Unicode compatibility and privacy. Not published.
+
+## 0.1.5-dev.117 — unreleased development
+
+- Separate seven catalog frame scenarios, pace forty query updates across UI dispatches, and report observation intervals and incomplete frame coverage.
+- No production behavior change; preserve virtualization, ranking and anchor assertions. Not published.

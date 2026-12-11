@@ -3,6 +3,7 @@ package com.dpsmpx.dplauncher
 
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.SystemClock
 import android.view.FrameMetrics
 import android.view.Window
 import androidx.test.platform.app.InstrumentationRegistry
@@ -24,6 +25,7 @@ internal class WindowFrameProbe(private val window:Window,private val scenario:S
     private var overflow=0L
     private var firstDraw=0L
     private var closed=false
+    private var startedNs=0L
     private val listener=Window.OnFrameMetricsAvailableListener{_,metrics,missed->
         synchronized(lock){
             received++
@@ -36,19 +38,27 @@ internal class WindowFrameProbe(private val window:Window,private val scenario:S
         }
     }
     init{
-        try{inst.runOnMainSync{window.addOnFrameMetricsAvailableListener(listener,handler)}}
+        try{inst.runOnMainSync{
+            startedNs=SystemClock.elapsedRealtimeNanos()
+            window.addOnFrameMetricsAvailableListener(listener,handler)
+        }}
         catch(e:Throwable){worker.quitSafely();throw e}
     }
     override fun close(){
         if(closed)return
         closed=true
         try{
-            inst.runOnMainSync{window.removeOnFrameMetricsAvailableListener(listener)}
+            var stoppedNs=0L
+            inst.runOnMainSync{
+                window.removeOnFrameMetricsAvailableListener(listener)
+                stoppedNs=SystemClock.elapsedRealtimeNanos()
+            }
             val barrier=CountDownLatch(1)
             val drained=handler.post{barrier.countDown()}&&barrier.await(2,TimeUnit.SECONDS)
             synchronized(lock){
                 val raw=samples.take(size).joinToString(",")
                 android.util.Log.i("DPWindowFrames","DP_WINDOW_FRAMES scenario=$scenario received=$received dropped=$dropped invalid=$invalid overflow=$overflow first_draw=$firstDraw drained=$drained samples_ns=$raw")
+                android.util.Log.i("DPWindowFrames","DP_WINDOW_INTERVAL scenario=$scenario elapsed_ns=${(stoppedNs-startedNs).coerceAtLeast(0)}")
             }
         }finally{worker.quitSafely();worker.join(2000)}
     }
