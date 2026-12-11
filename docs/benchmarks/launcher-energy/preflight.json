@@ -1,0 +1,8 @@
+{
+  "adb": false,
+  "emulator": false,
+  "kvm": false,
+  "powercap": false,
+  "target": null,
+  "energy_status": "BLOCKED: no calibrated physical meter"
+}
