@@ -1,6 +1,6 @@
 # Матрица приёмки DP Launcher
 
-Дата: 9 декабря 2026. Публичный dev.58, подготовлен стабильный 0.1.2 (код 59). Для нового SHA результаты ещё не получены. Не переносить PASS между APK.
+Дата обновления: 11 декабря 2026. Текущий кандидат — 0.1.5 (код 125); исторические результаты ниже относятся только к своим SHA. Не переносить PASS между APK.
 
 ## Подтверждённые результаты dev.58
 
@@ -235,3 +235,18 @@ Dev.122 Android CI SUCCESS; Device QA API26/35 FAILURE: installedFixturePrimaryC
 ## 0.1.5-dev.124 — переходы собственного компонента fixture
 
 dev.123 Android CI SUCCESS, Device QA API35 SUCCESS (реально наблюдаемые disable 71 ms / restore 47 ms), API26 FAILURE (PM state remained 0, stdout empty). Новый тестовый APK меняет только собственный Alpha из receiver, защищённого DUMP, через app-UID API. Проверяем emulator, primary user, testOnly, rejection, ordered result, фактический PM state, прямой LauncherApps и scan, launchability, unchanged package identity и icon comparator, restoration; не ослабляем критерии PASS. Новые device результаты ожидаются; физические 50/200/500/2000 APK не проверены.
+
+## 0.1.5 (125) — gate стабильного выпуска
+
+Проверенный исходный dev.124 `1a4f7dc`: [Android CI](https://github.com/dpsmpx/DP_Launcher/actions/runs/48812248269) и [Device QA](https://github.com/dpsmpx/DP_Launcher/actions/runs/48812248108) SUCCESS на API26/35. Все ветки входят в историю этого SHA. Для кандидата 125:
+
+| Проверка | Статус |
+|---|---|
+| Android CI: RU/EN, release metadata, категории, JVM, lint, сборка | Ожидается новый SHA |
+| Device QA: API26/35, миграция, резервирование, жесты, каталог | Ожидается новый SHA |
+| Production APK: существующий сертификат, identity, SHA-256 | Ожидается |
+| Production upgrade: 0.1.4, 0.1.1, dev.56/57/58 × API26/35 | Ожидается 10/10 |
+| Повторная проверка evidence и публикация stable latest | Ожидается |
+| Физическая приёмка OEM, реальные каталоги, батарея, SAF/Doze и installer UI | Не завершена; отдельная приёмка, не PASS |
+
+Никаких исключений или ослабления автоматических gate. Результаты dev.124 не являются результатами 125. Выпуск 0.x разрешён владельцем; полная приёмка 1.0 остаётся открытой.

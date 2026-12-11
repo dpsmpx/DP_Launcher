@@ -8,7 +8,7 @@ Local-first Android HOME replacement, Android 8.0+ (API 26), Kotlin, GPL-3.0-onl
 - DPW 1, Matrix, GIF and muted video, layered HOME wallpaper, separate local media library.
 - Manual/automatic backups, encryption, inventory and verified GitHub updates.
 
-Swipe right on HOME for settings, down from a blank desktop area to search; long-press a blank cell for its menu. Install the signed APK from [Releases](https://github.com/dpsmpx/DP_Launcher/releases) over the existing installation; do not clear data. Keep another launcher available. Version 0.1.2 (code 59) is prepared as the stable successor to dev.58; publication depends on CI. The owner reported faster folders and smooth video+script in dev.58 but an unsuccessful built-in update. Physical acceptance remains incomplete. Active development is paused after the stable release.
+Swipe right on HOME for settings, down from a blank desktop area to search; long-press a blank cell for its menu. Install the signed APK from [Releases](https://github.com/dpsmpx/DP_Launcher/releases) over the existing installation; do not clear data. Keep another launcher available. Version 0.1.5 (code 125) is prepared as the stable successor to 0.1.4; publication depends on exact-build CI, signing and production upgrade gates. The owner previously reported faster folders and smooth video+script in dev.58 but an unsuccessful built-in update. Physical acceptance remains incomplete; this is not a 1.0 release.
 
 [User guide](USER_GUIDE.md) · [Updates](UPDATES.md) · [Wallpapers](WALLPAPERS.md) · [Privacy](DATA_AND_PRIVACY.md) · [Development](DEVELOPMENT.md) · [Roadmap](../ROADMAP.md) · [Changelog](CHANGELOG.md).
 

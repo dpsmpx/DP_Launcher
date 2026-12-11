@@ -708,5 +708,25 @@
     "ru": [
       "Проверка реального жизненного цикла каталога на разных версиях Android через изолированный testOnly APK, меняющий собственный фиксированный alias; верификация состояния, отказ некорректным запросам и диагностика."
     ]
+  },
+  {
+    "code": 125,
+    "version": "0.1.5",
+    "en": [
+      "One-level folders with safe migration, category icons, scrollable desktop folders, and newly installed app highlights.",
+      "Offline classified app catalog, first-run setup, optional permissions, and automatic grouping without an account.",
+      "Configurable gesture zones and translucent recent-app carousel, improved Back/Home/Recents, and experimental short-tap replay.",
+      "Command search with customizable source priority, hidden results and faster local search; folders are no longer search results.",
+      "System-language default and RU/EN update history; safer widget binding, catalog recovery and backup handling.",
+      "Lower allocation overhead and more emulator regression coverage; physical OEM, battery and real large-catalog acceptance remain outstanding."
+    ],
+    "ru": [
+      "Одноуровневые папки с миграцией, значки категорий, прокручиваемые папки на рабочем столе и подсветка новых приложений.",
+      "Офлайн-каталог классифицированных приложений, первоначальная настройка, добровольные разрешения и автогруппировка без аккаунта.",
+      "Настраиваемые зоны жестов и полупрозрачная карусель, улучшенные Назад/Домой/Недавние и экспериментальный пропуск коротких нажатий.",
+      "Командный поиск с приоритетами источников, скрытием результатов и оптимизациями; папки исключены из поиска.",
+      "Язык системы по умолчанию и история обновлений RU/EN; безопаснее привязка виджетов, восстановление каталога и резервирование.",
+      "Снижены лишние аллокации и расширены регрессии эмулятора; физическая приёмка OEM, батареи и реальных больших каталогов остаётся открытой."
+    ]
   }
 ]

@@ -58,3 +58,7 @@ dev.122 CI 48804043326 passed; Device QA 48804043318 failed on both API 26 and 3
 ## 0.1.5-dev.124 — fixture-owned component change
 
 dev.123 API35 passed with fixture transition 71/47 ms; API26 reported expected disabled (2), actual default (0), empty shell output. The precise legacy shell failure remains unconfirmed. Build a minimal receiver in the separate disposable test-only fixture with javac/d8 and add its DEX before alignment/signing. An explicit ordered broadcast gated by android.permission.DUMP requests disabled/default for the fixed own Alpha alias; reject other action/state, ensure emulator/user0/testOnly and independently verify PackageManager state and acknowledgement. Retain the strict scan, direct query and comparator checks. No receiver or permission in the production APK, no root. Local script tests use stub SDK commands; real compilation/installation and transition verification require new CI.
+
+## 0.1.5 stable candidate (125)
+
+Source dev.124 `1a4f7dc` passed both Android CI and device QA (API26/35); no tests are waived. All branch heads are ancestors. The stable version increments the code and appends bilingual cumulative notes. The explicit automatic publication markers authorize signing and publication only after the new main SHA passes both CI workflows and the production upgrade evidence gate (latest stable 0.1.4, 0.1.1, dev.56/57/58 on each API). Physical acceptance remains separate; no claim of physical results or 1.0 readiness.
