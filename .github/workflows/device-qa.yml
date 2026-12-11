@@ -30,6 +30,8 @@ on:
       - 'scripts/release_evidence.py'
       - 'scripts/test-release-evidence.py'
       - 'scripts/emulator-benchmark.sh'
+      - 'scripts/device-qa-run.sh'
+      - 'scripts/test-device-qa-run.sh'
       - 'scripts/summarize-emulator-benchmark.py'
       - 'scripts/test-emulator-benchmark.py'
       - 'scripts/report-ui-scale.sh'
@@ -78,7 +80,8 @@ jobs:
           "$manager" --sdk_root="$sdk" "platforms;android-36" "build-tools;36.0.0"
       - name: Validate benchmark tooling
         run: |
-          for script in scripts/emulator-benchmark.sh scripts/report-ui-scale.sh scripts/test-report-ui-scale.sh scripts/crash-restore-qa.sh scripts/backup-reboot-qa.sh scripts/qa-adb-reboot.sh scripts/test-qa-adb-reboot.sh scripts/backup-execution-qa.sh scripts/upgrade-qa.sh scripts/production-upgrade-qa.sh scripts/production-upgrade-all.sh scripts/test-production-upgrade-all.sh; do bash -n "$script"; done
+          for script in scripts/device-qa-run.sh scripts/test-device-qa-run.sh scripts/emulator-benchmark.sh scripts/report-ui-scale.sh scripts/test-report-ui-scale.sh scripts/crash-restore-qa.sh scripts/backup-reboot-qa.sh scripts/qa-adb-reboot.sh scripts/test-qa-adb-reboot.sh scripts/backup-execution-qa.sh scripts/upgrade-qa.sh scripts/production-upgrade-qa.sh scripts/production-upgrade-all.sh scripts/test-production-upgrade-all.sh; do bash -n "$script"; done
+          bash scripts/test-device-qa-run.sh
           python3 scripts/test-emulator-benchmark.py
           python3 scripts/test-release-evidence.py
           bash scripts/test-production-upgrade-all.sh
@@ -97,23 +100,7 @@ jobs:
           target: google_apis
           disable-animations: true
           script: |
-            adb shell input keyevent KEYCODE_WAKEUP
-            adb shell wm dismiss-keyguard || true
-            adb shell input keyevent 82 || true
-            gradle --no-daemon :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.dpDisposable=true -Pandroid.testInstrumentationRunnerArguments.dpCategoryIoTrials=${{ inputs.category_io_trials == true }} || { adb logcat -d -s DPNavigationTest:I DPNavigation:W '*:S' || true; bash scripts/report-ui-scale.sh || true; exit 1; }
-            adb logcat -d -s DPNavigationTest:I DPNavigation:W '*:S' || true
-            if [ "${{ inputs.category_io_trials == true }}" = "true" ]; then
-              mkdir -p app/build/reports/emulator-benchmark
-              adb logcat -d -s DPCategoryIO:I '*:S' | tee app/build/reports/emulator-benchmark/category-io-trials.txt
-            fi
-            bash scripts/report-ui-scale.sh
-            DP_DISPOSABLE_EMULATOR=true bash scripts/crash-restore-qa.sh
-            DP_DISPOSABLE_EMULATOR=true bash scripts/backup-reboot-qa.sh
-            DP_DISPOSABLE_EMULATOR=true bash scripts/backup-execution-qa.sh
-            DP_DISPOSABLE_EMULATOR=true bash scripts/backup-execution-qa.sh doze
-            DP_DISPOSABLE_EMULATOR=true bash scripts/emulator-benchmark.sh || echo '::warning::Emulator benchmark did not complete'
-            if [ "${{ matrix.api }}" = 35 ] && [ "${{ contains(github.event.head_commit.message, '[docs-screenshots]') }}" = true ]; then DP_DISPOSABLE_EMULATOR=true bash scripts/readme-screenshots.sh || echo '::warning::README screenshots not captured'; fi
-            DP_DISPOSABLE_EMULATOR=true bash scripts/upgrade-qa.sh
+            DP_DISPOSABLE_EMULATOR=true bash scripts/device-qa-run.sh "${{ inputs.category_io_trials == true }}" "${{ matrix.api == 35 && contains(github.event.head_commit.message, '[docs-screenshots]') }}"
       - name: Upload real README screenshots
         if: matrix.api == 35 && contains(github.event.head_commit.message, '[docs-screenshots]')
         uses: actions/upload-artifact@v4

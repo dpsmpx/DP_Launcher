@@ -13,21 +13,25 @@ def nearest_rank(values, percentile):
     return ordered[max(0, math.ceil(len(ordered) * percentile) - 1)]
 
 
-def frame_durations(text):
-    """Parse each PROFILEDATA CSV block by header, excluding flagged/incomplete frames."""
+def frame_diagnostics(text):
+    """Classify retained PROFILEDATA records; flagged frames are not unflagged samples."""
     inside = False
     header = None
     samples = []
+    counts = dict(blocks=0, headers=0, valid=0, flagged=0, incomplete=0, malformed=0)
     for line in text.splitlines():
         if line.strip() == "---PROFILEDATA---":
             inside = not inside
             header = None
+            if inside:
+                counts["blocks"] += 1
             continue
         if not inside or not line.strip():
             continue
         row = [part.strip() for part in line.split(",")]
         if "Flags" in row and "IntendedVsync" in row and "FrameCompleted" in row:
             header = {name: index for index, name in enumerate(row)}
+            counts["headers"] += 1
             continue
         if header is None:
             continue
@@ -36,10 +40,37 @@ def frame_durations(text):
             start = int(row[header["IntendedVsync"]])
             end = int(row[header["FrameCompleted"]])
         except (ValueError, IndexError):
+            counts["malformed"] += 1
             continue
-        if flags == 0 and 0 < start < end < 9223372036854775807:
+        if flags != 0:
+            counts["flagged"] += 1
+        elif not 0 < start < end < 9223372036854775807:
+            counts["incomplete"] += 1
+        else:
+            counts["valid"] += 1
             samples.append((end - start) / 1e6)
-    return samples
+    return samples, counts
+
+
+def frame_durations(text):
+    return frame_diagnostics(text)[0]
+
+
+def window_frame_metrics(text):
+    pattern = re.compile(r"DP_WINDOW_FRAMES scenario=(\w+) received=(\d+) dropped=(\d+) invalid=(\d+) "
+                         r"overflow=(\d+) first_draw=(\d+) drained=(true|false) samples_ns=([0-9,]*)(?:\s|$)")
+    result = []
+    for scenario, received, dropped, invalid, overflow, first, drained, raw in pattern.findall(text):
+        received, dropped, invalid, overflow, first = map(int,(received,dropped,invalid,overflow,first))
+        try:
+            samples = [int(x) for x in raw.split(",")] if raw else []
+        except ValueError:
+            continue
+        if (len(samples)>256 or received != len(samples)+invalid+overflow or first>received
+                or any(not 0<x<9223372036854775807 for x in samples)):
+            continue
+        result.append((scenario,received,dropped,invalid,overflow,first,drained=="true",[x/1e6 for x in samples]))
+    return result
 
 
 def total_pss(text):
@@ -188,7 +219,9 @@ def summarize(directory):
     cold_ms = timings(valid_cold, "total_time_ms")
     ready = timings(valid_cold, "ready_pre_draw_ms")
     return_ms = timings(valid_returns, "total_time_ms")
-    frames = frame_durations((directory / "framestats.txt").read_text())
+    frames, frame_counts = frame_diagnostics((directory / "framestats.txt").read_text())
+    frame_file = directory / "window-frame-metrics.txt"
+    window_frames = window_frame_metrics(frame_file.read_text()) if frame_file.exists() else []
     memory = (directory / "meminfo.txt").read_text()
     pss = total_pss(memory)
     phases_file = directory / "startup-phases.txt"
@@ -206,6 +239,12 @@ def summarize(directory):
         stats(f"Foreground return with retained PID ({len(return_ms)}/{len(returns)} valid)", return_ms),
         stats("Unflagged gfxinfo frame durations after reset", frames),
     ]
+    result.append("- gfxinfo retained rows: " + ", ".join(f"{key}={value}" for key,value in frame_counts.items()) + ".")
+    for scenario,received,dropped,invalid,overflow,first,drained,samples in window_frames:
+        result.append(f"- Window FrameMetrics {scenario}: received={received}, dropped={dropped}, invalid={invalid}, overflow={overflow}, first_draw={first}, drained={drained}.")
+        result.append(stats(f"Window FrameMetrics {scenario} TOTAL_DURATION (bounded retained sample)", samples if drained else []))
+    if frame_file.exists() and not window_frames:
+        result.append("- Window FrameMetrics: no valid diagnostic record.")
     result.extend([
         stats("Cold launch WaitTime", timings(valid_cold, "wait_time_ms")),
         stats("Cold launch ThisTime", timings(valid_cold, "this_time_ms")),
@@ -258,6 +297,7 @@ def summarize(directory):
         result.append("- Category buffer trials: no complete comparable series.")
     result.append("Foreground return does not prove Activity reuse. Pre-draw is not frame presentation; "
                   "gfxinfo samples are retained frame history, not every produced frame. "
+                  "Window FrameMetrics is separate instrumentation workload, not frame presentation or physical jank acceptance. "
                   "Five launch samples give descriptive diagnostics, not a reliable population p95. "
                   "Emulator results are not physical-device acceptance.")
     return "\n".join(result)

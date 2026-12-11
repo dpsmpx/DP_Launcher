@@ -225,3 +225,8 @@ Automated emulator tests are not physical HyperOS acceptance. See [physical QA](
 
 - Preserve batched gesture coordinates, strengthen diagonal Home/Recents regression coverage, and keep the measured 128 KiB category copy buffer with optional I/O trials.
 - Only previously presented cards can launch; mandatory integrity and device checks remain. Not published.
+
+## 0.1.5-dev.115 — unreleased development
+
+- Fix emulator-runner shell orchestration, verify optional and mandatory QA paths, and record Window FrameMetrics for active video/Matrix and 2,000-entry catalog workloads.
+- dev.114 failure was a multiline shell command split by emulator-runner after both successful instrumentation builds. No mandatory check removed. Not published.

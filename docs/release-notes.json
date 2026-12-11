@@ -608,5 +608,15 @@
     "ru": [
       "Сохраняются промежуточные координаты жестов, расширены проверки диагональных Home/Recents, сохранён проверенный буфер 128 КиБ и опциональные испытания ввода-вывода."
     ]
+  },
+  {
+    "code": 115,
+    "version": "0.1.5-dev.115",
+    "en": [
+      "Fix emulator-runner shell orchestration, verify optional and mandatory QA paths, and record Window FrameMetrics for active video/Matrix and 2,000-entry catalog workloads."
+    ],
+    "ru": [
+      "Исправлен запуск сценариев Device QA, проверены обязательные и опциональные этапы, добавлены замеры Window FrameMetrics для видео/Matrix и каталога из 2000 записей."
+    ]
   }
 ]

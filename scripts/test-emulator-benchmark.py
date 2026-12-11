@@ -24,6 +24,19 @@ FrameCompleted,Flags,IntendedVsync,
 240000000,0,200000000,
 ---PROFILEDATA---"""
         self.assertEqual([16.0, 40.0], benchmark.frame_durations(text))
+        _, counts = benchmark.frame_diagnostics(text)
+        self.assertEqual(dict(blocks=2,headers=2,valid=2,flagged=1,incomplete=2,malformed=1),counts)
+
+    def test_window_metrics_reports_drops_and_rejects_inconsistent_records(self):
+        prefix = "DP_WINDOW_FRAMES scenario=folder_video received=3 dropped=4 invalid=1 overflow=0 first_draw=1 drained=true samples_ns="
+        self.assertEqual([("folder_video",3,4,1,0,1,True,[12.0,25.0])],
+                         benchmark.window_frame_metrics(prefix+"12000000,25000000"))
+        self.assertEqual([],benchmark.window_frame_metrics(prefix+"12000000"))
+        self.assertEqual([],benchmark.window_frame_metrics(prefix+"0,25000000"))
+        self.assertEqual([],benchmark.window_frame_metrics(prefix+"12000000,"))
+        self.assertFalse(benchmark.window_frame_metrics(prefix.replace("drained=true","drained=false")+"12000000,25000000")[0][6])
+        self.assertEqual([("folder_video",0,0,0,0,0,True,[])],
+                         benchmark.window_frame_metrics("DP_WINDOW_FRAMES scenario=folder_video received=0 dropped=0 invalid=0 overflow=0 first_draw=0 drained=true samples_ns="))
 
     def test_memory_and_percentile(self):
         self.assertEqual(12345, benchmark.total_pss("  TOTAL PSS: 12345 TOTAL RSS: 23456"))

@@ -200,3 +200,6 @@ Dev.112 CI and both device APIs success. New exact buffer bounds/read counts, sp
 
 ## dev.114 — I/O decision and input history
 Dev.113 both device APIs and Android CI success. Buffer measurements: docs/benchmarks/DEV113_EMULATOR.md. Keep 128 KiB; repeat full I/O trials only on explicit workflow dispatch. Mandatory data checks unchanged. New tests cover ordered batched coordinates, stationary hold reset, reversal and real diagonal Home/Recents. Previously drawn-card safety remains; no physical validation or stage completion asserted. New CI pending.
+
+## dev.115 — QA orchestration regression and frame evidence
+Dev.114 Android CI success; both device instrumentation tasks BUILD SUCCESSFUL, then workflow shell syntax failure (`expecting fi`), remaining checks not executed. dev.115 invokes one complete external shell script; mandatory upgrade, restore, backup and doze steps preserved. Stub regression and FrameMetrics diagnostics pending CI. No fabricated zero-frame result or physical SLA. New CI pending.

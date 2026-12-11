@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# Execute as one script: android-emulator-runner invokes each input line separately.
+set -euo pipefail
+[[ "${DP_DISPOSABLE_EMULATOR:-}" == true && $# == 2 ]] || { echo "Disposable emulator and two boolean arguments required" >&2; exit 2; }
+trials="$1"; screenshots="$2"
+for flag in "$trials" "$screenshots"; do
+    [[ "$flag" == true || "$flag" == false ]] || { echo "Invalid QA flag" >&2; exit 2; }
+done
+serial="$(adb get-serialno)"
+[[ "$serial" == emulator-* ]] || { echo "Refusing non-emulator" >&2; exit 2; }
+out=app/build/reports/emulator-benchmark
+mkdir -p "$out"
+# Do not reuse stale optional diagnostics.
+rm -f "$out/category-io-trials.txt" "$out/window-frame-metrics.txt"
+capture(){
+    adb logcat -d -s DPNavigationTest:I DPNavigation:W '*:S' || true
+    adb logcat -d -s DPWindowFrames:I '*:S' | tee "$out/window-frame-metrics.txt"
+    if [[ "$trials" == true ]]; then
+        adb logcat -d -s DPCategoryIO:I '*:S' | tee "$out/category-io-trials.txt"
+    fi
+}
+adb shell input keyevent KEYCODE_WAKEUP
+adb shell wm dismiss-keyguard || true
+adb shell input keyevent 82 || true
+gradle --no-daemon :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.dpDisposable=true "-Pandroid.testInstrumentationRunnerArguments.dpCategoryIoTrials=$trials" || {
+    capture || true
+    bash scripts/report-ui-scale.sh || true
+    exit 1
+}
+capture
+bash scripts/report-ui-scale.sh
+bash scripts/crash-restore-qa.sh
+bash scripts/backup-reboot-qa.sh
+bash scripts/backup-execution-qa.sh
+bash scripts/backup-execution-qa.sh doze
+bash scripts/emulator-benchmark.sh || echo '::warning::Emulator benchmark did not complete'
+if [[ "$screenshots" == true ]]; then
+    bash scripts/readme-screenshots.sh || echo '::warning::README screenshots not captured'
+fi
+bash scripts/upgrade-qa.sh

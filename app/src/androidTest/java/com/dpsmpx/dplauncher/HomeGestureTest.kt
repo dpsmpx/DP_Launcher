@@ -210,6 +210,10 @@ class HomeGestureTest{
                 SystemClock.sleep(100)
             }
             assertTrue("Released decoder must render again",resumed)
+            WindowFrameProbe(home.window,"video_matrix").use{
+                // Real Window render callbacks while both wallpaper layers are active.
+                SystemClock.sleep(1500)
+            }
             inst.runOnMainSync{
                 val v=requireNotNull(player)
                 assertEquals(originalCreations+1,v.playerCreations)
@@ -568,6 +572,7 @@ class HomeGestureTest{
             store.save(fixture)
             assertTrue(prefs.edit().putString("mode","SHORTCUTS").commit())
             exercise(false){activity->
+                WindowFrameProbe(activity.window,"catalog_2000").use{
                 val samples=mutableListOf<Long>()
                 var broadQueryUs=0L
                 var warmBroadQueryUs=0L
@@ -689,6 +694,7 @@ class HomeGestureTest{
                 }
                 val sorted=samples.sorted()
                 android.util.Log.i("DPLauncherScale","entries=2000 query_samples=${sorted.size} query_p95_us=${sorted[37]} query_max_us=${sorted.last()} broad_query_us=$broadQueryUs open_folder_us=$openFolderUs list_attached=$listChildren grid_attached=$gridChildren process_pss_kib=${android.os.Debug.getPss()}")
+                }
             }
         }finally{
             store.save(original)

@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# Run the real orchestration script against isolated command stubs, never adb.
+set -euo pipefail
+root="$(cd "$(dirname "$0")/.." && pwd)"
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+cd "$work"
+mkdir -p bin scripts
+cp "$root/scripts/device-qa-run.sh" scripts/
+export TRACE="$work/trace"
+export PATH="$work/bin:$PATH"
+cat > bin/adb <<'EOF'
+#!/bin/bash
+echo "adb $*" >> "$TRACE"
+if [[ "$1" == get-serialno ]]; then echo "${SERIAL:-emulator-5554}"; fi
+EOF
+cat > bin/gradle <<'EOF'
+#!/bin/bash
+echo "gradle $*" >> "$TRACE"
+exit "${GRADLE_RC:-0}"
+EOF
+chmod +x bin/*
+for name in report-ui-scale crash-restore-qa backup-reboot-qa backup-execution-qa emulator-benchmark readme-screenshots upgrade-qa; do
+    printf '#!/bin/bash\necho "%s $*" >> "$TRACE"\n[[ "${FAIL_STEP:-}" != "%s" ]]\n' "$name" "$name" > "scripts/$name.sh"
+done
+run(){ DP_DISPOSABLE_EMULATOR=true bash scripts/device-qa-run.sh "$@"; }
+: > "$TRACE"
+run false false
+grep -q 'dpCategoryIoTrials=false' "$TRACE"
+grep -q '^backup-execution-qa doze$' "$TRACE"
+grep -q '^upgrade-qa ' "$TRACE"
+! grep -q 'DPCategoryIO\|^readme-screenshots' "$TRACE"
+test ! -e app/build/reports/emulator-benchmark/category-io-trials.txt
+: > "$TRACE"
+run true true
+grep -q 'dpCategoryIoTrials=true' "$TRACE"
+grep -q 'DPCategoryIO' "$TRACE"
+grep -q '^readme-screenshots' "$TRACE"
+test -f app/build/reports/emulator-benchmark/category-io-trials.txt
+: > "$TRACE"
+run false false
+test ! -e app/build/reports/emulator-benchmark/category-io-trials.txt
+: > "$TRACE"
+if GRADLE_RC=1 run false false; then exit 1; fi
+grep -q '^report-ui-scale' "$TRACE"
+! grep -q '^crash-restore-qa\|^upgrade-qa' "$TRACE"
+: > "$TRACE"
+if FAIL_STEP=backup-reboot-qa run false false; then exit 1; fi
+! grep -q '^upgrade-qa' "$TRACE"
+: > "$TRACE"
+FAIL_STEP=emulator-benchmark run false false
+grep -q '^upgrade-qa' "$TRACE"
+: > "$TRACE"
+if SERIAL=physical-device run false false; then exit 1; fi
+! grep -q '^gradle' "$TRACE"
+if run false wrong; then exit 1; fi
+echo 'PASS: device QA orchestration, optional paths and failure propagation (stubbed commands)'
