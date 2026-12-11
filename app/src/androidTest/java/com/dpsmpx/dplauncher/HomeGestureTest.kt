@@ -422,6 +422,120 @@ class HomeGestureTest{
             }
         }
     }
+    /** Installed packages, not synthetic workspace entries. The outer host
+     * harness owns the APK lifecycle and runs this only in the installed phase. */
+    @Test fun installedCatalogSearchScale(){
+        val args=InstrumentationRegistry.getArguments()
+        org.junit.Assume.assumeTrue(args.getString("dpCatalogScalePhase")=="ui")
+        assertEquals("true",args.getString("dpDisposable"))
+        assertTrue(Build.HARDWARE in listOf("ranchu","goldfish")||Build.FINGERPRINT.startsWith("generic"))
+        assertEquals(android.os.UserHandle.getUserHandleForUid(0),android.os.Process.myUserHandle())
+        val count=requireNotNull(args.getString("dpCatalogScaleCount")).toInt()
+        assertTrue(count in setOf(50,200,500,2000))
+        val runId=requireNotNull(args.getString("dpCatalogScaleRunId"))
+        assertTrue(runId.matches(Regex("[a-zA-Z0-9]{1,64}")))
+        val inst=InstrumentationRegistry.getInstrumentation()
+        val ctx=inst.targetContext
+        val pkgPrefix="com.dpsmpx.dplauncher.qascale."
+        val idPrefix=com.dpsmpx.dplauncher.core.ProfileIdentity.PERSONAL+pkgPrefix
+        val expected=(1..count).map{idPrefix+"p"+it.toString().padStart(4,'0')}.toSet()
+        val prefs=ctx.getSharedPreferences("contact_search",android.content.Context.MODE_PRIVATE)
+        val oldMode=prefs.getString("mode",null)
+        val store=WorkspaceStore(ctx)
+        val original=store.load()
+        try{
+            check(prefs.edit().putString("mode","APPS").commit())
+            exercise(false){home->
+                lateinit var field:EditText
+                lateinit var list:ListView
+                var broadUs=0L
+                inst.runOnMainSync{
+                    field=home.findViewById(R.id.search_query)
+                    list=home.findViewById(R.id.search_results)
+                    val start=SystemClock.elapsedRealtimeNanos()
+                    field.setText("DP Scale")
+                    broadUs=(SystemClock.elapsedRealtimeNanos()-start)/1000
+                }
+                fun await(message:String,condition:()->Boolean){
+                    val deadline=SystemClock.uptimeMillis()+30000L
+                    do{
+                        var ready=false
+                        inst.runOnMainSync{ready=condition()}
+                        if(ready)return
+                        SystemClock.sleep(80)
+                    }while(SystemClock.uptimeMillis()<deadline)
+                    throw AssertionError(message)
+                }
+                fun exactRows():Boolean{
+                    val adapter=list.adapter?:return false
+                    if(adapter.count!=count)return false
+                    val ids=(0 until adapter.count).map{index->
+                        (adapter.getItem(index) as? SearchRow.App)?.entry?.id
+                    }
+                    return ids.toSet()==expected
+                }
+                val readyStart=SystemClock.elapsedRealtime()
+                await("Installed search must contain every fixture exactly once"){
+                    exactRows()&&list.isLaidOut&&!list.isLayoutRequested&&list.childCount in 1 until count
+                }
+                val broadReadyMs=SystemClock.elapsedRealtime()-readyStart
+                var warmUs=0L
+                inst.runOnMainSync{
+                    field.setText("")
+                    val start=SystemClock.elapsedRealtimeNanos()
+                    field.setText("DP Scale")
+                    warmUs=(SystemClock.elapsedRealtimeNanos()-start)/1000
+                }
+                await("Repeated broad search must retain all installed entries"){
+                    exactRows()&&list.isLaidOut&&!list.isLayoutRequested
+                }
+                var lastId=""
+                var lastLabel=""
+                var scrollUs=0L
+                var attached=0
+                var lastRequest=0L
+                inst.runOnMainSync{
+                    val last=list.adapter.getItem(count-1) as SearchRow.App
+                    lastId=last.entry.id
+                    lastLabel=last.entry.label
+                    val start=SystemClock.elapsedRealtimeNanos()
+                    list.setSelectionFromTop(count-1,0)
+                    scrollUs=(SystemClock.elapsedRealtimeNanos()-start)/1000
+                    lastRequest=SystemClock.uptimeMillis()
+                }
+                await("Last installed result must be bound with a bounded view count"){
+                    val idx=count-1-list.firstVisiblePosition
+                    val child=if(idx in 0 until list.childCount)list.getChildAt(idx)else null
+                    attached=list.childCount
+                    val ready=list.lastVisiblePosition==count-1&&attached in 1 until count&&
+                        child!=null&&findText(child,lastLabel)!=null
+                    val now=SystemClock.uptimeMillis()
+                    if(!ready&&list.adapter.count==count&&!list.isLayoutRequested&&now-lastRequest>=500L){
+                        list.setSelectionFromTop(count-1,0);lastRequest=now
+                    }
+                    ready
+                }
+                var narrowUs=0L
+                inst.runOnMainSync{
+                    val start=SystemClock.elapsedRealtimeNanos()
+                    field.setText(lastLabel)
+                    narrowUs=(SystemClock.elapsedRealtimeNanos()-start)/1000
+                }
+                await("Exact fixture label must resolve to the original installed package"){
+                    list.adapter.count==1&&(list.adapter.getItem(0) as? SearchRow.App)?.entry?.id==lastId
+                }
+                android.util.Log.i("DPLauncherCatalogScale",
+                    "run_id=$runId phase=ui fixture_packages=$count broad_request_us=$broadUs "+
+                        "broad_ready_wait_ms=$broadReadyMs warm_request_us=$warmUs scroll_request_us=$scrollUs "+
+                        "narrow_request_us=$narrowUs attached=$attached last_bound=true "+
+                        "process_pss_kib=${android.os.Debug.getPss()}")
+            }
+        }finally{
+            store.save(original)
+            check(prefs.edit().apply{if(oldMode==null)remove("mode")else putString("mode",oldMode)}.commit())
+        }
+    }
+
     @Test fun searchFromEmptyCell(){exercise(false)}
     @Test fun settingsCategoriesFromRightSwipe(){exercise(true)}
     private fun exercise(settingsSwipe:Boolean,afterSearch:((HomeActivity)->Unit)?=null){

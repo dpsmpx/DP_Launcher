@@ -82,3 +82,8 @@ Device QA accepts installed_catalog_count (50 default, 200/500/2000 opt-in). The
 ## 0.1.6-dev.129 — ADB acknowledgement and run evidence
 
 The API35 dev.128 failure occurred after a successful incremental install with a trailing timing line. The scale harness now uses --no-incremental, requires both exit status and exact Success in the current package's output, rejects failure lines, records package context, and scopes samples by run ID. Host regression uses multiline output, no acknowledgement and nonzero exit despite Success; stale logs cannot count toward the current run. API26 actual results are recorded in docs/benchmarks/DEV128_INSTALLED_CATALOG.md. No production code change beyond version metadata; new exact-SHA CI pending.
+
+
+## 0.1.6-dev.130 — real UI search scale
+
+After the installed-phase ProfileCatalog probe, the host runs HomeGestureTest#installedCatalogSearchScale in a separate instrumentation invocation. No synthetic apps are added to the workspace. The real search adapter must contain exactly the expected fixture IDs, and the last result must bind with bounded children. Broad/warm/narrow/scroll synchronous request times, wait for layout and PSS are recorded separately under the same run ID. The UI record is mandatory; failures stop QA and invoke fixture cleanup. The push-only commit marker [catalog-scale-200] requests 200 fixtures; manual workflow input takes precedence, normal CI stays at 50. No new release or physical acceptance.

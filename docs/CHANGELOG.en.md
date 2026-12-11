@@ -1,5 +1,10 @@
 # DP Launcher changelog
 
+## 0.1.6-dev.130 (versionCode 130)
+
+- Exercise real installed-app search at scale: exact identities, broad and narrow queries, bounded visible rows, last-result binding and request timing.
+- dev.129 both CI passed; 200-APK opt-in for this commit. No release.
+
 ## 0.1.6-dev.129 (versionCode 129)
 
 - Fix the installed-catalog harness for multiline ADB install acknowledgements, disable incremental installation and isolate measurement records by run.

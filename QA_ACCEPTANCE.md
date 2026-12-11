@@ -273,3 +273,8 @@ Dev.127 both CI green. New disposable APK scale probe records baseline, exact ad
 ## 0.1.6-dev.129 — installed scale harness repair
 
 API26 dev.128 completed 50 distinct installed APKs and recovery. API35 baseline passed; first incremental install reported Success followed by completion timing, causing the shell tail check to fail. Preserve exact catalog assertions and require both command exit and a per-command Success line. Run-scoped evidence avoids accepting stale records; non-incremental mode standardizes installation path. Host regressions explicitly exercise these cases. No claim of API35 full scale pass; new CI pending.
+
+
+## 0.1.6-dev.130 — installed search scale
+
+Dev.129 both CI green; real 50-APK evidence on API26/35. Separate HOME/APPS search probe checks all fixture IDs, exact count, repeated broad query, bounded attached views, bound last result and narrow label identity, saves/recovers original workspace and mode. Host requires one run-scoped UI record before fixture cleanup. New commit opts into 200 extra APKs on both APIs; normal pushes remain 50. No presentation-latency or physical-device claim.

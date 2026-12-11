@@ -770,5 +770,15 @@
     "ru": [
       "Исправлена проверка многострочного ответа ADB при установке, отключена инкрементальная установка, измерения изолированы по идентификатору запуска."
     ]
+  },
+  {
+    "code": 130,
+    "version": "0.1.6-dev.130",
+    "en": [
+      "Exercise real installed-app search at scale: exact identities, broad and narrow queries, bounded visible rows, last-result binding and request timing."
+    ],
+    "ru": [
+      "Проверка поиска по реально установленным приложениям: точные идентификаторы, широкий и узкий запрос, ограниченное число View, последняя строка и время запросов."
+    ]
   }
 ]
