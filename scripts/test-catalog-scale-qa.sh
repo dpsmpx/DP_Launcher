@@ -47,7 +47,7 @@ shell)
             for mode in immediate batched; do
                 for kind in disable restore; do
                     if [[ "$mode" == immediate ]]; then merged=0; scans=8; else merged=7; scans=1; fi
-                    echo "run_id=$run_id phase=event_burst fixture_packages=$count mode=$mode kind=$kind changed_packages=8 callbacks=8 eligible=8 merged=$merged scans=$scans published=$scans discarded=0 elapsed_ms=120" >> "$LOG"
+                    echo "run_id=$run_id phase=event_burst fixture_packages=$count mode=$mode kind=$kind changed_packages=8 callbacks=8 eligible=8 merged=$merged scans=$scans published=$scans discarded=0 metadata_started=$scans metadata_completed=$scans early_aborted=0 elapsed_ms=120" >> "$LOG"
                 done
             done
         else

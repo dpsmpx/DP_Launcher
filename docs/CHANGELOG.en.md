@@ -1,5 +1,10 @@
 # DP Launcher changelog
 
+## 0.1.6-dev.139 (versionCode 139)
+
+- Stop superseded catalog metadata work at safe checkpoints; preserve all invalidations, authoritative publication and bounded scheduling. Measure skipped metadata phases.
+- dev.138 both CI passed; same-run immediate/batched scan counts 16/10 API26, 13/3 API35. New CI pending.
+
 ## 0.1.6-dev.138 (versionCode 138)
 
 - Tune personal package batching to a 240 ms quiet window, retaining the 500 ms cap; compare actual immediate and batched refreshes on the same live fixtures.

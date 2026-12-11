@@ -25,6 +25,18 @@ class CatalogRefreshTraceTest{
         assertEquals(setOf("a","b"),trace.snapshot().observed)
         assertEquals(1L,trace.snapshot().merged)
     }
+    @Test fun obsoleteWorkCanSkipOrAbortMetadata(){
+        val trace=CatalogRefreshTrace(emptySet())
+        trace.scan();trace.earlyAborted();trace.discarded()
+        trace.scan();trace.metadataStarted();trace.earlyAborted();trace.discarded()
+        trace.scan();trace.metadataStarted();trace.metadataCompleted();trace.published()
+        val s=trace.snapshot()
+        assertEquals(3L,s.scans)
+        assertEquals(2L,s.metadataStarted)
+        assertEquals(1L,s.metadataCompleted)
+        assertEquals(2L,s.earlyAborted)
+        assertEquals(s.scans,s.discarded+s.published)
+    }
     @Test fun actualScanStartsAreCountedAcrossThreads(){
         val trace=CatalogRefreshTrace(emptySet())
         val workers=List(4){Thread{repeat(100){trace.scan()}}}

@@ -127,3 +127,8 @@ Dev.136 device logs show only first restored package acknowledgement, no shell m
 ## 0.1.6-dev.138 — measured tuning
 
 Dev.137 evidence indicates slower package events on API26 often exceed the 120 ms quiet period. Increase to 240 ms, preserve 500 ms hard cap and immediate security/removal/direct paths. Compare immediate scheduling (test-only reference active solely with trace) with production batching, same fixture transitions, opposite order by API. Reference still respects existing in-flight coalescing; this is not a historical binary comparison. Report raw counts and elapsed time, not battery estimates. All exact catalog checks and cleanup remain. PR #9 merged, new CI pending.
+
+
+## 0.1.6-dev.139 — catalog epoch
+
+Actual dev.138 paired evidence: API26 16 vs 10 scans, API35 13 vs 3; retain 240 ms quiet. New CatalogScanEpoch provides atomic invalidation and typed Superseded exception. After real query, before/after category lookup and within metadata projection, check epoch; skip usage if stale. Existing worker still counts actual scan, never force-interrupt platform query/category extraction. UI handles expected cancellation separately from failure, merges captured icon changes, respects gestures and batch deadline, rechecks epoch/settings/dirty before publication. Trace metadata starts/completions/early aborts, four epoch unit tests plus trace regression. No new performance claim until CI. Main dev.138 green; new CI pending.

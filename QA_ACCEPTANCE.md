@@ -318,3 +318,8 @@ PR dev.136 build success, Device QA both failed in cleanup acknowledgement; real
 ## 0.1.6-dev.138 — paired package burst comparison
 
 Dev.137 PR #9 passed both APIs, merged. Real records 6/7 scans API26 and 1/2 API35 for eight disable/restore callbacks per phase. New quiet window 240 ms, same 500 ms hard cap; regression covers 180 ms cadence. Guarded in-memory test reference bypasses batching only with attached trace; no user setting. Execute both modes on same packages, reversed order across API matrix; require exact IDs, PM states, target callback set, settled catalog, actual scan accounting and zero merged reference requests. Host requires four mode/kind records. No A/B energy or latency SLA, new CI pending.
+
+
+## 0.1.6-dev.139 — obsolete worker cancellation
+
+Dev.138 both CI passed with same-run immediate/batched comparison; fewer scans on both APIs, but API35 longer total elapsed. Atomic epoch captured by worker and invalidated on real catalog dirty events. Safe checkpoints skip obsolete metadata and usage, typed cancellation follows existing stale-result path, retains icon invalidations and scheduling. Main-thread guard still authoritative; actual platform failures remain failures. No interruption of extraction or in-flight platform query. Host requires metadata_started/completed and early_aborted in each of four records; asserts bounds and published/discarded accounting. New unit tests and CI pending. No measured CPU or battery result yet.

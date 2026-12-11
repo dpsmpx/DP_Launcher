@@ -632,12 +632,18 @@ class HomeGestureTest{
                         assertTrue(measured.callbacks>0&&measured.scans>0&&measured.published>0)
                         assertTrue(measured.eligible<=measured.callbacks&&measured.merged<=measured.eligible)
                         assertEquals(measured.scans,measured.published+measured.discarded)
+                        assertTrue(measured.metadataStarted<=measured.scans)
+                        assertTrue(measured.metadataCompleted<=measured.metadataStarted)
+                        assertTrue(measured.published<=measured.metadataCompleted)
+                        assertTrue(measured.earlyAborted<=measured.discarded)
                         if(reference)assertEquals("Immediate reference must not merge scheduled events",0L,measured.merged)
                         android.util.Log.i("DPLauncherCatalogScale",
                             "run_id=$runId phase=event_burst fixture_packages=$count mode=${if(reference)"immediate" else "batched"} kind=${if(restore)"restore" else "disable"} "+
                                 "changed_packages=${targets.size} callbacks=${measured.callbacks} eligible=${measured.eligible} "+
                                 "merged=${measured.merged} scans=${measured.scans} published=${measured.published} "+
-                                "discarded=${measured.discarded} elapsed_ms=${SystemClock.elapsedRealtime()-started}")
+                                "discarded=${measured.discarded} metadata_started=${measured.metadataStarted} "+
+                                "metadata_completed=${measured.metadataCompleted} early_aborted=${measured.earlyAborted} "+
+                                "elapsed_ms=${SystemClock.elapsedRealtime()-started}")
                     }finally{inst.runOnMainSync{home.catalogRefreshTraceForTest=null;home.immediateCatalogReferenceForTest=false}}
                 }
                 inst.runOnMainSync{field.setText("DP Scale")}

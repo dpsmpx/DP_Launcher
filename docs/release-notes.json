@@ -860,5 +860,15 @@
     "ru": [
       "Окно группировки личных пакетных событий увеличено до 240 мс при прежнем пределе 500 мс; сравнение немедленного и сгруппированного сканирования на одних APK."
     ]
+  },
+  {
+    "code": 139,
+    "version": "0.1.6-dev.139",
+    "en": [
+      "Stop superseded catalog metadata work at safe checkpoints; preserve all invalidations, authoritative publication and bounded scheduling. Measure skipped metadata phases."
+    ],
+    "ru": [
+      "Прерывание устаревшей обработки метаданных каталога на безопасных границах; сохранение инвалидаций, проверок публикации и ограниченной группировки. Замеры пропущенных фаз."
+    ]
   }
 ]

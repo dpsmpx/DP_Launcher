@@ -142,7 +142,7 @@ for kind in broad narrow; do
 done
 cat "$out/ui-sample-records.txt"
 # Both real package-state phases are required, not inferred from UI samples.
-grep -E "run_id=$run_id phase=event_burst fixture_packages=$count mode=(immediate|batched) kind=(disable|restore) changed_packages=8 callbacks=[0-9]+ eligible=[0-9]+ merged=[0-9]+ scans=[0-9]+ published=[0-9]+ discarded=[0-9]+ elapsed_ms=[0-9]+" "$out/ui-logcat.txt" > "$out/event-burst-records.txt"
+grep -E "run_id=$run_id phase=event_burst fixture_packages=$count mode=(immediate|batched) kind=(disable|restore) changed_packages=8 callbacks=[0-9]+ eligible=[0-9]+ merged=[0-9]+ scans=[0-9]+ published=[0-9]+ discarded=[0-9]+ metadata_started=[0-9]+ metadata_completed=[0-9]+ early_aborted=[0-9]+ elapsed_ms=[0-9]+" "$out/ui-logcat.txt" > "$out/event-burst-records.txt"
 [[ "$(wc -l < "$out/event-burst-records.txt")" == 4 ]]
 for mode in immediate batched; do
     for kind in disable restore; do

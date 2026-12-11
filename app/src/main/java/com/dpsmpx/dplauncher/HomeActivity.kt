@@ -144,9 +144,11 @@ class HomeActivity : Activity() {
     private var gridScroll: ScrollView?=null
     private var widgetScrollGrid:WidgetScrollGrid?=null
     private var recycledGrid:GridView?=null
+    private val catalogEpoch=CatalogScanEpoch()
     private var catalogDirty=true
     private var iconChanges=CatalogIconChanges.FULL
     private fun markCatalogDirty(){
+        catalogEpoch.invalidate()
         catalogDirty=true
         iconChanges=CatalogIconChanges.FULL
     }
@@ -439,6 +441,7 @@ class HomeActivity : Activity() {
         val scope=profileCatalog.scope(user)
         if(scope==null)markCatalogDirty()
         else{
+            catalogEpoch.invalidate()
             val ids=packages.map{scope+it}
             for(id in ids){
                 if(available==true)temporarilyUnavailable.remove(id)
@@ -628,6 +631,7 @@ class HomeActivity : Activity() {
         val reloadPack=packId!=loadedIconPackId||changes.requiresPackReload(packId,previousOverrides.values.mapNotNull{it.pack})
         val previousIndividualPacks=individualPacks
         val trace=catalogRefreshTraceForTest
+        val epoch=catalogEpoch.capture()
         worker.execute {
             val workerStart=SystemClock.elapsedRealtime()
             val nextPack=if(reloadPack)IconPack.load(this,packId) else previousPack
@@ -645,6 +649,8 @@ class HomeActivity : Activity() {
                 trace?.scan()
                 val scan=profileCatalog.scan(includeProfiles)
                 scanEnd=SystemClock.elapsedRealtime()
+                catalogEpoch.requireCurrent(epoch)
+                trace?.metadataStarted()
                 // An unavailable or empty platform scan must not trigger
                 // a 124 MB extraction that cannot classify any app.
                 val lookupStart=SystemClock.elapsedRealtime()
@@ -652,14 +658,17 @@ class HomeActivity : Activity() {
                     OfflineCategories.LookupStats(0,0,0,false))
                 else OfflineCategories.open(this).use{categories->
                     val openedAt=SystemClock.elapsedRealtime()
+                    catalogEpoch.requireCurrent(epoch)
                     val batch=categories.findAll(scan.apps.values.asSequence().map{it.first().componentName.packageName}.asIterable())
                     batch.copy(stats=batch.stats.copy(openMs=openedAt-lookupStart,
                         queryMs=SystemClock.elapsedRealtime()-openedAt,extracted=categories.extracted,extraction=categories.extraction))
                 }
+                catalogEpoch.requireCurrent(epoch)
                 val projectionStart=SystemClock.elapsedRealtime()
                 val lookupMs=projectionStart-lookupStart
                 val labels=CatalogCategoryLabels(resources.configuration.locales[0].language=="ru",::getString)
                 val metadata=scan.apps.map{(id,a)->
+                    catalogEpoch.requireCurrent(epoch)
                     check(!Thread.currentThread().isInterrupted)
                     val info=a.first()
                     val pkg=info.componentName.packageName
@@ -667,33 +676,36 @@ class HomeActivity : Activity() {
                     val group=labels.group(lookup.matches[pkg],info.applicationInfo.category)
                     CatalogItem(id,label,group?.second,group?.first)
                 }
+                catalogEpoch.requireCurrent(epoch)
+                trace?.metadataCompleted()
                 Triple(scan,metadata,lookup.stats.copy(projectionMs=SystemClock.elapsedRealtime()-projectionStart) to lookupMs)
             }
             val metadataEnd=SystemClock.elapsedRealtime()
-            val usage=if(allowUsage)runCatching{systemUsage.read(loaded.getOrNull()?.first?.apps?.keys?.filter{!ProfileIdentity.secondary(it)}?.toSet() ?: emptySet())}.getOrDefault(emptyMap())else emptyMap()
+            val usage=if(allowUsage&&loaded.isSuccess&&catalogEpoch.isCurrent(epoch))runCatching{systemUsage.read(loaded.getOrNull()?.first?.apps?.keys?.filter{!ProfileIdentity.secondary(it)}?.toSet() ?: emptySet())}.getOrDefault(emptyMap())else emptyMap()
             val workerEnd=SystemClock.elapsedRealtime()
             runOnUiThread {
                 refreshing=false
                 if(isDestroyed||loadFailed||!callbackRegistered)return@runOnUiThread
+                val superseded=loaded.exceptionOrNull() is CatalogScanEpoch.Superseded
+                if(superseded)trace?.earlyAborted()
                 if(tracking||drag!=null||quickFolder!=null||inlineEditLayer!=null){
                     trace?.discarded()
                     catalogDirty=catalogDirty||forced;iconChanges=iconChanges.merge(changes)
                     refreshAfterGesture=true;return@runOnUiThread
                 }
                 scanSamples.add(SystemClock.elapsedRealtime()-scanStart)
+                // A superseded worker is a normal cancellation, not a platform
+                // failure: retain every invalidation and never publish partial data.
+                if(superseded||loaded.isSuccess&&(!catalogEpoch.isCurrent(epoch)||
+                    includeProfiles!=prefs.getBoolean("otherProfiles",false)||packId!=selectedIconPack()||
+                    rawOverrides!=overrideRaw()||catalogDirty)){
+                    trace?.discarded()
+                    pending=false;catalogDirty=true
+                    iconChanges=iconChanges.merge(changes)
+                    if(packageRefreshBatch.deadline==null)refresh()
+                    return@runOnUiThread
+                }
                 loaded.onSuccess { (scanned,metadata,lookup) ->
-                    if(includeProfiles!=prefs.getBoolean("otherProfiles",false)||packId!=selectedIconPack()||rawOverrides!=overrideRaw()||catalogDirty){
-                        trace?.discarded()
-                        pending=false;catalogDirty=true
-                        // A newer event must not discard the invalidation captured by this scan.
-                        iconChanges=iconChanges.merge(changes)
-                        // A newer coalescible event already owns a bounded
-                        // scheduled refresh. Don't start a second scan before
-                        // that window expires. Direct/critical requests cancel
-                        // the batch, so they still restart immediately.
-                        if(packageRefreshBatch.deadline==null)refresh()
-                        return@runOnUiThread
-                    }
                     lastCategoryLookup=lookup.first
                     categoryLookupSamples.add(lookup.second)
                     if(!ready){
