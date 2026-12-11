@@ -298,3 +298,8 @@ Dev.132 both CI green; 500 APKs and ten UI phase samples on API26/35, all four s
 ## 0.1.6-dev.134 — bounded package event batching
 
 Dev.133 maximum installed scale passed both APIs with 2000 controlled APKs. New scheduler only delays personal added/changed/available refresh by 120 ms quiet window, hard bound 500 ms from first event; icon invalidation/dirty state immediate. Removal, unavailability, secondary profile and direct requests use original immediate path. Direct refresh cancels queued batch; stale results preserve invalidations and cannot publish. Eight policy unit regressions cover single, burst, continuous, direct cancellation, late callback, custom bounds, idempotent clear, invalid bounds. Existing real fixture callback UI checks retained. No actual scan-count or power saving measured yet; new CI pending.
+
+
+## 0.1.6-dev.135 — end anchor regression
+
+Dev.134 Android CI passed; API26 device suite passed including 50 fixtures; API35 failed the existing 2000-shortcut cache refresh anchor assertion before installed scale. Live icon/label and folder-grid checks passed. SearchResultList now observes end on idle scroll, defers bounded recovery outside layout, cancels queued work on query/user motion/detach and logs detailed state. Existing post-refresh assertion unchanged, new precondition and reset checks added. Reporter surfaces before/immediate/after refresh even on partial failure. Exact trigger unproven; new CI pending.

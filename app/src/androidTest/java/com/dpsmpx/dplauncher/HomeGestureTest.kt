@@ -926,7 +926,11 @@ class HomeGestureTest{
                 var refreshUs=0L
                 inst.runOnMainSync{
                     val list=activity.findViewById<SearchResultList>(R.id.search_results)
+                    val index=1999-list.firstVisiblePosition
+                    val last=if(index in 0 until list.childCount)list.getChildAt(index)else null
                     android.util.Log.i("DPLauncherScale","before_refresh first=${list.firstVisiblePosition} last=${list.lastVisiblePosition} count=${list.count} height=${list.height} ${list.anchorState()}")
+                    assertTrue("The settled pre-refresh list still owns its final visible row",
+                        list.reachedEnd()&&last!=null&&findText(last,name(1999))!=null&&list.hasEndAnchor())
                     val start=SystemClock.elapsedRealtimeNanos()
                     @Suppress("DEPRECATION")
                     activity.onTrimMemory(android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW)
@@ -945,6 +949,23 @@ class HomeGestureTest{
                             last!=null&&findText(last,name(1999))!=null
                     }
                 }finally{android.util.Log.i("DPLauncherScale","after_refresh $listState")}
+                }
+                // A new broad query must cancel an old end anchor, even after
+                // a deferred repair. No programmatic scroll in this assertion.
+                inst.runOnMainSync{
+                    val field=activity.findViewById<EditText>(R.id.search_query)
+                    field.setText(name(0))
+                    field.setText(prefix)
+                }
+                await("Explicit new query starts at the top, not the previously pinned end"){
+                    val list=activity.findViewById<SearchResultList>(R.id.search_results)
+                    list.count==2000&&list.firstVisiblePosition==0&&!list.isLayoutRequested&&
+                        list.childCount in 1 until 2000&&findText(list.getChildAt(0),name(0))!=null
+                }
+                settle()
+                inst.runOnMainSync{
+                    val list=activity.findViewById<SearchResultList>(R.id.search_results)
+                    assertEquals("No delayed end recovery after query reset",0,list.firstVisiblePosition)
                 }
                 phase("catalog_query_paced"){
                     for(i in 0 until 40){

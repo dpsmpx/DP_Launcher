@@ -1,5 +1,10 @@
 # DP Launcher changelog
 
+## 0.1.6-dev.135 (versionCode 135)
+
+- Preserve the observed search-list end across background and IME layouts using bounded deferred repair; cancel on new queries, user navigation or detachment.
+- dev.134 Android CI and API26 passed; API35 failed final visible row after cache refresh. New CI pending.
+
 ## 0.1.6-dev.134 (versionCode 134)
 
 - Coalesce personal package additions and changes within a 120 ms quiet window bounded by 500 ms; preserve immediate invalidation, removals, profile security and explicit refreshes.

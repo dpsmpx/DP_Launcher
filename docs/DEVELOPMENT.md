@@ -107,3 +107,8 @@ The installed probe now observes one successful personal scope in ProfileCatalog
 ## 0.1.6-dev.134 — catalog refresh batching
 
 ProfileCatalog phase evidence at 2000 installed APKs shows platform enumeration dominates. CatalogRefreshBatch is a main-thread pure policy with quiet deadline 120 ms and hard deadline 500 ms. HomeActivity schedules only personal added/changed/available callbacks, preserving immediate dirty and icon invalidation. Direct refresh cancels outstanding delayed work (including lifecycle teardown); critical removals, unavailable and secondary events bypass batch. A stale worker result retains all icon changes and waits for an already scheduled bounded batch instead of launching a redundant scan. No stale result publication or periodic reconciliation changes. Eight deterministic unit tests; standard CI 50 fixtures; real burst count and physical savings remain unmeasured.
+
+
+## 0.1.6-dev.135 — search end anchor recovery
+
+API35 dev.134 failure was the existing synthetic search end after cache refresh, not a confirmed package-batching failure. Existing onLayout called setSelectionFromTop synchronously, potentially losing the request during layout; actual anchor logs were not printed. New SearchResultList tracks scroll state and idle end observations, posts at most three recovery selections per lost anchor outside layout, cancels on query reset, motion/key navigation and detachment. No retry is added to the acceptance assertion. Test verifies final row and anchor before cache refresh, exact bound row after, new query reset at top and no deferred jump. Reporter emits all diagnostic states in both branches. New CI pending. Actual batching savings still unmeasured.

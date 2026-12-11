@@ -9,7 +9,7 @@ if grep -q 'entries=2000 query_samples=' "$out/ui-scale.txt"; then
     matches="$(grep -E 'entries=2000 query_samples=|catalog_scale=(50|200|500|2000) items=|broad_cold_us=[0-9]+ broad_warm_us=[0-9]+|cache_refresh_us=[0-9]+|query_pacing=' "$out/ui-scale.txt")"
     printf '%s\n' "$matches"
     # Preserve grid state even if the earlier search-scale probe passed.
-    grep -E 'grid_state' "$out/ui-scale.txt" || true
+    grep -E 'grid_state|list_state|before_refresh|immediate_refresh|after_refresh' "$out/ui-scale.txt" || true
     {
         echo '### Synthetic Android UI scale (not installed-app catalog, frame latency or physical-device SLA)'
         echo
@@ -18,7 +18,7 @@ if grep -q 'entries=2000 query_samples=' "$out/ui-scale.txt"; then
         echo '~~~'
     } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
 else
-    grep -E 'list_state|grid_state|catalog_scale=' "$out/ui-scale.txt" || true
+    grep -E 'list_state|grid_state|catalog_scale=|before_refresh|immediate_refresh|after_refresh|cache_refresh_us=' "$out/ui-scale.txt" || true
     echo '::warning::UI scale timing record unavailable; see ui-scale.txt'
 fi
 
