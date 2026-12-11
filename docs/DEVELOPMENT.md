@@ -92,3 +92,8 @@ After the installed-phase ProfileCatalog probe, the host runs HomeGestureTest#in
 ## 0.1.6-dev.131 — search phase profiling
 
 HomeActivity exposes an internal optional synchronous observer for explicit nonblank APPS queries only. Ordinary searches have no phase timing reads or added logs. Device test temporarily attaches it around each setText and always detaches it; verifies exactly one callback, nonnegative timings and phase sum within request time. Matching includes workspace snapshot/index/cache lookup; projection includes local exclusion filtering; publication includes synchronous adapter notification, not async layout/draw. Five settled repeated broad and narrow queries are logged separately with run ID; host demands complete unique samples. Initial UI record remains comparable to dev.130. [catalog-scale-500] selects 500 fixtures for the push; default remains 50. No production optimization claimed until diagnostics identify a bottleneck.
+
+
+## 0.1.6-dev.132 — folder test stabilization
+
+The API35 dev.131 log only showed failure of the synthetic 50-item folder last-cell assertion. Remove unrelated search/IME transition; reissue selection on a settled correct adapter if layout displaced the request. Original 15 s deadline retained, minimum 500 ms retry interval; target ID, bound label, actual hit-tested visible geometry and bounded views required. Record grid state on pass or failure and surface it even if the preceding search-scale report exists. This is a QA change, not a confirmed production fix. Repeat 500 fixtures; 2000 deferred until both APIs pass. See DEV131 evidence.

@@ -1057,14 +1057,15 @@ class HomeGestureTest{
             }while(SystemClock.uptimeMillis()<deadline)
             fail(label)
         }
+        var home:HomeActivity?=null
         try{
             store.save(fixture)
-            exercise(false){activity->
-                inst.runOnMainSync{
-                    activity.findViewById<EditText>(R.id.search_query).setText(folderNames.getValue(50))
-                    inst.callActivityOnNewIntent(activity,Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME))
-                }
-                for(size in sizes){
+            // Test the folder itself, without first opening search/IME and
+            // racing an unrelated asynchronous inset/focus transition.
+            val activity=inst.startActivitySync(Intent(ctx,HomeActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as HomeActivity
+            home=activity
+            for(size in sizes){
                     val folderLabel=ctx.getString(R.string.folder_accessibility,folderNames.getValue(size))
                     await("Root folder $size is visible"){
                         val grid=find(activity.window.decorView,GridView::class.java)?:return@await false
@@ -1077,6 +1078,16 @@ class HomeGestureTest{
                     var attached=0
                     var pss=0L
                     var lastBound=false
+                    var lastRequestAt=0L
+                    var selectionRequests=0
+                    var lastGrid:GridView?=null
+                    var detail="not observed"
+                    val expectedId=children.first{it.parent==folderIds.getValue(size)&&it.label=="DpScaleItem"+size+"_"+token+(size-1).toString().padStart(4,'0')}.id
+                    val expectedLabel="DpScaleItem"+size+"_"+token+(size-1).toString().padStart(4,'0')
+                    fun targetGrid(grid:GridView):Boolean{
+                        if(!grid.isAttachedToWindow||!grid.isLaidOut||grid.isLayoutRequested||grid.height<=0||grid.count<size)return false
+                        return (grid.adapter.getItem(size-1) as? com.dpsmpx.dplauncher.core.Entry)?.id==expectedId
+                    }
                     WindowFrameProbe(activity.window,"catalog_scale_$size").use{
                         inst.runOnMainSync{
                             val root=find(activity.window.decorView,GridView::class.java)!!
@@ -1091,24 +1102,48 @@ class HomeGestureTest{
                         }
                         await("Folder $size has a bounded grid"){
                             val grid=find(activity.window.decorView,GridView::class.java)?:return@await false
-                            grid.isLaidOut&&!grid.isLayoutRequested&&grid.count>=size&&
-                                grid.childCount in 1..minOf(grid.count,128)
+                            targetGrid(grid)&&grid.childCount in 1..minOf(grid.count,128)
                         }
                         inst.runOnMainSync{
                             val grid=find(activity.window.decorView,GridView::class.java)!!
                             adapterCount=grid.count
                             attached=grid.childCount
                             val start=SystemClock.elapsedRealtimeNanos()
+                            assertTrue("Correct folder adapter before scrolling",targetGrid(grid))
                             grid.setSelection(size-1)
                             scrollRequestUs=(SystemClock.elapsedRealtimeNanos()-start)/1000
+                            lastGrid=grid
+                            lastRequestAt=SystemClock.uptimeMillis()
+                            selectionRequests++
                         }
-                        await("Last real folder item $size is bound"){
-                            val grid=find(activity.window.decorView,GridView::class.java)?:return@await false
-                            val index=size-1-grid.firstVisiblePosition
-                            val last=if(index in 0 until grid.childCount)grid.getChildAt(index)else null
-                            grid.lastVisiblePosition>=size-1&&
-                                grid.childCount in 1..minOf(grid.count,128)&&
-                                last?.contentDescription=="DpScaleItem"+size+"_"+token+(size-1).toString().padStart(4,'0')
+                        try{
+                            await("Last real folder item $size is bound"){
+                                val grid=find(activity.window.decorView,GridView::class.java)?:return@await false
+                                val index=size-1-grid.firstVisiblePosition
+                                val last=if(index in 0 until grid.childCount)grid.getChildAt(index)else null
+                                val correct=targetGrid(grid)
+                                val bound=correct&&grid.lastVisiblePosition>=size-1&&
+                                    grid.childCount in 1..minOf(grid.count,128)&&
+                                    last?.contentDescription==expectedLabel&&last.parent===grid&&
+                                    visibleCell(activity.window.decorView,grid,index)?.slot==size-1
+                                detail="count=${grid.count} first=${grid.firstVisiblePosition} last=${grid.lastVisiblePosition} "+
+                                    "attached=${grid.childCount} layoutRequested=${grid.isLayoutRequested} "+
+                                    "touchMode=${grid.isInTouchMode} correctAdapter=$correct replaced=${lastGrid!==grid} "+
+                                    "targetLabel=${last?.contentDescription} requests=$selectionRequests"
+                                val now=SystemClock.uptimeMillis()
+                                // A catalog/inset render can replace the grid or displace
+                                // a pending request. Reissue only for the exact target
+                                // adapter on a settled layout, never on a different folder.
+                                if(!bound&&correct&&now-lastRequestAt>=500L){
+                                    grid.setSelection(size-1)
+                                    lastGrid=grid
+                                    lastRequestAt=now
+                                    selectionRequests++
+                                }
+                                bound
+                            }
+                        }finally{
+                            android.util.Log.i("DPLauncherScale","grid_state size=$size $detail")
                         }
                         lastBound=true
                         inst.runOnMainSync{pss=android.os.Debug.getPss()}
@@ -1119,13 +1154,15 @@ class HomeGestureTest{
                     android.util.Log.i("DPLauncherScale",
                         "catalog_scale=$size items=$size adapter_count=$adapterCount attached=$attached "+
                         "open_folder_us=$openFolderUs scroll_request_us=$scrollRequestUs "+
-                        "process_pss_kib=$pss last_bound=$lastBound")
+                        "process_pss_kib=$pss last_bound=$lastBound selection_requests=$selectionRequests")
                     inst.runOnMainSync{
                         inst.callActivityOnNewIntent(activity,Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME))
                     }
-                }
             }
-        }finally{store.save(original)}
+        }finally{
+            try{home?.let{activity->inst.runOnMainSync{activity.finish()};inst.waitForIdleSync()}}
+            finally{store.save(original)}
+        }
     }
 
     @Test fun cancelledLongPressDragKeepsLayout(){

@@ -1,5 +1,10 @@
 # DP Launcher changelog
 
+## 0.1.6-dev.132 (versionCode 132)
+
+- Isolate folder-grid acceptance from search/IME, verify the target adapter and visible last cell, and retain bounded scroll retry diagnostics.
+- dev.131 API26 passed 500 fixtures; API35 failed an earlier synthetic folder test. Repeat 500 on both; new CI pending.
+
 ## 0.1.6-dev.131 (versionCode 131)
 
 - Profile five settled broad and narrow installed-app searches, separating match, projection, adapter publication and layout readiness; exercise 500 fixtures.

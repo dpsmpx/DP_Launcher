@@ -15,6 +15,7 @@ export GITHUB_STEP_SUMMARY="$tmp/summary"
 cd "$tmp"
 export FAKE_ADB_OUTPUT='DPLauncherScale: entries=2000 query_samples=40 query_p95_us=1000
 DPLauncherScale: catalog_scale=50 items=50 adapter_count=60 attached=48 open_folder_us=123 scroll_request_us=456 process_pss_kib=42000 last_bound=true
+DPLauncherScale: grid_state size=50 count=60 first=0 last=10 correctAdapter=true requests=2
 DPLauncherRealCatalog: personal_packages=12 launchable_activities=19 direct_query_us=123 first_scan_us=456 repeat_scan_us=111 process_pss_kib=42000 personal_state=READY authoritative=true
 DPLauncherRealCatalog: fixture_primary_delta=passed disable_ms=103 restore_ms=121 aliases=3
 DPLauncherRealCatalog: fixture_search_icon=passed disable_ms=103 restore_ms=121
@@ -23,6 +24,7 @@ bash "$script" > stdout 2> stderr
 grep -q 'query_p95_us=1000' stdout
 grep -q 'query_p95_us=1000' "$GITHUB_STEP_SUMMARY"
 grep -q 'catalog_scale=50' stdout
+grep -q 'grid_state size=50' stdout
 grep -q 'catalog_scale=50' "$GITHUB_STEP_SUMMARY"
 grep -q 'personal_packages=12' stdout
 grep -q 'personal_packages=12' "$GITHUB_STEP_SUMMARY"

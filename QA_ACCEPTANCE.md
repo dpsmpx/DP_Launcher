@@ -283,3 +283,8 @@ Dev.129 both CI green; real 50-APK evidence on API26/35. Separate HOME/APPS sear
 ## 0.1.6-dev.131 — repeated search phase diagnostics
 
 Dev.130 both CI passed with 200 distinct APKs on API26/35; exact result and cleanup verified. New five broad + five narrow settled query repetitions; phase observer only when explicitly attached by the device test, no logged query text. Match, local row projection, synchronous adapter publish and layout wait are distinct diagnostics; no frame presentation or physical claim. Host checks all ten run-scoped sample identities. This commit opts into 500 fixtures. New CI pending.
+
+
+## 0.1.6-dev.132 — folder-grid acceptance repair
+
+API26 dev.131 500 distinct installed APKs and ten UI phase samples success. API35 failed synthetic folder last item before installed scale. Test now opens HOME directly, validates exact adapter identity at last slot, bounds selection reissue by existing deadline and 500 ms interval, checks actual visible hit geometry and logs layout/touch/adapter state. No timeout extension or removed assertions. Root cause of displacement not proven; repeat same workload. New CI pending.
