@@ -295,6 +295,8 @@ class HomeActivity : Activity() {
     private var cellParent=Workspace.ROOT
     private val handler=Handler(Looper.getMainLooper())
     private val packageRefreshBatch=CatalogRefreshBatch()
+    internal var catalogRefreshTraceForTest:CatalogRefreshTrace?=null
+    internal fun catalogSettledForTest()=ready&&!refreshing&&!pending&&!catalogDirty&&packageRefreshBatch.deadline==null
     private val packageRefreshTask=object:Runnable{
         override fun run(){
             val deadline=packageRefreshBatch.deadline?:return
@@ -304,6 +306,7 @@ class HomeActivity : Activity() {
     }
     private fun schedulePackageRefresh(){
         if(loadFailed||isDestroyed||!callbackRegistered||setupPending)return
+        if(packageRefreshBatch.deadline!=null)catalogRefreshTraceForTest?.merged()
         val deadline=packageRefreshBatch.offer(SystemClock.uptimeMillis())
         handler.removeCallbacks(packageRefreshTask)
         handler.postAtTime(packageRefreshTask,deadline)
@@ -448,7 +451,9 @@ class HomeActivity : Activity() {
         // Invalidation happens immediately above. Only personal additions and
         // changes can wait for a bounded burst window; removals and unavailable
         // or secondary-profile events must request a scan immediately.
-        if(coalesce&&scope==ProfileIdentity.PERSONAL&&available!=false)schedulePackageRefresh()
+        val canBatch=coalesce&&scope==ProfileIdentity.PERSONAL&&available!=false
+        catalogRefreshTraceForTest?.event(packages,canBatch)
+        if(canBatch)schedulePackageRefresh()
         else refresh()
     }
     private val callback=object: LauncherApps.Callback(){
@@ -619,6 +624,7 @@ class HomeActivity : Activity() {
         val previousOverrides=individualIcons
         val reloadPack=packId!=loadedIconPackId||changes.requiresPackReload(packId,previousOverrides.values.mapNotNull{it.pack})
         val previousIndividualPacks=individualPacks
+        val trace=catalogRefreshTraceForTest
         worker.execute {
             val workerStart=SystemClock.elapsedRealtime()
             val nextPack=if(reloadPack)IconPack.load(this,packId) else previousPack
@@ -633,6 +639,7 @@ class HomeActivity : Activity() {
             var scanEnd=packEnd
             val allowUsage=prefs.getBoolean("systemUsage",false)
             val loaded=runCatching {
+                trace?.scan()
                 val scan=profileCatalog.scan(includeProfiles)
                 scanEnd=SystemClock.elapsedRealtime()
                 // An unavailable or empty platform scan must not trigger
@@ -666,12 +673,14 @@ class HomeActivity : Activity() {
                 refreshing=false
                 if(isDestroyed||loadFailed||!callbackRegistered)return@runOnUiThread
                 if(tracking||drag!=null||quickFolder!=null||inlineEditLayer!=null){
+                    trace?.discarded()
                     catalogDirty=catalogDirty||forced;iconChanges=iconChanges.merge(changes)
                     refreshAfterGesture=true;return@runOnUiThread
                 }
                 scanSamples.add(SystemClock.elapsedRealtime()-scanStart)
                 loaded.onSuccess { (scanned,metadata,lookup) ->
                     if(includeProfiles!=prefs.getBoolean("otherProfiles",false)||packId!=selectedIconPack()||rawOverrides!=overrideRaw()||catalogDirty){
+                        trace?.discarded()
                         pending=false;catalogDirty=true
                         // A newer event must not discard the invalidation captured by this scan.
                         iconChanges=iconChanges.merge(changes)
@@ -744,6 +753,7 @@ class HomeActivity : Activity() {
                     if(!wasReady)startupReconcileMs=SystemClock.elapsedRealtime()-reconcileStart
                     ready=true
                     lastCatalogScan=SystemClock.elapsedRealtime()
+                    trace?.published()
                     if(workspace.get(currentFolder)==null && currentFolder!=Workspace.ROOT) currentFolder=Workspace.ROOT
                     if(!searching&&!settings&&(!wasReady||forced||catalogPresentationChanged||oldVisible!=workspace.visibleProfileApps||layoutChanged||oldUsage!=usageSnapshot&&dockEnabled()&&dockMode()!=DockMode.MANUAL)){
                         val renderStart=SystemClock.elapsedRealtime()
@@ -754,7 +764,7 @@ class HomeActivity : Activity() {
                         val searchIcons=if(resetAllIcons)CatalogIconChanges.FULL else changes.merge(CatalogIconChanges.forIds(changedIcons))
                         refreshSearchResults(searchIcons)
                     }
-                }.onFailure { markCatalogDirty();hideSecondaryUntilScan();Toast.makeText(this,R.string.launch_error,Toast.LENGTH_SHORT).show() }
+                }.onFailure { trace?.discarded();markCatalogDirty();hideSecondaryUntilScan();Toast.makeText(this,R.string.launch_error,Toast.LENGTH_SHORT).show() }
                 if(pending){pending=false;refresh()}
             }
         }

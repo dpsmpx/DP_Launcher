@@ -568,6 +568,96 @@ class HomeGestureTest{
                         "broad_ready_wait_ms=$broadReadyMs warm_request_us=$warmUs scroll_request_us=$scrollUs "+
                         "narrow_request_us=$narrowUs attached=$attached last_bound=true "+
                         "process_pss_kib=${android.os.Debug.getPss()}")
+                // Real package-state transitions while the same search is open.
+                // Only fixed, verified test-only packages belonging to this run.
+                val targets=(1..8).map{pkgPrefix+"p"+it.toString().padStart(4,'0')}.toSet()
+                val pm=ctx.packageManager
+                val defaultState=android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DEFAULT
+                val disabledState=android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER
+                for(pkg in targets){
+                    val info=pm.getApplicationInfo(pkg,android.content.pm.PackageManager.MATCH_DISABLED_COMPONENTS)
+                    assertTrue((info.flags and android.content.pm.ApplicationInfo.FLAG_TEST_ONLY)!=0)
+                    assertEquals(defaultState,pm.getApplicationEnabledSetting(pkg))
+                }
+                fun shellState(packages:Set<String>,restore:Boolean){
+                    if(packages.isEmpty())return
+                    assertTrue(targets.containsAll(packages))
+                    val action=if(restore)"default-state" else "disable-user"
+                    val expectedState=if(restore)defaultState else disabledState
+                    val expectedName=if(restore)"default" else "disabled-user"
+                    // UiAutomation executes an argv command, not shell syntax.
+                    // One command per fixed package; keep transitions close
+                    // together and verify each actual PM acknowledgement.
+                    var failure:Throwable?=null
+                    for(pkg in packages.sorted()){
+                        try{
+                            val output=android.os.ParcelFileDescriptor.AutoCloseInputStream(
+                                inst.uiAutomation.executeShellCommand("pm $action --user 0 $pkg")).bufferedReader().use{it.readText()}
+                            android.util.Log.i("DPLauncherCatalogScale",
+                                "run_id=$runId phase=event_command kind=$action package=$pkg output=${output.trim().replace('\n',' ')}")
+                            assertTrue("Package manager must acknowledge $pkg: $output",
+                                output.lineSequence().any{it.trim()=="Package $pkg new state: $expectedName"})
+                            assertEquals("Package state $pkg",expectedState,pm.getApplicationEnabledSetting(pkg))
+                        }catch(error:Throwable){
+                            val prior=failure
+                            if(prior==null)failure=error else prior.addSuppressed(error)
+                            if(!restore)break
+                        }
+                    }
+                    failure?.let{throw it}
+                    for(pkg in packages)assertEquals(expectedState,pm.getApplicationEnabledSetting(pkg))
+                }
+                fun idsAre(wanted:Set<String>):Boolean{
+                    val adapter=list.adapter?:return false
+                    if(adapter.count!=wanted.size)return false
+                    return (0 until adapter.count).map{(adapter.getItem(it) as? SearchRow.App)?.entry?.id}.toSet()==wanted
+                }
+                fun transition(restore:Boolean,wanted:Set<String>){
+                    val trace=CatalogRefreshTrace(targets)
+                    inst.runOnMainSync{
+                        assertTrue(home.catalogSettledForTest())
+                        home.catalogRefreshTraceForTest=trace
+                    }
+                    val started=SystemClock.elapsedRealtime()
+                    try{
+                        shellState(targets,restore)
+                        await("Real package burst reaches exact open search and settled catalog"){
+                            field.text.toString()=="DP Scale"&&idsAre(wanted)&&home.catalogSettledForTest()&&
+                                trace.snapshot().observed==targets
+                        }
+                        lateinit var measured:CatalogRefreshTrace.Snapshot
+                        inst.runOnMainSync{measured=trace.snapshot()}
+                        assertEquals(targets,measured.observed)
+                        assertTrue(measured.callbacks>0&&measured.scans>0&&measured.published>0)
+                        assertTrue(measured.eligible<=measured.callbacks&&measured.merged<=measured.eligible)
+                        assertEquals(measured.scans,measured.published+measured.discarded)
+                        android.util.Log.i("DPLauncherCatalogScale",
+                            "run_id=$runId phase=event_burst fixture_packages=$count kind=${if(restore)"restore" else "disable"} "+
+                                "changed_packages=${targets.size} callbacks=${measured.callbacks} eligible=${measured.eligible} "+
+                                "merged=${measured.merged} scans=${measured.scans} published=${measured.published} "+
+                                "discarded=${measured.discarded} elapsed_ms=${SystemClock.elapsedRealtime()-started}")
+                    }finally{inst.runOnMainSync{home.catalogRefreshTraceForTest=null}}
+                }
+                inst.runOnMainSync{field.setText("DP Scale")}
+                await("Initial full fixture search and catalog settled"){exactRows()&&home.catalogSettledForTest()}
+                var primaryFailure:Throwable?=null
+                try{
+                    transition(false,expected-targets.map{com.dpsmpx.dplauncher.core.ProfileIdentity.PERSONAL+it}.toSet())
+                    transition(true,expected)
+                }catch(error:Throwable){
+                    primaryFailure=error
+                    throw error
+                }finally{
+                    // Restore every changed fixture, preserving the original
+                    // test failure if cleanup itself also fails.
+                    try{
+                        val remaining=targets.filter{pm.getApplicationEnabledSetting(it)!=defaultState}.toSet()
+                        shellState(remaining,true)
+                    }catch(cleanupError:Throwable){
+                        val originalError=primaryFailure
+                        if(originalError!=null)originalError.addSuppressed(cleanupError)else throw cleanupError
+                    }
+                }
             }
         }finally{
             store.save(original)
