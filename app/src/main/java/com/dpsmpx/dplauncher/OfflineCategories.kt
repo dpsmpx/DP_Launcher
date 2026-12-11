@@ -6,7 +6,8 @@ import android.database.sqlite.SQLiteDatabase
 import java.io.Closeable
 import java.io.File
 import java.io.InputStream
-import java.security.MessageDigest
+import android.os.SystemClock
+import com.dpsmpx.dplauncher.core.VerifiedCategoryCopy
 import org.json.JSONObject
 
 internal data class OfflineCategory(val key:String,val en:String,val ru:String)
@@ -58,10 +59,12 @@ internal class OfflineCategoryCache(private val capacity:Int=2048){
 }
 
 internal class OfflineCategories private constructor(private val db:SQLiteDatabase?,private val cache:OfflineCategoryCache?,
-    internal val extracted:Boolean=false):Closeable {
+    internal val extracted:Boolean=false,internal val extraction:ExtractionTimings?=null):Closeable {
+    internal data class ExtractionTimings(val copyMs:Long,val syncMs:Long,val validateMs:Long,val publishMs:Long)
     private var loggedFailure=false
     data class LookupStats(val packages:Int,val batchQueries:Int,val singleQueries:Int,val available:Boolean,
-        val openMs:Long=0,val queryMs:Long=0,val projectionMs:Long=0,val extracted:Boolean=false)
+        val openMs:Long=0,val queryMs:Long=0,val projectionMs:Long=0,val extracted:Boolean=false,
+        val extraction:ExtractionTimings?=null)
     data class BatchResult(val matches:Map<String,OfflineCategory>,val stats:LookupStats)
     private fun logFailure(e:Exception){
         if(!loggedFailure){
@@ -113,6 +116,7 @@ internal class OfflineCategories private constructor(private val db:SQLiteDataba
         private var stamp:Stamp?=null
         private var sharedCache=OfflineCategoryCache()
         private val filename=Regex("categories-[0-9a-f]{64}\\.sqlite")
+        private val temporary=Regex("categories-(?:extract-)?[0-9]+\\.tmp")
         private val shaPattern=Regex("[0-9a-f]{64}")
         internal data class Manifest(val digest:String,val bytes:Long)
         // The bundled asset is immutable for the running APK. Cache only a
@@ -137,13 +141,7 @@ internal class OfflineCategories private constructor(private val db:SQLiteDataba
             require(shaPattern.matches(digest)&&bytes>0)
             return Manifest(digest,bytes)
         }
-        internal fun digestHex(bytes:ByteArray):String{
-            val digits="0123456789abcdef"
-            return String(CharArray(bytes.size*2){index->
-                val value=bytes[index/2].toInt() and 255
-                digits[if(index%2==0)value ushr 4 else value and 15]
-            })
-        }
+        internal fun digestHex(bytes:ByteArray):String=VerifiedCategoryCopy.hex(bytes)
         private fun query(db:SQLiteDatabase,packageName:String):OfflineCategory? =
             db.rawQuery("SELECT c.folder_key,c.label_en,c.label_ru FROM apps a JOIN categories c USING(category_id) WHERE a.package_name=? AND c.key<>'unknown'",arrayOf(packageName)).use{
                 if(it.moveToFirst())OfflineCategory(it.getString(0),it.getString(1),it.getString(2)) else null
@@ -184,44 +182,47 @@ internal class OfflineCategories private constructor(private val db:SQLiteDataba
             var opened=if(target.isFile&&target.length()==size)
                 runCatching{validated(target)}.getOrNull() else null
             var replaced=false
+            var timings:ExtractionTimings?=null
             if(opened==null){
-                val tmp=File.createTempFile("categories-",".tmp",directory)
+                // Under the existing process-wide extraction lock. These are
+                // only our uncommitted temporary files, never committed catalogs.
+                directory.listFiles()?.forEach{if(temporary.matches(it.name)&&it.isFile)it.delete()}
+                val tmp=File.createTempFile("categories-extract-",".tmp",directory)
                 try{
-                    val md=MessageDigest.getInstance("SHA-256")
-                    var written=0L
+                    val start=SystemClock.elapsedRealtime()
+                    var copyEnd=start
+                    var syncEnd=start
                     source().use{input->
                         tmp.outputStream().use{output->
-                            val buffer=ByteArray(128*1024)
-                            while(true){
-                                if(Thread.currentThread().isInterrupted)throw InterruptedException()
-                                val count=input.read(buffer)
-                                if(count<0)break
-                                check(count>0&&count.toLong()<=size-written)
-                                written+=count
-                                md.update(buffer,0,count)
-                                output.write(buffer,0,count)
-                            }
+                            VerifiedCategoryCopy.copy(input,output,size,digest)
+                            copyEnd=SystemClock.elapsedRealtime()
+                            VerifiedCategoryCopy.checkCancelled()
+                            // Do not sync a truncated, overlong or wrong-digest asset.
                             output.fd.sync()
+                            syncEnd=SystemClock.elapsedRealtime()
                         }
                     }
-                    val actual=digestHex(md.digest())
-                    check(written==size&&actual==digest)
+                    VerifiedCategoryCopy.checkCancelled()
                     validated(tmp).close()
+                    val validatedAt=SystemClock.elapsedRealtime()
+                    VerifiedCategoryCopy.checkCancelled()
                     check(tmp.renameTo(target))
                     opened=validated(target)
+                    timings=ExtractionTimings(copyEnd-start,syncEnd-copyEnd,validatedAt-syncEnd,
+                        SystemClock.elapsedRealtime()-validatedAt)
                     replaced=true
                 }finally{tmp.delete()}
             }
             val database=requireNotNull(opened)
             val cache=cacheFor(target,replaced)
-            directory.listFiles()?.forEach{if(it!=target&&filename.matches(it.name)&&it.isFile)it.delete()}
-            OfflineCategories(database,cache,replaced)
+            directory.listFiles()?.forEach{if(it!=target&&it.isFile&&(filename.matches(it.name)||temporary.matches(it.name)))it.delete()}
+            OfflineCategories(database,cache,replaced,timings)
         }
         fun open(context:Context):OfflineCategories = try{
             val assets=context.assets
             val manifest=manifestCache.get(assets){assets.open("category_manifest.json").use(::parseManifest)}
             openExtracted(File(context.noBackupFilesDir,"categories"),manifest.digest,manifest.bytes){
-                assets.open("dp_app_categories.sqlite")
+                assets.open("dp_app_categories.sqlite",android.content.res.AssetManager.ACCESS_STREAMING)
             }
         }catch(e:Exception){
             if(e is InterruptedException)Thread.currentThread().interrupt()

@@ -191,3 +191,6 @@ See docs/benchmarks/DEV109_EMULATOR.md for actual log evidence. New benchmark fi
 
 ## dev.111 — cold metadata phases
 Dev.110 CI and both device APIs success. New tests: digest all byte values, locale/canonical group reuse and fallback, extraction flag on repair/reopen, parser rejects incomplete diagnostics. See docs/benchmarks/DEV110_EMULATOR.md for measured previous version. New CI pending.
+
+## dev.112 — extraction I/O safety and observability
+Dev.111 CI and both device APIs success. New exact copy tests cover partial reads, boundary/overlength, wrong SHA-256, zero progress, interruption, output failure; device fixture checks orphan cleanup, unrelated files and extraction-only phase values. New parser regression. Previous actual measurements: docs/benchmarks/DEV111_EMULATOR.md. CI pending.

@@ -92,6 +92,14 @@ def category_phases(text):
             for a,b,c,d,e,f,g,h,i in pattern.findall(text)]
 
 
+def extraction_phases(text):
+    pattern = re.compile(
+        r"category_extracted=true category_copy_ms=(\d+) category_sync_ms=(\d+) "
+        r"category_validate_ms=(\d+) category_publish_ms=(\d+)(?:\s|$)"
+    )
+    return [tuple(map(int, row)) for row in pattern.findall(text)]
+
+
 def rows(directory, filename):
     with (directory / filename).open(newline="") as stream:
         return list(csv.DictReader(stream))
@@ -168,6 +176,7 @@ def summarize(directory):
     phases = startup_phases(phase_text)
     catalog = catalog_phases(phase_text)
     categories = category_phases(phase_text)
+    extraction = extraction_phases(phase_text)
     result = [
         stats("Emulator cold activity launch (am start -W TotalTime)", cold_ms),
         stats(f"Activity creation to ready pre-draw ({len(ready)}/{len(cold)})", ready),
@@ -210,6 +219,9 @@ def summarize(directory):
                 for index, field in ((5, "open/validate"), (6, "batch lookup"), (7, "metadata projection")):
                     result.append(stats(f"Category {label} {field}", [row[index] for row in group]))
         result.append(stats("Metadata projection (including fallback)", [row[7] for row in categories]))
+    if extraction:
+        for index, field in enumerate(("stream/decompress/hash/write", "fsync", "validate candidate/close", "publish/reopen/validate")):
+            result.append(stats(f"Category extraction {field}", [row[index] for row in extraction]))
     result.append("Foreground return does not prove Activity reuse. Pre-draw is not frame presentation; "
                   "gfxinfo samples are retained frame history, not every produced frame. "
                   "Five launch samples give descriptive diagnostics, not a reliable population p95. "

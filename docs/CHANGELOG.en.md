@@ -210,3 +210,8 @@ Automated emulator tests are not physical HyperOS acceptance. See [physical QA](
 
 - Reuse localized catalog groups, reduce category extraction and batch allocation overhead, and record separate database open, query and projection timings.
 - Preserve SHA-256, fsync, atomic repair and profile permission checks. Not published.
+
+## 0.1.5-dev.112 — unreleased development
+
+- Verify exact streamed category bytes before fsync, remove abandoned extraction temporaries, and measure decompression/write, sync, validation and publication separately.
+- Preserve compressed APK asset, full catalog, both SQLite validation gates and atomic replacement. Not published.

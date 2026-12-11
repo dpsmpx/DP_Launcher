@@ -81,6 +81,13 @@ FrameCompleted,Flags,IntendedVsync,
         self.assertEqual([(70,50,1,0,True,60,10,12,True),(70,50,1,0,False,70,0,4,False)],
                          benchmark.category_phases(text))
 
+    def test_extraction_phases_require_complete_extracted_record(self):
+        text = ("category_extracted=true category_copy_ms=100 category_sync_ms=20 category_validate_ms=3 category_publish_ms=4\n"
+                "category_extracted=false category_copy_ms=1 category_sync_ms=1 category_validate_ms=1 category_publish_ms=1\n"
+                "category_extracted=true category_copy_ms=100 category_sync_ms=20\n"
+                "category_extracted=true category_copy_ms=0 category_sync_ms=0 category_validate_ms=0 category_publish_ms=0\n")
+        self.assertEqual([(100,20,3,4),(0,0,0,0)], benchmark.extraction_phases(text))
+
     def test_summary_excludes_missing_and_restarted_returns(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)

@@ -578,5 +578,15 @@
     "ru": [
       "Переиспользуются локализованные категории, сокращены аллокации при извлечении и пакетном чтении базы, отдельно измеряются открытие, SQL и формирование метаданных."
     ]
+  },
+  {
+    "code": 112,
+    "version": "0.1.5-dev.112",
+    "en": [
+      "Verify exact streamed category bytes before fsync, remove abandoned extraction temporaries, and measure decompression/write, sync, validation and publication separately."
+    ],
+    "ru": [
+      "Проверяется точный размер и SHA-256 базы до fsync, удаляются незавершённые временные копии, отдельно измеряются распаковка/запись, синхронизация, проверка и публикация файла."
+    ]
   }
 ]

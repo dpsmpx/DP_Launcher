@@ -160,19 +160,27 @@ class OfflineCategoriesTest {
             val target=java.io.File(directory,"categories-$digest.sqlite")
             target.writeBytes(ByteArray(bytes.size))
             val unrelated=java.io.File(directory,"unrelated.sqlite").apply{writeText("keep")}
+            val orphan=java.io.File(directory,"categories-extract-123.tmp").apply{writeText("incomplete")}
+            val unrelatedTemp=java.io.File(directory,"unrelated.tmp").apply{writeText("keep")}
             var opens=0
             fun open()=OfflineCategories.openExtracted(directory,digest,bytes.size.toLong()){opens++;bytes.inputStream()}
-            open().use{assertTrue(it.extracted);assertEquals("tools",it.find("org.fdroid.fdroid")?.key)}
+            open().use{
+                assertTrue(it.extracted);assertEquals("tools",it.find("org.fdroid.fdroid")?.key)
+                val phases=requireNotNull(it.extraction)
+                assertTrue(listOf(phases.copyMs,phases.syncMs,phases.validateMs,phases.publishMs).all{v->v>=0})
+            }
+            assertFalse(orphan.exists())
+            assertTrue(unrelatedTemp.exists())
             assertArrayEquals(bytes,target.readBytes())
             assertEquals(1,opens)
-            open().use{assertFalse(it.extracted);assertEquals("tools",it.find("org.fdroid.fdroid")?.key)}
+            open().use{assertFalse(it.extracted);assertNull(it.extraction);assertEquals("tools",it.find("org.fdroid.fdroid")?.key)}
             assertEquals(1,opens)
             val other="b".repeat(64)
             assertTrue(runCatching{OfflineCategories.openExtracted(directory,other,bytes.size.toLong()){bytes.inputStream()}}.isFailure)
             assertArrayEquals(bytes,target.readBytes())
             assertTrue(unrelated.isFile)
             assertTrue(input.isFile)
-            assertFalse(directory.listFiles().orEmpty().any{it.extension=="tmp"})
+            assertEquals(listOf("unrelated.tmp"),directory.listFiles().orEmpty().filter{it.extension=="tmp"}.map{it.name})
         }finally{OfflineCategories.clearCache();directory.deleteRecursively()}
     }
 }

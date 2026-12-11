@@ -620,7 +620,7 @@ class HomeActivity : Activity() {
                     val openedAt=SystemClock.elapsedRealtime()
                     val batch=categories.findAll(scan.apps.values.asSequence().map{it.first().componentName.packageName}.asIterable())
                     batch.copy(stats=batch.stats.copy(openMs=openedAt-lookupStart,
-                        queryMs=SystemClock.elapsedRealtime()-openedAt,extracted=categories.extracted))
+                        queryMs=SystemClock.elapsedRealtime()-openedAt,extracted=categories.extracted,extraction=categories.extraction))
                 }
                 val projectionStart=SystemClock.elapsedRealtime()
                 val lookupMs=projectionStart-lookupStart
@@ -655,7 +655,12 @@ class HomeActivity : Activity() {
                     }
                     lastCategoryLookup=lookup.first
                     categoryLookupSamples.add(lookup.second)
-                    if(!ready)android.util.Log.i("DPLauncherPerf","category_lookup_ms=${lookup.second} category_packages=${lookup.first.packages} category_batch_queries=${lookup.first.batchQueries} category_single_queries=${lookup.first.singleQueries} category_available=${lookup.first.available} category_open_ms=${lookup.first.openMs} category_sql_ms=${lookup.first.queryMs} category_projection_ms=${lookup.first.projectionMs} category_extracted=${lookup.first.extracted}")
+                    if(!ready){
+                        val phases=lookup.first.extraction?.let{
+                            " category_copy_ms=${it.copyMs} category_sync_ms=${it.syncMs} category_validate_ms=${it.validateMs} category_publish_ms=${it.publishMs}"
+                        }.orEmpty()
+                        android.util.Log.i("DPLauncherPerf","category_lookup_ms=${lookup.second} category_packages=${lookup.first.packages} category_batch_queries=${lookup.first.batchQueries} category_single_queries=${lookup.first.singleQueries} category_available=${lookup.first.available} category_open_ms=${lookup.first.openMs} category_sql_ms=${lookup.first.queryMs} category_projection_ms=${lookup.first.projectionMs} category_extracted=${lookup.first.extracted}"+phases)
+                    }
                     if(reloadPack){iconPack=nextPack;loadedIconPackId=packId}
                     val resetAllIcons=reloadPack||overrides!=individualIcons||changes.full
                     if(resetAllIcons)iconCache.evictAll()
