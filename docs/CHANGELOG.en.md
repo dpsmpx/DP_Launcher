@@ -1,5 +1,10 @@
 # DP Launcher changelog
 
+## 0.1.6-dev.131 (versionCode 131)
+
+- Profile five settled broad and narrow installed-app searches, separating match, projection, adapter publication and layout readiness; exercise 500 fixtures.
+- dev.130 both CI passed at 200 fixtures. New CI pending; no release.
+
 ## 0.1.6-dev.130 (versionCode 130)
 
 - Exercise real installed-app search at scale: exact identities, broad and narrow queries, bounded visible rows, last-result binding and request timing.

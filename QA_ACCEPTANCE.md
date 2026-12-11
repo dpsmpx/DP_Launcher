@@ -278,3 +278,8 @@ API26 dev.128 completed 50 distinct installed APKs and recovery. API35 baseline 
 ## 0.1.6-dev.130 — installed search scale
 
 Dev.129 both CI green; real 50-APK evidence on API26/35. Separate HOME/APPS search probe checks all fixture IDs, exact count, repeated broad query, bounded attached views, bound last result and narrow label identity, saves/recovers original workspace and mode. Host requires one run-scoped UI record before fixture cleanup. New commit opts into 200 extra APKs on both APIs; normal pushes remain 50. No presentation-latency or physical-device claim.
+
+
+## 0.1.6-dev.131 — repeated search phase diagnostics
+
+Dev.130 both CI passed with 200 distinct APKs on API26/35; exact result and cleanup verified. New five broad + five narrow settled query repetitions; phase observer only when explicitly attached by the device test, no logged query text. Match, local row projection, synchronous adapter publish and layout wait are distinct diagnostics; no frame presentation or physical claim. Host checks all ten run-scoped sample identities. This commit opts into 500 fixtures. New CI pending.

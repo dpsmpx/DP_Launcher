@@ -34,6 +34,11 @@ shell)
         [[ -n "$run_id" ]]
         if [[ "$phase" == ui ]]; then
             echo "run_id=$run_id phase=ui fixture_packages=$count broad_request_us=12 broad_ready_wait_ms=34 warm_request_us=5 scroll_request_us=6 narrow_request_us=7 attached=8 last_bound=true process_pss_kib=1000" >> "$LOG"
+            for kind in broad narrow; do
+                for i in 1 2 3 4 5; do
+                    echo "run_id=$run_id phase=ui_sample fixture_packages=$count kind=$kind sample=$i request_us=12 match_us=3 projection_us=2 publish_us=4 ready_wait_ms=5" >> "$LOG"
+                done
+            done
         else
         for i in 1 2 3; do echo "run_id=$run_id phase=$phase sample=$i fixture_packages=$count personal_packages=99 launchable_activities=100 direct_query_us=10 scan_us=20 process_pss_kib=1000" >> "$LOG"; done
         fi
@@ -126,6 +131,8 @@ for phase in baseline installed recovered; do [[ "$(wc -l < "$out/$phase-records
 grep -q 'fixture_packages=50' "$out/installed-records.txt"
 [[ "$(wc -l < "$out/ui-records.txt")" == 1 ]]
 grep -q 'phase=ui fixture_packages=50' "$out/ui-records.txt"
+[[ "$(wc -l < "$out/ui-sample-records.txt")" == 10 ]]
+for kind in broad narrow; do [[ "$(grep -c "kind=$kind " "$out/ui-sample-records.txt")" == 5 ]]; done
 grep -q 'Install command complete in 94 ms' "$out/install.txt"
 grep -q 'Verified empty fixture namespace' "$out/cleanup.txt"
 echo 'PASS: scale guards, ADB multiline acknowledgement, failure cleanup, exact package set and run-scoped samples (stubbed SDK/adb)'

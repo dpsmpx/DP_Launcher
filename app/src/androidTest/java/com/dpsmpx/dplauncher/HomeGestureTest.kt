@@ -524,6 +524,45 @@ class HomeGestureTest{
                 await("Exact fixture label must resolve to the original installed package"){
                     list.adapter.count==1&&(list.adapter.getItem(0) as? SearchRow.App)?.entry?.id==lastId
                 }
+                // Alternate two settled real queries. Record five repetitions of
+                // each, not a population p95. No observer stays attached between requests.
+                fun measuredQuery(query:String,kind:String,sample:Int,expectedRows:()->Boolean){
+                    var requestNs=0L
+                    var matchingNs=-1L
+                    var projectionNs=-1L
+                    var publicationNs=-1L
+                    var callbacks=0
+                    inst.runOnMainSync{
+                        home.searchPhaseObserverForTest={m,p,r->
+                            callbacks++;matchingNs=m;projectionNs=p;publicationNs=r
+                        }
+                        try{
+                            val start=SystemClock.elapsedRealtimeNanos()
+                            field.setText(query)
+                            requestNs=SystemClock.elapsedRealtimeNanos()-start
+                        }finally{home.searchPhaseObserverForTest=null}
+                        assertEquals("Exactly one synchronous search update",1,callbacks)
+                        assertTrue(matchingNs>=0&&projectionNs>=0&&publicationNs>=0)
+                        assertTrue("Measured subphases must fit the request",
+                            matchingNs+projectionNs+publicationNs<=requestNs)
+                    }
+                    val waitStart=SystemClock.elapsedRealtime()
+                    await("Settled $kind sample $sample"){
+                        expectedRows()&&list.isLaidOut&&!list.isLayoutRequested&&list.childCount>0
+                    }
+                    val readyMs=SystemClock.elapsedRealtime()-waitStart
+                    android.util.Log.i("DPLauncherCatalogScale",
+                        "run_id=$runId phase=ui_sample fixture_packages=$count kind=$kind sample=$sample "+
+                            "request_us=${requestNs/1000} match_us=${matchingNs/1000} "+
+                            "projection_us=${projectionNs/1000} publish_us=${publicationNs/1000} "+
+                            "ready_wait_ms=$readyMs")
+                }
+                repeat(5){index->
+                    measuredQuery("DP Scale","broad",index+1,::exactRows)
+                    measuredQuery(lastLabel,"narrow",index+1){
+                        list.adapter.count==1&&(list.adapter.getItem(0) as? SearchRow.App)?.entry?.id==lastId
+                    }
+                }
                 android.util.Log.i("DPLauncherCatalogScale",
                     "run_id=$runId phase=ui fixture_packages=$count broad_request_us=$broadUs "+
                         "broad_ready_wait_ms=$broadReadyMs warm_request_us=$warmUs scroll_request_us=$scrollUs "+

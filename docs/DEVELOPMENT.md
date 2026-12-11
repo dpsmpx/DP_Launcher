@@ -87,3 +87,8 @@ The API35 dev.128 failure occurred after a successful incremental install with a
 ## 0.1.6-dev.130 — real UI search scale
 
 After the installed-phase ProfileCatalog probe, the host runs HomeGestureTest#installedCatalogSearchScale in a separate instrumentation invocation. No synthetic apps are added to the workspace. The real search adapter must contain exactly the expected fixture IDs, and the last result must bind with bounded children. Broad/warm/narrow/scroll synchronous request times, wait for layout and PSS are recorded separately under the same run ID. The UI record is mandatory; failures stop QA and invoke fixture cleanup. The push-only commit marker [catalog-scale-200] requests 200 fixtures; manual workflow input takes precedence, normal CI stays at 50. No new release or physical acceptance.
+
+
+## 0.1.6-dev.131 — search phase profiling
+
+HomeActivity exposes an internal optional synchronous observer for explicit nonblank APPS queries only. Ordinary searches have no phase timing reads or added logs. Device test temporarily attaches it around each setText and always detaches it; verifies exactly one callback, nonnegative timings and phase sum within request time. Matching includes workspace snapshot/index/cache lookup; projection includes local exclusion filtering; publication includes synchronous adapter notification, not async layout/draw. Five settled repeated broad and narrow queries are logged separately with run ID; host demands complete unique samples. Initial UI record remains comparable to dev.130. [catalog-scale-500] selects 500 fixtures for the push; default remains 50. No production optimization claimed until diagnostics identify a bottleneck.

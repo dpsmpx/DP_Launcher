@@ -60,6 +60,8 @@ class HomeActivity : Activity() {
     private var catalog=emptyMap<String,List<LauncherActivityInfo>>()
     private var catalogMetadata=emptyList<CatalogItem>()
     private var searchRefresh:((CatalogIconChanges)->Unit)?=null
+    // Instrumentation-only, main-thread observer; never records user query text.
+    internal var searchPhaseObserverForTest:((Long,Long,Long)->Unit)?=null
     private var searchCancelSubmission:(()->Unit)?=null
     private var searchUndo:((String)->Unit)?=null
     internal fun refreshSearchResults(){refreshSearchResults(CatalogIconChanges.NONE)}
@@ -1723,6 +1725,8 @@ class HomeActivity : Activity() {
         }
         fun update(q:String,reset:Boolean=true,icons:CatalogIconChanges=CatalogIconChanges.NONE){
             val started=SystemClock.elapsedRealtime()
+            val phaseObserver=if(reset&&mode==SearchMode.APPS&&q.isNotBlank())searchPhaseObserverForTest else null
+            var matchNs=0L;var projectionNs=0L
             clearQuery.isEnabled=q.isNotEmpty()
             val exclusions=hiddenSearch.exclusions()
             cancelContactSearch()
@@ -1741,11 +1745,17 @@ class HomeActivity : Activity() {
                 }
             }else{
                 if(mode!=SearchMode.CONTACTS){
+                    val matchStart=if(phaseObserver!=null)SystemClock.elapsedRealtimeNanos()else 0L
                     val matched=matches(q,mode)
+                    val projectionStart=if(phaseObserver!=null)SystemClock.elapsedRealtimeNanos()else 0L
                     localRows=SearchRows.local(if(!exclusions.hasNamespace("app:"))matched
                         else buildList{
                             for(entry in matched)if(!exclusions.contains("app:"){SearchHidden.app(entry.id)})add(entry)
                         })
+                    if(phaseObserver!=null){
+                        matchNs=projectionStart-matchStart
+                        projectionNs=SystemClock.elapsedRealtimeNanos()-projectionStart
+                    }
                 }
                 if(mode.web(webSearchEnabled())){
                     webRows=listOfNotNull(SearchSources.direct(q)?.let{SearchRow.Web(it,true)},SearchSources.web(q,webEngine())?.let{SearchRow.Web(it,false)}).filterNot{exclusions.contains("web:"){SearchHidden.web(it.url)}}
@@ -1780,7 +1790,9 @@ class HomeActivity : Activity() {
                     contactRows=listOf(SearchRow.ContactPermission)
                 }
             }
+            val publishStart=if(phaseObserver!=null)SystemClock.elapsedRealtimeNanos()else 0L
             publish(reset,icons)
+            if(phaseObserver!=null)phaseObserver(matchNs,projectionNs,SystemClock.elapsedRealtimeNanos()-publishStart)
             searchSamples.add(SystemClock.elapsedRealtime()-started)
         }
         field.imeOptions=android.view.inputmethod.EditorInfo.IME_ACTION_GO
