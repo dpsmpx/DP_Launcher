@@ -20,12 +20,12 @@ echo "gradle $*" >> "$TRACE"
 exit "${GRADLE_RC:-0}"
 EOF
 chmod +x bin/*
-for name in catalog-fixture report-ui-scale crash-restore-qa backup-reboot-qa backup-execution-qa emulator-benchmark readme-screenshots upgrade-qa; do
+for name in catalog-fixture report-ui-scale crash-restore-qa backup-reboot-qa backup-execution-qa emulator-benchmark readme-screenshots catalog-scale-qa upgrade-qa; do
     printf '#!/bin/bash\necho "%s $*" >> "$TRACE"\n[[ "${FAIL_STEP:-}" != "%s" ]]\n' "$name" "$name" > "scripts/$name.sh"
 done
 run(){ DP_DISPOSABLE_EMULATOR=true bash scripts/device-qa-run.sh "$@"; }
 : > "$TRACE"
-run false false
+run false false 50
 grep -q 'dpCategoryIoTrials=false' "$TRACE"
 grep -q 'dpCatalogFixture=true' "$TRACE"
 grep -q '^catalog-fixture setup$' "$TRACE"
@@ -33,33 +33,39 @@ grep -q '^catalog-fixture cleanup$' "$TRACE"
 [[ "$(grep -n '^catalog-fixture cleanup$' "$TRACE" | cut -d: -f1)" -lt "$(grep -n '^crash-restore-qa ' "$TRACE" | cut -d: -f1)" ]]
 grep -q '^backup-execution-qa doze$' "$TRACE"
 grep -q '^upgrade-qa ' "$TRACE"
+grep -q '^catalog-scale-qa 50$' "$TRACE"
 ! grep -q 'DPCategoryIO\|^readme-screenshots' "$TRACE"
 test ! -e app/build/reports/emulator-benchmark/category-io-trials.txt
 : > "$TRACE"
-run true true
+run true true 200
 grep -q 'dpCategoryIoTrials=true' "$TRACE"
 grep -q 'DPCategoryIO' "$TRACE"
 grep -q '^readme-screenshots' "$TRACE"
+grep -q '^catalog-scale-qa 200$' "$TRACE"
 test -f app/build/reports/emulator-benchmark/category-io-trials.txt
 : > "$TRACE"
-run false false
+run false false 50
 test ! -e app/build/reports/emulator-benchmark/category-io-trials.txt
 : > "$TRACE"
-if GRADLE_RC=1 run false false; then exit 1; fi
+if GRADLE_RC=1 run false false 50; then exit 1; fi
 grep -q '^report-ui-scale' "$TRACE"
 grep -q '^catalog-fixture cleanup$' "$TRACE"
 ! grep -q '^crash-restore-qa\|^upgrade-qa' "$TRACE"
 : > "$TRACE"
-if FAIL_STEP=catalog-fixture run false false; then exit 1; fi
+if FAIL_STEP=catalog-fixture run false false 50; then exit 1; fi
 ! grep -q '^gradle\|^catalog-fixture cleanup' "$TRACE"
 : > "$TRACE"
-if FAIL_STEP=backup-reboot-qa run false false; then exit 1; fi
+if FAIL_STEP=backup-reboot-qa run false false 50; then exit 1; fi
 ! grep -q '^upgrade-qa' "$TRACE"
 : > "$TRACE"
-FAIL_STEP=emulator-benchmark run false false
+FAIL_STEP=emulator-benchmark run false false 50
 grep -q '^upgrade-qa' "$TRACE"
 : > "$TRACE"
-if SERIAL=physical-device run false false; then exit 1; fi
+if SERIAL=physical-device run false false 50; then exit 1; fi
 ! grep -q '^gradle' "$TRACE"
-if run false wrong; then exit 1; fi
+if run false wrong 50; then exit 1; fi
+if run false false 51; then exit 1; fi
+: > "$TRACE"
+if FAIL_STEP=catalog-scale-qa run false false 50; then exit 1; fi
+! grep -q '^upgrade-qa' "$TRACE"
 echo 'PASS: device QA orchestration, optional paths and failure propagation (stubbed commands)'

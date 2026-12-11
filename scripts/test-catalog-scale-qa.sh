@@ -1,0 +1,109 @@
+#!/usr/bin/env bash
+# Host regression with fake SDK/adb. No real device or APK measurements.
+set -euo pipefail
+script="$(cd "$(dirname "$0")" && pwd)/catalog-scale-qa.sh"
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+cd "$work"
+export TRACE="$work/trace" STATE="$work/state" LOG="$work/log"
+export ANDROID_SDK_ROOT="$work/sdk" PATH="$work/bin:$PATH"
+mkdir -p bin "$ANDROID_SDK_ROOT/build-tools/36.0.0" "$ANDROID_SDK_ROOT/platforms/android-36"
+: > "$TRACE"; : > "$STATE"; : > "$LOG"
+cat > bin/adb <<'SH'
+#!/usr/bin/env bash
+set -euo pipefail
+echo "adb $*" >> "$TRACE"
+case "$1" in
+get-serialno) echo "${SERIAL:-emulator-5554}";;
+shell)
+    case "$2" in
+    getprop) echo "${QEMU:-1}";;
+    pm) [[ "${FAIL_LIST:-}" != true ]] || exit 1; sed 's/^/package:/' "$STATE";;
+    am)
+        if [[ "$3" == get-current-user ]]; then echo "${USER_ID:-0}"; exit; fi
+        phase=""; count=""
+        while (($#)); do
+            case "$1" in
+            dpCatalogScalePhase) phase="$2"; shift;;
+            dpCatalogScaleCount) count="$2"; shift;;
+            esac
+            shift
+        done
+        [[ "$(wc -l < "$STATE" | tr -d ' ')" == "$count" ]]
+        for i in 1 2 3; do echo "phase=$phase sample=$i fixture_packages=$count personal_packages=99 launchable_activities=100 direct_query_us=10 scan_us=20 process_pss_kib=1000" >> "$LOG"; done
+        echo 'OK (1 test)'
+        ;;
+    esac;;
+install)
+    if [[ "$2" == -r ]]; then echo Success; exit; fi
+    [[ "$2" == -t ]]
+    name="$(cat "$3")"
+    if [[ "${FAIL_PACKAGE:-}" == "$name" ]]; then exit 1; fi
+    echo "$name" >> "$STATE"
+    echo Success;;
+uninstall)
+    grep -Fxq "$2" "$STATE"
+    grep -Fxv "$2" "$STATE" > "$STATE.tmp" || true
+    mv "$STATE.tmp" "$STATE"
+    echo Success;;
+logcat) cat "$LOG";;
+esac
+SH
+cat > bin/keytool <<'SH'
+#!/usr/bin/env bash
+while (($#)); do if [[ "$1" == -keystore ]]; then touch "$2"; exit; fi; shift; done
+exit 1
+SH
+cat > "$ANDROID_SDK_ROOT/build-tools/36.0.0/aapt2" <<'SH'
+#!/usr/bin/env bash
+set -euo pipefail
+manifest=""; out=""
+while (($#)); do
+    case "$1" in --manifest) manifest="$2"; shift;; -o) out="$2"; shift;; esac
+    shift
+done
+grep -q 'android:testOnly="true"' "$manifest"
+grep -q 'android:hasCode="false"' "$manifest"
+grep -q 'android.intent.category.LAUNCHER' "$manifest"
+sed -n 's/.*package="\([^"]*\)".*/\1/p' "$manifest" > "$out"
+SH
+cat > "$ANDROID_SDK_ROOT/build-tools/36.0.0/zipalign" <<'SH'
+#!/usr/bin/env bash
+cp "$3" "$4"
+SH
+cat > "$ANDROID_SDK_ROOT/build-tools/36.0.0/apksigner" <<'SH'
+#!/usr/bin/env bash
+set -euo pipefail
+if [[ "$1" == verify ]]; then test -s "$2"; exit; fi
+out=""
+while (($#)); do
+    if [[ "$1" == --out ]]; then out="$2"; shift; else input="$1"; fi
+    shift
+done
+cp "$input" "$out"
+SH
+chmod +x bin/* "$ANDROID_SDK_ROOT/build-tools/36.0.0/"*
+run(){ DP_DISPOSABLE_EMULATOR=true bash "$script" "$@"; }
+if DP_DISPOSABLE_EMULATOR=false bash "$script" 50; then exit 1; fi
+if run 51; then exit 1; fi
+if SERIAL=physical run 50; then exit 1; fi
+if QEMU=0 run 50; then exit 1; fi
+if USER_ID=10 run 50; then exit 1; fi
+if FAIL_LIST=true run 50; then exit 1; fi
+! grep -q '^adb install' "$TRACE"
+echo com.dpsmpx.dplauncher.qascale.p9999 > "$STATE"
+if run 50; then exit 1; fi
+grep -Fxq com.dpsmpx.dplauncher.qascale.p9999 "$STATE"
+! grep -q '^adb uninstall' "$TRACE"
+: > "$STATE"; : > "$LOG"
+if FAIL_PACKAGE=com.dpsmpx.dplauncher.qascale.p0003 run 50; then exit 1; fi
+test ! -s "$STATE"
+: > "$TRACE"; : > "$LOG"
+run 50
+test ! -s "$STATE"
+[[ "$(grep -c '^adb install -t ' "$TRACE")" == 50 ]]
+[[ "$(grep -c '^adb uninstall ' "$TRACE")" == 50 ]]
+out=app/build/reports/emulator-benchmark/installed-catalog-50
+for phase in baseline installed recovered; do [[ "$(wc -l < "$out/$phase-records.txt")" == 3 ]]; done
+grep -q 'fixture_packages=50' "$out/installed-records.txt"
+echo 'PASS: scale guards, partial failure cleanup, exact package set and three phases (stubbed SDK/adb)'

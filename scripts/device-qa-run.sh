@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Execute as one script: android-emulator-runner invokes each input line separately.
 set -euo pipefail
-[[ "${DP_DISPOSABLE_EMULATOR:-}" == true && $# == 2 ]] || { echo "Disposable emulator and two boolean arguments required" >&2; exit 2; }
-trials="$1"; screenshots="$2"
+[[ "${DP_DISPOSABLE_EMULATOR:-}" == true && $# == 3 ]] || { echo "Disposable emulator, two boolean arguments and scale required" >&2; exit 2; }
+trials="$1"; screenshots="$2"; scale="$3"
+case "$scale" in 50|200|500|2000) ;; *) exit 2;; esac
 for flag in "$trials" "$screenshots"; do
     [[ "$flag" == true || "$flag" == false ]] || { echo "Invalid QA flag" >&2; exit 2; }
 done
@@ -41,4 +42,5 @@ bash scripts/emulator-benchmark.sh || echo '::warning::Emulator benchmark did no
 if [[ "$screenshots" == true ]]; then
     bash scripts/readme-screenshots.sh || echo '::warning::README screenshots not captured'
 fi
+bash scripts/catalog-scale-qa.sh "$scale"
 bash scripts/upgrade-qa.sh

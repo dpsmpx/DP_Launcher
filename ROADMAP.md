@@ -269,3 +269,8 @@ Dev.123 6032f71 Android CI 48808399862 SUCCESS; Device QA 48808399986 API35 SUCC
 ## 0.1.6-dev.127 — интеграция двух линий QA каталога
 
 Main `1658a0d`: Device QA 48836952107 SUCCESS, Android CI 48836952102 FAILURE на проверке release-notes.json (код версии 126 отсутствовал). PR #8 `9e3c886`: CI 48836504503 и Device QA 48836504379 SUCCESS. Объединены обе линии истории, исправление rebind равных search rows, двуязычные notes и оба сценария реального открытого поиска. Изолированный fixture содержит Alpha/Beta с одинаковым label и разными drawable, Gamma с иным label; фиксированные Alpha/Beta меняются только собственным UID с прежними guard, Gamma остаётся доступен. Проверяются пиксели, неизменный запрос и Entry, смена названия и возврат, восстановление состояния, реальные direct/full scans, новые и исторические форматы отчётов. Новый exact-SHA CI ожидается, физические сценарии и масштаб реальных каталогов остаются открытыми. Без публикации.
+
+
+## 0.1.6-dev.128 — стенд установленных APK
+
+Dev.127 `b5ac544`: Android CI 48839941851 / Device QA 48839942274 SUCCESS; PR #8 объединён, открытых PR и новых веток нет. Этап 0.9.0: после обычных device tests отдельный guarded стенд устанавливает 50 distinct code-free testOnly APK с уникальными package IDs и одним launcher activity каждый; 200/500/2000 — opt-in через workflow_dispatch. Три независимых sample на baseline/installed/recovered, сравнение direct LauncherApps и полного ProfileCatalog, точное число и ID fixture, flags/labels, PSS инструментации, wall time установки, fail-fast и проверенная очистка только собственных попыток. Нет подмены физического каталога, батареи, UI latency или реальных сторонних APK. Новое CI ожидается, без релиза.

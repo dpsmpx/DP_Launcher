@@ -1,5 +1,10 @@
 # DP Launcher changelog
 
+## 0.1.6-dev.128 (versionCode 128)
+
+- Measure real installed package enumeration at scale on disposable emulators using distinct minimal QA APKs, exact catalog parity and verified cleanup.
+- Default 50 additional installed APKs; opt-in 200/500/2000. New CI pending.
+
 ## 0.1.6-dev.127 (versionCode 127)
 
 - Integrate live search icon refresh and verify real alias transitions with equal and changed labels, stable entries and separate timing records.

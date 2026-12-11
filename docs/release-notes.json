@@ -750,5 +750,15 @@
     "ru": [
       "Интеграция обновления иконок поиска и проверка реальных смен компонентов с одинаковыми и различными названиями, сохранением записей и отдельными замерами."
     ]
+  },
+  {
+    "code": 128,
+    "version": "0.1.6-dev.128",
+    "en": [
+      "Measure real installed package enumeration at scale on disposable emulators using distinct minimal QA APKs, exact catalog parity and verified cleanup."
+    ],
+    "ru": [
+      "Измерение системного перечисления установленного каталога на эмуляторах с отдельными минимальными APK, точной сверкой состава и проверенной очисткой."
+    ]
   }
 ]

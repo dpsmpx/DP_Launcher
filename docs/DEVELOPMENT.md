@@ -72,3 +72,8 @@ The published v0.1.5 source passed Android CI, Device QA and signed release. The
 ## 0.1.6-dev.127 — integration
 
 Merge both dev.126 histories. The new three-alias fixture preserves the verified equal-label icon regression and the changed-label live search regression; only Alpha/Beta can be toggled by the guarded receiver. Both UI timings are separately logged, and report parsing accepts earlier two-alias evidence. Correct the missing bilingual version history; version 127 is a development build only. No local Android execution; new exact-SHA CI pending.
+
+
+## 0.1.6-dev.128 — installed catalog scale
+
+Device QA accepts installed_catalog_count (50 default, 200/500/2000 opt-in). The host script builds resource-only testOnly APKs with one launchable component, one ephemeral signing key, no external dependencies; refuses an occupied reserved namespace, non-emulator or non-primary user. The probe compares LauncherApps against ProfileCatalog for baseline, installed and recovered states and stores three records per phase under emulator-benchmark/installed-catalog-N. Counts are additional fixtures, total catalog count is measured separately. PSS is instrumented process memory, not production HOME; installation wall time is not scan latency. Larger workloads remain unverified until actual runs. No new release.

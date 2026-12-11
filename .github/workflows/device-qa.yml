@@ -6,6 +6,11 @@ on:
         description: Compare 32/128/512 KiB buffers on the bundled database (six extra writes per API)
         type: boolean
         default: false
+      installed_catalog_count:
+        description: Distinct minimal installed QA APKs (50 default; larger runs opt-in)
+        type: choice
+        options: ['50', '200', '500', '2000']
+        default: '50'
   pull_request:
     branches: [main]
     paths:
@@ -31,6 +36,8 @@ on:
       - 'scripts/test-release-evidence.py'
       - 'scripts/emulator-benchmark.sh'
       - 'scripts/catalog-fixture.sh'
+      - 'scripts/catalog-scale-qa.sh'
+      - 'scripts/test-catalog-scale-qa.sh'
       - 'scripts/fixtures/catalog/**'
       - 'scripts/test-catalog-fixture.sh'
       - 'scripts/device-qa-run.sh'
@@ -54,7 +61,7 @@ concurrency:
 jobs:
   emulator:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: ${{ inputs.installed_catalog_count == '2000' && 180 || 60 }}
     strategy:
       fail-fast: false
       matrix:
@@ -84,6 +91,8 @@ jobs:
       - name: Validate benchmark tooling
         run: |
           for script in scripts/catalog-fixture.sh scripts/test-catalog-fixture.sh scripts/device-qa-run.sh scripts/test-device-qa-run.sh scripts/emulator-benchmark.sh scripts/report-ui-scale.sh scripts/test-report-ui-scale.sh scripts/crash-restore-qa.sh scripts/backup-reboot-qa.sh scripts/qa-adb-reboot.sh scripts/test-qa-adb-reboot.sh scripts/backup-execution-qa.sh scripts/upgrade-qa.sh scripts/production-upgrade-qa.sh scripts/production-upgrade-all.sh scripts/test-production-upgrade-all.sh; do bash -n "$script"; done
+          for script in scripts/catalog-scale-qa.sh scripts/test-catalog-scale-qa.sh; do bash -n "$script"; done
+          bash scripts/test-catalog-scale-qa.sh
           bash scripts/test-catalog-fixture.sh
           bash scripts/test-device-qa-run.sh
           python3 scripts/test-emulator-benchmark.py
@@ -104,7 +113,7 @@ jobs:
           target: google_apis
           disable-animations: true
           script: |
-            DP_DISPOSABLE_EMULATOR=true bash scripts/device-qa-run.sh "${{ inputs.category_io_trials == true }}" "${{ matrix.api == 35 && contains(github.event.head_commit.message, '[docs-screenshots]') }}"
+            DP_DISPOSABLE_EMULATOR=true bash scripts/device-qa-run.sh "${{ inputs.category_io_trials == true }}" "${{ matrix.api == 35 && contains(github.event.head_commit.message, '[docs-screenshots]') }}" "${{ inputs.installed_catalog_count || '50' }}"
       - name: Upload real README screenshots
         if: matrix.api == 35 && contains(github.event.head_commit.message, '[docs-screenshots]')
         uses: actions/upload-artifact@v4

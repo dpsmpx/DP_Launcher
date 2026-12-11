@@ -1,0 +1,110 @@
+#!/usr/bin/env bash
+# Real, separately installed minimal APKs. No third-party downloads, no release keys.
+set -euo pipefail
+adb(){ timeout --kill-after=5s 120s adb "$@"; }
+[[ "${DP_DISPOSABLE_EMULATOR:-}" == true && $# == 1 ]] || { echo "Disposable emulator and count required" >&2; exit 2; }
+count="$1"
+case "$count" in 50|200|500|2000) ;; *) echo "Unsupported scale" >&2; exit 2;; esac
+[[ "$(adb get-serialno)" == emulator-* ]] || { echo "Refusing non-emulator" >&2; exit 2; }
+qemu="$(adb shell getprop ro.kernel.qemu | tr -d '\r')"
+if [[ "$qemu" != 1 ]]; then qemu="$(adb shell getprop ro.boot.qemu | tr -d '\r')"; fi
+[[ "$qemu" == 1 ]] || { echo "Not a QEMU device" >&2; exit 2; }
+[[ "$(adb shell am get-current-user | tr -d '\r')" == 0 ]] || { echo "Primary user required" >&2; exit 2; }
+prefix=com.dpsmpx.dplauncher.qascale.
+pkg=com.dpsmpx.dplauncher
+runner="$pkg.test/androidx.test.runner.AndroidJUnitRunner"
+probe="$pkg.InstalledCatalogScaleTest#measureInstalledPackages"
+out=app/build/reports/emulator-benchmark/installed-catalog-$count
+mkdir -p "$out"
+# Refuse even a retained uninstalled package in the reserved namespace.
+namespace(){
+    adb shell pm list packages -u | tr -d '\r' | awk -v p="package:$prefix" 'index($0,p)==1{print substr($0,9)}' | LC_ALL=C sort
+}
+existing="$(namespace)"
+[[ -z "$existing" ]] || { echo "Reserved scale namespace already occupied" >&2; exit 1; }
+sdk="${ANDROID_SDK_ROOT:-${ANDROID_HOME:?Android SDK missing}}"
+tools="$sdk/build-tools/36.0.0"
+jar="$sdk/platforms/android-36/android.jar"
+tmp="$(mktemp -d)"
+attempted=()
+cleaned=false
+cleanup(){
+    local failed=0 name present
+    # No broad uninstall: only exact names attempted by this invocation.
+    if ! present="$(namespace)"; then return 1; fi
+    for name in "${attempted[@]}"; do
+        if grep -Fxq "$name" <<< "$present"; then
+            adb uninstall "$name" >> "$out/cleanup.txt" 2>&1 || failed=1
+        fi
+    done
+    if ! present="$(namespace)"; then failed=1
+    elif [[ -n "$present" ]]; then printf '%s\n' "$present" >> "$out/cleanup.txt"; failed=1; fi
+    if (( failed == 0 )); then cleaned=true; fi
+    return "$failed"
+}
+on_exit(){
+    local rc=$?
+    trap - EXIT
+    if [[ "$cleaned" != true ]]; then cleanup || rc=1; fi
+    rm -rf -- "$tmp"
+    exit "$rc"
+}
+trap on_exit EXIT
+: > "$out/cleanup.txt"
+: > "$out/install.txt"
+: > "$out/expected-packages.txt"
+# The instrumentation APK may have been removed by Gradle's previous test runner.
+adb install -r -t app/build/outputs/apk/debug/app-debug.apk | tr -d '\r' > "$out/target-install.txt"
+adb install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk | tr -d '\r' > "$out/test-install.txt"
+grep -Fxq Success "$out/target-install.txt"
+grep -Fxq Success "$out/test-install.txt"
+phase(){
+    local name="$1" expected="$2" records
+    timeout --kill-after=5s 600s adb shell am instrument -w -r -e class "$probe" -e dpDisposable true -e dpCatalogScaleCount "$expected" -e dpCatalogScalePhase "$name" "$runner" \
+        | tr -d '\r' | tee "$out/$name-instrumentation.txt"
+    grep -Fq 'OK (1 test)' "$out/$name-instrumentation.txt"
+    adb logcat -d -s DPLauncherCatalogScale:I '*:S' > "$out/$name-logcat.txt"
+    records="$(grep -E "phase=$name sample=[123] fixture_packages=$expected " "$out/$name-logcat.txt" || true)"
+    printf '%s\n' "$records" > "$out/$name-records.txt"
+    for sample in 1 2 3; do
+        [[ "$(grep -c "phase=$name sample=$sample fixture_packages=$expected " "$out/$name-records.txt" || true)" == 1 ]]
+    done
+    cat "$out/$name-records.txt"
+}
+phase baseline 0
+keytool -genkeypair -keystore "$tmp/fixture.p12" -storetype PKCS12 -storepass onlyfortest \
+    -keypass onlyfortest -alias fixture -keyalg RSA -keysize 2048 -validity 2 -dname "CN=Disposable scale fixture" > "$out/keytool.txt" 2>&1
+start=$SECONDS
+for ((i=1;i<=count;i++)); do
+    printf -v suffix 'p%04d' "$i"
+    name="$prefix$suffix"
+    cat > "$tmp/AndroidManifest.xml" <<XML
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="$name" android:versionCode="1">
+    <application android:hasCode="false" android:testOnly="true" android:allowBackup="false" android:label="DP Scale $suffix">
+        <activity android:name="android.app.Activity" android:exported="true" android:label="DP Scale $suffix">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity>
+    </application>
+</manifest>
+XML
+    "$tools/aapt2" link -I "$jar" --manifest "$tmp/AndroidManifest.xml" --min-sdk-version 26 --target-sdk-version 35 -o "$tmp/raw.apk"
+    "$tools/zipalign" -f 4 "$tmp/raw.apk" "$tmp/aligned.apk"
+    "$tools/apksigner" sign --ks "$tmp/fixture.p12" --ks-pass pass:onlyfortest --ks-key-alias fixture --out "$tmp/fixture.apk" "$tmp/aligned.apk"
+    "$tools/apksigner" verify "$tmp/fixture.apk"
+    attempted+=("$name")
+    printf '%s\n' "$name" >> "$out/expected-packages.txt"
+    # No -r: replacement of an existing package is not permitted.
+    adb install -t "$tmp/fixture.apk" | tr -d '\r' | tee -a "$out/install.txt"
+    tail -n 1 "$out/install.txt" | grep -Fxq Success
+    rm -f "$tmp/raw.apk" "$tmp/aligned.apk" "$tmp/fixture.apk" "$tmp/fixture.apk.idsig"
+done
+printf 'fixture_packages=%s install_wall_seconds=%s\n' "$count" "$((SECONDS-start))" | tee "$out/install-summary.txt"
+namespace > "$out/installed-packages.txt"
+diff -u "$out/expected-packages.txt" "$out/installed-packages.txt"
+phase installed "$count"
+cleanup
+phase recovered 0
+echo "Installed catalog fixture: $count distinct APKs, exact enumeration and cleanup verified." | tee "$out/summary.txt"
+if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+    { echo "### Installed catalog: $count controlled APKs (emulator, not physical-device acceptance)"; echo '~~~text'; cat "$out/"*-records.txt; cat "$out/install-summary.txt"; echo '~~~'; } >> "$GITHUB_STEP_SUMMARY"
+fi

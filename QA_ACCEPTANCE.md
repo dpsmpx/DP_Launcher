@@ -263,3 +263,8 @@ dev.123 Android CI SUCCESS, Device QA API35 SUCCESS (реально наблюд
 ## 0.1.6-dev.127 — объединённая регрессия
 
 Main dev.126 Android CI failed on version metadata, Device QA passed; PR #8 both passed. Test-only Alpha/Beta/Gamma fixture exercises same-label icon-only and different-label transitions in a single open search without manual scan; verifies entry identity/state, query, pixels and exact restoration. Fixture records accept historical 2 and current 3 aliases. New CI pending.
+
+
+## 0.1.6-dev.128 — installed package scale
+
+Dev.127 both CI green. New disposable APK scale probe records baseline, exact added distinct package set and recovered zero fixtures; direct and production scan parity, personal authoritative scope, three timing/PSS samples per phase. Regular QA defaults to 50 extra APKs; 200/500/2000 selectable. No physical acceptance, no timing threshold. New CI pending.
