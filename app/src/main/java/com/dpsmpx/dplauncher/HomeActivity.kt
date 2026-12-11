@@ -283,11 +283,6 @@ class HomeActivity : Activity() {
         pinnedHitBaseline=pinnedIconCache.hitCount();pinnedMissBaseline=pinnedIconCache.missCount()
         catalogDeltaCount=0;iconSelectiveRemovals=0
     }
-    private fun primaryIconSame(before:List<LauncherActivityInfo>,after:List<LauncherActivityInfo>):Boolean{
-        val a=before.firstOrNull() ?: return after.isEmpty()
-        val b=after.firstOrNull() ?: return false
-        return a.componentName==b.componentName&&a.user==b.user
-    }
     private var iconPack:IconPack?=null
     private var loadedIconPackId=""
     private var individualIcons=emptyMap<String,IconOverride>()
@@ -684,7 +679,7 @@ class HomeActivity : Activity() {
                     workspace.visibleProfileApps=next.keys.filter(ProfileIdentity::secondary).toSet()
                     val wasReady=ready
                     val oldUsage=usageSnapshot
-                    val changedIcons=ProfileScanPolicy.changedKeys(catalog,next,::primaryIconSame)
+                    val changedIcons=ProfileScanPolicy.changedKeys(catalog,next,::primaryCatalogIconSame)
                     catalogDeltaCount+=changedIcons.size
                     // Primary component changes and removals are independent of
                     // package callbacks, including on periodic scans.

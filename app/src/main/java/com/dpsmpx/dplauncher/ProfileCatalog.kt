@@ -11,6 +11,13 @@ import com.dpsmpx.dplauncher.core.ProfileScanState
 import com.dpsmpx.dplauncher.core.ProfileScanSummary
 import java.util.UUID
 
+/** Shared with the real installed-package regression; include the profile identity. */
+internal fun primaryCatalogIconSame(before:List<LauncherActivityInfo>,after:List<LauncherActivityInfo>):Boolean{
+    val a=before.firstOrNull() ?: return after.isEmpty()
+    val b=after.firstOrNull() ?: return false
+    return a.componentName==b.componentName&&a.user==b.user
+}
+
 /** Only profiles exposed by LauncherApps; no hidden-profile permission. */
 class ProfileCatalog(private val context:Context,private val launcher:LauncherApps){
     private val users=context.getSystemService(UserManager::class.java)

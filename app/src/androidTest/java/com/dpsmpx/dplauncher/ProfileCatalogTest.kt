@@ -48,9 +48,7 @@ class ProfileCatalogTest{
         val repeatStart=SystemClock.elapsedRealtimeNanos()
         val repeated=catalog.scan(false)
         val repeatScanUs=(SystemClock.elapsedRealtimeNanos()-repeatStart)/1000
-        val changed=com.dpsmpx.dplauncher.core.ProfileScanPolicy.changedKeys(scan.apps,repeated.apps){a,b->
-            a.firstOrNull()?.componentName==b.firstOrNull()?.componentName
-        }
+        val changed=com.dpsmpx.dplauncher.core.ProfileScanPolicy.changedKeys(scan.apps,repeated.apps,::primaryCatalogIconSame)
         // Compare with the direct result rather than assuming no system package changes.
         val expected=(scan.apps.keys+repeated.apps.keys).filter{id->
             scan.apps[id]?.firstOrNull()?.componentName!=repeated.apps[id]?.firstOrNull()?.componentName
@@ -68,6 +66,62 @@ class ProfileCatalogTest{
             "personal_packages=$packageCount launchable_activities=$activityCount "+
                 "direct_query_us=$directQueryUs first_scan_us=$firstScanUs repeat_scan_us=$repeatScanUs "+
                 "process_pss_kib=${Debug.getPss()} personal_state=${scan.summary.personal.name} "+
-                "authoritative=${ProfileIdentity.PERSONAL in scan.authoritativeScopes}")
+                "authoritative=${ProfileIdentity.PERSONAL in scan.authoritativeScopes} "+
+                "controlled_fixture=${ProfileIdentity.PERSONAL+"com.dpsmpx.dplauncher.qacatalog" in scan.apps}")
+    }
+    /** A real, separately installed APK with two launcher aliases. Never mutate
+     * an arbitrary device package or count this one fixture as a scale matrix. */
+    @Test fun installedFixturePrimaryComponentChangesAndRecovers(){
+        org.junit.Assume.assumeTrue(InstrumentationRegistry.getArguments().getString("dpCatalogFixture")=="true")
+        assertEquals("true",InstrumentationRegistry.getArguments().getString("dpDisposable"))
+        assertTrue(android.os.Build.HARDWARE in listOf("ranchu","goldfish")||
+            android.os.Build.FINGERPRINT.startsWith("generic"))
+        val inst=InstrumentationRegistry.getInstrumentation()
+        val context=inst.targetContext
+        val launcher=context.getSystemService(LauncherApps::class.java)
+        val catalog=ProfileCatalog(context,launcher)
+        val pkg="com.dpsmpx.dplauncher.qacatalog"
+        val id=ProfileIdentity.PERSONAL+pkg
+        val alpha="$pkg.Alpha"
+        val beta="$pkg.Beta"
+        fun shell(command:String)=android.os.ParcelFileDescriptor.AutoCloseInputStream(
+            inst.uiAutomation.executeShellCommand(command)).bufferedReader().use{it.readText().trim()}
+        fun scanExpected(expected:List<String>):ProfileCatalog.Scan{
+            val deadline=SystemClock.elapsedRealtime()+15000L
+            var last:List<String>
+            do{
+                val scan=catalog.scan(false)
+                last=scan.apps[id].orEmpty().map{it.componentName.className}
+                if(last==expected&&scan.summary.personal==ProfileScanState.READY&&
+                    ProfileIdentity.PERSONAL in scan.authoritativeScopes)return scan
+                SystemClock.sleep(100)
+            }while(SystemClock.elapsedRealtime()<deadline)
+            throw AssertionError("Fixture expected $expected, observed $last")
+        }
+        val before=scanExpected(listOf(alpha,beta))
+        val oldPrimary=before.apps.getValue(id).first()
+        assertTrue(catalog.launchable(oldPrimary,id))
+        try{
+            val start=SystemClock.elapsedRealtime()
+            val disabled=shell("pm disable --user current $pkg/$alpha")
+            val after=scanExpected(listOf(beta))
+            assertTrue("Primary disable: $disabled",!catalog.launchable(oldPrimary,id))
+            assertTrue(catalog.launchable(after.apps.getValue(id).first(),id))
+            val changes=com.dpsmpx.dplauncher.core.ProfileScanPolicy.changedKeys(before.apps,after.apps,::primaryCatalogIconSame)
+            assertTrue("An unchanged package ID must still invalidate its primary icon",id in changes)
+            assertTrue(id in before.apps&&id in after.apps)
+            val disableMs=SystemClock.elapsedRealtime()-start
+            val restoreStart=SystemClock.elapsedRealtime()
+            val enabled=shell("pm enable --user current $pkg/$alpha")
+            val restored=scanExpected(listOf(alpha,beta))
+            assertTrue("Primary restore: $enabled",catalog.launchable(restored.apps.getValue(id).first(),id))
+            assertTrue(id in com.dpsmpx.dplauncher.core.ProfileScanPolicy.changedKeys(after.apps,restored.apps,::primaryCatalogIconSame))
+            assertEquals(before.apps.getValue(id).map{it.componentName},restored.apps.getValue(id).map{it.componentName})
+            assertFalse(id in com.dpsmpx.dplauncher.core.ProfileScanPolicy.changedKeys(before.apps,restored.apps,::primaryCatalogIconSame))
+            android.util.Log.i("DPLauncherRealCatalog","fixture_primary_delta=passed disable_ms=$disableMs "+
+                "restore_ms=${SystemClock.elapsedRealtime()-restoreStart} aliases=2")
+        }finally{
+            shell("pm enable --user current $pkg/$alpha")
+        }
     }
 }

@@ -20,13 +20,17 @@ echo "gradle $*" >> "$TRACE"
 exit "${GRADLE_RC:-0}"
 EOF
 chmod +x bin/*
-for name in report-ui-scale crash-restore-qa backup-reboot-qa backup-execution-qa emulator-benchmark readme-screenshots upgrade-qa; do
+for name in catalog-fixture report-ui-scale crash-restore-qa backup-reboot-qa backup-execution-qa emulator-benchmark readme-screenshots upgrade-qa; do
     printf '#!/bin/bash\necho "%s $*" >> "$TRACE"\n[[ "${FAIL_STEP:-}" != "%s" ]]\n' "$name" "$name" > "scripts/$name.sh"
 done
 run(){ DP_DISPOSABLE_EMULATOR=true bash scripts/device-qa-run.sh "$@"; }
 : > "$TRACE"
 run false false
 grep -q 'dpCategoryIoTrials=false' "$TRACE"
+grep -q 'dpCatalogFixture=true' "$TRACE"
+grep -q '^catalog-fixture setup$' "$TRACE"
+grep -q '^catalog-fixture cleanup$' "$TRACE"
+[[ "$(grep -n '^catalog-fixture cleanup$' "$TRACE" | cut -d: -f1)" -lt "$(grep -n '^crash-restore-qa ' "$TRACE" | cut -d: -f1)" ]]
 grep -q '^backup-execution-qa doze$' "$TRACE"
 grep -q '^upgrade-qa ' "$TRACE"
 ! grep -q 'DPCategoryIO\|^readme-screenshots' "$TRACE"
@@ -43,7 +47,11 @@ test ! -e app/build/reports/emulator-benchmark/category-io-trials.txt
 : > "$TRACE"
 if GRADLE_RC=1 run false false; then exit 1; fi
 grep -q '^report-ui-scale' "$TRACE"
+grep -q '^catalog-fixture cleanup$' "$TRACE"
 ! grep -q '^crash-restore-qa\|^upgrade-qa' "$TRACE"
+: > "$TRACE"
+if FAIL_STEP=catalog-fixture run false false; then exit 1; fi
+! grep -q '^gradle\|^catalog-fixture cleanup' "$TRACE"
 : > "$TRACE"
 if FAIL_STEP=backup-reboot-qa run false false; then exit 1; fi
 ! grep -q '^upgrade-qa' "$TRACE"

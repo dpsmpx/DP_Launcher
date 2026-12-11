@@ -33,3 +33,17 @@ if [[ -n "$real_matches" ]]; then
 else
     echo '::warning::Real LauncherApps catalog record unavailable; see ui-scale.txt'
 fi
+
+fixture_matches="$(grep -E 'fixture_primary_delta=passed disable_ms=[0-9]+ restore_ms=[0-9]+ aliases=2' "$out/ui-scale.txt" || true)"
+if [[ -n "$fixture_matches" ]]; then
+    printf '%s\n' "$fixture_matches"
+    {
+        echo '### Controlled installed APK: alias disable/restore and primary-component delta'
+        echo
+        echo '~~~text'
+        printf '%s\n' "$fixture_matches"
+        echo '~~~'
+    } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+else
+    echo '::warning::Installed fixture delta record unavailable; see ui-scale.txt'
+fi

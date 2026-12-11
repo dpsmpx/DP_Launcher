@@ -223,3 +223,7 @@ Dev.120 commit d53b9af: Android CI 48796862917 SUCCESS; Device QA 48796863113 SU
 ## 0.1.5-dev.121 — фактический личный LauncherApps catalog
 
 Device QA добавляет прямое системное перечисление LauncherApps и сравнение с ProfileCatalog: пакеты, launchable activities, прямой query, первый/повторный scan, PSS, состояние и authoritative scope. Без искусственной подмены package manager и без host-dependent performance thresholds. Parser/report должны сохранять полные числовые поля и явно отделять реальный эмуляторный каталог от синтетических папок. CI и Device QA нового SHA ожидаются; физическая/OEM приёмка остаётся отдельной.
+
+## 0.1.5-dev.122 — смена реального компонента
+
+Dev.121 Device QA на API26/35 и Android CI SUCCESS. Измерения: docs/benchmarks/DEV121_EMULATOR.md. Новая проверка на отдельном disposable APK с двумя launcher aliases: отключение и восстановление основного alias, неизменный package ID, проверка ProfileCatalog и того же comparator, который используют UI/catalog icon invalidation. Измеряемое время включает shell и polling, а не только scan или кадр. APK входит в число видимых пакетов на новом baseline, явно отмечается в отчёте. Установка тестового APK и новый CI ещё не подтверждены. Физические/OEM и реальные большие каталоги остаются открытыми.

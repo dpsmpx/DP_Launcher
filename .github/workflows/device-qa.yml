@@ -30,6 +30,8 @@ on:
       - 'scripts/release_evidence.py'
       - 'scripts/test-release-evidence.py'
       - 'scripts/emulator-benchmark.sh'
+      - 'scripts/catalog-fixture.sh'
+      - 'scripts/test-catalog-fixture.sh'
       - 'scripts/device-qa-run.sh'
       - 'scripts/test-device-qa-run.sh'
       - 'scripts/summarize-emulator-benchmark.py'
@@ -80,7 +82,8 @@ jobs:
           "$manager" --sdk_root="$sdk" "platforms;android-36" "build-tools;36.0.0"
       - name: Validate benchmark tooling
         run: |
-          for script in scripts/device-qa-run.sh scripts/test-device-qa-run.sh scripts/emulator-benchmark.sh scripts/report-ui-scale.sh scripts/test-report-ui-scale.sh scripts/crash-restore-qa.sh scripts/backup-reboot-qa.sh scripts/qa-adb-reboot.sh scripts/test-qa-adb-reboot.sh scripts/backup-execution-qa.sh scripts/upgrade-qa.sh scripts/production-upgrade-qa.sh scripts/production-upgrade-all.sh scripts/test-production-upgrade-all.sh; do bash -n "$script"; done
+          for script in scripts/catalog-fixture.sh scripts/test-catalog-fixture.sh scripts/device-qa-run.sh scripts/test-device-qa-run.sh scripts/emulator-benchmark.sh scripts/report-ui-scale.sh scripts/test-report-ui-scale.sh scripts/crash-restore-qa.sh scripts/backup-reboot-qa.sh scripts/qa-adb-reboot.sh scripts/test-qa-adb-reboot.sh scripts/backup-execution-qa.sh scripts/upgrade-qa.sh scripts/production-upgrade-qa.sh scripts/production-upgrade-all.sh scripts/test-production-upgrade-all.sh; do bash -n "$script"; done
+          bash scripts/test-catalog-fixture.sh
           bash scripts/test-device-qa-run.sh
           python3 scripts/test-emulator-benchmark.py
           python3 scripts/test-release-evidence.py

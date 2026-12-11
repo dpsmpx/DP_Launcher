@@ -171,8 +171,19 @@ FrameCompleted,Flags,IntendedVsync,
                 + "personal_packages=12 launchable_activities=19 direct_query_us=123 "
                   "first_scan_us=456 process_pss_kib=42000 personal_state=READY authoritative=true\n"
                 + valid.replace("personal_state=READY", "personal_state=FAILED") + "\n")
-        self.assertEqual([(12,19,123,456,111,42000,"READY",True)],
+        self.assertEqual([(12,19,123,456,111,42000,"READY",True,None)],
                          benchmark.catalog_real_records(text))
+
+    def test_installed_fixture_record_and_baseline_attribution(self):
+        real = ("personal_packages=12 launchable_activities=19 direct_query_us=123 "
+                "first_scan_us=456 repeat_scan_us=111 process_pss_kib=42000 "
+                "personal_state=READY authoritative=true controlled_fixture=true")
+        self.assertEqual([(12,19,123,456,111,42000,"READY",True,True)],
+                         benchmark.catalog_real_records(real))
+        self.assertEqual([(103,121)], benchmark.catalog_fixture_records(
+            "fixture_primary_delta=passed disable_ms=103 restore_ms=121 aliases=2\n"
+            "fixture_primary_delta=passed disable_ms=103 aliases=2\n"
+            "fixture_primary_delta=passed disable_ms=103 restore_ms=121 aliases=1"))
 
     def test_summary_reports_missing_and_valid_synthetic_scale_profiles(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -185,12 +196,15 @@ FrameCompleted,Flags,IntendedVsync,
                 "catalog_scale=50 items=50 adapter_count=60 attached=48 open_folder_us=123 "
                 "scroll_request_us=456 process_pss_kib=42000 last_bound=true\n"
                 "personal_packages=12 launchable_activities=19 direct_query_us=123 first_scan_us=456 "
-                "repeat_scan_us=111 process_pss_kib=42000 personal_state=READY authoritative=true\n")
+                "repeat_scan_us=111 process_pss_kib=42000 personal_state=READY authoritative=true controlled_fixture=true\n"
+                "fixture_primary_delta=passed disable_ms=103 restore_ms=121 aliases=2\n")
             report = benchmark.summarize(directory)
             self.assertIn("Synthetic folder grid 50: 48 attached views for 50 real items", report)
             self.assertIn("Synthetic folder grid 200: missing/ambiguous record", report)
             self.assertIn("Real LauncherApps personal catalog: 12 packages / 19 launchable activities", report)
             self.assertIn("not a physical/OEM catalog acceptance", report)
+            self.assertIn("Controlled QA APK included in baseline: true", report)
+            self.assertIn("primary alias disable/recovery passed (103 ms / 121 ms", report)
             self.assertIn("2,750 WEB entries", report)
             self.assertIn("synchronous requests, not presentation latency", report)
 

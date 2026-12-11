@@ -1,5 +1,10 @@
 # DP Launcher changelog
 
+## 0.1.5-dev.122 (versionCode 122)
+
+- Real installed QA fixture: disable/restore the primary launcher alias, keep the same package identity, verify catalog and primary-icon invalidation comparison.
+- Record dev.121 actual baseline and successful CI in docs/benchmarks/DEV121_EMULATOR.md. New CI pending; not published.
+
 ## 0.1.5-dev.121 (versionCode 121)
 
 - Device QA records the actual emulator personal LauncherApps catalog: package/activity counts, direct platform query, first/repeat ProfileCatalog scan and process PSS.

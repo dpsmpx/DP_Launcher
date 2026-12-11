@@ -678,5 +678,15 @@
     "ru": [
       "Измерение фактического личного каталога LauncherApps на эмуляторах с разделением системного перечисления и первого/повторного сканирования ProfileCatalog."
     ]
+  },
+  {
+    "code": 122,
+    "version": "0.1.5-dev.122",
+    "en": [
+      "Verify primary launcher component changes and restoration against a separately installed disposable QA APK; retain real catalog evidence."
+    ],
+    "ru": [
+      "Проверка изменения и восстановления основного компонента запуска на отдельно установленном тестовом APK с сохранением фактических данных каталога."
+    ]
   }
 ]

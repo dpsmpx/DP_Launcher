@@ -22,13 +22,17 @@ capture(){
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard || true
 adb shell input keyevent 82 || true
-gradle --no-daemon :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.dpDisposable=true "-Pandroid.testInstrumentationRunnerArguments.dpCategoryIoTrials=$trials" || {
+bash scripts/catalog-fixture.sh setup
+trap 'bash scripts/catalog-fixture.sh cleanup || true' EXIT
+gradle --no-daemon :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.dpDisposable=true -Pandroid.testInstrumentationRunnerArguments.dpCatalogFixture=true "-Pandroid.testInstrumentationRunnerArguments.dpCategoryIoTrials=$trials" || {
     capture || true
     bash scripts/report-ui-scale.sh || true
     exit 1
 }
 capture
 bash scripts/report-ui-scale.sh
+bash scripts/catalog-fixture.sh cleanup
+trap - EXIT
 bash scripts/crash-restore-qa.sh
 bash scripts/backup-reboot-qa.sh
 bash scripts/backup-execution-qa.sh

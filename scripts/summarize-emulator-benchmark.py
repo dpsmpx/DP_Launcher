@@ -94,11 +94,16 @@ def catalog_real_records(text):
     pattern = re.compile(
         r"personal_packages=(\d+) launchable_activities=(\d+) direct_query_us=(\d+) "
         r"first_scan_us=(\d+) repeat_scan_us=(\d+) process_pss_kib=(\d+) "
-        r"personal_state=(READY|EMPTY) authoritative=(true|false)(?:\s|$)"
+        r"personal_state=(READY|EMPTY) authoritative=(true|false)(?: controlled_fixture=(true|false))?(?:\s|$)"
     )
     return [(int(packages), int(activities), int(direct), int(first), int(repeat),
-             int(pss), state, authoritative == "true")
-            for packages, activities, direct, first, repeat, pss, state, authoritative in pattern.findall(text)]
+             int(pss), state, authoritative == "true", None if not fixture else fixture == "true")
+            for packages, activities, direct, first, repeat, pss, state, authoritative, fixture in pattern.findall(text)]
+
+
+def catalog_fixture_records(text):
+    pattern = re.compile(r"fixture_primary_delta=passed disable_ms=(\d+) restore_ms=(\d+) aliases=2(?:\s|$)")
+    return [(int(disabled), int(restored)) for disabled, restored in pattern.findall(text)]
 
 
 def window_intervals(text):
@@ -317,7 +322,7 @@ def summarize(directory):
         if len(real_records) != 1:
             result.append(f"- Real LauncherApps personal catalog: missing/ambiguous record ({len(real_records)}).")
         else:
-            packages, activities, direct, first, repeat, real_pss, state, authoritative = real_records[0]
+            packages, activities, direct, first, repeat, real_pss, state, authoritative, fixture = real_records[0]
             valid = activities >= packages and real_pss > 0 and state in ("READY", "EMPTY")
             if not valid:
                 result.append("- Real LauncherApps personal catalog: invalid/incomplete record.")
@@ -327,6 +332,16 @@ def summarize(directory):
                               f"repeat scan {repeat/1000:.2f} ms; process PSS {real_pss} KiB, state {state}, "
                               f"authoritative scope {str(authoritative).lower()}.")
                 result.append("- Counts describe apps visible to the disposable emulator's personal profile, not a physical/OEM catalog acceptance.")
+                if fixture is not None:
+                    result.append(f"- Controlled QA APK included in baseline: {str(fixture).lower()}.")
+        fixture_records = catalog_fixture_records(scale_file.read_text())
+        if len(fixture_records) == 1:
+            disabled, restored = fixture_records[0]
+            result.append(f"- Controlled installed APK: primary alias disable/recovery passed ({disabled} ms / {restored} ms, including shell and polling).")
+        elif len(fixture_records) > 1:
+            result.append(f"- Controlled installed APK: ambiguous primary alias delta record ({len(fixture_records)}).")
+        elif any(row[-1] for row in real_records):
+            result.append("- Controlled installed APK: primary alias delta record missing.")
         if scale_records:
             result.append("- Synthetic fixture PSS snapshots are process-wide: all four folders (2,750 WEB entries) coexist, so per-size values are cumulative, not isolated memory measurements.")
     result.append("- gfxinfo retained rows: " + ", ".join(f"{key}={value}" for key,value in frame_counts.items()) + ".")
