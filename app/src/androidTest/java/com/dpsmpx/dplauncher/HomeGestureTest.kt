@@ -295,6 +295,86 @@ class HomeGestureTest{
             else if(oldScale.toFloatOrNull()!=null)shell("settings --user current put system font_scale "+oldScale)
         }
     }
+    /** Observe the real foreground search adapter, not a manually triggered scan.
+     * The separate test-only fixture owns the alias mutation on both API levels. */
+    @Test fun installedFixtureRefreshesOpenSearchWithoutManualScan(){
+        org.junit.Assume.assumeTrue(InstrumentationRegistry.getArguments().getString("dpCatalogFixture")=="true")
+        assertEquals("true",InstrumentationRegistry.getArguments().getString("dpDisposable"))
+        assertTrue(Build.HARDWARE in listOf("ranchu","goldfish")||Build.FINGERPRINT.startsWith("generic"))
+        assertEquals(android.os.UserHandle.getUserHandleForUid(0),android.os.Process.myUserHandle())
+        val inst=InstrumentationRegistry.getInstrumentation()
+        val ctx=inst.targetContext
+        val pkg="com.dpsmpx.dplauncher.qacatalog"
+        val id=com.dpsmpx.dplauncher.core.ProfileIdentity.PERSONAL+pkg
+        val pm=ctx.packageManager
+        val primary=android.content.ComponentName(pkg,"$pkg.Alpha")
+        val initial=pm.getComponentEnabledSetting(primary)
+        val defaults=android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DEFAULT
+        val disabled=android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+        assertEquals(defaults,initial)
+        assertTrue(pm.getApplicationInfo(pkg,0).flags and android.content.pm.ApplicationInfo.FLAG_TEST_ONLY!=0)
+        val prefs=ctx.getSharedPreferences("contact_search",android.content.Context.MODE_PRIVATE)
+        val oldMode=prefs.getString("mode",null)
+        fun transition(state:Int){
+            val command="am broadcast --user 0 -a $pkg.SET_ALPHA_STATE -n $pkg/.CatalogControlReceiver -f 0x20 --ei state $state"
+            val output=android.os.ParcelFileDescriptor.AutoCloseInputStream(
+                inst.uiAutomation.executeShellCommand(command)).bufferedReader().use{it.readText().trim()}
+            assertTrue("Fixture acknowledgement: $output",output.contains("result=-1")&&output.contains("state=$state"))
+            assertEquals("Independent component state",state,pm.getComponentEnabledSetting(primary))
+        }
+        var failure:Throwable?=null
+        try{
+            check(prefs.edit().putString("mode","APPS").commit())
+            exercise(false){home->
+                lateinit var field:EditText
+                lateinit var list:ListView
+                inst.runOnMainSync{
+                    field=home.findViewById(R.id.search_query)
+                    list=home.findViewById(R.id.search_results)
+                    field.setText("apps/DP Catalog")
+                    assertEquals("apps/",home.findViewById<Button>(R.id.search_mode).text.toString())
+                }
+                fun awaitLabel(expected:String):com.dpsmpx.dplauncher.core.Entry{
+                    val deadline=SystemClock.uptimeMillis()+15000L
+                    var observed=emptyList<com.dpsmpx.dplauncher.core.Entry>()
+                    do{
+                        inst.runOnMainSync{
+                            assertSame("Search must remain open",list,home.findViewById<ListView>(R.id.search_results))
+                            assertEquals("DP Catalog",field.text.toString())
+                            val adapter=list.adapter
+                            observed=(0 until adapter.count).mapNotNull{(adapter.getItem(it) as? SearchRow.App)?.entry}.filter{it.id==id}
+                        }
+                        if(observed.size==1&&observed.single().label==expected)return observed.single()
+                        SystemClock.sleep(80)
+                    }while(SystemClock.uptimeMillis()<deadline)
+                    throw AssertionError("Live search expected $expected for $id, observed=$observed")
+                }
+                val before=awaitLabel("DP Catalog Alpha")
+                val start=SystemClock.elapsedRealtime()
+                transition(disabled)
+                val after=awaitLabel("DP Catalog Beta")
+                val disableMs=SystemClock.elapsedRealtime()-start
+                assertEquals("Component change must preserve placement and entry state",before.copy(label=after.label),after)
+                val restoreStart=SystemClock.elapsedRealtime()
+                transition(defaults)
+                assertEquals("Restoring component restores the same workspace entry",before,awaitLabel("DP Catalog Alpha"))
+                android.util.Log.i("DPLauncherRealCatalog","fixture_live_search=passed disable_ms=$disableMs restore_ms=${SystemClock.elapsedRealtime()-restoreStart}")
+            }
+        }catch(error:Throwable){
+            failure=error
+            throw error
+        }finally{
+            try{
+                if(pm.getComponentEnabledSetting(primary)!=initial)transition(initial)
+            }catch(cleanup:Throwable){
+                val original=failure
+                if(original!=null)original.addSuppressed(cleanup)else throw cleanup
+            }finally{
+                check(prefs.edit().apply{if(oldMode==null)remove("mode")else putString("mode",oldMode)}.commit())
+            }
+        }
+    }
+
     @Test fun searchFromEmptyCell(){exercise(false)}
     @Test fun settingsCategoriesFromRightSwipe(){exercise(true)}
     private fun exercise(settingsSwipe:Boolean,afterSearch:((HomeActivity)->Unit)?=null){

@@ -62,3 +62,8 @@ dev.123 API35 passed with fixture transition 71/47 ms; API26 reported expected d
 ## 0.1.5 stable candidate (125)
 
 Source dev.124 `1a4f7dc` passed both Android CI and device QA (API26/35); no tests are waived. All branch heads are ancestors. The stable version increments the code and appends bilingual cumulative notes. The explicit automatic publication markers authorize signing and publication only after the new main SHA passes both CI workflows and the production upgrade evidence gate (latest stable 0.1.4, 0.1.1, dev.56/57/58 on each API). Physical acceptance remains separate; no claim of physical results or 1.0 readiness.
+
+
+## 0.1.6-dev.126 — live installed-package search regression
+
+The published v0.1.5 source passed Android CI, Device QA and signed release. The existing disposable catalog fixture now also exercises an already-open HOME search adapter: change the real primary alias using its own UID, observe Alpha → Beta → Alpha with no explicit refresh or query edit during transitions, check one stable package ID and identical entry placement/state, and restore component state and search mode. Log observed transition times separately from frame metrics. This tests adapter updates, not physical OEM behavior or the installed package scale matrix. New CI pending; no release markers.
