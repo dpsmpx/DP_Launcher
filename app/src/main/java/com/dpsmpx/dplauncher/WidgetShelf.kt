@@ -25,13 +25,15 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 internal class WidgetBindingState(private val prefs:SharedPreferences){
+    private data class Decoded(val records:List<WidgetRecord>?)
+    private val decoded=com.dpsmpx.dplauncher.core.RawPreferenceSnapshot<Decoded>()
     private fun read():List<WidgetRecord>?=runCatching{
         val raw=prefs.getString("records",null)
         if(raw==null){
             val old=prefs.getInt("active",-1)
             if(old>0)listOf(WidgetRecord(old,prefs.getInt("height",160).coerceIn(96,320),false))else emptyList()
-        }else{
-            val array=JSONArray(raw)
+        }else decoded.get(raw){value->Decoded(runCatching{
+            val array=JSONArray(value)
             require(array.length()<=WidgetRecord.MAX_COUNT)
             (0 until array.length()).map{index->
                 val obj=array.getJSONObject(index)
@@ -49,7 +51,8 @@ internal class WidgetBindingState(private val prefs:SharedPreferences){
                     slot("portraitHeight"),slot("landscapeHeight"),
                     flag("portraitHalf"),flag("landscapeHalf")).also{require(it.valid())}
             }.also{records->require(records.map{it.id}.distinct().size==records.size)}
-        }
+                .let{java.util.Collections.unmodifiableList(it)}
+        }.getOrNull())}.records
     }.getOrNull()
     fun records()=read().orEmpty()
     fun recordsReadable()=read()!=null
@@ -203,7 +206,9 @@ internal class WidgetShelf(private val activity:Activity){
         manager.getInstalledProvidersForProfile(Process.myUserHandle())
             .filter{it.profile==Process.myUserHandle()&&it.widgetCategory and AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN!=0}
             .distinctBy{it.provider}
-            .sortedWith(compareBy<AppWidgetProviderInfo>{label(it).lowercase(java.util.Locale.ROOT)}.thenBy{it.provider.flattenToString()})
+            .map{it to label(it).lowercase(java.util.Locale.ROOT)}
+            .sortedWith(compareBy({it.second},{it.first.provider.flattenToString()}))
+            .map{it.first}
     }.getOrDefault(emptyList())
     fun currentProvider(component:ComponentName)=providers().firstOrNull{it.provider==component}
     fun label(info:AppWidgetProviderInfo)=runCatching{info.loadLabel(activity.packageManager)}.getOrDefault(info.provider.className)

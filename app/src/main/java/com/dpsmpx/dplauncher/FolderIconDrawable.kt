@@ -11,7 +11,11 @@ import kotlin.math.min
 /** A folder silhouette always surrounds a single category, custom or child-app emblem. */
 internal class FolderIconDrawable(private val color:Int,private val emblem:Drawable?):Drawable(){
     private val paint=Paint(Paint.ANTI_ALIAS_FLAG)
-    private val path=Path()
+    private val path=Path().apply{
+        moveTo(3f,13f);lineTo(3f,9f);quadTo(3f,5f,7f,5f)
+        lineTo(18f,5f);lineTo(24f,11f);lineTo(41f,11f);quadTo(45f,11f,45f,15f)
+        lineTo(45f,38f);quadTo(45f,42f,41f,42f);lineTo(7f,42f);quadTo(3f,42f,3f,38f);close()
+    }
     private var opacity=255
     override fun draw(canvas:Canvas){
         val b=bounds
@@ -21,9 +25,6 @@ internal class FolderIconDrawable(private val color:Int,private val emblem:Drawa
         canvas.translate(b.exactCenterX()-24*scale,b.exactCenterY()-24*scale)
         canvas.scale(scale,scale)
         paint.color=color;paint.alpha=opacity
-        path.reset();path.moveTo(3f,13f);path.lineTo(3f,9f);path.quadTo(3f,5f,7f,5f)
-        path.lineTo(18f,5f);path.lineTo(24f,11f);path.lineTo(41f,11f);path.quadTo(45f,11f,45f,15f)
-        path.lineTo(45f,38f);path.quadTo(45f,42f,41f,42f);path.lineTo(7f,42f);path.quadTo(3f,42f,3f,38f);path.close()
         canvas.drawPath(path,paint)
         paint.color=Color.BLACK;paint.alpha=opacity*36/255
         canvas.drawRoundRect(3f,15f,45f,42f,5f,5f,paint)

@@ -32,6 +32,30 @@ class WidgetBindingStateTest{
             assertTrue(active.clearActive(123));assertTrue(open().records().isEmpty())
         }
     }
+    @Test fun decodedRecordSnapshotTracksExternalEditsAndFailsClosed(){
+        isolated{prefs,open->
+            val state=open()
+            assertTrue(state.begin(123,component));assertTrue(state.complete())
+            val before=state.records()
+            assertSame(before,state.records())
+            assertTrue(runCatching{(before as MutableList<WidgetRecord>).clear()}.isFailure)
+            assertTrue(open().update(WidgetRecord(123,192)))
+            val updated=state.records()
+            assertEquals(192,updated.single().heightDp)
+            assertEquals(160,before.single().heightDp)
+            assertSame(updated,state.records())
+            assertTrue(prefs.edit().putString("records","broken").commit())
+            assertFalse(state.recordsReadable())
+            assertFalse(state.update(WidgetRecord(123,200)))
+            assertEquals("broken",prefs.getString("records",null))
+            assertTrue(prefs.edit().putInt("records",3).commit())
+            assertFalse(state.recordsReadable())
+            assertTrue(prefs.edit().remove("records").putInt("active",91).putInt("height",180).commit())
+            assertEquals(91,state.records().single().id)
+            assertTrue(prefs.edit().putInt("height",220).commit())
+            assertEquals(220,state.records().single().heightDp)
+        }
+    }
     @Test fun rejectsInvalidAndConcurrentAssignments(){
         isolated{_,open->
             val state=open()

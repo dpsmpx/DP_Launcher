@@ -27,7 +27,17 @@ class FolderPanelViewTest {
             assertTrue(header.performLongClick());assertTrue(edit)
             val row=list.adapter.getView(0,null,list)
             list.performItemClick(row,0,0);assertEquals(child.id,opened)
+            val initial=view.background
+            view.refreshHighlight();assertSame(initial,view.background)
             fresh=false;view.refreshHighlight();assertEquals("A",header.contentDescription.toString())
+            assertNotSame(initial,view.background)
+            val normal=view.background
+            view.refreshHighlight();assertSame(normal,view.background)
+            view.background=android.graphics.drawable.ColorDrawable(android.graphics.Color.RED)
+            view.refreshHighlight()
+            assertTrue(view.background is android.graphics.drawable.GradientDrawable)
+            fresh=true;view.refreshHighlight()
+            assertNotSame(normal,view.background)
         }
     }
 }

@@ -35,6 +35,8 @@ internal class FolderPanelView(context:Context,val folderId:String, title:String
     private var restoring=true
     private var dirty=false
     private val persistAnchor=Runnable{flushScroll()}
+    private var lastHighlight:Boolean?=null
+    private var highlightBackground:GradientDrawable?=null
     init{
         orientation=VERTICAL
         setPadding(dp(3),dp(3),dp(3),dp(3))
@@ -91,10 +93,12 @@ internal class FolderPanelView(context:Context,val folderId:String, title:String
     }
     fun refreshHighlight(){
         val fresh=unread(folderId)
-        background=GradientDrawable().apply{
+        if(lastHighlight==fresh&&background===highlightBackground&&highlightBackground!=null)return
+        val next=GradientDrawable().apply{
             setColor(0xe6263542.toInt());cornerRadius=dp(8).toFloat()
             setStroke(dp(if(fresh)2 else 1),if(fresh)0xff35c8e8.toInt() else 0xff627381.toInt())
         }
+        background=next;highlightBackground=next;lastHighlight=fresh
         header.setTextColor(if(fresh)0xff8ceaff.toInt() else Color.WHITE)
         header.contentDescription=if(fresh)context.getString(R.string.unopened_accessibility,header.text) else header.text
     }

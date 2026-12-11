@@ -160,6 +160,9 @@ class HomeActivity : Activity() {
     private val aliasesPreference=RawPreferenceSnapshot<Map<String,List<String>>>()
     private val historyPreference=RawPreferenceSnapshot<List<String>>()
     private val localStatsPreference=RawPreferenceSnapshot<Map<String,LaunchStat>>()
+    private val dockIdsPreference=RawPreferenceSnapshot<List<String>>()
+    private val dockModePreference=RawPreferenceSnapshot<DockMode>()
+    private val badgeModePreference=RawPreferenceSnapshot<BadgeMode>()
     private val usageMergeCache=UsageSnapshotCache()
     private var reconcileNoOps=0L
     private var createdCells=0L
@@ -376,15 +379,26 @@ class HomeActivity : Activity() {
         return (alpha shl 24) or rgb
     }
     private fun dockEnabled()=prefs.getBoolean("dockEnabled",false)
-    private fun dockMode()=runCatching{DockMode.valueOf(prefs.getString("dockMode","MANUAL") ?: "MANUAL")}.getOrDefault(DockMode.MANUAL)
-    private fun dockIds():List<String>{
-        val a=runCatching{JSONArray(prefs.getString("dockIds","[]"))}.getOrDefault(JSONArray())
-        return (0 until a.length()).map{a.optString(it)}.filter{it.isNotBlank()}.distinct().take(12)
+    private fun dockMode()=dockModePreference.get(
+        runCatching{prefs.getString("dockMode","MANUAL")}.getOrNull() ?: "MANUAL"){raw->
+        runCatching{DockMode.valueOf(raw)}.getOrDefault(DockMode.MANUAL)
+    }
+    private fun dockIds():List<String> = dockIdsPreference.get(
+        runCatching{prefs.getString("dockIds","[]")}.getOrNull() ?: "[]"){raw->
+        val a=runCatching{JSONArray(raw)}.getOrDefault(JSONArray())
+        java.util.Collections.unmodifiableList((0 until a.length()).asSequence().map{a.optString(it)}.filter{it.isNotBlank()}.distinct().take(12).toList())
     }
     private fun dockHeight(cell:Int=cellDp())=if(dockEnabled())dp(cell+8) else 0
-    private fun badgeMode()=runCatching{BadgeMode.valueOf(prefs.getString("badgeMode","OFF") ?: "OFF")}.getOrDefault(BadgeMode.OFF)
+    private fun badgeMode()=badgeModePreference.get(
+        runCatching{prefs.getString("badgeMode","OFF")}.getOrNull() ?: "OFF"){raw->
+        runCatching{BadgeMode.valueOf(raw)}.getOrDefault(BadgeMode.OFF)
+    }
     private fun invalidateIcons(view:View){
-        if(view is BadgeIcon){view.contentDescription=iconDescription(view.entry);view.invalidate()}
+        if(view is BadgeIcon){
+            val description=iconDescription(view.entry)
+            if(!android.text.TextUtils.equals(view.contentDescription,description))view.contentDescription=description
+            view.invalidate()
+        }
         else if(view is ViewGroup){
             if(view is FolderPanelView)view.refreshHighlight()
             for(i in 0 until view.childCount)invalidateIcons(view.getChildAt(i))
@@ -530,6 +544,7 @@ class HomeActivity : Activity() {
         searchIndex=null;searchIndexEntries=emptyList();searchIndexAliases=""
         observedPreference.clear();usageMergeCache.clear()
         aliasesPreference.clear();historyPreference.clear();localStatsPreference.clear()
+        dockIdsPreference.clear();dockModePreference.clear();badgeModePreference.clear()
         if(hiddenSearchDelegate.isInitialized())hiddenSearch.clearCache()
     }
     private fun releaseWorkspaceProjections(){
@@ -1161,7 +1176,10 @@ class HomeActivity : Activity() {
                 orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER
                 setBackground(rounded(0x88313D48.toInt()));setPadding(dp(4),dp(4),dp(4),dp(4))
             }
-            val entries=DockPolicy.entries(workspace,dockMode(),dockIds(),stats(),cols)
+            val mode=dockMode()
+            val entries=DockPolicy.entries(workspace,mode,
+                if(mode==DockMode.MANUAL)dockIds() else emptyList(),
+                if(mode==DockMode.MANUAL)emptyMap() else stats(),cols)
             for(e in entries)dock.addView(icon(e).apply{setOnClickListener{open(e)}},
                 LinearLayout.LayoutParams(0,dp(cellDp()),1f))
             if(entries.isEmpty())dock.addView(text(getString(R.string.dock_empty)).apply{gravity=Gravity.CENTER;textSize=12f;setTextColor(Color.WHITE)},LinearLayout.LayoutParams(-1,-1))

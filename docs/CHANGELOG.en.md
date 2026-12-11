@@ -180,3 +180,8 @@ Automated emulator tests are not physical HyperOS acceptance. See [physical QA](
 
 - Bottom gestures: release for Home, stationary hold then release for Recents, sideways preview without overriding either action, and a distinct downward confirmation to open a carousel app.
 - Preserve configured lift/hold thresholds, 2 dp jitter tolerance and 24 dp downward confirmation. Not published.
+
+## 0.1.5-dev.106 — unreleased development
+
+- Reduce repeated dock ranking, badge and folder drawing allocations, reuse validated widget record snapshots and avoid repeated provider label normalization.
+- Preserve widget ownership/identity validation and live preference changes. Not published.

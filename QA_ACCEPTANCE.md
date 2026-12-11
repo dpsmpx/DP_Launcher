@@ -172,3 +172,6 @@ Dev.103 Android CI 48721105821 / Device QA 48721105834 SUCCESS. New Android regr
 
 ## dev.105 — bottom gesture intent independent of carousel
 Dev.104 Android CI SUCCESS, Device QA initially running. Tests cover large sideways displacement, short lateral preview, stationary timer, both directions, near/far heights, upward reversal, downward-only confirmation, disabled carousel, separate zones and cancellation. Existing accessibility service and presented-card checks retained. Physical QA pending.
+
+## dev.106 — desktop allocation reductions
+Dev.105 Android CI 48724592660 / Device QA 48724592668 SUCCESS. New regressions: dock parity on 500 entries, capacity/duplicates/archive, badge label reuse, widget records cache/external edits/corrupt and legacy values, folder highlight drawable reuse and recovery. No physical RAM or frame measurements. New CI pending.
