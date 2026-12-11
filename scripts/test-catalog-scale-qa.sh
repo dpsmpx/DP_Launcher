@@ -39,6 +39,9 @@ shell)
                     echo "run_id=$run_id phase=ui_sample fixture_packages=$count kind=$kind sample=$i request_us=12 match_us=3 projection_us=2 publish_us=4 ready_wait_ms=5" >> "$LOG"
                 done
             done
+            for kind in disable restore; do
+                echo "run_id=$run_id phase=event_burst fixture_packages=$count kind=$kind changed_packages=8 callbacks=8 eligible=8 merged=7 scans=1 published=1 discarded=0 elapsed_ms=120" >> "$LOG"
+            done
         else
         for i in 1 2 3; do echo "run_id=$run_id phase=$phase sample=$i fixture_packages=$count personal_packages=99 launchable_activities=100 direct_query_us=10 scan_us=20 process_pss_kib=1000 platform_query_us=12 grouping_us=3 sort_us=1 publish_us=1 other_us=3" >> "$LOG"; done
         fi
@@ -133,6 +136,8 @@ grep -q 'fixture_packages=50' "$out/installed-records.txt"
 grep -q 'phase=ui fixture_packages=50' "$out/ui-records.txt"
 [[ "$(wc -l < "$out/ui-sample-records.txt")" == 10 ]]
 for kind in broad narrow; do [[ "$(grep -c "kind=$kind " "$out/ui-sample-records.txt")" == 5 ]]; done
+[[ "$(wc -l < "$out/event-burst-records.txt")" == 2 ]]
+for kind in disable restore; do [[ "$(grep -c "kind=$kind changed_packages=8 " "$out/event-burst-records.txt")" == 1 ]]; done
 grep -q 'Install command complete in 94 ms' "$out/install.txt"
 grep -q 'Verified empty fixture namespace' "$out/cleanup.txt"
 echo 'PASS: scale guards, ADB multiline acknowledgement, failure cleanup, exact package set and run-scoped samples (stubbed SDK/adb)'

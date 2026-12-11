@@ -1,5 +1,10 @@
 # DP Launcher changelog
 
+## 0.1.6-dev.136 (versionCode 136)
+
+- Measure real package-state bursts while installed-app search stays open: delivered callbacks, merged scheduling, actual scan calls, published/discarded results and exact recovery.
+- dev.135 both CI passed, including last-row anchor and live fixture transitions. New CI pending.
+
 ## 0.1.6-dev.135 (versionCode 135)
 
 - Preserve the observed search-list end across background and IME layouts using bounded deferred repair; cancel on new queries, user navigation or detachment.

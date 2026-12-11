@@ -134,6 +134,13 @@ for kind in broad narrow; do
     done
 done
 cat "$out/ui-sample-records.txt"
+# Both real package-state phases are required, not inferred from UI samples.
+grep -E "run_id=$run_id phase=event_burst fixture_packages=$count kind=(disable|restore) changed_packages=8 callbacks=[0-9]+ eligible=[0-9]+ merged=[0-9]+ scans=[0-9]+ published=[0-9]+ discarded=[0-9]+ elapsed_ms=[0-9]+" "$out/ui-logcat.txt" > "$out/event-burst-records.txt"
+[[ "$(wc -l < "$out/event-burst-records.txt")" == 2 ]]
+for kind in disable restore; do
+    [[ "$(grep -c "kind=$kind changed_packages=8 " "$out/event-burst-records.txt" || true)" == 1 ]]
+done
+cat "$out/event-burst-records.txt"
 cleanup
 phase recovered 0
 echo "Installed catalog fixture: $count distinct APKs, exact enumeration and cleanup verified." | tee "$out/summary.txt"

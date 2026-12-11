@@ -830,5 +830,15 @@
     "ru": [
       "Сохранение конца списка поиска при фоновых обновлениях и изменениях клавиатуры с ограниченным отложенным восстановлением; отмена при новом запросе, навигации и отсоединении."
     ]
+  },
+  {
+    "code": 136,
+    "version": "0.1.6-dev.136",
+    "en": [
+      "Measure real package-state bursts while installed-app search stays open: delivered callbacks, merged scheduling, actual scan calls, published/discarded results and exact recovery."
+    ],
+    "ru": [
+      "Измерение реальных пакетных событий при открытом поиске: callbacks Android, объединение запросов, вызовы сканирования, принятые и отброшенные результаты, точное восстановление."
+    ]
   }
 ]

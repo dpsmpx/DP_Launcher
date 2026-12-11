@@ -112,3 +112,8 @@ ProfileCatalog phase evidence at 2000 installed APKs shows platform enumeration 
 ## 0.1.6-dev.135 — search end anchor recovery
 
 API35 dev.134 failure was the existing synthetic search end after cache refresh, not a confirmed package-batching failure. Existing onLayout called setSelectionFromTop synchronously, potentially losing the request during layout; actual anchor logs were not printed. New SearchResultList tracks scroll state and idle end observations, posts at most three recovery selections per lost anchor outside layout, cancels on query reset, motion/key navigation and detachment. No retry is added to the acceptance assertion. Test verifies final row and anchor before cache refresh, exact bound row after, new query reset at top and no deferred jump. Reporter emits all diagnostic states in both branches. New CI pending. Actual batching savings still unmeasured.
+
+
+## 0.1.6-dev.136 — package burst tracing
+
+CatalogRefreshTrace is attached only for an explicitly guarded disposable fixture burst. Main-thread callbacks, eligible and merged scheduling, accepted/discarded outcomes are recorded; actual worker scan starts use an atomic counter on the captured trace. No ordinary logs or user package names. Eight real test-only packages are disabled with pm disable-user --user 0 then restored with pm default-state --user 0; validate PM states, exact open query identities and all target callbacks, require settled catalog before recording. Restore any changed fixture in finally, host removes run-owned APKs even on failure. Two unique event_burst records are mandatory. OS may coalesce callbacks; scans compared to observed callbacks, not the number of shell operations. No A/B or battery claim. Dev.135 both APIs passed; new CI pending.
