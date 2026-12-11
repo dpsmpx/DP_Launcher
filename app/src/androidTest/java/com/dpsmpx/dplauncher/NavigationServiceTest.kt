@@ -199,7 +199,7 @@ class NavigationServiceTest{
             }&&left.centerX()<size.x/2&&right.centerX()>size.x/2&&
                 bottomPositionValid&&bottom.left<size.x/2&&bottom.right>size.x/2
         }
-        fun swipe(edge:NavEdge,hold:Boolean=false,tap:Boolean=false,cancel:Boolean=false,aboveIme:Boolean=false,bottomFraction:Float=0.5f,sideVerticalDp:Float=0f,returnToEdge:Boolean=false){
+        fun swipe(edge:NavEdge,hold:Boolean=false,tap:Boolean=false,cancel:Boolean=false,aboveIme:Boolean=false,bottomFraction:Float=0.5f,sideVerticalDp:Float=0f,returnToEdge:Boolean=false,bottomHorizontalDp:Float=0f){
             var bounds:Rect?=null
             waitFor("Touch zone must have a laid-out screen rectangle"){
                 val candidate=NavigationGestureService.currentZoneBounds()[edge]?.let{Rect(it)}
@@ -219,7 +219,10 @@ class NavigationServiceTest{
             val x=if(edge==NavEdge.BOTTOM)b.left+b.width()*bottomFraction else b.exactCenterX()
             val y=if(edge==NavEdge.BOTTOM&&!tap)b.bottom-2f else b.exactCenterY()
             val distance=100f*context.resources.displayMetrics.density
-            val dx=if(tap)0f else when(edge){NavEdge.LEFT->distance;NavEdge.RIGHT->-distance;NavEdge.BOTTOM->0f}
+            val dx=if(tap)0f else when(edge){
+                NavEdge.LEFT->distance;NavEdge.RIGHT->-distance
+                NavEdge.BOTTOM->(bottomHorizontalDp*context.resources.displayMetrics.density).coerceIn(2f-x,b.right-2f-x)
+            }
             val dy=if(!tap&&edge==NavEdge.BOTTOM)-distance else 0f
             val start=SystemClock.uptimeMillis()
             fun send(action:Int,px:Float,py:Float){
@@ -489,7 +492,7 @@ class NavigationServiceTest{
                 assertEquals(bounds,NavigationGestureService.currentZoneBounds()[NavEdge.BOTTOM])
                 sequence=NavigationGestureService.actionSequence
             }
-            swipe(NavEdge.BOTTOM,bottomFraction=0.04f)
+            swipe(NavEdge.BOTTOM,bottomFraction=0.04f,bottomHorizontalDp=80f)
             waitFor("Bottom swipe must dispatch accepted HOME"){
                 NavigationGestureService.actionSequence>sequence&&NavigationGestureService.lastAction==NavAction.HOME&&NavigationGestureService.lastActionAccepted
             }
@@ -499,7 +502,7 @@ class NavigationServiceTest{
             // OEM overview UI is not asserted here; its action classification has JVM tests.
             launchProbe()
             inst.runOnMainSync{sequence=NavigationGestureService.actionSequence}
-            swipe(NavEdge.BOTTOM,hold=true,bottomFraction=0.96f)
+            swipe(NavEdge.BOTTOM,hold=true,bottomFraction=0.96f,bottomHorizontalDp=-80f)
             waitFor("Held bottom swipe must dispatch accepted RECENTS"){
                 NavigationGestureService.actionSequence>sequence&&NavigationGestureService.lastAction==NavAction.RECENTS&&NavigationGestureService.lastActionAccepted
             }

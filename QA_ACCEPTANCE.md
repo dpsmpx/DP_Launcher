@@ -197,3 +197,6 @@ Dev.111 CI and both device APIs success. New exact copy tests cover partial read
 
 ## dev.113 — I/O tuning evidence
 Dev.112 CI and both device APIs success. New exact buffer bounds/read counts, space and interruption tests; disposable real-asset trials and strict parser; production buffer unchanged pending results. Prior logs: docs/benchmarks/DEV112_EMULATOR.md. Physical power, OEM, and valid API35 frames remain unverified. New CI pending.
+
+## dev.114 — I/O decision and input history
+Dev.113 both device APIs and Android CI success. Buffer measurements: docs/benchmarks/DEV113_EMULATOR.md. Keep 128 KiB; repeat full I/O trials only on explicit workflow dispatch. Mandatory data checks unchanged. New tests cover ordered batched coordinates, stationary hold reset, reversal and real diagonal Home/Recents. Previously drawn-card safety remains; no physical validation or stage completion asserted. New CI pending.

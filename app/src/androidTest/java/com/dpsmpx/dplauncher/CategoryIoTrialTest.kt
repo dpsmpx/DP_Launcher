@@ -16,7 +16,8 @@ import java.io.File
 @RunWith(AndroidJUnit4::class)
 class CategoryIoTrialTest{
     @Test fun compareVerifiedStreamingBuffers(){
-        assumeTrue(InstrumentationRegistry.getArguments().getString("dpDisposable")=="true")
+        val args=InstrumentationRegistry.getArguments()
+        assumeTrue(args.getString("dpDisposable")=="true"&&args.getString("dpCategoryIoTrials")=="true")
         val ctx=InstrumentationRegistry.getInstrumentation().targetContext
         val manifest=ctx.assets.open("category_manifest.json").use(OfflineCategories::parseManifest)
         val buffers=listOf(32768,131072,524288)

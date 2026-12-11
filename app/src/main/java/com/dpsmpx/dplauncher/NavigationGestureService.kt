@@ -483,12 +483,27 @@ class NavigationGestureService:AccessibilityService(){
         fun sameTouchBounds()=touchBounds!=null&&screenBounds(view)==touchBounds
         val density=geometry.density
         fun feedback(state:BottomFeedback){
-            if(state.phase==BottomPhase.CAROUSEL&&!cardsRequested){
+            if((state.phase==BottomPhase.CAROUSEL||state.phase==BottomPhase.OPEN)&&!cardsRequested){
                 loadRecents{if(pointer>=0&&touchOwnership.owns(view)){
                     bottom.setCardCount(cards.size);showBottom(geometry.profile.feedback(bottom.current()),config.getBoolean("feedback",true))
                 }}
             }
             showBottom(geometry.profile.feedback(state),config.getBoolean("feedback",true))
+        }
+        // Android may batch several motion samples into one dispatch. Preserve
+        // their spatial order without backdating the bottom recognizer past a
+        // previously delivered hold tick. Only the final state is rendered.
+        fun consumeHistory(event:MotionEvent,now:Long){
+            val originX=event.rawX-event.x
+            val originY=event.rawY-event.y
+            for(i in 0 until event.historySize){
+                val hx=event.getHistoricalX(i)+originX
+                val hy=event.getHistoricalY(i)+originY
+                val time=event.getHistoricalEventTime(i)
+                tap.move(hx,hy,time)
+                if(edge==NavEdge.BOTTOM)bottom.move(hx/density,hy/density,now)
+                else gesture.move(hx/density,hy/density,time)
+            }
         }
         fun clearLocal(){pointer=-1;touchBounds=null;tap.cancel();gesture.cancel();bottom.cancel()}
         fun finishStream(){
@@ -555,10 +570,7 @@ class NavigationGestureService:AccessibilityService(){
                     }else gesture.down(x,y)
                 }
                 MotionEvent.ACTION_MOVE->if(pointer>=0&&touchOwnership.owns(v)&&event.pointerCount==1&&event.getPointerId(0)==pointer){
-                    for(i in 0 until event.historySize){
-                        // Local historical coordinates share this window origin.
-                        tap.move(event.getHistoricalX(i)+event.rawX-event.x,event.getHistoricalY(i)+event.rawY-event.y,event.getHistoricalEventTime(i))
-                    }
+                    consumeHistory(event,now)
                     tap.move(event.rawX,event.rawY,event.eventTime)
                     if(edge==NavEdge.BOTTOM)feedback(bottom.move(x,y,now))
                     else{
@@ -575,6 +587,7 @@ class NavigationGestureService:AccessibilityService(){
                 }else invalidateStream()
                 MotionEvent.ACTION_UP->{
                     if(pointer>=0&&touchOwnership.owns(v)&&event.pointerCount==1&&event.getPointerId(0)==pointer&&usable()){
+                        consumeHistory(event,now)
                         val shortTap=tap.up(event.rawX,event.rawY,event.eventTime)
                         if(edge==NavEdge.BOTTOM){
                             val result=geometry.profile.feedback(bottom.up(x,y,now))

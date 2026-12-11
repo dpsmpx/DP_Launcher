@@ -598,5 +598,15 @@
     "ru": [
       "Добавлена проверка места перед извлечением базы, измерение CPU и числа чтений, сравнительная проверка размеров буфера на тестовом эмуляторе без изменения рабочего буфера."
     ]
+  },
+  {
+    "code": 114,
+    "version": "0.1.5-dev.114",
+    "en": [
+      "Preserve batched gesture coordinates, strengthen diagonal Home/Recents regression coverage, and keep the measured 128 KiB category copy buffer with optional I/O trials."
+    ],
+    "ru": [
+      "Сохраняются промежуточные координаты жестов, расширены проверки диагональных Home/Recents, сохранён проверенный буфер 128 КиБ и опциональные испытания ввода-вывода."
+    ]
   }
 ]

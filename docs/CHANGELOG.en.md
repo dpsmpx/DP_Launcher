@@ -220,3 +220,8 @@ Automated emulator tests are not physical HyperOS acceptance. See [physical QA](
 
 - Check free space before category extraction, record copy CPU/read counts, and compare bounded buffer sizes on disposable emulator QA without changing the production buffer.
 - Never remove the committed database to make space. Choose buffer only from evidence. Not published.
+
+## 0.1.5-dev.114 — unreleased development
+
+- Preserve batched gesture coordinates, strengthen diagonal Home/Recents regression coverage, and keep the measured 128 KiB category copy buffer with optional I/O trials.
+- Only previously presented cards can launch; mandatory integrity and device checks remain. Not published.

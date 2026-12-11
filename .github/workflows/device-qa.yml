@@ -1,6 +1,11 @@
 name: Android device QA
 on:
   workflow_dispatch:
+    inputs:
+      category_io_trials:
+        description: Compare 32/128/512 KiB buffers on the bundled database (six extra writes per API)
+        type: boolean
+        default: false
   pull_request:
     branches: [main]
     paths:
@@ -95,10 +100,12 @@ jobs:
             adb shell input keyevent KEYCODE_WAKEUP
             adb shell wm dismiss-keyguard || true
             adb shell input keyevent 82 || true
-            gradle --no-daemon :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.dpDisposable=true || { adb logcat -d -s DPNavigationTest:I DPNavigation:W '*:S' || true; bash scripts/report-ui-scale.sh || true; exit 1; }
+            gradle --no-daemon :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.dpDisposable=true -Pandroid.testInstrumentationRunnerArguments.dpCategoryIoTrials=${{ inputs.category_io_trials == true }} || { adb logcat -d -s DPNavigationTest:I DPNavigation:W '*:S' || true; bash scripts/report-ui-scale.sh || true; exit 1; }
             adb logcat -d -s DPNavigationTest:I DPNavigation:W '*:S' || true
-            mkdir -p app/build/reports/emulator-benchmark
-            adb logcat -d -s DPCategoryIO:I '*:S' | tee app/build/reports/emulator-benchmark/category-io-trials.txt
+            if [ "${{ inputs.category_io_trials == true }}" = "true" ]; then
+              mkdir -p app/build/reports/emulator-benchmark
+              adb logcat -d -s DPCategoryIO:I '*:S' | tee app/build/reports/emulator-benchmark/category-io-trials.txt
+            fi
             bash scripts/report-ui-scale.sh
             DP_DISPOSABLE_EMULATOR=true bash scripts/crash-restore-qa.sh
             DP_DISPOSABLE_EMULATOR=true bash scripts/backup-reboot-qa.sh

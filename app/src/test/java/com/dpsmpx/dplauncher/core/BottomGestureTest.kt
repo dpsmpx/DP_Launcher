@@ -118,6 +118,36 @@ class BottomGestureTest{
         g.down(100f,600f,0,BottomZones(true,false,false));g.move(100f,560f,100)
         assertEquals(BottomPhase.HOME,g.up(100f,560f,500).phase)
     }
+    @Test fun batchedOrderedPointsPreserveConfirmationAndNormalRelease(){
+        val g=BottomGesture()
+        g.down(100f,600f,0,all)
+        // Historical points may all have the dispatch timestamp. In particular
+        // they must not rewind the clock past an earlier periodic hold tick.
+        g.tick(90)
+        g.move(100f,430f,100)
+        assertEquals(BottomPhase.CAROUSEL,g.move(180f,430f,100).phase)
+        assertEquals(BottomPhase.OPEN,g.move(180f,460f,100).phase)
+        assertEquals(BottomPhase.OPEN,g.up(180f,460f,100).phase)
+        g.down(100f,600f,0,all)
+        g.move(100f,430f,100);g.move(180f,430f,100)
+        assertEquals(BottomPhase.HOME,g.up(180f,430f,100).phase)
+        g.down(100f,600f,0,all)
+        g.move(100f,430f,100);g.move(180f,430f,100)
+        assertEquals(BottomPhase.RECENTS,g.tick(400).releasePhase)
+        assertEquals(BottomPhase.RECENTS,g.up(180f,430f,401).phase)
+    }
+    @Test fun batchedMovementResetsHoldAndUpwardReversalCancelsOpen(){
+        val g=BottomGesture()
+        g.down(100f,600f,0,all);g.move(100f,430f,100)
+        assertEquals(BottomPhase.RECENTS,g.tick(400).phase)
+        g.move(180f,430f,410)
+        assertEquals(BottomPhase.HOME,g.current().releasePhase)
+        g.move(180f,460f,410)
+        assertEquals(BottomPhase.OPEN,g.current().phase)
+        g.move(180f,420f,410)
+        assertEquals(BottomPhase.CAROUSEL,g.current().phase)
+        assertEquals(BottomPhase.HOME,g.up(180f,420f,410).phase)
+    }
     @Test fun reverseAndMalformedInputDoNotNavigate(){
         val g=BottomGesture()
         g.down(100f,600f,0,all);g.move(100f,530f,100);g.tick(450)
