@@ -118,10 +118,17 @@ diff -u "$out/expected-packages.txt" "$out/installed-packages.txt"
 phase installed "$count"
 # UI test uses the real installed catalog before cleanup, not injected entries.
 ui_probe="$pkg.HomeGestureTest#installedCatalogSearchScale"
+ui_rc=0
 timeout --kill-after=5s 600s adb shell am instrument -w -r -e class "$ui_probe" -e dpDisposable true -e dpCatalogScaleCount "$count" -e dpCatalogScalePhase ui -e dpCatalogScaleRunId "$run_id" "$runner" \
-    | tr -d '\r' | tee "$out/ui-instrumentation.txt"
-grep -Fq 'OK (1 test)' "$out/ui-instrumentation.txt"
+    | tr -d '\r' | tee "$out/ui-instrumentation.txt" || ui_rc=$?
+# Always retain real per-run logs, even if instrumentation fails before the
+# final record. A failed command or test still fails the workflow.
 adb logcat -d -s DPLauncherCatalogScale:I '*:S' > "$out/ui-logcat.txt"
+grep -F "run_id=$run_id phase=event_command " "$out/ui-logcat.txt" || true
+if (( ui_rc != 0 )) || ! grep -Fq 'OK (1 test)' "$out/ui-instrumentation.txt"; then
+    grep -F "run_id=$run_id " "$out/ui-logcat.txt" || true
+    exit 1
+fi
 grep -E "run_id=$run_id phase=ui fixture_packages=$count broad_request_us=[0-9]+ broad_ready_wait_ms=[0-9]+ warm_request_us=[0-9]+ scroll_request_us=[0-9]+ narrow_request_us=[0-9]+ attached=[0-9]+ last_bound=true process_pss_kib=[0-9]+" "$out/ui-logcat.txt" > "$out/ui-records.txt"
 [[ "$(wc -l < "$out/ui-records.txt")" == 1 ]]
 cat "$out/ui-records.txt"

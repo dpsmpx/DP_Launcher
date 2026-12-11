@@ -308,3 +308,8 @@ Dev.134 Android CI passed; API26 device suite passed including 50 fixtures; API3
 ## 0.1.6-dev.136 — live package burst acceptance
 
 Dev.135 both CI success; exact final visible shortcut remained bound after memory pressure on both APIs. Installed scale test now disables/restores eight fixed test-only packages while the same broad APPS query stays open. Guards, initial/default PM state, shell acknowledgement, exact reduced/restored sets, all target callbacks, idle catalog, actual scan accounting, two run-scoped records, and finally restoration required. Host cleanup remains unchanged. This measures real state callbacks, not APK install/reinstall or energy. No arbitrary performance threshold; report actual results. New CI pending.
+
+
+## 0.1.6-dev.137 — package command repair
+
+PR dev.136 build success, Device QA both failed in cleanup acknowledgement; real baseline/installed enumeration passed, no successful real burst. UiAutomation command chain replaced by one pm command per target, exact output and state checks preserved. Restoration attempts every changed fixture, retains primary failure, no namespace expansion. Always collect UI logcat even on failed command or assertion; fake SDK regression asserts failure and cleanup. Trace tests validate unique targets, snapshots, cross-thread actual scan counting. No relaxed catalog/settled assertions; new CI pending.

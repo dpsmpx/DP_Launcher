@@ -1,5 +1,10 @@
 # DP Launcher changelog
 
+## 0.1.6-dev.137 (versionCode 137)
+
+- Fix disposable package-burst commands: individual PM acknowledgements and verified states, preserve primary failures during restoration, collect partial diagnostics.
+- dev.136 PR Android CI passed; both Device QA jobs failed in the shell transition/cleanup acknowledgement. No real burst evidence. New CI pending.
+
 ## 0.1.6-dev.136 (versionCode 136)
 
 - Measure real package-state bursts while installed-app search stays open: delivered callbacks, merged scheduling, actual scan calls, published/discarded results and exact recovery.

@@ -33,6 +33,11 @@ shell)
         [[ "$(wc -l < "$STATE" | tr -d ' ')" == "$count" ]]
         [[ -n "$run_id" ]]
         if [[ "$phase" == ui ]]; then
+            if [[ "${FAIL_UI:-}" == true ]]; then
+                echo "run_id=$run_id phase=event_command kind=disable-user package=com.dpsmpx.dplauncher.qascale.p0001 output=partial" >> "$LOG"
+                echo 'FAILURES!!!'
+                exit 1
+            fi
             echo "run_id=$run_id phase=ui fixture_packages=$count broad_request_us=12 broad_ready_wait_ms=34 warm_request_us=5 scroll_request_us=6 narrow_request_us=7 attached=8 last_bound=true process_pss_kib=1000" >> "$LOG"
             for kind in broad narrow; do
                 for i in 1 2 3 4 5; do
@@ -123,6 +128,13 @@ test ! -s "$STATE"
 : > "$LOG"
 if FALSE_SUCCESS_PACKAGE=com.dpsmpx.dplauncher.qascale.p0003 run 50; then exit 1; fi
 test ! -s "$STATE"
+# A failing UI test still keeps per-run command diagnostics and cleans APKs.
+if FAIL_UI=true run 50; then exit 1; fi
+test ! -s "$STATE"
+failed_out=app/build/reports/emulator-benchmark/installed-catalog-50
+grep -q 'phase=event_command.*output=partial' "$failed_out/ui-logcat.txt"
+grep -q 'FAILURES!!!' "$failed_out/ui-instrumentation.txt"
+test ! -e "$failed_out/summary.txt"
 # Keep stale records to verify per-run isolation.
 : > "$TRACE"
 run 50

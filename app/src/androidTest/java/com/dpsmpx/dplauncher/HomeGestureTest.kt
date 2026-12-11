@@ -583,14 +583,29 @@ class HomeGestureTest{
                     if(packages.isEmpty())return
                     assertTrue(targets.containsAll(packages))
                     val action=if(restore)"default-state" else "disable-user"
-                    val command=packages.sorted().joinToString(" && "){"pm $action --user 0 $it"}+
-                        " && echo DP_BURST_OK"
-                    val output=android.os.ParcelFileDescriptor.AutoCloseInputStream(
-                        inst.uiAutomation.executeShellCommand(command)).bufferedReader().use{it.readText()}
-                    assertTrue("Package manager must acknowledge all transitions: $output",
-                        output.lineSequence().any{it.trim()=="DP_BURST_OK"})
-                    for(pkg in packages)assertEquals(if(restore)defaultState else disabledState,
-                        pm.getApplicationEnabledSetting(pkg))
+                    val expectedState=if(restore)defaultState else disabledState
+                    val expectedName=if(restore)"default" else "disabled-user"
+                    // UiAutomation executes an argv command, not shell syntax.
+                    // One command per fixed package; keep transitions close
+                    // together and verify each actual PM acknowledgement.
+                    var failure:Throwable?=null
+                    for(pkg in packages.sorted()){
+                        try{
+                            val output=android.os.ParcelFileDescriptor.AutoCloseInputStream(
+                                inst.uiAutomation.executeShellCommand("pm $action --user 0 $pkg")).bufferedReader().use{it.readText()}
+                            android.util.Log.i("DPLauncherCatalogScale",
+                                "run_id=$runId phase=event_command kind=$action package=$pkg output=${output.trim().replace('\n',' ')}")
+                            assertTrue("Package manager must acknowledge $pkg: $output",
+                                output.lineSequence().any{it.trim()=="Package $pkg new state: $expectedName"})
+                            assertEquals("Package state $pkg",expectedState,pm.getApplicationEnabledSetting(pkg))
+                        }catch(error:Throwable){
+                            val prior=failure
+                            if(prior==null)failure=error else prior.addSuppressed(error)
+                            if(!restore)break
+                        }
+                    }
+                    failure?.let{throw it}
+                    for(pkg in packages)assertEquals(expectedState,pm.getApplicationEnabledSetting(pkg))
                 }
                 fun idsAre(wanted:Set<String>):Boolean{
                     val adapter=list.adapter?:return false
@@ -625,14 +640,23 @@ class HomeGestureTest{
                 }
                 inst.runOnMainSync{field.setText("DP Scale")}
                 await("Initial full fixture search and catalog settled"){exactRows()&&home.catalogSettledForTest()}
+                var primaryFailure:Throwable?=null
                 try{
                     transition(false,expected-targets.map{com.dpsmpx.dplauncher.core.ProfileIdentity.PERSONAL+it}.toSet())
                     transition(true,expected)
+                }catch(error:Throwable){
+                    primaryFailure=error
+                    throw error
                 }finally{
-                    // If the shell failed mid-burst, restore only fixed verified
-                    // fixtures that no longer have their initial default state.
-                    val remaining=targets.filter{pm.getApplicationEnabledSetting(it)!=defaultState}.toSet()
-                    shellState(remaining,true)
+                    // Restore every changed fixture, preserving the original
+                    // test failure if cleanup itself also fails.
+                    try{
+                        val remaining=targets.filter{pm.getApplicationEnabledSetting(it)!=defaultState}.toSet()
+                        shellState(remaining,true)
+                    }catch(cleanupError:Throwable){
+                        val originalError=primaryFailure
+                        if(originalError!=null)originalError.addSuppressed(cleanupError)else throw cleanupError
+                    }
                 }
             }
         }finally{
