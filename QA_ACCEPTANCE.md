@@ -250,3 +250,7 @@ dev.123 Android CI SUCCESS, Device QA API35 SUCCESS (реально наблюд
 | Физическая приёмка OEM, реальные каталоги, батарея, SAF/Doze и installer UI | Не завершена; отдельная приёмка, не PASS |
 
 Никаких исключений или ослабления автоматических gate. Результаты dev.124 не являются результатами 125. Выпуск 0.x разрешён владельцем; полная приёмка 1.0 остаётся открытой.
+
+### 0.1.5 (125) — повторный release gate после сбоя ADB
+
+Коммит `afba205`: [Android CI](https://github.com/dpsmpx/DP_Launcher/actions/runs/48824869579) SUCCESS; [Device QA](https://github.com/dpsmpx/DP_Launcher/actions/runs/48824869318) API35 SUCCESS, API26 FAILURE. После реальной перезагрузки в backup-reboot probe ADB вернул `device`, но 25 последовательных опросов не получили `sys.boot_completed` (stage transport-and-boot, таймаут 180 секунд). Прежняя реализация скрывала код ошибки shell и восстанавливала только offline transport. Исправлена обработка двух последовательных неуспешных shell probes: сохраняем exit code и вывод, переподключаем только данный emulator serial, требуем успешный getprop со значением 1. Таймаут и все проверки реальной перезагрузки/JobScheduler сохранены. Локальный stub regression прошёл, включая ложный вывод 1 при ненулевом exit, нормальный boot-in-progress, offline recovery и timeout. Точная причина сбоя внутри ADB/эмулятора не доказана; новый CI и production signing/upgrade ещё не подтверждены. APK versionCode остаётся 125; запуск stable publication повторяется после обоих зелёных CI.
