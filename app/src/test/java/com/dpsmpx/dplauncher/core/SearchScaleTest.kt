@@ -51,6 +51,23 @@ class SearchScaleTest{
         }
     }
 
+    @Test fun primitiveRanksAndLazyTransliterationPreserveCompatibilityAndMixedScripts(){
+        val labels=listOf("ASCII","foo bar","соль","Ь","ъ","ＡＢＣ","K","𝐀","𝑨","ﬃ","Ⅳ","𝔄","Ёж",
+            "Café","e\u0301","aБc","🚀 rocket","контакт","a/b","")
+        val entries=labels.mapIndexed{i,label->Entry("app:org.fixture.$i",Kind.APP,label,Workspace.ROOT,i,i)}
+        val aliases=entries.mapIndexed{i,e->e.id to listOf(labels[(i+1)%labels.size],labels[(i+4)%labels.size],labels[(i+1)%labels.size])}.toMap()
+        val queries=(labels+listOf("a","abc","ABC","ffi","iv","sol","сщд","foo","bar","ёж","org.fixture","absent","ь","ъ","🚀","Ａ"))
+            .flatMap{listOf(it,it.uppercase(java.util.Locale.ROOT)," $it ")}.distinct()
+        for(q in queries){
+            assertEquals(ReferenceSearchMatcher.latin(q),SearchMatcher.latin(q))
+            assertEquals(ReferenceSearchMatcher.keyboard(q,"abc","абв"),SearchMatcher.keyboard(q,"abc","абв"))
+        }
+        for(extended in listOf(false,true)){
+            val ref=ReferenceSearchMatcher.prepare(entries,aliases,extended)
+            val index=SearchMatcher.prepare(entries,aliases,extended)
+            for(q in queries+queries.reversed())assertEquals("q=$q extended=$extended",ref.search(q),index.search(q))
+        }
+    }
     @Test fun deferredTermsKeepResultsIndependentOfQueryOrder(){
         val entries=(0 until 500).map{i->
             Entry("app:org.example.$i",Kind.APP,

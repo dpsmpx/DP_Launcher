@@ -230,3 +230,8 @@ Automated emulator tests are not physical HyperOS acceptance. See [physical QA](
 
 - Fix emulator-runner shell orchestration, verify optional and mandatory QA paths, and record Window FrameMetrics for active video/Matrix and 2,000-entry catalog workloads.
 - dev.114 failure was a multiline shell command split by emulator-runner after both successful instrumentation builds. No mandatory check removed. Not published.
+
+## 0.1.5-dev.116 — unreleased development
+
+- Reduce local search ranking and transliteration allocations, reuse exclusion snapshots, and assemble result rows without intermediate lists while retaining complete ranking.
+- Preserve full results, ranking, Unicode compatibility and privacy. Not published.

@@ -28,5 +28,6 @@ internal object EmptySearchRanking{
 internal class SearchExclusions(keys:Set<String>){
     private val keys=HashSet(keys)
     private val namespaces=this.keys.mapTo(HashSet()){it.substringBefore(':')+":"}
-    fun contains(namespace:String,key:()->String)=namespace in namespaces&&key() in keys
+    fun hasNamespace(namespace:String)=namespace in namespaces
+    fun contains(namespace:String,key:()->String)=hasNamespace(namespace)&&key() in keys
 }

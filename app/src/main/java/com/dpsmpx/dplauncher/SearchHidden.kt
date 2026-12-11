@@ -11,7 +11,16 @@ import com.dpsmpx.dplauncher.core.SearchSources
 internal class SearchHidden(context:Context){
     private val prefs=context.getSharedPreferences("search_hidden_results",Context.MODE_PRIVATE)
     private val snapshot=com.dpsmpx.dplauncher.core.RawPreferenceSnapshot<Map<String,String>>()
-    fun clearCache()=snapshot.clear()
+    private var exclusionOwner:Map<String,String>?=null
+    private var exclusionSnapshot:com.dpsmpx.dplauncher.core.SearchExclusions?=null
+    fun exclusions():com.dpsmpx.dplauncher.core.SearchExclusions{
+        val current=entries()
+        if(current===exclusionOwner)exclusionSnapshot?.let{return it}
+        return com.dpsmpx.dplauncher.core.SearchExclusions(current.keys).also{
+            exclusionOwner=current;exclusionSnapshot=it
+        }
+    }
+    fun clearCache(){snapshot.clear();exclusionOwner=null;exclusionSnapshot=null}
     fun entries():Map<String,String> =
         snapshot.get(prefs.getString("items","{}").orEmpty()){raw->
             val data=runCatching{JSONObject(raw)}.getOrDefault(JSONObject())

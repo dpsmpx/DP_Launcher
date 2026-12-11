@@ -203,3 +203,6 @@ Dev.113 both device APIs and Android CI success. Buffer measurements: docs/bench
 
 ## dev.115 — QA orchestration regression and frame evidence
 Dev.114 Android CI success; both device instrumentation tasks BUILD SUCCESSFUL, then workflow shell syntax failure (`expecting fi`), remaining checks not executed. dev.115 invokes one complete external shell script; mandatory upgrade, restore, backup and doze steps preserved. Stub regression and FrameMetrics diagnostics pending CI. No fabricated zero-frame result or physical SLA. New CI pending.
+
+## dev.116 — search parity and frame baseline
+Dev.115 full CI and Device QA SUCCESS. Actual separate window metrics available for API26/35; API35 gfxinfo flagged five rows, no unflagged data. New search Unicode/overlap/reference tests and immutable exclusion snapshot tests. See docs/benchmarks/DEV115_EMULATOR.md. New CI pending; physical acceptance remains open.

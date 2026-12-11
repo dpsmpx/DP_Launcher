@@ -1660,12 +1660,20 @@ class HomeActivity : Activity() {
             val offset=results.getChildAt(0)?.top ?: 0
             // No actionable web row is inserted above an unfinished contact query.
             val sourceOrder=order()
-            val next=sourceOrder.sources.flatMap{source->when(source){
-                SearchTarget.LOCAL->localRows
-                SearchTarget.CONTACT->contactRows
-                SearchTarget.WEB->if(contactsLoading&&sourceOrder.contactsBeforeWeb())emptyList() else webRows
-                else->emptyList()
-            }}
+            val groups=sourceOrder.sources.mapNotNull{source->
+                val group=when(source){
+                    SearchTarget.LOCAL->localRows
+                    SearchTarget.CONTACT->contactRows
+                    SearchTarget.WEB->if(contactsLoading&&sourceOrder.contactsBeforeWeb())emptyList() else webRows
+                    else->emptyList()
+                }
+                group.takeIf{it.isNotEmpty()}
+            }
+            val next=when(groups.size){
+                0->emptyList()
+                1->groups[0]
+                else->buildList(groups.sumOf{it.size}){for(group in groups)addAll(group)}
+            }
             // Do not trigger AbsListView's data-change layout for an identical
             // projection. Explicit queries still rebind their query-dependent labels.
             if(!reset&&rows==next)return
@@ -1718,8 +1726,7 @@ class HomeActivity : Activity() {
         fun update(q:String,reset:Boolean=true){
             val started=SystemClock.elapsedRealtime()
             clearQuery.isEnabled=q.isNotEmpty()
-            val excluded=hiddenSearch.entries().keys
-            val exclusions=SearchExclusions(excluded)
+            val exclusions=hiddenSearch.exclusions()
             cancelContactSearch()
             localRows=emptyList();contactRows=emptyList();webRows=emptyList();contactsLoading=false;contactsUnavailable=false;pendingEnter=false
             if(q.isBlank()){
@@ -1735,7 +1742,13 @@ class HomeActivity : Activity() {
                     contactRows=listOf(SearchRow.ContactPermission)
                 }
             }else{
-                if(mode!=SearchMode.CONTACTS)localRows=matches(q,mode).filterNot{exclusions.contains("app:"){SearchHidden.app(it.id)}}.map{SearchRow.App(it)}
+                if(mode!=SearchMode.CONTACTS){
+                    val matched=matches(q,mode)
+                    localRows=if(!exclusions.hasNamespace("app:"))matched.map{SearchRow.App(it)}
+                        else buildList{
+                            for(entry in matched)if(!exclusions.contains("app:"){SearchHidden.app(entry.id)})add(SearchRow.App(entry))
+                        }
+                }
                 if(mode.web(webSearchEnabled())){
                     webRows=listOfNotNull(SearchSources.direct(q)?.let{SearchRow.Web(it,true)},SearchSources.web(q,webEngine())?.let{SearchRow.Web(it,false)}).filterNot{exclusions.contains("web:"){SearchHidden.web(it.url)}}
                 }

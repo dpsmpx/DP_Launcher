@@ -618,5 +618,15 @@
     "ru": [
       "Исправлен запуск сценариев Device QA, проверены обязательные и опциональные этапы, добавлены замеры Window FrameMetrics для видео/Matrix и каталога из 2000 записей."
     ]
+  },
+  {
+    "code": 116,
+    "version": "0.1.5-dev.116",
+    "en": [
+      "Reduce local search ranking and transliteration allocations, reuse exclusion snapshots, and assemble result rows without intermediate lists while retaining complete ranking."
+    ],
+    "ru": [
+      "Сокращены аллокации ранжирования и транслитерации, переиспользуются снимки исключений, выдача формируется без лишних промежуточных списков с сохранением полного ранжирования."
+    ]
   }
 ]
