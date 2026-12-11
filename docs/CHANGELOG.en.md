@@ -245,3 +245,7 @@ Automated emulator tests are not physical HyperOS acceptance. See [physical QA](
 
 - Project search rows on demand, join source lists without copying all entries, and avoid redundant icon and text view updates.
 - Preserve full results, ordering, exclusions and actual drawable rebinding. Not published.
+
+## 0.1.5-dev.119 — unreleased development
+
+- Retain the observed search-list end on equal-result refreshes and add anchor diagnostics and device regression coverage.

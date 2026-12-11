@@ -645,11 +645,14 @@ class HomeGestureTest{
                 phase("catalog_cache_refresh"){
                 var refreshUs=0L
                 inst.runOnMainSync{
+                    val list=activity.findViewById<SearchResultList>(R.id.search_results)
+                    android.util.Log.i("DPLauncherScale","before_refresh first=${list.firstVisiblePosition} last=${list.lastVisiblePosition} count=${list.count} height=${list.height} ${list.anchorState()}")
                     val start=SystemClock.elapsedRealtimeNanos()
                     @Suppress("DEPRECATION")
                     activity.onTrimMemory(android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW)
                     activity.refreshSearchResults()
                     refreshUs=(SystemClock.elapsedRealtimeNanos()-start)/1000
+                    android.util.Log.i("DPLauncherScale","immediate_refresh first=${list.firstVisiblePosition} last=${list.lastVisiblePosition} count=${list.count} height=${list.height} ${list.anchorState()}")
                 }
                 android.util.Log.i("DPLauncherScale","cache_refresh_us=$refreshUs")
                 try{
@@ -657,7 +660,7 @@ class HomeGestureTest{
                         val list=activity.findViewById<ListView>(R.id.search_results)
                         val index=1999-list.firstVisiblePosition
                         val last=if(index in 0 until list.childCount)list.getChildAt(index)else null
-                        listState="first=${list.firstVisiblePosition} last=${list.lastVisiblePosition} count=${list.count} height=${list.height} requested=${list.isLayoutRequested}"
+                        listState="first=${list.firstVisiblePosition} last=${list.lastVisiblePosition} count=${list.count} height=${list.height} requested=${list.isLayoutRequested} bound=${last!=null&&findText(last,name(1999))!=null} ${(list as SearchResultList).anchorState()}"
                         list.lastVisiblePosition==1999&&list.childCount in 1 until 2000&&
                             last!=null&&findText(last,name(1999))!=null
                     }

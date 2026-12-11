@@ -1667,7 +1667,13 @@ class HomeActivity : Activity() {
             val next=SearchRows.join(groups)
             // Do not trigger AbsListView's data-change layout for an identical
             // projection. Explicit queries still rebind their query-dependent labels.
-            if(!reset&&rows==next)return
+            if(!reset&&rows==next){
+                // Equal logical rows may still be affected by pending IME
+                // traversal. Retain the observed end without a data-change
+                // notification or unnecessary layout.
+                if(endAnchor!=null)results.retainObservedEnd()
+                return
+            }
             if(reset)results.resetForQuery()
             else if(endAnchor==null||next.lastOrNull()!=endAnchor)results.releaseEnd()
             rows=next

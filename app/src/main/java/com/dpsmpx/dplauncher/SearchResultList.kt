@@ -24,6 +24,14 @@ internal class SearchResultList(context:Context):ListView(context){
         if(count>0)setSelectionFromTop(count-1,0)
     }
     fun releaseEnd(){endPinned=false}
+    /** A no-op data refresh still has to retain the observed end across
+     * pending IME/layout work. Do not schedule layout if already there. */
+    fun retainObservedEnd(){
+        if(resetPending||interacting)return
+        endPinned=true
+        if(count>0&&!reachedEnd())setSelectionFromTop(count-1,0)
+    }
+    internal fun anchorState()="reset=$resetPending pinned=$endPinned interacting=$interacting reached=${reachedEnd()}"
     override fun onTouchEvent(event:MotionEvent):Boolean{
         when(event.actionMasked){
             MotionEvent.ACTION_DOWN->{interacting=true;endPinned=false}
@@ -36,7 +44,7 @@ internal class SearchResultList(context:Context):ListView(context){
         return super.onGenericMotionEvent(event)
     }
     override fun onKeyDown(keyCode:Int,event:KeyEvent):Boolean{
-        if(keyCode in listOf(KeyEvent.KEYCODE_DPAD_UP,KeyEvent.KEYCODE_PAGE_UP,KeyEvent.KEYCODE_MOVE_HOME))endPinned=false
+        if(keyCode==KeyEvent.KEYCODE_DPAD_UP||keyCode==KeyEvent.KEYCODE_PAGE_UP||keyCode==KeyEvent.KEYCODE_MOVE_HOME)endPinned=false
         return super.onKeyDown(keyCode,event)
     }
     override fun onLayout(changed:Boolean,l:Int,t:Int,r:Int,b:Int){

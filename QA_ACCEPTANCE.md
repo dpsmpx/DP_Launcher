@@ -212,3 +212,6 @@ Dev.116 both CI success. See docs/benchmarks/DEV116_EMULATOR.md. Seven frame pha
 
 ## dev.118 — search result projection
 Dev.117 full CI success. Six of seven frame phases observed on each API; no cache-refresh callback is not zero latency. Prior evidence docs/benchmarks/DEV117_EMULATOR.md. New projection contract tests: complete virtual list, bounds, structural equality/hash, anchors and source order across group splits. Drawable permission and invalidation preserved. New CI pending.
+
+## dev.119 — anchor regression
+Dev.118 API35 failed exact end-row retention after cache refresh; API26 and JVM CI passed. Preserve original assertion and add no-op refresh anchor retention and diagnostics. Pending CI; no claim of confirmed fix or physical performance.
