@@ -323,3 +323,8 @@ Dev.137 PR #9 passed both APIs, merged. Real records 6/7 scans API26 and 1/2 API
 ## 0.1.6-dev.139 — obsolete worker cancellation
 
 Dev.138 both CI passed with same-run immediate/batched comparison; fewer scans on both APIs, but API35 longer total elapsed. Atomic epoch captured by worker and invalidated on real catalog dirty events. Safe checkpoints skip obsolete metadata and usage, typed cancellation follows existing stale-result path, retains icon invalidations and scheduling. Main-thread guard still authoritative; actual platform failures remain failures. No interruption of extraction or in-flight platform query. Host requires metadata_started/completed and early_aborted in each of four records; asserts bounds and published/discarded accounting. New unit tests and CI pending. No measured CPU or battery result yet.
+
+
+## 0.1.6-dev.140 — pre-scan cancellation and worker timing
+
+Dev.139 both CI success; four actual early aborts before metadata on API35 immediate reference. New epoch checks before/within icon preparation and before platform query; prepared Result follows existing UI completion path even if stale or fails. Actual attempts, scan calls, pre-scan skips, CPU sample count and worker CPU/wall duration measured only with attached trace. Successful fixture requires exact attempts/outcome/scan accounting; unavailable CPU clock is not counted as a valid zero sample. All four run-scoped records mandatory. No claimed CPU reduction or physical power evidence. New CI pending.

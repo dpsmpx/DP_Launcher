@@ -634,18 +634,34 @@ class HomeActivity : Activity() {
         val epoch=catalogEpoch.capture()
         worker.execute {
             val workerStart=SystemClock.elapsedRealtime()
-            val nextPack=if(reloadPack)IconPack.load(this,packId) else previousPack
-            val overrides=runCatching{IconOverrideCodec.decode(rawOverrides)}.getOrDefault(emptyMap())
-            val packs=if(reloadPack||overrides!=previousOverrides){
-                overrides.values.mapNotNull{it.pack}.distinct().mapNotNull{pkg->
-                    val loadedPack=if(pkg==packId)nextPack else IconPack.load(this,pkg)
-                    loadedPack?.let{pkg to it}
-                }.toMap()
-            }else previousIndividualPacks
+            val cpuStart=if(trace!=null)android.os.Debug.threadCpuTimeNanos()else 0L
+            val wallStart=if(trace!=null)SystemClock.elapsedRealtimeNanos()else 0L
+            trace?.attempt()
+            // The serial worker can have queued document/icon tasks ahead of
+            // this refresh. Do not start expensive preparation for an obsolete
+            // epoch. Keep cancellation in the same Result/UI completion path.
+            val prepared=runCatching{
+                catalogEpoch.requireCurrent(epoch)
+                val nextPack=if(reloadPack)IconPack.load(this,packId) else previousPack
+                catalogEpoch.requireCurrent(epoch)
+                val overrides=runCatching{IconOverrideCodec.decode(rawOverrides)}.getOrDefault(emptyMap())
+                val packs=if(reloadPack||overrides!=previousOverrides){
+                    overrides.values.mapNotNull{it.pack}.distinct().mapNotNull{pkg->
+                        catalogEpoch.requireCurrent(epoch)
+                        val loadedPack=if(pkg==packId)nextPack else IconPack.load(this,pkg)
+                        loadedPack?.let{pkg to it}
+                    }.toMap()
+                }else previousIndividualPacks
+                catalogEpoch.requireCurrent(epoch)
+                Triple(nextPack,overrides,packs)
+            }
             val packEnd=SystemClock.elapsedRealtime()
             var scanEnd=packEnd
+            var scanInvoked=false
             val allowUsage=prefs.getBoolean("systemUsage",false)
-            val loaded=runCatching {
+            val loaded=prepared.mapCatching {
+                catalogEpoch.requireCurrent(epoch)
+                scanInvoked=true
                 trace?.scan()
                 val scan=profileCatalog.scan(includeProfiles)
                 scanEnd=SystemClock.elapsedRealtime()
@@ -683,11 +699,19 @@ class HomeActivity : Activity() {
             val metadataEnd=SystemClock.elapsedRealtime()
             val usage=if(allowUsage&&loaded.isSuccess&&catalogEpoch.isCurrent(epoch))runCatching{systemUsage.read(loaded.getOrNull()?.first?.apps?.keys?.filter{!ProfileIdentity.secondary(it)}?.toSet() ?: emptySet())}.getOrDefault(emptyMap())else emptyMap()
             val workerEnd=SystemClock.elapsedRealtime()
+            if(trace!=null){
+                val cpuEnd=android.os.Debug.threadCpuTimeNanos()
+                val cpuNs=if(cpuStart>=0&&cpuEnd>=cpuStart)cpuEnd-cpuStart else null
+                trace.workerCompleted(cpuNs,SystemClock.elapsedRealtimeNanos()-wallStart)
+            }
             runOnUiThread {
                 refreshing=false
                 if(isDestroyed||loadFailed||!callbackRegistered)return@runOnUiThread
                 val superseded=loaded.exceptionOrNull() is CatalogScanEpoch.Superseded
-                if(superseded)trace?.earlyAborted()
+                if(superseded){
+                    trace?.earlyAborted()
+                    if(!scanInvoked)trace?.preScanSkipped()
+                }
                 if(tracking||drag!=null||quickFolder!=null||inlineEditLayer!=null){
                     trace?.discarded()
                     catalogDirty=catalogDirty||forced;iconChanges=iconChanges.merge(changes)
@@ -706,6 +730,7 @@ class HomeActivity : Activity() {
                     return@runOnUiThread
                 }
                 loaded.onSuccess { (scanned,metadata,lookup) ->
+                    val (nextPack,overrides,packs)=prepared.getOrThrow()
                     lastCategoryLookup=lookup.first
                     categoryLookupSamples.add(lookup.second)
                     if(!ready){

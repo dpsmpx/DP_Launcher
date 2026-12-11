@@ -132,3 +132,8 @@ Dev.137 evidence indicates slower package events on API26 often exceed the 120 m
 ## 0.1.6-dev.139 — catalog epoch
 
 Actual dev.138 paired evidence: API26 16 vs 10 scans, API35 13 vs 3; retain 240 ms quiet. New CatalogScanEpoch provides atomic invalidation and typed Superseded exception. After real query, before/after category lookup and within metadata projection, check epoch; skip usage if stale. Existing worker still counts actual scan, never force-interrupt platform query/category extraction. UI handles expected cancellation separately from failure, merges captured icon changes, respects gestures and batch deadline, rechecks epoch/settings/dirty before publication. Trace metadata starts/completions/early aborts, four epoch unit tests plus trace regression. No new performance claim until CI. Main dev.138 green; new CI pending.
+
+
+## 0.1.6-dev.140 — serial worker cancellation
+
+Dev.139 evidence confirms metadata cancellation on API35 immediate reference. Before doing icon preparation or platform enumeration, check captured epoch; check between pack loads and at query boundary. Preparation is a Result, so expected stale cancellation and genuine errors use existing completion paths; no interruption of Android calls. The trace counts worker attempts separately from actual scan starts and pre-scan skips. Debug.threadCpuTimeNanos and elapsedRealtimeNanos are called only with the opt-in trace, accumulate worker-only CPU/wall time, and report valid CPU sample count (not main thread, system service, total app, or energy). Exact UI and state checks unchanged. Two additional trace unit tests. New CI pending.

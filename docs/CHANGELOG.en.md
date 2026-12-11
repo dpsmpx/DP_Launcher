@@ -1,5 +1,10 @@
 # DP Launcher changelog
 
+## 0.1.6-dev.140 (versionCode 140)
+
+- Skip obsolete catalog tasks before icon preparation or platform scan; measure worker CPU and wall time, distinguishing queued cancellations from actual scans.
+- dev.139 both CI passed; four real early aborts before metadata on API35 immediate reference. New CI pending.
+
 ## 0.1.6-dev.139 (versionCode 139)
 
 - Stop superseded catalog metadata work at safe checkpoints; preserve all invalidations, authoritative publication and bounded scheduling. Measure skipped metadata phases.

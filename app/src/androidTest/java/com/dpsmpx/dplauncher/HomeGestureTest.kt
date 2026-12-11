@@ -631,7 +631,11 @@ class HomeGestureTest{
                         assertEquals(targets,measured.observed)
                         assertTrue(measured.callbacks>0&&measured.scans>0&&measured.published>0)
                         assertTrue(measured.eligible<=measured.callbacks&&measured.merged<=measured.eligible)
-                        assertEquals(measured.scans,measured.published+measured.discarded)
+                        assertEquals(measured.attempts,measured.published+measured.discarded)
+                        assertEquals(measured.attempts,measured.scans+measured.preScanSkipped)
+                        assertTrue(measured.preScanSkipped<=measured.earlyAborted)
+                        assertTrue(measured.cpuSamples<=measured.attempts)
+                        assertTrue(measured.workerCpuNs>=0&&measured.workerWallNs>=0)
                         assertTrue(measured.metadataStarted<=measured.scans)
                         assertTrue(measured.metadataCompleted<=measured.metadataStarted)
                         assertTrue(measured.published<=measured.metadataCompleted)
@@ -643,7 +647,9 @@ class HomeGestureTest{
                                 "merged=${measured.merged} scans=${measured.scans} published=${measured.published} "+
                                 "discarded=${measured.discarded} metadata_started=${measured.metadataStarted} "+
                                 "metadata_completed=${measured.metadataCompleted} early_aborted=${measured.earlyAborted} "+
-                                "elapsed_ms=${SystemClock.elapsedRealtime()-started}")
+                                "attempts=${measured.attempts} pre_scan_skipped=${measured.preScanSkipped} "+
+                                "cpu_samples=${measured.cpuSamples} worker_cpu_us=${measured.workerCpuNs/1000} "+
+                                "worker_wall_us=${measured.workerWallNs/1000} elapsed_ms=${SystemClock.elapsedRealtime()-started}")
                     }finally{inst.runOnMainSync{home.catalogRefreshTraceForTest=null;home.immediateCatalogReferenceForTest=false}}
                 }
                 inst.runOnMainSync{field.setText("DP Scale")}
