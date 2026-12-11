@@ -752,11 +752,11 @@ class HomeGestureTest{
         val sizes=listOf(50,200,500,2000)
         val token=java.util.UUID.randomUUID().toString().take(8)
         val folderIds=sizes.associateWith{Workspace.newFolderId()}
-        val folderNames=sizes.associateWith{"DpScaleFolder\${it}_$token"}
+        val folderNames=sizes.associateWith{"DpScaleFolder"+it+"_"+token}
         for(size in sizes)assertTrue(fixture.createFolder(folderIds.getValue(size),folderNames.getValue(size),Workspace.ROOT))
         val children=sizes.flatMap{size->
             (0 until size).map{i->
-                val label="DpScaleItem\${size}_$token"+i.toString().padStart(4,'0')
+                val label="DpScaleItem"+size+"_"+token+i.toString().padStart(4,'0')
                 val url="https://scale.example.test/$token/$size/$i"
                 com.dpsmpx.dplauncher.core.Entry(
                     com.dpsmpx.dplauncher.core.WebLink.id(url),
@@ -828,7 +828,7 @@ class HomeGestureTest{
                             val last=if(index in 0 until grid.childCount)grid.getChildAt(index)else null
                             grid.lastVisiblePosition>=size-1&&
                                 grid.childCount in 1..minOf(grid.count,128)&&
-                                last?.contentDescription=="DpScaleItem\${size}_$token"+(size-1).toString().padStart(4,'0')
+                                last?.contentDescription=="DpScaleItem"+size+"_"+token+(size-1).toString().padStart(4,'0')
                         }
                         lastBound=true
                         inst.runOnMainSync{pss=android.os.Debug.getPss()}
