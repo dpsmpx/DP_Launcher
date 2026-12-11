@@ -43,6 +43,25 @@ class CatalogIconChangesTest{
         assertSame(full,exact.merge(full))
         assertEquals(setOf("app:a"),CatalogIconChanges.forIds(List(1000){"app:a"}).ids)
     }
+    @Test fun iconOnlyChangesSelectSearchRowsWithoutChangingLogicalIdentity(){
+        val personal=CatalogIconChanges.forIds(listOf("app:a"))
+        val secondary=CatalogIconChanges.forIds(listOf("profile:fixture:10:a"))
+        assertTrue(personal.affectsRow(Kind.APP,"app:a"))
+        assertFalse(personal.affectsRow(Kind.APP,"app:b"))
+        assertFalse(personal.affectsRow(Kind.APP,"profile:fixture:10:a"))
+        assertTrue(secondary.affectsRow(Kind.APP,"profile:fixture:10:a"))
+        assertFalse(secondary.affectsRow(Kind.APP,"app:a"))
+        assertTrue(personal.affectsRow(Kind.PINNED,"pin:fixture"))
+        assertFalse(secondary.affectsRow(Kind.PINNED,"pin:fixture"))
+        assertFalse(personal.affectsRow(Kind.WEB,"app:a"))
+        assertFalse(CatalogIconChanges.FULL.affectsRow(Kind.WEB,"web:fixture"))
+        assertFalse(CatalogIconChanges.FULL.affectsRow(Kind.FOLDER,"folder:fixture"))
+        assertTrue(CatalogIconChanges.FULL.affectsRow(Kind.APP,"app:b"))
+        assertTrue(CatalogIconChanges.FULL.affectsRow(Kind.PINNED,"pin:fixture"))
+        assertFalse(CatalogIconChanges.NONE.affectsRow(Kind.APP,"app:a"))
+        assertFalse(CatalogIconChanges.NONE.affectsRow(Kind.PINNED,"pin:fixture"))
+        assertTrue(personal.merge(secondary).affectsRow(Kind.APP,"profile:fixture:10:a"))
+    }
     @Test fun inputMutationCannotChangeCapturedEvents(){
         val source=mutableListOf("app:old")
         val snapshot=CatalogIconChanges.forIds(source)

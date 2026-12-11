@@ -728,5 +728,17 @@
       "Язык системы по умолчанию и история обновлений RU/EN; безопаснее привязка виджетов, восстановление каталога и резервирование.",
       "Снижены лишние аллокации и расширены регрессии эмулятора; физическая приёмка OEM, батареи и реальных больших каталогов остаётся открытой."
     ]
+  },
+  {
+    "code": 126,
+    "version": "0.1.6-dev.126",
+    "en": [
+      "Refresh affected search icons on real catalog changes even when result rows are logically equal; preserve unrelated rows and scroll anchors.",
+      "Add disposable fixture regression for identical labels with distinct icons and real package-component transitions."
+    ],
+    "ru": [
+      "Обновление затронутых иконок поиска при изменении каталога даже при равных результатах; сохранение незатронутых строк и позиции прокрутки.",
+      "Регрессия на отдельном тестовом APK: одинаковые названия, разные иконки и реальные смены компонентов."
+    ]
   }
 ]

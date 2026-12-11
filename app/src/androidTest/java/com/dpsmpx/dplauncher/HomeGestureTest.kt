@@ -295,6 +295,104 @@ class HomeGestureTest{
             else if(oldScale.toFloatOrNull()!=null)shell("settings --user current put system font_scale "+oldScale)
         }
     }
+    /** A real LauncherApps callback changes the primary drawable while the
+     * package ID and visible search label stay equal. No explicit rescan. */
+    @Test fun installedFixtureUpdatesVisibleSearchIconWithoutChangingRow(){
+        org.junit.Assume.assumeTrue(InstrumentationRegistry.getArguments().getString("dpCatalogFixture")=="true")
+        assertEquals("true",InstrumentationRegistry.getArguments().getString("dpDisposable"))
+        assertTrue(Build.HARDWARE in listOf("ranchu","goldfish")||Build.FINGERPRINT.startsWith("generic"))
+        assertEquals(android.os.UserHandle.getUserHandleForUid(0),android.os.Process.myUserHandle())
+        val inst=InstrumentationRegistry.getInstrumentation()
+        val ctx=inst.targetContext
+        val pkg="com.dpsmpx.dplauncher.qacatalog"
+        val pm=ctx.packageManager
+        val alpha=android.content.ComponentName(pkg,"$pkg.Alpha")
+        val initial=pm.getComponentEnabledSetting(alpha)
+        assertEquals(android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DEFAULT,initial)
+        val launcher=ctx.getSystemService(android.content.pm.LauncherApps::class.java)
+        val activities=launcher.getActivityList(pkg,android.os.Process.myUserHandle()).sortedBy{it.componentName.className}
+        assertEquals(2,activities.size)
+        assertEquals(activities[0].label.toString(),activities[1].label.toString())
+        assertTrue((activities[0].applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_TEST_ONLY)!=0)
+        fun pixels(drawable:android.graphics.drawable.Drawable):IntArray{
+            val bitmap=android.graphics.Bitmap.createBitmap(48,48,android.graphics.Bitmap.Config.ARGB_8888)
+            val bounds=android.graphics.Rect(drawable.bounds)
+            try{
+                drawable.setBounds(0,0,48,48)
+                drawable.draw(android.graphics.Canvas(bitmap))
+                return IntArray(48*48).also{bitmap.getPixels(it,0,48,0,0,48,48)}
+            }finally{drawable.bounds=bounds;bitmap.recycle()}
+        }
+        val alphaPixels=pixels(activities[0].getIcon(0))
+        val betaPixels=pixels(activities[1].getIcon(0))
+        assertFalse("Fixture aliases must have different drawable pixels",alphaPixels.contentEquals(betaPixels))
+        fun change(state:Int){
+            val output=android.os.ParcelFileDescriptor.AutoCloseInputStream(inst.uiAutomation.executeShellCommand(
+                "am broadcast --user 0 -a $pkg.SET_ALPHA_STATE -n $pkg/.CatalogControlReceiver -f 0x20 --ei state $state"))
+                .bufferedReader().use{it.readText().trim()}
+            assertEquals("Actual PM state: $output",state,pm.getComponentEnabledSetting(alpha))
+            assertTrue("Fixture acknowledgement: $output",output.contains("result=-1")&&output.contains("state=$state"))
+        }
+        val searchPrefs=ctx.getSharedPreferences("contact_search",android.content.Context.MODE_PRIVATE)
+        val ui=ctx.getSharedPreferences("ui",android.content.Context.MODE_PRIVATE)
+        val oldMode=searchPrefs.getString("mode",null)
+        val oldPack=ui.getString("iconPack",null)
+        val oldOverrides=ui.getString("iconOverrides",null)
+        val store=WorkspaceStore(ctx)
+        val original=store.load()
+        try{
+            check(searchPrefs.edit().putString("mode","APPS").commit())
+            check(ui.edit().putString("iconPack","").putString("iconOverrides","{}").commit())
+            exercise(false){home->
+                inst.runOnMainSync{home.findViewById<EditText>(R.id.search_query).setText(activities[0].label.toString())}
+                var originalRow:Any?=null
+                fun awaitIcon(expected:IntArray,phase:String){
+                    val deadline=SystemClock.uptimeMillis()+20000L
+                    var detail=""
+                    do{
+                        var ok=false
+                        inst.runOnMainSync{
+                            val list=home.findViewById<ListView>(R.id.search_results)
+                            val row=list?.getChildAt(0) as? ViewGroup
+                            val icon=row?.getChildAt(0) as? android.widget.ImageView
+                            val label=(row?.getChildAt(1) as? android.widget.TextView)?.text?.toString()
+                            val current=list?.adapter?.takeIf{it.count==1}?.getItem(0)
+                            detail="count=${list?.adapter?.count} label=$label visible=${icon?.isShown}"
+                            if(current!=null&&icon?.drawable!=null&&icon.isShown&&label==activities[0].label.toString()&&
+                                pixels(icon.drawable).contentEquals(expected)){
+                                if(originalRow==null)originalRow=current
+                                else assertEquals("Logical result must remain identical",originalRow,current)
+                                assertEquals("Query remains unchanged",activities[0].label.toString(),home.findViewById<EditText>(R.id.search_query).text.toString())
+                                ok=true
+                            }
+                        }
+                        if(ok)return
+                        SystemClock.sleep(80)
+                    }while(SystemClock.uptimeMillis()<deadline)
+                    fail("Search icon did not reach $phase after real catalog event: $detail")
+                }
+                awaitIcon(alphaPixels,"initial Alpha")
+                val start=SystemClock.elapsedRealtime()
+                change(android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED)
+                awaitIcon(betaPixels,"disabled Alpha / Beta")
+                val disableMs=SystemClock.elapsedRealtime()-start
+                val restore=SystemClock.elapsedRealtime()
+                change(initial)
+                awaitIcon(alphaPixels,"restored Alpha")
+                android.util.Log.i("DPLauncherRealCatalog","fixture_search_icon=passed disable_ms=$disableMs restore_ms=${SystemClock.elapsedRealtime()-restore}")
+            }
+        }finally{
+            try{if(pm.getComponentEnabledSetting(alpha)!=initial)change(initial)}
+            finally{
+                store.save(original)
+                check(searchPrefs.edit().apply{if(oldMode==null)remove("mode")else putString("mode",oldMode)}.commit())
+                check(ui.edit().apply{
+                    if(oldPack==null)remove("iconPack")else putString("iconPack",oldPack)
+                    if(oldOverrides==null)remove("iconOverrides")else putString("iconOverrides",oldOverrides)
+                }.commit())
+            }
+        }
+    }
     @Test fun searchFromEmptyCell(){exercise(false)}
     @Test fun settingsCategoriesFromRightSwipe(){exercise(true)}
     private fun exercise(settingsSwipe:Boolean,afterSearch:((HomeActivity)->Unit)?=null){
