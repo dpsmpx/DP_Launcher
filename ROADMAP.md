@@ -1,6 +1,6 @@
 # План развития DP Launcher
 
-**Состояние на 12 декабря 2026:** стабильный 0.1.5 (125) опубликован, владелец подтвердил успешную установку. Разработка 0.2.0 продолжается; dev.155 прошёл все автоматические проверки, dev.156 готовится к CI. Без нового выпуска.
+**Состояние на 12 декабря 2026:** стабильный 0.1.5 (125) опубликован, владелец подтвердил успешную установку. Разработка 0.2.0 продолжается; dev.156 прошёл Android CI и Device QA API26/35, dev.157 готовится к CI. Без нового выпуска.
 
 ## Что реализовано
 
@@ -439,3 +439,7 @@ PR #10 `203ac35`: Android CI 48962208550 SUCCESS, Device QA 48962208539 SUCCESS 
 ## 0.2.0-dev.156 — contact search reliability
 
 `8db899b`: Android CI 48966667891, Device QA 48966667856 (API26/35), SearXNG contract 48966667853 SUCCESS; actual `DP_SEARXNG_ANDROID_UI_PASS` and `DP_SEARXNG_ANDROID_PASS`, shared cache restored. All 12 branches integrated, no open PR. Next 0.2.0 block: distinguish null provider cursor, permission changes and bounded scan truncation from successful empty result; exact 20k scan plus one lookahead, no cursor.count, cancellation and closure on all paths; preserve ranked visible hits, manual retry for provider failure, explicit contacts/ empty and short hints, disable non-action status rows, block implicit web fallback for incomplete contact scan where contacts precede web, RU/EN and provider/MatrixCursor/UI projection regressions. Real operator/physical acceptance remains open. New CI pending. No release.
+
+## 0.2.0-dev.157 — explicit contact result expansion
+
+`f1a64fb`: Android CI 48971279338 and Device QA 48971279349 SUCCESS on both APIs, real SearXNG native UI and transport markers confirmed. No parallel changes. Contact result overflow independently tracks eligible distinct matches outside bounded top buffer (duplicates, invalid and hidden rows do not count); default 30, explicit 60/90/100, local rescan only, reset on new query or mode, no persistent limit or contact cache; separate scan/display limit warnings; stale expansion rejected; normalized-number copy via explicit menu with sensitive clipboard flag and no contact name in label, permission/foreground recheck before contact actions. JVM ranking/overflow/prefix/projection regressions, MatrixCursor and real disposable provider with 35 synthetic numbers and native UI expansion/reset. Copy action requires physical/manual verification; new CI pending. No release. Next: finish contact/command safety acceptance and system integration per 0.3.0.

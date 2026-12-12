@@ -378,3 +378,7 @@ API35 run 48961109947 дошёл до HTTPS bridge после зелёной о�
 ## 0.2.0-dev.156
 
 `8db899b` dev.155: Android CI 48966667891, Device QA 48966667856 both APIs, SearXNG contract 48966667853 SUCCESS; API35 log confirms both Android HTTPS and native UI markers, shared read-only Gradle cache enabled. New contact search tests cover exact cap/one-row lookahead, empty/partial/null provider, exclusion, cancellation/closure, projection and actual contacts/ Activity on a disposable emulator with existing provider fixture. No new tests executed locally in this iteration; CI pending. Physical and operator HTTPS acceptance remain open.
+
+## 0.2.0-dev.157
+
+`f1a64fb`: Android CI 48971279338 and Device QA 48971279349 API26/35 SUCCESS; shared Gradle cache enabled and both real SearXNG markers present. New tests: distinct overflow including invalid/excluded/duplicate rows, bounded stable prefixes 30/60/90/100, separate scan/display states, cursor closure, real provider with 35 synthetic phone numbers and UI expansion/reset. Clipboard uses an explicit long-press action and sensitive flag, not tested against a physical device; no actual call or external query is made by the new tests. New CI pending; no locally executed Android build.

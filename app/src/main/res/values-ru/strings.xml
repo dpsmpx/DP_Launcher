@@ -379,6 +379,10 @@
     <string name="search_contacts_limited">Достигнут предел сканирования контактов; выдача может быть неполной. При необходимости выберите веб-поиск вручную.</string>
     <string name="search_contacts_empty">Подходящих контактов нет.</string>
     <string name="search_contacts_short">Введите не менее двух символов для поиска контакта.</string>
+    <string name="search_contacts_more">Показать до %1$d результатов контактов</string>
+    <string name="search_contacts_display_limit">Показано до %1$d контактов. Уточните запрос для других совпадений.</string>
+    <string name="search_contact_copy_number">Копировать номер телефона</string>
+    <string name="search_contact_copied">Номер телефона скопирован</string>
     <string name="search_hint_apps">Название приложения</string>
     <string name="search_hint_contacts">Имя или номер</string>
     <string name="search_hint_web">Запрос или адрес</string>

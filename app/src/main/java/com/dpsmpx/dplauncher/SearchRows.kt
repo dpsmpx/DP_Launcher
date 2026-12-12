@@ -4,6 +4,7 @@ package com.dpsmpx.dplauncher
 import com.dpsmpx.dplauncher.core.Entry
 import com.dpsmpx.dplauncher.core.PhoneHit
 import com.dpsmpx.dplauncher.core.ContactScanResult
+import com.dpsmpx.dplauncher.core.ContactResultLimits
 import java.util.RandomAccess
 
 internal sealed interface SearchRow{
@@ -27,6 +28,8 @@ internal sealed interface SearchRow{
     object ContactLimited:SearchRow
     object ContactEmpty:SearchRow
     object ContactShort:SearchRow
+    data class ContactMore(val nextLimit:Int):SearchRow
+    object ContactDisplayLimit:SearchRow
 }
 
 /** Read-only projections of owned immutable search results, not a row cache.
@@ -85,12 +88,16 @@ internal object SearchRows{
     }
     /** Status rows never take the place of a dialable contact in Enter handling.
      * Empty/short hints are specific to contacts/ rather than cluttering full/. */
-    fun contacts(result:ContactScanResult?,explicit:Boolean):List<SearchRow> = when{
+    fun contacts(result:ContactScanResult?,explicit:Boolean,limit:Int=ContactResultLimits.INITIAL):List<SearchRow> = when{
         result==null->listOf(SearchRow.ContactUnavailable,SearchRow.ContactRetry)
         else->buildList{
             for(hit in result.hits)add(SearchRow.Contact(hit))
             if(result.truncated)add(SearchRow.ContactLimited)
             else if(explicit&&result.hits.isEmpty())add(SearchRow.ContactEmpty)
+            if(result.moreMatches){
+                val next=ContactResultLimits.next(limit)
+                if(next!=null)add(SearchRow.ContactMore(next))else add(SearchRow.ContactDisplayLimit)
+            }
         }
     }
     fun local(entries:List<Entry>):List<SearchRow> = if(entries.isEmpty())emptyList()else Local(entries)

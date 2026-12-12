@@ -34,6 +34,10 @@ class ContactSearchTest{
             assertEquals(minOf(count,2),result.hits.size)
             assertTrue(source.isClosed)
         }
+        val displayCapped=cursor(4)
+        val capped=ContactSearch.scan(displayCapped,"Demo",CancellationSignal(),4,resultLimit=2)
+        assertFalse(capped.truncated);assertTrue(capped.moreMatches);assertEquals(2,capped.hits.size)
+        assertTrue(displayCapped.isClosed)
         val excluded=cursor(3)
         val partial=ContactSearch.scan(excluded,"Demo",CancellationSignal(),2){true}
         assertTrue(partial.truncated);assertTrue(partial.hits.isEmpty());assertTrue(excluded.isClosed)
@@ -91,6 +95,16 @@ class ContactSearchTest{
             try{ContactSearch.find(context,marker,cancelled);fail("Cancelled query was executed")}
             catch(expected:OperationCanceledException){/* expected */}
             verifySearchUi(context,marker)
+            // Add only reserved fictional numbers to this same fixture.
+            val rawId=android.content.ContentUris.parseId(rawUri)
+            val additional=(20..52).map{suffix->
+                ContentProviderOperation.newInsert(Data.CONTENT_URI).withValue(Data.RAW_CONTACT_ID,rawId)
+                    .withValue(Data.MIMETYPE,Phone.CONTENT_ITEM_TYPE)
+                    .withValue(Phone.NUMBER,"+1 202 555 01"+suffix.toString().padStart(2,'0'))
+                    .withValue(Phone.TYPE,Phone.TYPE_MOBILE).build()
+            }
+            resolver.applyBatch(ContactsContract.AUTHORITY,ArrayList(additional))
+            verifyExpandedSearchUi(context,marker)
         }finally{
             resolver.delete(rawUri,null,null)
         }
@@ -141,6 +155,62 @@ class ContactSearchTest{
                     field.setText("")
                     assertEquals(listOf(SearchRow.ContactShort),items())
                 }
+            }
+        }finally{
+            check(prefs.edit().apply{
+                if(oldMode==null)remove("mode")else putString("mode",oldMode)
+                if(oldEnabled==null)remove("enabled")else putBoolean("enabled",oldEnabled)
+            }.commit())
+        }
+    }
+
+    private fun verifyExpandedSearchUi(context:android.content.Context,marker:String){
+        val inst=InstrumentationRegistry.getInstrumentation()
+        val initial=ContactSearch.find(context,marker,CancellationSignal())
+        val expanded=ContactSearch.find(context,marker,CancellationSignal(),60)
+        assertFalse(initial.truncated);assertTrue(initial.moreMatches);assertEquals(30,initial.hits.size)
+        assertFalse(expanded.truncated);assertFalse(expanded.moreMatches);assertEquals(35,expanded.hits.size)
+        assertEquals(initial.hits,expanded.hits.take(30))
+        val prefs=context.getSharedPreferences("contact_search",android.content.Context.MODE_PRIVATE)
+        val oldMode=prefs.getString("mode",null)
+        val oldEnabled=prefs.all["enabled"] as? Boolean
+        try{
+            check(prefs.edit().putString("mode","CONTACTS").putBoolean("enabled",true).commit())
+            HomeGestureTest().exercise(false){home->
+                val field=home.findViewById<android.widget.EditText>(R.id.search_query)
+                val list=home.findViewById<android.widget.ListView>(R.id.search_results)
+                fun items()=(0 until list.adapter.count).map{list.adapter.getItem(it)}
+                fun await(hits:Int,more:Boolean){
+                    var ready=false
+                    val deadline=android.os.SystemClock.uptimeMillis()+10000
+                    do{
+                        inst.runOnMainSync{
+                            val current=items()
+                            ready=current.filterIsInstance<SearchRow.Contact>().size==hits&&
+                                current.any{it is SearchRow.ContactMore}==more
+                        }
+                        if(!ready)android.os.SystemClock.sleep(80)
+                    }while(!ready&&android.os.SystemClock.uptimeMillis()<deadline)
+                    assertTrue("Expected contact result limit $hits, more=$more",ready)
+                }
+                inst.runOnMainSync{field.setText(marker)}
+                await(30,true)
+                inst.runOnMainSync{
+                    val current=items()
+                    val index=current.indexOf(SearchRow.ContactMore(60))
+                    assertTrue(index>=0&&list.adapter.isEnabled(index))
+                    assertEquals(context.getString(R.string.search_contacts_more,60),
+                        (list.adapter.getView(index,null,list) as android.widget.TextView).text.toString())
+                    assertTrue(list.performItemClick(android.view.View(home),index,list.adapter.getItemId(index)))
+                }
+                await(35,false)
+                inst.runOnMainSync{
+                    assertEquals(expanded.hits,items().filterIsInstance<SearchRow.Contact>().map{it.hit})
+                    assertTrue(items().none{it is SearchRow.Web||it===SearchRow.EmbeddedAction})
+                    field.setText("")
+                    field.setText(marker)
+                }
+                await(30,true)
             }
         }finally{
             check(prefs.edit().apply{

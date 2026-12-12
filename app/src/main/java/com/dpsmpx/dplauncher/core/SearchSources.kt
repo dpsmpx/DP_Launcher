@@ -52,13 +52,15 @@ internal object SearchSources{
     /** The result buffer never exceeds the display limit, including duplicate handling.
      * Ordering is deterministic even when a provider returns the same number in several formats.
      */
-    class TopContacts(query:String,private val limit:Int=30,private val excluded:(PhoneHit)->Boolean={false}){
+    class TopContacts(query:String,private val limit:Int=ContactResultLimits.INITIAL,private val excluded:(PhoneHit)->Boolean={false}){
         private data class Ranked(val rank:Int,val hit:PhoneHit,val number:String)
         private val prepared=prepare(query)
         private val order=compareBy<Ranked>({it.rank},{it.hit.name},{it.hit.number})
         private val top=java.util.TreeSet(order)
         private val byKey=HashMap<Pair<String,String>,Ranked>()
-        init{require(limit in 1..100)}
+        var moreMatches=false
+            private set
+        init{require(limit in 1..ContactResultLimits.MAX)}
         fun offer(hit:PhoneHit){
             val normalizedNumber=dialNumber(hit.number) ?: return
             val rank=prepared.rank(hit) ?: return
@@ -70,6 +72,9 @@ internal object SearchSources{
                 if(order.compare(candidate,old)>=0)return
                 top.remove(old)
             }else if(top.size==limit){
+                // A new eligible key beyond a full buffer proves that at
+                // least one distinct matching row could not be displayed.
+                moreMatches=true
                 val worst=top.last()
                 if(order.compare(candidate,worst)>=0)return
                 top.remove(worst)

@@ -24,6 +24,17 @@ class SearchRowsTest{
             assertEquals(listOf(SearchRow.ContactUnavailable,SearchRow.ContactRetry),SearchRows.contacts(null,explicit))
         }
     }
+    @Test fun contactExpansionAndScanTruncationAreIndependent(){
+        val hit=PhoneHit("Demo","1234")
+        val response=com.dpsmpx.dplauncher.core.ContactScanResult(listOf(hit),truncated=true,moreMatches=true)
+        assertEquals(listOf(SearchRow.Contact(hit),SearchRow.ContactLimited,SearchRow.ContactMore(60)),
+            SearchRows.contacts(response,true))
+        assertEquals(listOf(SearchRow.Contact(hit),SearchRow.ContactLimited,SearchRow.ContactDisplayLimit),
+            SearchRows.contacts(response,true,100))
+        assertEquals(listOf(SearchRow.Contact(hit),SearchRow.ContactMore(90)),
+            SearchRows.contacts(response.copy(truncated=false),false,60))
+        assertEquals(listOf(SearchRow.Contact(hit)),SearchRows.contacts(response.copy(truncated=false,moreMatches=false),true))
+    }
     @Test fun lazyLocalListDoesNotReadUnrequestedEntries(){
         val source=entries(2000)
         var reads=0

@@ -35,6 +35,36 @@ class SearchSourcesTest{
         assertEquals(30,top.results().size)
         assertEquals(expected,top.results())
     }
+    @Test fun contactOverflowCountsOnlyEligibleDistinctKeys(){
+        val top=SearchSources.TopContacts("demo",2){it.name=="Demo hidden"}
+        top.offer(PhoneHit("Demo B","+1 202 555 0107"))
+        top.offer(PhoneHit("Demo B","+12025550107"))
+        top.offer(PhoneHit("Demo C","1234"))
+        top.offer(PhoneHit("Demo hidden","5678"))
+        top.offer(PhoneHit("Demo invalid","*100#"))
+        top.offer(PhoneHit("Unrelated","9999"))
+        assertFalse(top.moreMatches)
+        top.offer(PhoneHit("Demo Z","5678"))
+        assertTrue(top.moreMatches)
+        assertEquals(listOf("Demo B","Demo C"),top.results().map{it.name})
+        top.offer(PhoneHit("Demo A","9999"))
+        assertEquals(listOf("Demo A","Demo B"),top.results().map{it.name})
+        assertTrue(top.moreMatches)
+    }
+    @Test fun expandedContactResultsAreStablePrefixesAndBounded(){
+        val input=(0 until 105).map{PhoneHit("Demo "+it.toString().padStart(3,'0'),"12345"+it)}
+        fun top(limit:Int)=SearchSources.TopContacts("demo",limit).apply{input.asReversed().forEach(::offer)}
+        for(limit in listOf(30,60,90,100)){
+            val matches=top(limit)
+            assertTrue(matches.moreMatches)
+            assertEquals(input.take(limit),matches.results())
+        }
+        assertEquals(60,ContactResultLimits.next(30))
+        assertEquals(90,ContactResultLimits.next(60))
+        assertEquals(100,ContactResultLimits.next(90))
+        assertNull(ContactResultLimits.next(100))
+        assertNull(ContactResultLimits.next(0))
+    }
     @Test fun exactPhoneIsPrioritizedAndDuplicateFormattingIsDeterministic(){
         val top=SearchSources.TopContacts("2025550107",2)
         top.offer(PhoneHit("B","+12025550107"))

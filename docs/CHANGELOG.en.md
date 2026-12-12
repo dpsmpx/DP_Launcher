@@ -1,5 +1,11 @@
 # DP Launcher changelog
 
+## 0.2.0-dev.157 (versionCode 157)
+
+- Expand contact results explicitly from 30 to 60, 90 or 100; distinguish scan and display limits.
+- Copy validated phone numbers with a sensitive clipboard flag; recheck permission before contact actions.
+- dev.156 Android CI and Device QA API26/35 SUCCESS; real SearXNG UI PASS. New CI pending.
+
 ## 0.2.0-dev.156 (versionCode 156)
 
 - Distinguish unavailable, incomplete and empty contact searches; show a manual retry and short-query hint without automatically falling back to web search.

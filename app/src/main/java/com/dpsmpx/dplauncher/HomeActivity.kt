@@ -1528,6 +1528,7 @@ class HomeActivity : Activity() {
     }
     private fun searchRowMenu(row:SearchRow){
         val key=hiddenKey(row) ?: return
+        if(row is SearchRow.Contact&&(!contactsEnabled()||!ContactSearch.allowed(this)))return
         searchCancelSubmission?.invoke()
         val title=when(row){
             is SearchRow.App->label(row.entry)
@@ -1539,14 +1540,29 @@ class HomeActivity : Activity() {
         }
         val choices=when(row){
             is SearchRow.App->arrayOf(getString(R.string.search_hide_result),getString(R.string.search_edit_aliases))
+            is SearchRow.Contact->arrayOf(getString(R.string.search_hide_result),getString(R.string.search_contact_copy_number))
             is SearchRow.EmbeddedResult->arrayOf(getString(R.string.search_hide_result),getString(R.string.search_embedded_copy),getString(R.string.search_embedded_save))
             else->arrayOf(getString(R.string.search_hide_result))
         }
         AlertDialog.Builder(this).setTitle(title).setItems(choices){_,i->
+            if(row is SearchRow.Contact&&(!updateResumed||!contactsEnabled()||!ContactSearch.allowed(this)))return@setItems
             if(i==0){
                 if(hiddenSearch.hide(key,title)){refreshSearchResults();searchUndo?.invoke(key)}
                 else Toast.makeText(this,R.string.search_hidden_limit,Toast.LENGTH_SHORT).show()
             }else if(row is SearchRow.App)editAliases(row.entry)
+            else if(row is SearchRow.Contact&&i==1){
+                val number=SearchSources.dialNumber(row.hit.number)?:return@setItems
+                try{
+                    val clip=android.content.ClipData.newPlainText(getString(R.string.search_contact_copy_number),number)
+                    // The sensitive flag also works with Android 13 clipboard
+                    // preview without embedding the contact name in the clip.
+                    clip.description.extras=android.os.PersistableBundle().apply{
+                        putBoolean("android.content.extra.IS_SENSITIVE",true)
+                    }
+                    getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(clip)
+                    if(Build.VERSION.SDK_INT<33)Toast.makeText(this,R.string.search_contact_copied,Toast.LENGTH_SHORT).show()
+                }catch(_:Exception){documentMessage(R.string.launch_error)}
+            }
             else if(row is SearchRow.EmbeddedResult){
                 val url=EmbeddedSearchPolicy.resultUrl(row.hit.url)?:return@setItems
                 if(i==1){
@@ -1816,13 +1832,15 @@ class HomeActivity : Activity() {
         }catch(e:Exception){startedExternal=false;documentMessage(R.string.launch_error)}
     }
     private fun dialContact(hit:PhoneHit,direct:Boolean){
-        if(!contactsEnabled()||!ContactSearch.allowed(this))return
+        if(!updateResumed||!contactsEnabled()||!ContactSearch.allowed(this))return
         val number=SearchSources.dialNumber(hit.number) ?: return
         val uri=Uri.fromParts("tel",number,null)
         if(direct&&checkSelfPermission(android.Manifest.permission.CALL_PHONE)!=android.content.pm.PackageManager.PERMISSION_GRANTED){
             AlertDialog.Builder(this).setMessage(R.string.search_call_permission_notice)
                 .setPositiveButton(R.string.search_allow_call){_,_->requestPermissions(arrayOf(android.Manifest.permission.CALL_PHONE),821)}
-                .setNeutralButton(R.string.search_dial){_,_->openSearchIntent(Intent(Intent.ACTION_DIAL,uri))}
+                .setNeutralButton(R.string.search_dial){_,_->
+                    if(updateResumed&&contactsEnabled()&&ContactSearch.allowed(this))openSearchIntent(Intent(Intent.ACTION_DIAL,uri))
+                }
                 .setNegativeButton(android.R.string.cancel,null).show()
             return
         }
@@ -1948,6 +1966,7 @@ class HomeActivity : Activity() {
             }
         }
         var rows=emptyList<SearchRow>()
+        var contactLimit=ContactResultLimits.INITIAL
         var contactsLoading=false
         var contactsUnavailable=false
         var pendingEnter=false
@@ -1959,7 +1978,7 @@ class HomeActivity : Activity() {
             override fun areAllItemsEnabled()=false
             override fun isEnabled(position:Int)=when(rows[position]){
                 SearchRow.ContactLoading,SearchRow.ContactUnavailable,SearchRow.ContactLimited,
-                SearchRow.ContactEmpty,SearchRow.ContactShort,SearchRow.EmbeddedPageEnd,is SearchRow.EmbeddedStatus->false
+                SearchRow.ContactEmpty,SearchRow.ContactShort,SearchRow.ContactDisplayLimit,SearchRow.EmbeddedPageEnd,is SearchRow.EmbeddedStatus->false
                 else->true
             }
             override fun getViewTypeCount()=4
@@ -2054,6 +2073,8 @@ class HomeActivity : Activity() {
                             SearchRow.ContactLimited->getString(R.string.search_contacts_limited)
                             SearchRow.ContactEmpty->getString(R.string.search_contacts_empty)
                             SearchRow.ContactShort->getString(R.string.search_contacts_short)
+                            is SearchRow.ContactMore->getString(R.string.search_contacts_more,item.nextLimit)
+                            SearchRow.ContactDisplayLimit->getString(R.string.search_contacts_display_limit,ContactResultLimits.MAX)
                             else->""
                         }
                     }
@@ -2191,7 +2212,14 @@ class HomeActivity : Activity() {
                 is SearchRow.EmbeddedStatus->Unit
                 SearchRow.ContactPermission->enableContactSearch()
                 SearchRow.ContactRetry->if(mode.contacts(contactsEnabled())&&contactsEnabled()&&ContactSearch.allowed(this))refreshSearchResults()
-                SearchRow.ContactLoading,SearchRow.ContactUnavailable,SearchRow.ContactLimited,SearchRow.ContactEmpty,SearchRow.ContactShort->Unit
+                is SearchRow.ContactMore->{
+                    if(item in contactRows&&item.nextLimit==ContactResultLimits.next(contactLimit)&&
+                        mode.contacts(contactsEnabled())&&contactsEnabled()&&ContactSearch.allowed(this)){
+                        contactLimit=item.nextLimit
+                        refreshSearchResults()
+                    }
+                }
+                SearchRow.ContactLoading,SearchRow.ContactUnavailable,SearchRow.ContactLimited,SearchRow.ContactEmpty,SearchRow.ContactShort,SearchRow.ContactDisplayLimit->Unit
             }
         }
         results.onItemClickListener=AdapterView.OnItemClickListener{_,_,i,_->rows.getOrNull(i)?.let(::openRow)}
@@ -2220,7 +2248,7 @@ class HomeActivity : Activity() {
             clearQuery.isEnabled=q.isNotEmpty()
             val exclusions=hiddenSearch.exclusions()
             cancelContactSearch()
-            if(reset)cancelEmbeddedWeb()
+            if(reset){cancelEmbeddedWeb();contactLimit=ContactResultLimits.INITIAL}
             localRows=emptyList();contactRows=emptyList();webRows=emptyList();contactsLoading=false;contactsUnavailable=false;pendingEnter=false
             if(q.isBlank()){
                 val emptyMode=runCatching{EmptySearch.valueOf(prefs.getString("emptySearch","HISTORY") ?: "HISTORY")}.getOrDefault(EmptySearch.HISTORY)
@@ -2253,6 +2281,7 @@ class HomeActivity : Activity() {
                 }
                 if(mode.contacts(contactsEnabled())&&contactsEnabled()&&ContactSearch.allowed(this)&&q.trim().length>=2){
                     val signal=android.os.CancellationSignal()
+                    val limit=contactLimit
                     contactsLoading=true
                     contactRows=listOf(SearchRow.ContactLoading)
                     contactSignal=signal
@@ -2260,7 +2289,7 @@ class HomeActivity : Activity() {
                         contactPending=null
                         if(signal.isCanceled||isDestroyed)return@Runnable
                         contactWorker.execute{
-                            val found=runCatching{ContactSearch.find(applicationContext,q,signal){hit->exclusions.contains("contact:"){SearchHidden.contact(hit)}}}
+                            val found=runCatching{ContactSearch.find(applicationContext,q,signal,limit){hit->exclusions.contains("contact:"){SearchHidden.contact(hit)}}}
                             handler.post{
                                 if(!signal.isCanceled&&contactSignal===signal&&searching&&updateResumed&&field.isAttachedToWindow&&
                                     field.text.toString()==q&&mode.contacts(contactsEnabled())){
@@ -2270,7 +2299,7 @@ class HomeActivity : Activity() {
                                     val result=found.getOrNull()
                                     contactsUnavailable=!permitted||result==null||result.truncated
                                     contactRows=if(!permitted)listOf(SearchRow.ContactPermission)
-                                        else SearchRows.contacts(result,mode==SearchMode.CONTACTS)
+                                        else SearchRows.contacts(result,mode==SearchMode.CONTACTS,limit)
                                     publish()
                                     // An incomplete/failed higher-priority contact scan
                                     // must never turn Enter into a web request.

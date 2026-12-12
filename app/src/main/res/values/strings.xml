@@ -379,6 +379,10 @@
     <string name="search_contacts_limited">Contact scan limit reached; results may be incomplete. Choose web search explicitly if needed.</string>
     <string name="search_contacts_empty">No matching contacts.</string>
     <string name="search_contacts_short">Enter at least two characters to find a contact.</string>
+    <string name="search_contacts_more">Show up to %1$d contact results</string>
+    <string name="search_contacts_display_limit">Showing up to %1$d contacts. Refine the query for other matches.</string>
+    <string name="search_contact_copy_number">Copy phone number</string>
+    <string name="search_contact_copied">Phone number copied</string>
     <string name="search_hint_apps">App name</string>
     <string name="search_hint_contacts">Name or phone</string>
     <string name="search_hint_web">Query or address</string>
