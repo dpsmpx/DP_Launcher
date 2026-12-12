@@ -16,6 +16,12 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+      - name: Validate web integration QA before Android build
+        run: |
+          bash -n scripts/device-qa-run.sh
+          bash -n scripts/test-device-qa-run.sh
+          bash -n scripts/searxng-lab/run.sh
+          bash scripts/test-device-qa-run.sh
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

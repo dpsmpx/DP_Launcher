@@ -11,12 +11,13 @@ import ssl
 MAX_REQUEST = 8192
 MAX_RESPONSE = 256 * 1024
 
-def handler_for(upstream):
+def handler_for(upstream, upstream_port=8080):
     class Bridge(http.server.BaseHTTPRequestHandler):
         def log_message(self, *_args):
             pass
 
         def do_POST(self):
+            self.connection.settimeout(6)
             if self.path != "/search":
                 self.send_error(404)
                 return
@@ -30,9 +31,8 @@ def handler_for(upstream):
             if self.headers.get_content_type() != "application/x-www-form-urlencoded":
                 self.send_error(415)
                 return
-            connection = http.client.HTTPConnection(upstream, 8080, timeout=5)
+            connection = http.client.HTTPConnection(upstream, upstream_port, timeout=5)
             try:
-                self.connection.settimeout(6)
                 data = self.rfile.read(size)
                 if len(data) != size:
                     self.send_error(400)

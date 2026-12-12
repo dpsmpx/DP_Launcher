@@ -75,12 +75,19 @@ if FAIL_STEP=catalog-scale-qa run false false 50; then exit 1; fi
 ! grep -q '^upgrade-qa' "$TRACE"
 : > "$TRACE"
 DP_SEARXNG_ANDROID=true run false false 50
-grep -q '^searxng-lab android
- "$TRACE"
-[[ "$(grep -n '^catalog-fixture cleanup
- "$TRACE" | cut -d: -f1)" -lt "$(grep -n '^searxng-lab android
- "$TRACE" | cut -d: -f1)" ]]
+grep -Fxq 'searxng-lab android' "$TRACE"
+cleanup_line="$(grep -nFx 'catalog-fixture cleanup' "$TRACE" | cut -d: -f1)"
+lab_line="$(grep -nFx 'searxng-lab android' "$TRACE" | cut -d: -f1)"
+crash_line="$(grep -nF 'crash-restore-qa ' "$TRACE" | cut -d: -f1)"
+[[ "$cleanup_line" -lt "$lab_line" && "$lab_line" -lt "$crash_line" ]]
+: > "$TRACE"
+DP_SEARXNG_ANDROID=false run false false 50
+! grep -Fq 'searxng-lab android' "$TRACE"
 : > "$TRACE"
 if DP_SEARXNG_ANDROID=true FAIL_STEP=searxng-lab run false false 50; then exit 1; fi
+grep -Fxq 'searxng-lab android' "$TRACE"
 ! grep -q '^crash-restore-qa\|^upgrade-qa' "$TRACE"
+: > "$TRACE"
+if DP_SEARXNG_ANDROID=true GRADLE_RC=1 run false false 50; then exit 1; fi
+! grep -Fq 'searxng-lab android' "$TRACE"
 echo 'PASS: device QA orchestration, optional paths and failure propagation (stubbed commands)'

@@ -96,6 +96,7 @@ jobs:
           bash scripts/test-catalog-scale-qa.sh
           bash scripts/test-catalog-fixture.sh
           bash scripts/test-device-qa-run.sh
+          bash -n scripts/searxng-lab/run.sh
           python3 scripts/test-emulator-benchmark.py
           python3 scripts/test-release-evidence.py
           bash scripts/test-production-upgrade-all.sh

@@ -24,6 +24,7 @@ jobs:
           bash -n scripts/searxng-lab/run.sh
           python3 -m py_compile scripts/searxng-lab/lab.py
           python3 scripts/searxng-lab/lab.py self-test
+          python3 scripts/searxng-lab/test_tls_bridge.py
       - name: Run isolated real SearXNG contract
         env:
           SEARXNG_IMAGE: ${{ inputs.image || 'ghcr.io/searxng/searxng@sha256:90a1434f9681b174675c183054238a37c55da9dac86bd4b0cec14045093eac4b' }}

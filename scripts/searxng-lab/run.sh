@@ -56,6 +56,7 @@ docker exec "$server" "$python" /tmp/dp-lab.py check
 if [[ "$mode" == android ]]; then
     out="$root/app/build/reports/emulator-benchmark/searxng-android"
     mkdir -p "$out"
+    rm -f "$out/summary.txt" "$out/instrumentation.txt" "$out/bridge.log"
     work="$(mktemp -d)"
     # Fresh short-lived key. No private key or trust modification in the APK/device.
     openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes \
@@ -73,7 +74,7 @@ if [[ "$mode" == android ]]; then
     host_port="$(cat "$work/port")"
     [[ "$host_port" =~ ^[0-9]+$ ]]
     # Confirm the bridge reaches the real server before involving Android.
-    curl --silent --show-error --fail --max-time 8 --cacert "$work/cert.pem" \
+    curl --noproxy '*' --silent --show-error --fail --max-time 8 --cacert "$work/cert.pem" \
         --data 'q=dp+launcher+fixture&format=json&categories=general&language=en&safesearch=1' \
         "https://127.0.0.1:$host_port/search" > "$work/bridge.json"
     python3 -c 'import json,sys; assert any(r["url"]=="https://example.test/general/1" for r in json.load(open(sys.argv[1]))["results"])' "$work/bridge.json"
@@ -82,7 +83,15 @@ if [[ "$mode" == android ]]; then
     reverse_port="$device_port"
     cert="$(openssl x509 -in "$work/cert.pem" -outform DER | base64 -w0)"
     pkg=com.dpsmpx.dplauncher
-    # Reuse the packages installed by connectedDebugAndroidTest. No second Gradle build.
+    # AGP may uninstall packages after connectedDebugAndroidTest.
+    # Reinstall its existing artifacts; do not rebuild or clear app data.
+    apk="$root/app/build/outputs/apk/debug/app-debug.apk"
+    testapk="$root/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk"
+    test -s "$apk" && test -s "$testapk" || { echo "QA APKs missing" >&2; exit 1; }
+    adb install -r -t "$apk" | tr -d '\r' | tee "$out/install-app.txt"
+    grep -Fxq Success "$out/install-app.txt"
+    adb install -r -t "$testapk" | tr -d '\r' | tee "$out/install-test.txt"
+    grep -Fxq Success "$out/install-test.txt"
     timeout 90s adb shell am instrument -w -r \
         -e class "$pkg.EmbeddedRealSearxngTest" -e dpDisposable true \
         -e dpSearxngPort "$device_port" -e dpSearxngCert "$cert" \
