@@ -1022,5 +1022,17 @@
       "Сохранение предыдущей веб-выдачи и повтор неполной следующей страницы вместо ошибочного завершения пагинации.",
       "Опциональная проверка Android HTTPS для собственного SearXNG с обычным системным доверием."
     ]
+  },
+  {
+    "code": 155,
+    "version": "0.2.0-dev.155",
+    "en": [
+      "Show the next web page number and keep corrections ahead of suggestions across pages.",
+      "Extend isolated Android HTTPS acceptance to the actual launcher search UI with explicit requests and native rows."
+    ],
+    "ru": [
+      "Отображение номера следующей страницы и приоритет исправлений запроса над подсказками между страницами.",
+      "Сквозная HTTPS-проверка реального интерфейса поиска лаунчера: явные запросы и нативная выдача."
+    ]
   }
 ]

@@ -647,8 +647,8 @@
     <string name="search_embedded_probe_partial">JSON API responded. Displayable results: %1$d. Some search engines did not respond.</string>
     <string name="search_embedded_correction">Did you mean: %1$s</string>
     <string name="search_embedded_suggestion">Related query: %1$s</string>
-    <string name="search_embedded_more">Load more web results</string>
-    <string name="search_embedded_page_retry">Retry loading the next page</string>
+    <string name="search_embedded_more">Load page %1$d of %2$d</string>
+    <string name="search_embedded_page_retry">Retry page %1$d of %2$d</string>
     <string name="search_embedded_page_partial_retry">The next page returned no new results and some engines failed. Previous results are kept; retry this page.</string>
     <string name="search_embedded_page_end">No new results on the last page or page limit reached.</string>
     <string name="search_embedded_period">Search period</string>

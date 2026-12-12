@@ -108,12 +108,13 @@ PY
     grep -Fxq Success "$out/install-app.txt"
     adb install -r -t "$testapk" | tr -d '\r' | tee "$out/install-test.txt"
     grep -Fxq Success "$out/install-test.txt"
-    timeout 90s adb shell am instrument -w -r \
+    timeout 150s adb shell am instrument -w -r \
         -e class "$pkg.EmbeddedRealSearxngTest" -e dpDisposable true \
         -e dpSearxngPort "$device_port" -e dpSearxngCert "$cert" \
         "$pkg.test/androidx.test.runner.AndroidJUnitRunner" | tr -d '\r' | tee "$out/instrumentation.txt"
     grep -Fq 'OK (1 test)' "$out/instrumentation.txt"
-    grep -Fq 'DP_SEARXNG_ANDROID_PASS' "$out/instrumentation.txt"
-    echo 'PASS Android HTTPS to real isolated SearXNG' | tee "$out/summary.txt"
+    grep -Fxq 'DP_SEARXNG_ANDROID_UI_PASS' "$out/instrumentation.txt"
+    grep -Fxq 'DP_SEARXNG_ANDROID_PASS' "$out/instrumentation.txt"
+    echo 'PASS Android HTTPS and native UI to real isolated SearXNG' | tee "$out/summary.txt"
     if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then cat "$out/summary.txt" >> "$GITHUB_STEP_SUMMARY"; fi
 fi

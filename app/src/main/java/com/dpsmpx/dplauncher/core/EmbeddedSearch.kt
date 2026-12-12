@@ -64,11 +64,16 @@ internal object EmbeddedSearchPolicy{
     fun refinements(original:String,candidates:Iterable<EmbeddedRefinement>):List<EmbeddedRefinement>{
         val seen=hashSetOf(original.trim().lowercase(Locale.ROOT))
         val accepted=ArrayList<EmbeddedRefinement>(REFINEMENT_LIMIT)
-        for(item in candidates){
-            val safe=refinement(item.query)?:continue
-            if(!seen.add(safe.lowercase(Locale.ROOT)))continue
-            accepted.add(EmbeddedRefinement(safe,item.correction))
-            if(accepted.size==REFINEMENT_LIMIT)break
+        // Corrections have priority across pages as well as within a single
+        // response. A later correction may replace an earlier suggestion.
+        for(correction in listOf(true,false)){
+            for(item in candidates){
+                if(item.correction!=correction)continue
+                val safe=refinement(item.query)?:continue
+                if(!seen.add(safe.lowercase(Locale.ROOT)))continue
+                accepted.add(EmbeddedRefinement(safe,correction))
+                if(accepted.size==REFINEMENT_LIMIT)return accepted
+            }
         }
         return accepted
     }
@@ -163,6 +168,7 @@ internal class EmbeddedSearchSession{
     val isLoadingMore:Boolean get()=state==State.LOADING&&(request?.page?:1)>1
     val canLoadMore:Boolean get()=state!=State.LOADING&&loadedPage in 1 until EmbeddedSearchPolicy.MAX_PAGES&&
         hits.isNotEmpty()&&!exhausted
+    val nextPage:Int? get()=if(canLoadMore)loadedPage+1 else null
     val reachedPageEnd:Boolean get()=loadedPage>1&&(exhausted||loadedPage>=EmbeddedSearchPolicy.MAX_PAGES)
     private fun settledState():State=when{
         partial&&hits.isEmpty()->State.PARTIAL_EMPTY
@@ -177,8 +183,9 @@ internal class EmbeddedSearchSession{
         return next
     }
     fun beginMore(endpoint:String,query:String,language:String,options:EmbeddedSearchOptions=EmbeddedSearchOptions.DEFAULT):Request?{
-        if(!canLoadMore||!matches(endpoint,query,options)||request?.language!=language)return null
-        val next=Request(endpoint,query,language,loadedPage+1,options)
+        val page=nextPage?:return null
+        if(!matches(endpoint,query,options)||request?.language!=language)return null
+        val next=Request(endpoint,query,language,page,options)
         request=next;pageError=null;state=State.LOADING
         return next
     }

@@ -1924,7 +1924,8 @@ class HomeActivity : Activity() {
                                         EmbeddedSearchSession.State.PARTIAL_EMPTY else EmbeddedSearchSession.State.PARTIAL_RESULTS))
                                 else if(none{it is SearchRow.EmbeddedResult})add(SearchRow.EmbeddedStatus(EmbeddedSearchSession.State.EMPTY))
                                 embedded.pageError?.let{add(SearchRow.EmbeddedStatus(it,page=true))}
-                                if(embedded.canLoadMore)add(SearchRow.EmbeddedMore(embedded.pageError!=null))
+                                val nextPage=embedded.nextPage
+                                if(nextPage!=null)add(SearchRow.EmbeddedMore(embedded.pageError!=null,nextPage))
                                 else if(embedded.reachedPageEnd)add(SearchRow.EmbeddedPageEnd)
                                 add(SearchRow.EmbeddedAction)
                             }
@@ -2035,7 +2036,8 @@ class HomeActivity : Activity() {
                                 embeddedCategoryLabel(item.options.category),embeddedPeriodLabel(item.options.period),
                                 embeddedSafeLabel(item.options.safeSearch))
                             SearchRow.EmbeddedSetup->getString(R.string.search_embedded_setup_action)
-                            is SearchRow.EmbeddedMore->getString(if(item.retry)R.string.search_embedded_page_retry else R.string.search_embedded_more)
+                            is SearchRow.EmbeddedMore->getString(if(item.retry)R.string.search_embedded_page_retry else R.string.search_embedded_more,
+                                item.page,EmbeddedSearchPolicy.MAX_PAGES)
                             SearchRow.EmbeddedPageEnd->getString(R.string.search_embedded_page_end)
                             SearchRow.EmbeddedAction->getString(R.string.search_embedded_action)
                             SearchRow.EmbeddedCancel->getString(R.string.search_embedded_cancel)
@@ -2171,7 +2173,7 @@ class HomeActivity : Activity() {
                     },onSetup={setupEmbeddedFromSearch()})
                 }
                 SearchRow.EmbeddedSetup->setupEmbeddedFromSearch()
-                is SearchRow.EmbeddedMore->startEmbedded(true)
+                is SearchRow.EmbeddedMore->if(item.page==embedded.nextPage)startEmbedded(true)
                 SearchRow.EmbeddedPageEnd->Unit
                 SearchRow.EmbeddedAction->startEmbedded()
                 SearchRow.EmbeddedCancel->{

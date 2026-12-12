@@ -370,3 +370,7 @@ Dev.145 both CI passed API26/35. Native row has distinct title/domain/snippet, t
 ### dev.154 — реальный SearXNG: порядок фаз
 
 API35 run 48961109947 дошёл до HTTPS bridge после зелёной обычной instrumentation и standalone contract; assertion positive URL failed after deliberate 503. Разделение позитивных фаз и финального failure case предотвращает влияние ожидаемого отказа на следующие positive probes. Все реальные Android positive/negative assertions и standalone failure metadata сохранены, добавлены phase-order self-test и усиленная диагностика моста. Новая проверка не заменяет фактический прогон Docker/Android и операторский сервер; CI ожидается.
+
+## 0.2.0-dev.155
+
+`203ac355` PR #10 passed Android CI 48962208550 and Device QA 48962208539 on both APIs. API35 real `PASS HTTPS bridge positive contract`, `DP_SEARXNG_ANDROID_PASS`, `PASS Android HTTPS to real isolated SearXNG`. All three jobs enabled shared Gradle cache. New batch tests correction promotion and next-page identity/retry/cancel, localized numbered row, real Activity through isolated HTTPS with three explicit client calls, exact native data, local refresh no network and empty browser fallback. Test-only client uses ephemeral trust; ordinary production trust rejection remains checked. Requires both markers in one bounded run; no new result claimed before CI. Physical device and external operator server not tested.

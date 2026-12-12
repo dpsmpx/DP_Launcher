@@ -1,5 +1,11 @@
 # DP Launcher changelog
 
+## 0.2.0-dev.155 (versionCode 155)
+
+- Show the next web page number and keep corrections ahead of suggestions across pages.
+- Extend isolated Android HTTPS acceptance to the actual launcher search UI with explicit requests and native rows.
+- dev.154 Android CI and Device QA API26/35 passed, real isolated HTTPS SearXNG confirmed. New CI pending; no release.
+
 ## 0.2.0-dev.154 (versionCode 154)
 
 - Keep previous web results and retry an incomplete next page instead of treating upstream failure as the end of pagination.

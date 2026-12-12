@@ -882,6 +882,12 @@ class HomeGestureTest{
                 SystemClock.sleep(300);assertEquals(listOf(1),pages.toList())
                 click{it is SearchRow.EmbeddedMore}
                 awaitRows(1,retry=true)
+                inst.runOnMainSync{
+                    val i=(0 until list.adapter.count).single{list.adapter.getItem(it) is SearchRow.EmbeddedMore}
+                    assertEquals(2,(list.adapter.getItem(i) as SearchRow.EmbeddedMore).page)
+                    assertEquals(ctx.getString(R.string.search_embedded_page_retry,2,5),
+                        (list.adapter.getView(i,null,list) as android.widget.TextView).text.toString())
+                }
                 click{it is SearchRow.EmbeddedMore&&it.retry}
                 awaitRows(2)
                 click{it is SearchRow.EmbeddedMore}
@@ -967,7 +973,7 @@ class HomeGestureTest{
     }
     @Test fun searchFromEmptyCell(){exercise(false)}
     @Test fun settingsCategoriesFromRightSwipe(){exercise(true)}
-    private fun exercise(settingsSwipe:Boolean,afterSearch:((HomeActivity)->Unit)?=null){
+    internal fun exercise(settingsSwipe:Boolean,afterSearch:((HomeActivity)->Unit)?=null){
         val inst=InstrumentationRegistry.getInstrumentation()
         val ctx=inst.targetContext
         val activity=inst.startActivitySync(Intent(ctx,HomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

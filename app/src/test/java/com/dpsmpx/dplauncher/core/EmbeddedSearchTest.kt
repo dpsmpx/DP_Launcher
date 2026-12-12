@@ -99,6 +99,45 @@ class EmbeddedSearchTest{
         assertEquals(EmbeddedRefinement("Fixed",true),accepted.first())
         assertEquals("suggestion 5",accepted.last().query)
     }
+    @Test fun laterCorrectionsPromoteEarlierSuggestionsAndDisplaceLowerPriority(){
+        val s=EmbeddedSearchSession()
+        val first=s.begin("https://a.org/search","query","en")
+        val suggestions=(1..6).map{EmbeddedRefinement("suggestion $it",false)}
+        assertTrue(s.complete(first,EmbeddedSearchResponse(listOf(pageHit(1)),refinements=suggestions)))
+        val next=requireNotNull(s.beginMore(first.endpoint,first.query,first.language))
+        val corrections=listOf(EmbeddedRefinement("Suggestion 4",true),EmbeddedRefinement("new correction",true),
+            EmbeddedRefinement("QUERY",true),EmbeddedRefinement("apps/ banking",true))
+        assertTrue(s.complete(next,EmbeddedSearchResponse(listOf(pageHit(2)),refinements=corrections)))
+        assertEquals(listOf(corrections[0],corrections[1],suggestions[0],suggestions[1],suggestions[2],suggestions[4]),s.refinements)
+        assertEquals(6,s.refinements.size)
+        val third=requireNotNull(s.beginMore(first.endpoint,first.query,first.language))
+        assertTrue(s.complete(third,EmbeddedSearchResponse(listOf(pageHit(3)),
+            refinements=listOf(EmbeddedRefinement("suggestion 4",false),EmbeddedRefinement("new correction",false)))))
+        assertEquals(corrections.take(2),s.refinements.take(2))
+    }
+    @Test fun nextPageTracksOnlyCommittedPagesAndNeverExceedsLimit(){
+        val s=EmbeddedSearchSession()
+        assertNull(s.nextPage)
+        val first=s.begin("https://a.org/search","query","en")
+        assertNull(s.nextPage)
+        assertTrue(s.complete(first,listOf(pageHit(1))))
+        assertEquals(2,s.nextPage)
+        for(page in 2..5){
+            val token=requireNotNull(s.beginMore(first.endpoint,first.query,first.language))
+            assertEquals(page,token.page)
+            assertNull(s.nextPage)
+            assertTrue(s.complete(token,emptyList(),EmbeddedSearchSession.State.LIMITED))
+            assertEquals(page,s.nextPage)
+            val retry=requireNotNull(s.beginMore(first.endpoint,first.query,first.language))
+            assertTrue(s.cancelMore())
+            assertEquals(page,s.nextPage)
+            assertFalse(s.complete(retry,listOf(pageHit(99))))
+            assertTrue(s.complete(requireNotNull(s.beginMore(first.endpoint,first.query,first.language)),listOf(pageHit(page))))
+        }
+        assertNull(s.nextPage)
+        assertTrue(s.reachedPageEnd)
+        s.clear();assertNull(s.nextPage)
+    }
     @Test fun refinementsAreScopedToOneSuccessfulRequestEvenWithoutHits(){
         val session=EmbeddedSearchSession()
         val token=session.begin("https://a.org/search","query","en")
