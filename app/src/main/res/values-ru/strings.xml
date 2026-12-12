@@ -650,6 +650,17 @@
     <string name="search_embedded_more">Загрузить ещё веб-результаты</string>
     <string name="search_embedded_page_retry">Повторить загрузку следующей страницы</string>
     <string name="search_embedded_page_end">На последней странице нет новых результатов или достигнут предел страниц.</string>
+    <string name="search_embedded_period">Период поиска</string>
+    <string name="search_embedded_period_any">За всё время</string>
+    <string name="search_embedded_period_day">За сутки</string>
+    <string name="search_embedded_period_month">За месяц</string>
+    <string name="search_embedded_period_year">За год</string>
+    <string name="search_embedded_safe">Безопасный поиск</string>
+    <string name="search_embedded_safe_off">Выключен</string>
+    <string name="search_embedded_safe_moderate">Умеренный</string>
+    <string name="search_embedded_safe_strict">Строгий</string>
+    <string name="search_embedded_filter_notice">Фильтры действуют только во встроенном поиске. Поддержка зависит от сервера и поисковых систем. Проверка подключения использует параметры по умолчанию.</string>
+    <string name="search_embedded_filter_summary">Период: %1$s · Безопасный поиск: %2$s</string>
     <string name="search_embedded_copy">Копировать ссылку</string>
     <string name="search_embedded_save">Сохранить как веб-ярлык</string>
     <string name="search_embedded_copied">Ссылка скопирована.</string>

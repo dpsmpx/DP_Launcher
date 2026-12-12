@@ -74,7 +74,7 @@ class HomeActivity : Activity() {
         java.util.concurrent.TimeUnit.MILLISECONDS,java.util.concurrent.LinkedBlockingQueue<Runnable>(1))
     private var webRequest:java.util.concurrent.Future<*>?=null
     private var searchCancelWeb:(()->Unit)?=null
-    internal var embeddedWebClientForTest:((String,String,String,Int)->EmbeddedSearchResponse)?=null
+    internal var embeddedWebClientForTest:((String,String,String,Int,EmbeddedSearchOptions)->EmbeddedSearchResponse)?=null
     private fun interruptEmbeddedWeb(){
         webRequest?.cancel(true);webRequest=null;webWorker.purge()
     }
@@ -83,6 +83,20 @@ class HomeActivity : Activity() {
         searchCancelWeb?.invoke()
     }
     private fun embeddedEndpoint()=EmbeddedSearchPolicy.endpoint(contactPrefs.getString("embeddedWebEndpoint","").orEmpty())
+    private fun embeddedOptions()=EmbeddedSearchOptions(
+        EmbeddedPeriod.fromStored(contactPrefs.all["embeddedWebPeriod"] as? String),
+        EmbeddedSafeSearch.fromStored(contactPrefs.all["embeddedWebSafeSearch"] as? String))
+    private fun embeddedPeriodLabel(period:EmbeddedPeriod)=getString(when(period){
+        EmbeddedPeriod.ANY->R.string.search_embedded_period_any
+        EmbeddedPeriod.DAY->R.string.search_embedded_period_day
+        EmbeddedPeriod.MONTH->R.string.search_embedded_period_month
+        EmbeddedPeriod.YEAR->R.string.search_embedded_period_year
+    })
+    private fun embeddedSafeLabel(safe:EmbeddedSafeSearch)=getString(when(safe){
+        EmbeddedSafeSearch.OFF->R.string.search_embedded_safe_off
+        EmbeddedSafeSearch.MODERATE->R.string.search_embedded_safe_moderate
+        EmbeddedSafeSearch.STRICT->R.string.search_embedded_safe_strict
+    })
     private val hiddenSearchDelegate=lazy{SearchHidden(this)}
     private val hiddenSearch by hiddenSearchDelegate
     private val contactPrefs by lazy{getSharedPreferences("contact_search",MODE_PRIVATE)}
@@ -1581,6 +1595,25 @@ class HomeActivity : Activity() {
             hint="https://search.example.org";setText(embeddedEndpoint().orEmpty())
         }
         panel.addView(endpoint)
+        val initial=embeddedOptions()
+        fun choices(title:Int,labels:List<String>,selected:Int):Spinner{
+            panel.addView(text(getString(title)))
+            return Spinner(this).apply{
+                adapter=ArrayAdapter(this@HomeActivity,android.R.layout.simple_spinner_item,labels).apply{
+                    setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+                }
+                contentDescription=getString(title)
+                minimumHeight=dp(48)
+                setSelection(selected)
+                panel.addView(this)
+            }
+        }
+        val period=choices(R.string.search_embedded_period,EmbeddedPeriod.entries.map(::embeddedPeriodLabel),initial.period.ordinal)
+        val safe=choices(R.string.search_embedded_safe,EmbeddedSafeSearch.entries.map(::embeddedSafeLabel),initial.safeSearch.ordinal)
+        fun selectedOptions()=EmbeddedSearchOptions(
+            EmbeddedPeriod.entries.getOrNull(period.selectedItemPosition)?:EmbeddedPeriod.ANY,
+            EmbeddedSafeSearch.entries.getOrNull(safe.selectedItemPosition)?:EmbeddedSafeSearch.MODERATE)
+        panel.addView(text(getString(R.string.search_embedded_filter_notice)))
         val status=text(getString(R.string.search_embedded_probe_notice))
         val test=Button(this).apply{setText(R.string.search_embedded_test);isAllCaps=false;minHeight=dp(48)}
         panel.addView(test);panel.addView(status)
@@ -1617,7 +1650,7 @@ class HomeActivity : Activity() {
             try{
                 webRequest=webWorker.submit{
                     val response=runCatching{
-                        if(client!=null)client(valid,token.query,language,1)
+                        if(client!=null)client(valid,token.query,language,1,EmbeddedSearchOptions.DEFAULT)
                         else EmbeddedWebSearch.search(valid,token.query,language)
                     }
                     handler.post{
@@ -1649,7 +1682,10 @@ class HomeActivity : Activity() {
                 val valid=EmbeddedSearchPolicy.endpoint(endpoint.text.toString())
                 if(valid==null){endpoint.error=getString(R.string.search_embedded_invalid);return@setOnClickListener}
                 cancelEmbeddedWeb()
-                contactPrefs.edit().putString("embeddedWebEndpoint",valid).apply()
+                val options=selectedOptions()
+                contactPrefs.edit().putString("embeddedWebEndpoint",valid)
+                    .putString("embeddedWebPeriod",options.period.name)
+                    .putString("embeddedWebSafeSearch",options.safeSearch.name).apply()
                 dialog.dismiss();onChanged()
             }
         }
@@ -1807,10 +1843,11 @@ class HomeActivity : Activity() {
             val external=SearchSources.web(q,webEngine())
             val endpoint=embeddedEndpoint()
             val query=EmbeddedSearchPolicy.query(q)
+            val options=embeddedOptions()
             return buildList{
                 if(direct!=null&&!exclusions.contains("web:"){SearchHidden.web(direct)})add(SearchRow.Web(direct,true))
                 if(endpoint!=null&&query!=null){
-                    if(!embedded.matches(endpoint,query)||embedded.state==EmbeddedSearchSession.State.IDLE)add(SearchRow.EmbeddedAction)
+                    if(!embedded.matches(endpoint,query,options)||embedded.state==EmbeddedSearchSession.State.IDLE)add(SearchRow.EmbeddedAction)
                     else{
                         for(hit in embedded.hits)if(!exclusions.contains("web:"){SearchHidden.web(hit.url)})
                             add(SearchRow.EmbeddedResult(hit))
@@ -1836,7 +1873,7 @@ class HomeActivity : Activity() {
                             }
                         }
                     }
-                    if(embedded.matches(endpoint,query)){
+                    if(embedded.matches(endpoint,query,options)){
                         for(refinement in embedded.refinements)add(SearchRow.EmbeddedRefine(refinement))
                     }
                 }
@@ -1988,11 +2025,12 @@ class HomeActivity : Activity() {
             val endpoint=embeddedEndpoint()?:return
             val query=EmbeddedSearchPolicy.query(field.text.toString())?:return
             if(!searching||!updateResumed||!mode.web(webSearchEnabled()))return
-            if(embedded.state==EmbeddedSearchSession.State.LOADING&&embedded.matches(endpoint,query))return
+            val options=embeddedOptions()
+            if(embedded.state==EmbeddedSearchSession.State.LOADING&&embedded.matches(endpoint,query,options))return
             val language=EmbeddedSearchPolicy.language(resources.configuration.locales[0].language)
-            val request=if(more)embedded.beginMore(endpoint,query,language)?:return else{
+            val request=if(more)embedded.beginMore(endpoint,query,language,options)?:return else{
                 cancelEmbeddedWeb()
-                embedded.begin(endpoint,query,language)
+                embedded.begin(endpoint,query,language,options)
             }
             val previousUrls=if(more)embedded.hits.mapTo(HashSet()){it.url}else emptySet()
             webRows=webProjection(field.text.toString());publish()
@@ -2000,12 +2038,12 @@ class HomeActivity : Activity() {
             try{
                 webRequest=webWorker.submit{
                     val response=runCatching{
-                        if(client!=null)client(endpoint,query,language,request.page)
-                        else EmbeddedWebSearch.search(endpoint,query,language,request.page,previousUrls)
+                        if(client!=null)client(endpoint,query,language,request.page,request.options)
+                        else EmbeddedWebSearch.search(endpoint,query,language,request.page,previousUrls,request.options)
                     }
                     handler.post{
                         if(isDestroyed||!searching||!updateResumed||searchField!==field||!field.isAttachedToWindow||
-                            !mode.web(webSearchEnabled())||embeddedEndpoint()!=endpoint||
+                            !mode.web(webSearchEnabled())||embeddedEndpoint()!=endpoint||embeddedOptions()!=request.options||
                             EmbeddedSearchPolicy.query(field.text.toString())!=query)return@post
                         val error=response.exceptionOrNull()?.let(EmbeddedWebSearch::failureState)
                         if(embedded.complete(request,response.getOrDefault(EmbeddedSearchResponse(emptyList())),error)){
@@ -2037,7 +2075,7 @@ class HomeActivity : Activity() {
                     val current=EmbeddedSearchPolicy.query(field.text.toString())
                     val safe=EmbeddedSearchPolicy.refinement(item.value.query)
                     if(endpoint!=null&&current!=null&&safe!=null&&
-                        embedded.matches(endpoint,current)&&item.value in embedded.refinements){
+                        embedded.matches(endpoint,current,embeddedOptions())&&item.value in embedded.refinements){
                         field.setText(safe);field.setSelection(field.length())
                     }
                 }
@@ -2308,6 +2346,11 @@ class HomeActivity : Activity() {
                 body.addView(text(getString(R.string.search_engine_current,webEngine().displayName)))
                 button(R.string.search_embedded_settings){configureEmbeddedWeb{showSettings()}}
                 body.addView(text(embeddedEndpoint()?.let{getString(R.string.search_embedded_current,it)}?:getString(R.string.search_embedded_off)))
+                if(embeddedEndpoint()!=null){
+                    val options=embeddedOptions()
+                    body.addView(text(getString(R.string.search_embedded_filter_summary,
+                        embeddedPeriodLabel(options.period),embeddedSafeLabel(options.safeSearch))))
+                }
                 toggle(R.string.system_usage,prefs.getBoolean("systemUsage",false)){v->
                     prefs.edit().putBoolean("systemUsage",v).apply()
                     if(v&&!systemUsage.allowed())runCatching{startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))}

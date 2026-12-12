@@ -698,7 +698,7 @@ class HomeGestureTest{
                 val field=home.findViewById<EditText>(R.id.search_query)
                 val list=home.findViewById<ListView>(R.id.search_results)
                 inst.runOnMainSync{
-                    home.embeddedWebClientForTest={endpoint,query,_,page->
+                    home.embeddedWebClientForTest={endpoint,query,_,page,_->
                         assertEquals(1,page)
                         assertEquals("https://search.example.test/search",endpoint)
                         assertEquals("DP online example",query)
@@ -772,7 +772,7 @@ class HomeGestureTest{
                 val started=java.util.concurrent.CountDownLatch(1)
                 val stopped=java.util.concurrent.CountDownLatch(1)
                 inst.runOnMainSync{
-                    home.embeddedWebClientForTest={_,_,_,page->
+                    home.embeddedWebClientForTest={_,_,_,page,_->
                         assertEquals(1,page)
                         started.countDown()
                         try{java.util.concurrent.CountDownLatch(1).await(10,java.util.concurrent.TimeUnit.SECONDS)}
@@ -789,7 +789,7 @@ class HomeGestureTest{
                     assertTrue(list.performItemClick(android.view.View(home),index,list.adapter.getItemId(index)))
                     assertEquals("different query",field.text.toString())
                     assertTrue((0 until list.adapter.count).any{list.adapter.getItem(it)===SearchRow.EmbeddedAction})
-                    home.embeddedWebClientForTest={_,_,_,_->throw EmbeddedWebSearch.Forbidden()}
+                    home.embeddedWebClientForTest={_,_,_,_,_->throw EmbeddedWebSearch.Forbidden()}
                 }
                 assertTrue(stopped.await(5,java.util.concurrent.TimeUnit.SECONDS))
                 inst.runOnMainSync{
@@ -829,8 +829,11 @@ class HomeGestureTest{
         val oldMode=prefs.getString("mode",null)
         val oldEndpoint=prefs.getString("embeddedWebEndpoint",null)
         val pages=java.util.concurrent.CopyOnWriteArrayList<Int>()
+        val oldPeriod=prefs.getString("embeddedWebPeriod",null)
+        val oldSafe=prefs.getString("embeddedWebSafeSearch",null)
         try{
-            check(prefs.edit().putString("mode","WEB").putString("embeddedWebEndpoint","https://search.example.test/search").commit())
+            check(prefs.edit().putString("mode","WEB").putString("embeddedWebEndpoint","https://search.example.test/search")
+                .putString("embeddedWebPeriod","MONTH").putString("embeddedWebSafeSearch","STRICT").commit())
             exercise(false){home->
                 val field=home.findViewById<EditText>(R.id.search_query)
                 val list=home.findViewById<ListView>(R.id.search_results)
@@ -857,8 +860,10 @@ class HomeGestureTest{
                 val hit=com.dpsmpx.dplauncher.core.EmbeddedWebHit("Page one","https://example.test/first","")
                 val next=com.dpsmpx.dplauncher.core.EmbeddedWebHit("Page two","https://example.test/second","")
                 inst.runOnMainSync{
-                    home.embeddedWebClientForTest={_,query,_,page->
+                    home.embeddedWebClientForTest={_,query,_,page,options->
                         assertEquals("pagination fixture",query)
+                        assertEquals(com.dpsmpx.dplauncher.core.EmbeddedPeriod.MONTH,options.period)
+                        assertEquals(com.dpsmpx.dplauncher.core.EmbeddedSafeSearch.STRICT,options.safeSearch)
                         pages.add(page)
                         val hits=when(page){
                             1->listOf(hit)
@@ -883,10 +888,13 @@ class HomeGestureTest{
                     val urls=(0 until list.adapter.count).mapNotNull{(list.adapter.getItem(it) as? SearchRow.EmbeddedResult)?.hit?.url}
                     assertEquals(listOf(hit.url,next.url),urls)
                     assertTrue((0 until list.adapter.count).any{list.adapter.getItem(it) is SearchRow.Web})
-                    field.setText("new query")
+                    check(prefs.edit().putString("embeddedWebPeriod","YEAR").commit())
+                    home.refreshSearchResults()
                     assertFalse((0 until list.adapter.count).any{
                         list.adapter.getItem(it) is SearchRow.EmbeddedResult||list.adapter.getItem(it) is SearchRow.EmbeddedMore
                     })
+                    assertTrue((0 until list.adapter.count).any{list.adapter.getItem(it)===SearchRow.EmbeddedAction})
+                    field.setText("new query")
                     home.embeddedWebClientForTest=null
                 }
                 assertEquals(listOf(1,2,2,3),pages.toList())
@@ -895,6 +903,8 @@ class HomeGestureTest{
             check(prefs.edit().apply{
                 if(oldMode==null)remove("mode")else putString("mode",oldMode)
                 if(oldEndpoint==null)remove("embeddedWebEndpoint")else putString("embeddedWebEndpoint",oldEndpoint)
+                if(oldPeriod==null)remove("embeddedWebPeriod")else putString("embeddedWebPeriod",oldPeriod)
+                if(oldSafe==null)remove("embeddedWebSafeSearch")else putString("embeddedWebSafeSearch",oldSafe)
             }.commit())
         }
     }

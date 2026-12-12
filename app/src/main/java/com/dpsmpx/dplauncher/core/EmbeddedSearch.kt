@@ -14,6 +14,25 @@ internal data class EmbeddedRefinement(val query:String,val correction:Boolean)
 internal data class EmbeddedSearchResponse(val hits:List<EmbeddedWebHit>,val partial:Boolean=false,
     val refinements:List<EmbeddedRefinement> = emptyList())
 
+internal enum class EmbeddedPeriod(val wire:String?){
+    ANY(null), DAY("day"), MONTH("month"), YEAR("year");
+    companion object{
+        fun fromStored(raw:String?)=entries.firstOrNull{it.name==raw}?:ANY
+    }
+}
+internal enum class EmbeddedSafeSearch(val wire:Int){
+    OFF(0), MODERATE(1), STRICT(2);
+    companion object{
+        fun fromStored(raw:String?)=entries.firstOrNull{it.name==raw}?:MODERATE
+    }
+}
+internal data class EmbeddedSearchOptions(
+    val period:EmbeddedPeriod=EmbeddedPeriod.ANY,
+    val safeSearch:EmbeddedSafeSearch=EmbeddedSafeSearch.MODERATE
+){
+    companion object{val DEFAULT=EmbeddedSearchOptions()}
+}
+
 internal object EmbeddedSearchPolicy{
     const val LIMIT=10
     const val MAX_PAGES=5
@@ -60,11 +79,16 @@ internal object EmbeddedSearchPolicy{
     }
     fun query(raw:String):String?=raw.trim().takeIf{it.length in 2..512&&it.none{c->c.isISOControl()}&&SearchSources.direct(it)==null}
     fun language(raw:String)=if(raw.lowercase(Locale.ROOT).startsWith("ru"))"ru" else "en"
-    fun body(query:String,language:String,page:Int=1):String{
+    fun body(query:String,language:String,page:Int=1,options:EmbeddedSearchOptions=EmbeddedSearchOptions.DEFAULT):String{
         require(page in 1..MAX_PAGES)
         val safe=requireNotNull(this.query(query))
-        val first="q="+URLEncoder.encode(safe,"UTF-8")+"&format=json&categories=general&language="+this.language(language)+"&safesearch=1"
-        return if(page==1)first else "$first&pageno=$page"
+        return buildString{
+            append("q=").append(URLEncoder.encode(safe,"UTF-8"))
+            append("&format=json&categories=general&language=").append(EmbeddedSearchPolicy.language(language))
+            append("&safesearch=").append(options.safeSearch.wire)
+            options.period.wire?.let{append("&time_range=").append(it)}
+            if(page!=1)append("&pageno=").append(page)
+        }
     }
     fun resultUrl(raw:String):String?{
         if(raw.length !in 1..2048||raw.any{it.isISOControl()})return null
@@ -83,7 +107,8 @@ internal object EmbeddedSearchPolicy{
 /** Main-thread, one query, no persisted results. Identity prevents an old
  * completion (even with the same text) from replacing a newer request. */
 internal class EmbeddedSearchSession{
-    class Request(val endpoint:String,val query:String,val language:String,val page:Int=1)
+    class Request(val endpoint:String,val query:String,val language:String,val page:Int=1,
+        val options:EmbeddedSearchOptions=EmbeddedSearchOptions.DEFAULT)
     enum class State {
         IDLE, LOADING, RESULTS, EMPTY, PARTIAL_RESULTS, PARTIAL_EMPTY, ERROR, LIMITED, FORBIDDEN, REDIRECT, TLS_ERROR, TIMEOUT, INVALID_RESPONSE;
         val isFailure:Boolean get()=when(this){
@@ -115,15 +140,15 @@ internal class EmbeddedSearchSession{
         hits.isEmpty()->State.EMPTY
         else->State.RESULTS
     }
-    fun begin(endpoint:String,query:String,language:String):Request{
+    fun begin(endpoint:String,query:String,language:String,options:EmbeddedSearchOptions=EmbeddedSearchOptions.DEFAULT):Request{
         clear()
-        val next=Request(endpoint,query,language)
+        val next=Request(endpoint,query,language,options=options)
         request=next;state=State.LOADING
         return next
     }
-    fun beginMore(endpoint:String,query:String,language:String):Request?{
-        if(!canLoadMore||!matches(endpoint,query)||request?.language!=language)return null
-        val next=Request(endpoint,query,language,loadedPage+1)
+    fun beginMore(endpoint:String,query:String,language:String,options:EmbeddedSearchOptions=EmbeddedSearchOptions.DEFAULT):Request?{
+        if(!canLoadMore||!matches(endpoint,query,options)||request?.language!=language)return null
+        val next=Request(endpoint,query,language,loadedPage+1,options)
         request=next;pageError=null;state=State.LOADING
         return next
     }
@@ -131,11 +156,12 @@ internal class EmbeddedSearchSession{
         if(!isLoadingMore)return false
         // Leave the prior pages intact and invalidate the cancelled token.
         val old=requireNotNull(request)
-        request=Request(old.endpoint,old.query,old.language,loadedPage)
+        request=Request(old.endpoint,old.query,old.language,loadedPage,old.options)
         pageError=null;state=settledState()
         return true
     }
-    fun matches(endpoint:String,query:String)=request?.let{it.endpoint==endpoint&&it.query==query}==true
+    fun matches(endpoint:String,query:String,options:EmbeddedSearchOptions=EmbeddedSearchOptions.DEFAULT)=
+        request?.let{it.endpoint==endpoint&&it.query==query&&it.options==options}==true
     fun complete(token:Request,results:List<EmbeddedWebHit>,error:State?=null):Boolean=
         complete(token,EmbeddedSearchResponse(results),error)
     fun complete(token:Request,response:EmbeddedSearchResponse,error:State?=null):Boolean{

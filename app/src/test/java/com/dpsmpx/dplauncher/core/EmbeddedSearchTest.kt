@@ -114,6 +114,40 @@ class EmbeddedSearchTest{
         session.clear()
         assertTrue(session.refinements.isEmpty())
     }
+    @Test fun filterOptionsUseStableWireValuesAndSafeDefaults(){
+        assertEquals(EmbeddedPeriod.ANY,EmbeddedPeriod.fromStored("invalid"))
+        assertEquals(EmbeddedSafeSearch.MODERATE,EmbeddedSafeSearch.fromStored(null))
+        assertEquals(EmbeddedSafeSearch.MODERATE,EmbeddedSafeSearch.fromStored("3"))
+        for(period in EmbeddedPeriod.entries)for(safe in EmbeddedSafeSearch.entries){
+            assertEquals(period,EmbeddedPeriod.fromStored(period.name))
+            assertEquals(safe,EmbeddedSafeSearch.fromStored(safe.name))
+            val options=EmbeddedSearchOptions(period,safe)
+            val body=EmbeddedSearchPolicy.body("query","en",3,options)
+            assertTrue(body.contains("&safesearch="+safe.wire))
+            if(period.wire==null)assertFalse(body.contains("time_range"))
+            else assertTrue(body.contains("&time_range="+period.wire))
+            assertTrue(body.endsWith("&pageno=3"))
+        }
+        assertEquals(EmbeddedSearchPolicy.body("query","en"),EmbeddedSearchPolicy.body("query","en",1,EmbeddedSearchOptions.DEFAULT))
+    }
+    @Test fun filterIdentityPreventsMixingPagesAndSurvivesCancel(){
+        val s=EmbeddedSearchSession()
+        val options=EmbeddedSearchOptions(EmbeddedPeriod.MONTH,EmbeddedSafeSearch.STRICT)
+        val first=s.begin("https://a.org/search","query","en",options)
+        assertTrue(s.complete(first,listOf(pageHit(1))))
+        assertTrue(s.matches(first.endpoint,first.query,options))
+        assertFalse(s.matches(first.endpoint,first.query))
+        assertNull(s.beginMore(first.endpoint,first.query,first.language))
+        val next=requireNotNull(s.beginMore(first.endpoint,first.query,first.language,options))
+        assertEquals(options,next.options);assertEquals(2,next.page)
+        assertTrue(s.cancelMore())
+        assertEquals(options,s.request?.options)
+        assertFalse(s.complete(next,listOf(pageHit(2))))
+        val fresh=s.begin(first.endpoint,first.query,first.language,EmbeddedSearchOptions.DEFAULT)
+        assertTrue(s.hits.isEmpty());assertFalse(s.complete(next,listOf(pageHit(2))))
+        assertTrue(s.complete(fresh,listOf(pageHit(3))))
+        assertEquals(listOf(pageHit(3)),s.hits)
+    }
     @Test fun pageBodyIsBoundedAndFirstPageRemainsCompatible(){
         assertFalse(EmbeddedSearchPolicy.body("query","en").contains("pageno"))
         assertTrue(EmbeddedSearchPolicy.body("query","en",2).endsWith("&pageno=2"))

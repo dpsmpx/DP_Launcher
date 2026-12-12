@@ -34,9 +34,10 @@ internal object EmbeddedWebSearch{
         else->State.ERROR
     }
     fun search(endpoint:String,query:String,language:String,page:Int=1,excludedUrls:Set<String> = emptySet(),
+        options:com.dpsmpx.dplauncher.core.EmbeddedSearchOptions=com.dpsmpx.dplauncher.core.EmbeddedSearchOptions.DEFAULT,
         connect:(URL)->HttpURLConnection={it.openConnection() as HttpsURLConnection}):EmbeddedSearchResponse{
         val safe=requireNotNull(EmbeddedSearchPolicy.endpoint(endpoint))
-        val bytes=EmbeddedSearchPolicy.body(query,language,page).toByteArray(Charsets.UTF_8)
+        val bytes=EmbeddedSearchPolicy.body(query,language,page,options).toByteArray(Charsets.UTF_8)
         val deadline=System.nanoTime()+15_000_000_000L
         fun active(){
             if(Thread.currentThread().isInterrupted)throw InterruptedException()

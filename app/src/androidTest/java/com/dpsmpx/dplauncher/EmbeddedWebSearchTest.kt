@@ -183,6 +183,19 @@ class EmbeddedWebSearchTest{
         }
         assertEquals((15 until 25).map{"https://example.org/$it"},result.hits.map{it.url})
     }
+    @Test fun transportUsesSelectedFiltersWithoutChangingQuery(){
+        lateinit var connection:Connection
+        val options=com.dpsmpx.dplauncher.core.EmbeddedSearchOptions(
+            com.dpsmpx.dplauncher.core.EmbeddedPeriod.DAY,
+            com.dpsmpx.dplauncher.core.EmbeddedSafeSearch.STRICT)
+        val response=EmbeddedWebSearch.search("https://search.example.org","русский & Kotlin","ru",2,options=options){
+            Connection(it,200,"""{"results":[]}""".toByteArray()).also{v->connection=v}
+        }
+        assertTrue(response.hits.isEmpty())
+        assertEquals(EmbeddedSearchPolicy.body("русский & Kotlin","ru",2,options),connection.sent.toString("UTF-8"))
+        assertTrue(connection.sent.toString("UTF-8").endsWith("&safesearch=2&time_range=day&pageno=2"))
+        assertTrue(connection.closed)
+    }
     @Test fun explicitPageUsesDocumentedPostParameter(){
         lateinit var connection:Connection
         val response=EmbeddedWebSearch.search("https://search.example.org","query","en",3){

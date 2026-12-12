@@ -1,5 +1,10 @@
 # DP Launcher changelog
 
+## 0.2.0-dev.151 (versionCode 151)
+
+- Configurable web search period and safe-search level, persistent local preferences and consistent filters across pages.
+- dev.150 Android CI and Device QA SUCCESS; new CI pending.
+
 ## 0.2.0-dev.150 (versionCode 150)
 
 - Explicit web result pagination with stable deduplication, bounded memory and retry/cancel without losing previous pages.
