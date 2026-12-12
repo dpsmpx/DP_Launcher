@@ -1,0 +1,38 @@
+name: SearXNG contract QA
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/searxng-lab/**'
+      - '.github/workflows/searxng-contract.yml'
+  workflow_dispatch:
+    inputs:
+      image:
+        description: Optional official SearXNG image pinned by tag or digest
+        type: string
+        default: 'ghcr.io/searxng/searxng:latest'
+permissions:
+  contents: read
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate script syntax
+        run: |
+          bash -n scripts/searxng-lab/run.sh
+          python3 -m py_compile scripts/searxng-lab/lab.py
+          python3 scripts/searxng-lab/lab.py self-test
+      - name: Run isolated real SearXNG contract
+        env:
+          SEARXNG_IMAGE: ${{ inputs.image || 'ghcr.io/searxng/searxng:latest' }}
+        run: |
+          set -o pipefail
+          bash scripts/searxng-lab/run.sh 2>&1 | tee searxng-contract.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: searxng-contract
+          path: searxng-contract.txt
+          if-no-files-found: warn

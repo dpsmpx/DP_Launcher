@@ -1,0 +1,46 @@
+# Disposable QA only. No public instances or external engines.
+use_default_settings:
+  engines:
+    keep_only:
+      - dp fixture
+      - dp news fixture
+server:
+  limiter: false
+  public_instance: false
+  image_proxy: false
+  secret_key: "disposable-isolated-qa-only"
+search:
+  formats: [html, json]
+  autocomplete: ""
+  favicon_resolver: ""
+  max_page: 5
+outgoing:
+  request_timeout: 3.0
+  retries: 0
+engines:
+  - name: dp fixture
+    engine: json_engine
+    shortcut: dpfixture
+    categories: [general]
+    disabled: false
+    paging: true
+    time_range_support: true
+    safesearch: true
+    search_url: "http://dp-upstream:8765/general?q={query}&page={pageno}&lang={lang}{time_range}{safe_search}"
+    results_query: results
+    url_query: url
+    title_query: title
+    content_query: content
+  - name: dp news fixture
+    engine: json_engine
+    shortcut: dpnews
+    categories: [news]
+    disabled: false
+    paging: true
+    time_range_support: true
+    safesearch: true
+    search_url: "http://dp-upstream:8765/news?q={query}&page={pageno}&lang={lang}{time_range}{safe_search}"
+    results_query: results
+    url_query: url
+    title_query: title
+    content_query: content

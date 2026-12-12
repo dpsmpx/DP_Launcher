@@ -1,0 +1,29 @@
+# SearXNG isolated contract QA
+
+Requires Linux Docker and the official SearXNG container. Run from repository root:
+
+```sh
+bash scripts/searxng-lab/run.sh
+```
+
+For reproducibility use the exact RepoDigest printed by a previous run:
+`SEARXNG_IMAGE=ghcr.io/searxng/searxng@sha256:... bash scripts/searxng-lab/run.sh`.
+The local image is reused by default; set SEARXNG_REFRESH=1 to explicitly pull again.
+A unique internal Docker network connects two containers using the same image. No host
+ports, external search engines, public instance, real credentials or user queries.
+The local fixture feeds a real SearXNG JSON engine. The checker talks to the actual
+SearXNG HTTP server from inside its container, not directly to the fixture.
+All temporary containers and their anonymous volumes are removed on exit.
+
+Cases: general POST, default safe search, UTF-8 Russian, page 2, strict/day,
+news/month/off, empty results, upstream failure metadata. Failures are nonzero;
+startup is bounded, redirects rejected, response capped at 256 KiB.
+The workflow records image ID, digest, version and actual pass/failure output.
+This is a **server contract test**, not Android-to-remote HTTPS acceptance.
+Existing Android tests separately exercise actual TLS with a test certificate,
+UI and JSON parsing. A real operator-owned HTTPS instance and physical Android
+acceptance remain necessary. Do not expose this lab to the Internet.
+
+References: [Docker](https://docs.searxng.org/admin/installation-docker.html),
+[JSON engine](https://docs.searxng.org/dev/engines/json_engine.html),
+[search API](https://docs.searxng.org/dev/search_api.html).
