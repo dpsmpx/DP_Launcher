@@ -107,7 +107,8 @@ def wait_ready():
                 raise RuntimeError(f"SearXNG HTTP readiness failed: {error}") from error
             time.sleep(2)
 
-def check():
+def check_positive():
+    """Never suspend a healthy fixture engine before the Android TLS probes."""
     wait_ready()
     first = hit(request(EN), "general", 1)
     assert "query=dp launcher fixture" in first["content"]
@@ -134,6 +135,9 @@ def check():
     assert empty["results"] == [] and not empty.get("unresponsive_engines")
     print("PASS empty result", flush=True)
 
+
+def check_failure():
+    # This deliberate upstream 503 must be the last request on this server.
     failed = request("dp error fixture")
     assert failed["results"] == []
     errors = failed.get("unresponsive_engines")
@@ -142,6 +146,36 @@ def check():
                item[0] == "dp fixture" and isinstance(item[1], str)
                for item in errors), f"Unexpected upstream failure shape: {errors!r}"
     print("PASS upstream failure metadata", flush=True)
+
+def check():
+    check_positive()
+    check_failure()
+
+
+def test_phase_order():
+    """Exercise the real contract control flow with deterministic responses."""
+    from unittest.mock import patch
+    calls = []
+
+    def fixture_response(query, *, category="general", lang="en", safe=1, period=None, page=1):
+        calls.append(query)
+        if query == "dp error fixture":
+            return {"results": [], "unresponsive_engines": [["dp fixture", "HTTP error"]]}
+        if query == "dp empty fixture":
+            return {"results": [], "unresponsive_engines": []}
+        hours = {None: "any", "day": "24", "month": "720", "year": "8760"}[period]
+        return {"results": [{"url": f"https://example.test/{category}/{page}", "title": "fixture",
+                "content": f"query={query} lang={lang} hours={hours} filter={['none', 'moderate', 'strict'][safe]}"}],
+                "unresponsive_engines": []}
+
+    with patch(__name__ + ".request", side_effect=fixture_response), patch(__name__ + ".wait_ready"):
+        check_positive()
+        assert calls == [EN, RU, EN, EN, "dp empty fixture"], calls
+        calls.clear()
+        check()
+        assert calls == [EN, RU, EN, EN, "dp empty fixture", "dp error fixture"], calls
+    print("PASS contract phase order: upstream failure only at the end", flush=True)
+
 
 def self_test():
     from threading import Thread
@@ -166,6 +200,7 @@ def self_test():
                 assert error.code == code
                 error.close()
         print("PASS isolated upstream fixture self-test", flush=True)
+        test_phase_order()
     finally:
         server.shutdown()
         server.server_close()
@@ -173,12 +208,14 @@ def self_test():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=("serve", "check", "self-test"))
+    parser.add_argument("mode", choices=("serve", "check", "check-positive", "self-test"))
     args = parser.parse_args()
     if args.mode == "serve":
         http.server.ThreadingHTTPServer(("0.0.0.0", 8765), Fixture).serve_forever()
     elif args.mode == "check":
         check()
+    elif args.mode == "check-positive":
+        check_positive()
     else:
         self_test()
 

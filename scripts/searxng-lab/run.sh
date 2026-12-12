@@ -51,7 +51,14 @@ docker run -d --name "$server" --network "$net" \
     --mount "type=bind,src=$PWD/settings.yml,dst=/etc/searxng/settings.yml,readonly" \
     --mount "type=bind,src=$PWD/lab.py,dst=/tmp/dp-lab.py,readonly" \
     "$image_id" >/dev/null
-docker exec "$server" "$python" /tmp/dp-lab.py check
+if [[ "$mode" == android ]]; then
+    # The full standalone contract deliberately sends upstream HTTP 503 last.
+    # SearXNG can suspend that engine, so defer the same negative scenario to
+    # the final Android test request instead of poisoning the positive probes.
+    docker exec "$server" "$python" /tmp/dp-lab.py check-positive
+else
+    docker exec "$server" "$python" /tmp/dp-lab.py check
+fi
 
 if [[ "$mode" == android ]]; then
     out="$root/app/build/reports/emulator-benchmark/searxng-android"
@@ -77,7 +84,16 @@ if [[ "$mode" == android ]]; then
     curl --noproxy '*' --silent --show-error --fail --max-time 8 --cacert "$work/cert.pem" \
         --data 'q=dp+launcher+fixture&format=json&categories=general&language=en&safesearch=1' \
         "https://127.0.0.1:$host_port/search" > "$work/bridge.json"
-    python3 -c 'import json,sys; assert any(r["url"]=="https://example.test/general/1" for r in json.load(open(sys.argv[1]))["results"])' "$work/bridge.json"
+    python3 - "$work/bridge.json" <<'PY'
+import json, sys
+from lab import hit
+with open(sys.argv[1], encoding="utf-8") as source:
+    root = json.load(source)
+row = hit(root, "general", 1)
+assert "filter=moderate" in row["content"], "Unexpected bridge filter"
+assert "query=dp launcher fixture" in row["content"], "Unexpected bridge query"
+print("PASS HTTPS bridge positive contract", flush=True)
+PY
     device_port=18765
     adb reverse --no-rebind "tcp:$device_port" "tcp:$host_port"
     reverse_port="$device_port"

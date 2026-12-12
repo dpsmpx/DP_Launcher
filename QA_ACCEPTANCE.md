@@ -366,3 +366,7 @@ Dev.145 both CI passed API26/35. Native row has distinct title/domain/snippet, t
 ## 0.2.0-dev.154
 
 `2029991`: Android CI 48961109930 and SearXNG contract QA 48961109937 SUCCESS. Cache seed saved; Gradle helper regression PASS (stubbed commands). Device QA 48961109947 was running at iteration start; first device run did not restore seed because producer had not yet saved it. New session tests cover partial empty and duplicate-only retry, page 5/cancel/stale token, clean empty retry and prior partial warning; UI checks localized page warning, previous rows, exact [1,2,2,3,3] request sequence and no automatic retry. Optional operator probe uses normal production transport and TLS, explicitly supplied endpoint, fixed queries, result counts only, nonzero on transport failure/partial/empty primary result, and dedicated marker. Default emulator tests do not contact external servers; actual operator endpoint not exercised. New CI pending.
+
+### dev.154 — реальный SearXNG: порядок фаз
+
+API35 run 48961109947 дошёл до HTTPS bridge после зелёной обычной instrumentation и standalone contract; assertion positive URL failed after deliberate 503. Разделение позитивных фаз и финального failure case предотвращает влияние ожидаемого отказа на следующие positive probes. Все реальные Android positive/negative assertions и standalone failure metadata сохранены, добавлены phase-order self-test и усиленная диагностика моста. Новая проверка не заменяет фактический прогон Docker/Android и операторский сервер; CI ожидается.
