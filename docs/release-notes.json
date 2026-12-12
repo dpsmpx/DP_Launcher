@@ -1076,5 +1076,15 @@
     "ru": [
       "Карусель недавних приложений проверяет актуальность компонента запуска, доступность и приостановку приложения."
     ]
+  },
+  {
+    "code": 160,
+    "version": "0.3.0-dev.160",
+    "en": [
+      "Reject inaccessible or disabled recent-app activities and revoke stale carousel presentation after resize, cancellation or invalid selection."
+    ],
+    "ru": [
+      "Не запускать недоступные и отключённые Activity из карусели; сбрасывать устаревший выбор при изменении размеров, отмене или некорректной позиции."
+    ]
   }
 ]

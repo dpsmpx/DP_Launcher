@@ -20,6 +20,16 @@ internal class RecentRanking(private val self:String,private val from:Long,priva
     companion object{
         fun sameLaunchTarget(pkg:String,shown:String?,fresh:String?):Boolean =
             !shown.isNullOrBlank()&&shown==fresh&&shown.substringBefore('/')==pkg&&shown.substringAfter('/',"").isNotBlank()
+        // PackageManager COMPONENT_ENABLED_STATE_* values; unknown states fail closed.
+        // Explicit enable overrides a disabled manifest; every disabled state wins.
+        fun effectiveEnabled(manifest:Boolean,setting:Int):Boolean=when(setting){
+            0->manifest
+            1->true
+            else->false
+        }
+        fun launchAllowed(appEnabled:Boolean,activityEnabled:Boolean,exported:Boolean,
+            suspended:Boolean,permitted:Boolean):Boolean=
+            appEnabled&&activityEnabled&&exported&&!suspended&&permitted
         const val MAX_EVENTS=50000
         const val MAX_CARDS=12
     }

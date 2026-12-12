@@ -5,6 +5,25 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class RecentRankingTest{
+    @Test fun componentOverridesRespectManifestAndFailClosed(){
+        assertTrue(RecentRanking.effectiveEnabled(true,0))
+        assertFalse(RecentRanking.effectiveEnabled(false,0))
+        for(manifest in listOf(false,true)){
+            assertTrue(RecentRanking.effectiveEnabled(manifest,1))
+            for(setting in listOf(2,3,4,-1,5,Int.MAX_VALUE))
+                assertFalse(RecentRanking.effectiveEnabled(manifest,setting))
+        }
+    }
+    @Test fun launchPolicyRequiresEveryEligibilityCondition(){
+        for(mask in 0 until 32){
+            val app=mask and 1 != 0
+            val activity=mask and 2 != 0
+            val exported=mask and 4 != 0
+            val suspended=mask and 8 != 0
+            val permitted=mask and 16 != 0
+            assertEquals(mask==23,RecentRanking.launchAllowed(app,activity,exported,suspended,permitted))
+        }
+    }
     @Test fun equalLatestTimestampsAreIndependentOfEnumeration(){
         for(order in listOf(listOf("b","a"),listOf("a","b"))){
             val r=RecentRanking("self",0,100)

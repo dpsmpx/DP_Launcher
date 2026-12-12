@@ -167,3 +167,8 @@ Use existing bounded web worker and session identity for a user-initiated test w
 ## 0.2.0-dev.146 — native result actions and TLS fixture
 
 Use dedicated reusable row layout with separate plain-text title, domain, optional snippet; explicit long press copies link or transactionally creates WebLink in New (duplicate and workspace lock checks). No automatic persistence. Android instrumentation loopback SSLServerSocket with checked-in public test-only EC key/cert; test client custom trust only for positive fixture, standard hostname verification; negative uses default trust and redirect is rejected. Real socket and production HTTP/parsing code, not a live SearXNG upstream. Three new TLS tests plus UI binding regression. New CI pending.
+
+
+## 0.3.0-dev.160 — carousel presentation and launch eligibility
+
+`3606a06` Android CI 48994854505 and Device QA 48994854488 SUCCESS. All 11 secondary branch heads are ancestors; no open PR. Apply explicit PackageManager enabled overrides to application/activity, verify exported/permission/suspension and package/class identity, reuse the resolved application metadata, fail closed for interrupted or incomplete event reads and self launch. Do not clamp an invalid release index to a different card. Revoke presented selection on replacement, loading, cancellation, invalid coordinates, size/visibility/detachment and mismatched OPEN state. Preserve the requirement of a drawn CAROUSEL frame. JVM policy and Android bitmap regressions. New exact-SHA CI pending; physical HyperOS/TalkBack/Recents and operator HTTPS acceptance remain open. No release.

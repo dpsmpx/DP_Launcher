@@ -48,10 +48,44 @@ class NavigationCarouselViewTest{
                 assertEquals("dp.test.1",view.presentedPackage)
                 view.update(items,BottomFeedback(BottomPhase.OPEN,2,2f),false)
                 frame().recycle()
-                assertEquals("Opening must not authorize an unpresented app","dp.test.1",view.presentedPackage)
+                assertNull("Opening must not authorize an unpresented app",view.presentedPackage)
                 view.update(emptyList(),BottomFeedback(BottomPhase.CAROUSEL),false)
                 frame().recycle();assertNull(view.presentedPackage)
             }finally{first.recycle()}
+        }
+    }
+    @Test fun pendingCancelResizeAndInvalidSelectionRevokePresentation(){
+        val inst=InstrumentationRegistry.getInstrumentation()
+        inst.runOnMainSync{
+            val ctx=inst.targetContext
+            val view=NavigationCarouselView(ctx)
+            val d=ctx.resources.displayMetrics.density
+            val w=(360*d).toInt();val h=(340*d).toInt()
+            view.layout(0,0,w,h)
+            val items=listOf(NavigationRecents.Card("dp.test","App",ColorDrawable(Color.BLUE),Intent()))
+            val choose=BottomFeedback(BottomPhase.CAROUSEL,0,0f)
+            fun draw(){
+                val bmp=Bitmap.createBitmap(view.width,view.height,Bitmap.Config.ARGB_8888)
+                try{view.draw(Canvas(bmp))}finally{bmp.recycle()}
+            }
+            fun show(){view.update(items,choose,false);draw();assertEquals("dp.test",view.presentedPackage)}
+            show()
+            view.update(items,BottomFeedback(BottomPhase.OPEN,0,0f),false);draw()
+            assertEquals("dp.test",view.presentedPackage)
+            view.update(items,BottomFeedback(BottomPhase.CANCEL),false)
+            assertNull(view.presentedPackage);draw();assertNull(view.presentedPackage)
+            show()
+            view.update(items,choose,true)
+            assertNull(view.presentedPackage);draw();assertNull(view.presentedPackage)
+            show()
+            view.layout(0,0,w-1,h);assertNull(view.presentedPackage)
+            draw();assertEquals("dp.test",view.presentedPackage)
+            for(bad in listOf(BottomFeedback(BottomPhase.CAROUSEL,-1),
+                BottomFeedback(BottomPhase.CAROUSEL,1),BottomFeedback(BottomPhase.CAROUSEL,0,Float.NaN))){
+                view.update(items,bad,false)
+                assertNull(view.presentedPackage);draw();assertNull(view.presentedPackage)
+                show()
+            }
         }
     }
     @Test fun compactLandscapeAndReplacementDoNotAuthorizeOldCard(){

@@ -32,9 +32,24 @@ internal class NavigationCarouselView(context:Context):View(context){
     fun update(items:List<NavigationRecents.Card>,feedback:BottomFeedback,pending:Boolean){
         if(cards===items&&state==feedback&&loading==pending)return
         // A replaced model list must never authorize a selection drawn from an old list.
-        if(cards!==items)presentedPackage=null
+        if(cards!==items||pending||feedback.phase==BottomPhase.CANCEL||
+            feedback.offset !in items.indices||!feedback.position.isFinite()||
+            (feedback.phase==BottomPhase.OPEN&&presentedPackage!=items.getOrNull(feedback.offset)?.packageName))
+            presentedPackage=null
         cards=items;state=feedback;loading=pending
         invalidate()
+    }
+    override fun onSizeChanged(w:Int,h:Int,oldw:Int,oldh:Int){
+        super.onSizeChanged(w,h,oldw,oldh)
+        presentedPackage=null
+    }
+    override fun onDetachedFromWindow(){
+        presentedPackage=null
+        super.onDetachedFromWindow()
+    }
+    override fun onWindowVisibilityChanged(visibility:Int){
+        super.onWindowVisibilityChanged(visibility)
+        if(visibility!=VISIBLE)presentedPackage=null
     }
     private fun dp(value:Float)=value*density*compactScale
     private fun rounded(c:Canvas,l:Float,t:Float,r:Float,b:Float,radius:Float,color:Int){
@@ -59,11 +74,14 @@ internal class NavigationCarouselView(context:Context):View(context){
         val modelH=layout.modelHeight*density
         val modelW=layout.modelWidth*density
         val gap=layout.gap*density
-        val selected=state.offset.coerceIn(0,(cards.size-1).coerceAtLeast(0))
+        val selected=state.offset
+        if(cards.isNotEmpty()&&!loading&&(selected !in cards.indices||!state.position.isFinite())){
+            presentedPackage=null;return
+        }
         val position=state.position.coerceIn(0f,(cards.size-1).coerceAtLeast(0).toFloat())
         // A light translucent backdrop, leaving the foreground app recognizable.
         rounded(canvas,dp(4f),0f,w-dp(4f),h,20f,Color.argb(78,12,17,25))
-        if(cards.isEmpty()){
+        if(cards.isEmpty()||loading){
             text(canvas,AppLanguage.text(context,if(loading)R.string.nav_carousel_loading else R.string.nav_feedback_empty),
                 cx,h/2f,w-dp(24f),15f,Color.WHITE,true)
             presentedPackage=null
@@ -75,6 +93,7 @@ internal class NavigationCarouselView(context:Context):View(context){
             text(canvas,AppLanguage.text(context,R.string.nav_feedback_card,cards[selected].label,selected+1,cards.size),
                 cx,h-dp(44f),w-dp(24f),16f,Color.WHITE,true)
             if(state.phase==BottomPhase.CAROUSEL)presentedPackage=cards[selected].packageName
+            else if(state.phase!=BottomPhase.OPEN||presentedPackage!=cards[selected].packageName)presentedPackage=null
         }
         val hint=AppLanguage.text(context,when(state.phase){
             BottomPhase.OPEN->R.string.nav_feedback_open

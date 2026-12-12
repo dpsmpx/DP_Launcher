@@ -1,6 +1,6 @@
 # План развития DP Launcher
 
-**Состояние на 12 декабря 2026:** стабильный 0.1.5 (125) опубликован, владелец подтвердил успешную установку. Начат этап системной интеграции 0.3.0; dev.158 прошёл Android CI и Device QA, dev.159 готовится к CI. Физическая приёмка 0.2.0 остаётся открытой. Без нового выпуска.
+**Состояние на 12 декабря 2026:** стабильный 0.1.5 (125) опубликован, владелец подтвердил успешную установку. Начат этап системной интеграции 0.3.0; dev.159 прошёл Android CI и Device QA, dev.160 готовится к CI. Физическая приёмка 0.2.0 остаётся открытой. Без нового выпуска.
 
 ## Что реализовано
 
@@ -451,3 +451,8 @@ PR #10 `203ac35`: Android CI 48962208550 SUCCESS, Device QA 48962208539 SUCCESS 
 ## 0.3.0-dev.159 — Recents launch identity
 
 `131331f` Android CI 48975620051 and Device QA 48975620072 SUCCESS. Carousel checks explicit component, package identity, exported/enabled activity, enabled application, suspended flag at load and launch; refuses changed component and interrupted launch, deterministic equal timestamp tie. JVM regressions. New CI pending; no physical/OEM acceptance claim or release.
+
+
+## 0.3.0-dev.160 — carousel presentation and launch eligibility
+
+`3606a06` Android CI 48994854505 and Device QA 48994854488 SUCCESS. All 11 secondary branch heads are ancestors; no open PR. Apply explicit PackageManager enabled overrides to application/activity, verify exported/permission/suspension and package/class identity, reuse the resolved application metadata, fail closed for interrupted or incomplete event reads and self launch. Do not clamp an invalid release index to a different card. Revoke presented selection on replacement, loading, cancellation, invalid coordinates, size/visibility/detachment and mismatched OPEN state. Preserve the requirement of a drawn CAROUSEL frame. JVM policy and Android bitmap regressions. New exact-SHA CI pending; physical HyperOS/TalkBack/Recents and operator HTTPS acceptance remain open. No release.

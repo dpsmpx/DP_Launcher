@@ -1,5 +1,10 @@
 # DP Launcher changelog
 
+## 0.3.0-dev.160
+
+- Check explicit enabled overrides, activity permission and exact launch identity; revoke carousel selection on resize, cancellation, loading or invalid index.
+- dev.159 Android CI and Device QA SUCCESS. New CI pending.
+
 ## 0.3.0-dev.159
 
 - Validate carousel launch target and deterministic timestamp ties. dev.158 CI SUCCESS.

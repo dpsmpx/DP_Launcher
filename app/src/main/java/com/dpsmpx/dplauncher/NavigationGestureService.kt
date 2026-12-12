@@ -213,7 +213,7 @@ class NavigationGestureService:AccessibilityService(){
             }}
         }
     }
-    private fun cardFor(offset:Int)=cards.getOrNull(offset.coerceIn(0,(cards.size-1).coerceAtLeast(0)))
+    private fun cardFor(offset:Int)=cards.getOrNull(offset)
     private fun showBottom(state:BottomFeedback,visual:Boolean){
         when(state.phase){
             BottomPhase.IDLE->hideFeedback()
