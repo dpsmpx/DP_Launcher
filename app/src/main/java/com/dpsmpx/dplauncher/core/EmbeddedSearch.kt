@@ -208,6 +208,14 @@ internal class EmbeddedSearchSession{
         val seen=hits.mapTo(HashSet()){it.url}
         val added=response.hits.asSequence().filter{seen.add(it.url)}
             .take(EmbeddedSearchPolicy.LIMIT).toList()
+        // A partially failed upstream page without new links is not evidence
+        // that pagination is exhausted. Preserve the committed pages and retry
+        // the same page only after another explicit user action.
+        if(token.page>1&&response.partial&&added.isEmpty()){
+            pageError=State.PARTIAL_EMPTY
+            state=settledState()
+            return true
+        }
         hits=(hits+added).take(EmbeddedSearchPolicy.TOTAL_LIMIT)
         refinements=EmbeddedSearchPolicy.refinements(token.query,refinements+response.refinements)
         partial=partial||response.partial

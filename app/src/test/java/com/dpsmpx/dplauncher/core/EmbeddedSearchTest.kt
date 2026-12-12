@@ -225,6 +225,72 @@ class EmbeddedSearchTest{
         assertFalse(s.complete(last,listOf(pageHit(10))))
         assertTrue(s.hits.isEmpty());assertEquals(0,s.loadedPage)
     }
+    @Test fun incompleteEmptyOrDuplicatePageCanRetryWithoutLosingCommittedRows(){
+        for(duplicate in listOf(false,true)){
+            val s=EmbeddedSearchSession()
+            val options=EmbeddedSearchOptions(EmbeddedPeriod.DAY,EmbeddedSafeSearch.STRICT,EmbeddedCategory.NEWS)
+            val first=s.begin("https://a.org/search","query","ru",options)
+            val suggestion=EmbeddedRefinement("first suggestion",false)
+            assertTrue(s.complete(first,EmbeddedSearchResponse(listOf(pageHit(1)),false,listOf(suggestion))))
+            val page=requireNotNull(s.beginMore(first.endpoint,first.query,first.language,options))
+            val failed=EmbeddedSearchResponse(if(duplicate)listOf(pageHit(1))else emptyList(),true,
+                listOf(EmbeddedRefinement("failed page suggestion",false)))
+            assertTrue(s.complete(page,failed))
+            assertEquals(EmbeddedSearchSession.State.RESULTS,s.state)
+            assertEquals(EmbeddedSearchSession.State.PARTIAL_EMPTY,s.pageError)
+            assertEquals(1,s.loadedPage)
+            assertEquals(listOf(pageHit(1)),s.hits)
+            assertEquals(listOf(suggestion),s.refinements)
+            assertTrue(s.canLoadMore);assertFalse(s.reachedPageEnd)
+            val retry=requireNotNull(s.beginMore(first.endpoint,first.query,first.language,options))
+            assertEquals(2,retry.page);assertEquals(options,retry.options)
+            assertFalse(s.complete(page,listOf(pageHit(9))))
+            assertNull(s.pageError)
+            assertTrue(s.complete(retry,listOf(pageHit(2))))
+            assertEquals(2,s.loadedPage)
+            assertEquals(listOf(pageHit(1),pageHit(2)),s.hits)
+            assertEquals(EmbeddedSearchSession.State.RESULTS,s.state)
+        }
+    }
+    @Test fun partialLastPageDoesNotConsumePageBudgetUntilSuccessful(){
+        val s=EmbeddedSearchSession()
+        val first=s.begin("https://a.org/search","query","en")
+        assertTrue(s.complete(first,listOf(pageHit(1))))
+        for(page in 2..4){
+            val token=requireNotNull(s.beginMore(first.endpoint,first.query,first.language))
+            assertEquals(page,token.page)
+            assertTrue(s.complete(token,listOf(pageHit(page))))
+        }
+        val failed=requireNotNull(s.beginMore(first.endpoint,first.query,first.language))
+        assertEquals(5,failed.page)
+        assertTrue(s.complete(failed,EmbeddedSearchResponse(emptyList(),true)))
+        assertEquals(4,s.loadedPage);assertTrue(s.canLoadMore);assertFalse(s.reachedPageEnd)
+        val cancelled=requireNotNull(s.beginMore(first.endpoint,first.query,first.language))
+        assertTrue(s.cancelMore())
+        assertFalse(s.complete(cancelled,listOf(pageHit(6))))
+        val retry=requireNotNull(s.beginMore(first.endpoint,first.query,first.language))
+        assertEquals(5,retry.page)
+        assertTrue(s.complete(retry,EmbeddedSearchResponse(listOf(pageHit(5)),true)))
+        assertEquals(5,s.loadedPage);assertEquals(5,s.hits.size)
+        assertEquals(EmbeddedSearchSession.State.PARTIAL_RESULTS,s.state)
+        assertFalse(s.canLoadMore);assertTrue(s.reachedPageEnd)
+    }
+    @Test fun successfulEmptyRetryEndsPaginationAndKeepsEarlierPartialWarning(){
+        val s=EmbeddedSearchSession()
+        val first=s.begin("https://a.org/search","query","en")
+        assertTrue(s.complete(first,EmbeddedSearchResponse(listOf(pageHit(1)),true)))
+        val page=requireNotNull(s.beginMore(first.endpoint,first.query,first.language))
+        assertTrue(s.complete(page,EmbeddedSearchResponse(emptyList(),true)))
+        assertEquals(EmbeddedSearchSession.State.PARTIAL_RESULTS,s.state)
+        assertEquals(EmbeddedSearchSession.State.PARTIAL_EMPTY,s.pageError)
+        val retry=requireNotNull(s.beginMore(first.endpoint,first.query,first.language))
+        assertTrue(s.complete(retry,emptyList()))
+        assertEquals(2,s.loadedPage);assertFalse(s.canLoadMore);assertTrue(s.reachedPageEnd)
+        assertEquals(EmbeddedSearchSession.State.PARTIAL_RESULTS,s.state)
+        assertNull(s.pageError)
+        assertEquals(listOf(pageHit(1)),s.hits)
+        s.clear();assertNull(s.pageError);assertTrue(s.hits.isEmpty())
+    }
     @Test fun duplicateOnlyPageStopsAndFivePagesBoundMemory(){
         val s=EmbeddedSearchSession()
         val first=s.begin("https://a.org/search","query","en")

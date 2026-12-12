@@ -18,7 +18,7 @@ internal sealed interface SearchRow{
     object EmbeddedPageEnd:SearchRow
     object EmbeddedAction:SearchRow
     object EmbeddedCancel:SearchRow
-    data class EmbeddedStatus(val state:com.dpsmpx.dplauncher.core.EmbeddedSearchSession.State):SearchRow
+    data class EmbeddedStatus(val state:com.dpsmpx.dplauncher.core.EmbeddedSearchSession.State,val page:Boolean=false):SearchRow
     object ContactPermission:SearchRow
     object ContactLoading:SearchRow
     object ContactUnavailable:SearchRow

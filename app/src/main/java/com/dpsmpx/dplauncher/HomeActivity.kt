@@ -1923,7 +1923,7 @@ class HomeActivity : Activity() {
                                     add(SearchRow.EmbeddedStatus(if(none{it is SearchRow.EmbeddedResult})
                                         EmbeddedSearchSession.State.PARTIAL_EMPTY else EmbeddedSearchSession.State.PARTIAL_RESULTS))
                                 else if(none{it is SearchRow.EmbeddedResult})add(SearchRow.EmbeddedStatus(EmbeddedSearchSession.State.EMPTY))
-                                embedded.pageError?.let{add(SearchRow.EmbeddedStatus(it))}
+                                embedded.pageError?.let{add(SearchRow.EmbeddedStatus(it,page=true))}
                                 if(embedded.canLoadMore)add(SearchRow.EmbeddedMore(embedded.pageError!=null))
                                 else if(embedded.reachedPageEnd)add(SearchRow.EmbeddedPageEnd)
                                 add(SearchRow.EmbeddedAction)
@@ -2039,7 +2039,8 @@ class HomeActivity : Activity() {
                             SearchRow.EmbeddedPageEnd->getString(R.string.search_embedded_page_end)
                             SearchRow.EmbeddedAction->getString(R.string.search_embedded_action)
                             SearchRow.EmbeddedCancel->getString(R.string.search_embedded_cancel)
-                            is SearchRow.EmbeddedStatus->embeddedStatusText(item.state)
+                            is SearchRow.EmbeddedStatus->if(item.page&&item.state==EmbeddedSearchSession.State.PARTIAL_EMPTY)
+                                getString(R.string.search_embedded_page_partial_retry) else embeddedStatusText(item.state)
                             SearchRow.ContactPermission->getString(R.string.search_enable_contacts)
                             SearchRow.ContactLoading->getString(R.string.search_contacts_loading)
                             SearchRow.ContactUnavailable->getString(R.string.search_contacts_unavailable)

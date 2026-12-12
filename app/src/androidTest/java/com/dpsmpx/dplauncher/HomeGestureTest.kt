@@ -873,7 +873,7 @@ class HomeGestureTest{
                             3->listOf(hit,next)
                             else->error("Unexpected page")
                         }
-                        com.dpsmpx.dplauncher.core.EmbeddedSearchResponse(hits)
+                        com.dpsmpx.dplauncher.core.EmbeddedSearchResponse(hits,partial=page==3&&pages.count{it==3}==1)
                     }
                     field.setText("pagination fixture")
                 }
@@ -885,6 +885,18 @@ class HomeGestureTest{
                 click{it is SearchRow.EmbeddedMore&&it.retry}
                 awaitRows(2)
                 click{it is SearchRow.EmbeddedMore}
+                awaitRows(2,retry=true)
+                inst.runOnMainSync{
+                    val items=(0 until list.adapter.count).map{list.adapter.getItem(it)}
+                    val status=items.filterIsInstance<SearchRow.EmbeddedStatus>().single{it.page}
+                    assertEquals(com.dpsmpx.dplauncher.core.EmbeddedSearchSession.State.PARTIAL_EMPTY,status.state)
+                    val index=items.indexOf(status)
+                    val view=list.adapter.getView(index,null,list) as android.widget.TextView
+                    assertEquals(ctx.getString(R.string.search_embedded_page_partial_retry),view.text.toString())
+                    assertFalse(items.any{it===SearchRow.EmbeddedPageEnd})
+                }
+                SystemClock.sleep(300);assertEquals(listOf(1,2,2,3),pages.toList())
+                click{it is SearchRow.EmbeddedMore&&it.retry}
                 awaitRows(2,end=true)
                 inst.runOnMainSync{
                     val urls=(0 until list.adapter.count).mapNotNull{(list.adapter.getItem(it) as? SearchRow.EmbeddedResult)?.hit?.url}
@@ -941,7 +953,7 @@ class HomeGestureTest{
                     field.setText("new query")
                     home.embeddedWebClientForTest=null
                 }
-                assertEquals(listOf(1,2,2,3),pages.toList())
+                assertEquals(listOf(1,2,2,3,3),pages.toList())
             }
         }finally{
             check(prefs.edit().apply{

@@ -1010,5 +1010,17 @@
     "ru": [
       "Единый диалог фильтров в поиске, сброс черновика и переход к подключению сервера без автоматических запросов."
     ]
+  },
+  {
+    "code": 154,
+    "version": "0.2.0-dev.154",
+    "en": [
+      "Keep previous web results and retry an incomplete next page instead of treating upstream failure as the end of pagination.",
+      "Add opt-in Android HTTPS acceptance for an operator-owned SearXNG server using the normal trust store."
+    ],
+    "ru": [
+      "Сохранение предыдущей веб-выдачи и повтор неполной следующей страницы вместо ошибочного завершения пагинации.",
+      "Опциональная проверка Android HTTPS для собственного SearXNG с обычным системным доверием."
+    ]
   }
 ]

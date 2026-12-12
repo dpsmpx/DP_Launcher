@@ -649,6 +649,7 @@
     <string name="search_embedded_suggestion">Похожий запрос: %1$s</string>
     <string name="search_embedded_more">Загрузить ещё веб-результаты</string>
     <string name="search_embedded_page_retry">Повторить загрузку следующей страницы</string>
+    <string name="search_embedded_page_partial_retry">На следующей странице нет новых результатов, некоторые поисковые системы не ответили. Предыдущая выдача сохранена; повторите загрузку страницы.</string>
     <string name="search_embedded_page_end">На последней странице нет новых результатов или достигнут предел страниц.</string>
     <string name="search_embedded_period">Период поиска</string>
     <string name="search_embedded_period_any">За всё время</string>

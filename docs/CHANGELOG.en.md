@@ -1,5 +1,11 @@
 # DP Launcher changelog
 
+## 0.2.0-dev.154 (versionCode 154)
+
+- Keep previous web results and retry an incomplete next page instead of treating upstream failure as the end of pagination.
+- Add opt-in Android HTTPS acceptance for an operator-owned SearXNG server using the normal trust store.
+- New CI pending; no operator endpoint tested or release published.
+
 ## 0.2.0-dev.153 (versionCode 153)
 
 - Unified in-search web filters, draft reset and direct server setup without automatic requests.

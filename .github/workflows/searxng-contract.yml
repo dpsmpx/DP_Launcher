@@ -22,6 +22,8 @@ jobs:
       - name: Validate script syntax
         run: |
           bash -n scripts/searxng-lab/run.sh
+          bash -n scripts/searxng-lab/operator-android.sh
+          bash scripts/searxng-lab/test-operator-android.sh
           python3 -m py_compile scripts/searxng-lab/lab.py
           python3 scripts/searxng-lab/lab.py self-test
           python3 scripts/searxng-lab/test_tls_bridge.py

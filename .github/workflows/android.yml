@@ -21,6 +21,8 @@ jobs:
           bash -n scripts/device-qa-run.sh
           bash -n scripts/test-device-qa-run.sh
           bash -n scripts/searxng-lab/run.sh
+          bash -n scripts/searxng-lab/operator-android.sh
+          bash scripts/searxng-lab/test-operator-android.sh
           bash scripts/test-device-qa-run.sh
           bash scripts/test-gradle-ci.sh
       - uses: actions/setup-java@v4
@@ -34,14 +36,18 @@ jobs:
         id: dependency_key
         shell: bash
         run: echo "key=$(bash scripts/gradle-ci.sh key)" >> "$GITHUB_OUTPUT"
-      - name: Check shared dependency seed
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      - name: Restore shared read-only Gradle dependencies
         id: dependency_seed
         uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/dp-gradle-ro
           key: dp-gradle-ro-v1-${{ runner.os }}-${{ runner.arch }}-8.13-${{ steps.dependency_key.outputs.key }}
-          lookup-only: true
+      - name: Enable shared dependencies when present
+        if: steps.dependency_seed.outputs.cache-hit == 'true'
+        shell: bash
+        run: |
+          test -d "$RUNNER_TEMP/dp-gradle-ro/modules-2/files-2.1"
+          echo "GRADLE_RO_DEP_CACHE=$RUNNER_TEMP/dp-gradle-ro" >> "$GITHUB_ENV"
       - name: Check bilingual resources and release notes
         run: python3 scripts/test-localization-and-release-notes.py
       - name: Test category database generator and folder symbols
