@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 set -euo pipefail
 cd "$(dirname "$0")"
-image="${SEARXNG_IMAGE:-ghcr.io/searxng/searxng:latest}"
+image="${SEARXNG_IMAGE:-ghcr.io/searxng/searxng@sha256:90a1434f9681b174675c183054238a37c55da9dac86bd4b0cec14045093eac4b}"
 case "$image" in
     ghcr.io/searxng/searxng:*|ghcr.io/searxng/searxng@sha256:*|docker.io/searxng/searxng:*|docker.io/searxng/searxng@sha256:*) ;;
     *) echo "Use an official SearXNG image with a tag or digest" >&2; exit 2 ;;

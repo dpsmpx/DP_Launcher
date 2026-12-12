@@ -10,7 +10,7 @@ on:
       image:
         description: Optional official SearXNG image pinned by tag or digest
         type: string
-        default: 'ghcr.io/searxng/searxng:latest'
+        default: 'ghcr.io/searxng/searxng@sha256:90a1434f9681b174675c183054238a37c55da9dac86bd4b0cec14045093eac4b'
 permissions:
   contents: read
 jobs:
@@ -26,7 +26,7 @@ jobs:
           python3 scripts/searxng-lab/lab.py self-test
       - name: Run isolated real SearXNG contract
         env:
-          SEARXNG_IMAGE: ${{ inputs.image || 'ghcr.io/searxng/searxng:latest' }}
+          SEARXNG_IMAGE: ${{ inputs.image || 'ghcr.io/searxng/searxng@sha256:90a1434f9681b174675c183054238a37c55da9dac86bd4b0cec14045093eac4b' }}
         run: |
           set -o pipefail
           bash scripts/searxng-lab/run.sh 2>&1 | tee searxng-contract.txt

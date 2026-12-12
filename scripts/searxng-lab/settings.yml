@@ -23,6 +23,8 @@ engines:
     shortcut: dpfixture
     categories: [general]
     disabled: false
+    # HTTP only for this disposable fixture on the internal Docker network.
+    enable_http: true
     paging: true
     time_range_support: true
     safesearch: true
@@ -36,6 +38,8 @@ engines:
     shortcut: dpnews
     categories: [news]
     disabled: false
+    # HTTP only for this disposable fixture on the internal Docker network.
+    enable_http: true
     paging: true
     time_range_support: true
     safesearch: true

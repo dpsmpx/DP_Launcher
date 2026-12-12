@@ -11,6 +11,7 @@ import urllib.request
 
 LIMIT = 256 * 1024
 BASE = "http://127.0.0.1:8080/search"
+LOCAL_HEADERS = {"X-Forwarded-For": "127.0.0.1", "X-Real-IP": "127.0.0.1"}
 EN = "dp launcher fixture"
 RU = "русский & Kotlin"
 
@@ -60,7 +61,7 @@ def request(query, *, category="general", lang="en", safe=1, period=None, page=1
     if page != 1:
         values["pageno"] = str(page)
     req = urllib.request.Request(BASE, data=urllib.parse.urlencode(values).encode(),
-        headers={"Accept": "application/json", "Accept-Encoding": "identity",
+        headers={**LOCAL_HEADERS, "Accept": "application/json", "Accept-Encoding": "identity",
                  "Cache-Control": "no-store",
                  "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8"})
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
@@ -81,26 +82,37 @@ def hit(root, category, page):
     url = f"https://example.test/{category}/{page}"
     rows = [r for r in root["results"] if isinstance(r, dict) and r.get("url") == url]
     if len(rows) != 1 or not isinstance(rows[0].get("title"), str):
-        raise AssertionError(f"Expected exactly one fixture result for {category}/{page}")
+        raise AssertionError(
+            f"Expected exactly one fixture result for {category}/{page}; "
+            f"received={len(root['results'])}, errors={root.get('unresponsive_engines')!r}"
+        )
     if root.get("unresponsive_engines"):
         raise AssertionError("Unexpected engine failures in successful request")
     return rows[0]
 
-def check():
-    # Bound startup polling; no automatic retry of the actual test cases.
+def wait_ready():
+    """Only poll HTTP readiness; search failures must fail immediately."""
     deadline = time.monotonic() + 60
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+    req = urllib.request.Request("http://127.0.0.1:8080/", headers=LOCAL_HEADERS)
     while True:
         try:
-            hit(request(EN), "general", 1)
-            break
-        except (OSError, ValueError, AssertionError):
+            with opener.open(req, timeout=3) as response:
+                if response.status != 200:
+                    raise ValueError(f"Unexpected readiness status {response.status}")
+            print("PASS SearXNG HTTP readiness", flush=True)
+            return
+        except (OSError, ValueError) as error:
             if time.monotonic() >= deadline:
-                raise RuntimeError("SearXNG did not become ready with the fixture") from None
+                raise RuntimeError(f"SearXNG HTTP readiness failed: {error}") from error
             time.sleep(2)
 
+def check():
+    wait_ready()
     first = hit(request(EN), "general", 1)
     assert "query=dp launcher fixture" in first["content"]
     assert "filter=moderate" in first["content"]
+    assert "hours=any" in first["content"]
     print("PASS general POST + default safe search", flush=True)
 
     second = hit(request(RU, lang="ru", page=2, safe=2, period="day"), "general", 2)
@@ -112,13 +124,23 @@ def check():
     assert "hours=720" in news["content"] and "filter=none" in news["content"]
     print("PASS news + month + safe search off", flush=True)
 
+    last = hit(request(EN, page=5, period="year"), "general", 5)
+    assert "hours=8760" in last["content"]
+    assert "filter=moderate" in last["content"]
+    assert last["url"] != first["url"]
+    print("PASS last supported page + year + distinct URL", flush=True)
+
     empty = request("dp empty fixture")
     assert empty["results"] == [] and not empty.get("unresponsive_engines")
     print("PASS empty result", flush=True)
 
     failed = request("dp error fixture")
     assert failed["results"] == []
-    assert isinstance(failed.get("unresponsive_engines"), list) and failed["unresponsive_engines"]
+    errors = failed.get("unresponsive_engines")
+    assert isinstance(errors, list) and errors
+    assert any(isinstance(item, list) and len(item) >= 2 and
+               item[0] == "dp fixture" and isinstance(item[1], str)
+               for item in errors), f"Unexpected upstream failure shape: {errors!r}"
     print("PASS upstream failure metadata", flush=True)
 
 def self_test():

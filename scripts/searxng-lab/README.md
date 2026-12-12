@@ -6,7 +6,8 @@ Requires Linux Docker and the official SearXNG container. Run from repository ro
 bash scripts/searxng-lab/run.sh
 ```
 
-For reproducibility use the exact RepoDigest printed by a previous run:
+The default image is pinned to the digest observed in run 48955578737 (SearXNG 2026.12.12-01a122555).
+For testing another revision use its exact RepoDigest:
 `SEARXNG_IMAGE=ghcr.io/searxng/searxng@sha256:... bash scripts/searxng-lab/run.sh`.
 The local image is reused by default; set SEARXNG_REFRESH=1 to explicitly pull again.
 A unique internal Docker network connects two containers using the same image. No host
@@ -15,8 +16,10 @@ The local fixture feeds a real SearXNG JSON engine. The checker talks to the act
 SearXNG HTTP server from inside its container, not directly to the fixture.
 All temporary containers and their anonymous volumes are removed on exit.
 
-Cases: general POST, default safe search, UTF-8 Russian, page 2, strict/day,
-news/month/off, empty results, upstream failure metadata. Failures are nonzero;
+Cases: separate HTTP readiness, general POST, default safe search, UTF-8 Russian,
+page 2, strict/day, news/month/off, page 5/year, empty results, upstream failure metadata.
+HTTP is enabled only on the two internal fixture engines, not globally and not in Android.
+See https://docs.searxng.org/admin/settings/settings_engines.html#enable-http. Failures are nonzero;
 startup is bounded, redirects rejected, response capped at 256 KiB.
 The workflow records image ID, digest, version and actual pass/failure output.
 This is a **server contract test**, not Android-to-remote HTTPS acceptance.

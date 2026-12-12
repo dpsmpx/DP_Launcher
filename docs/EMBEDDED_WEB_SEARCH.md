@@ -82,3 +82,8 @@ HTTP 200 не гарантирует доступность всех upstream-п
 ## Изолированный стенд контракта SearXNG
 
 [scripts/searxng-lab](../scripts/searxng-lab/README.md) запускает настоящий SearXNG с локальным JSON engine, без обращения к публичным поисковикам. Отдельный workflow SearXNG contract QA фиксирует digest образа и результат проверок. Этот стенд проверяет серверный контракт по HTTP внутри контейнера; Android TLS проверяется отдельно существующим тестом. Реальная сквозная приёмка Android с операторским HTTPS endpoint остаётся открытой. Версия APK не меняется.
+
+
+### Исправление стенда после первого прогона
+
+Run 48955578737: сервер запущен, self-test успешен, JSON engine не смог обратиться к локальному HTTP fixture (InvalidSchema). По [документации engines](https://docs.searxng.org/admin/settings/settings_engines.html) HTTP разрешается явным enable_http. Он включён исключительно для двух тестовых движков внутри internal network. Android HTTPS не ослаблен. Образ закреплён на наблюдавшемся digest; HTTP readiness отдельно от контрактных проверок, расширены тесты пагинации и формы ошибки. Новый прогон пока не подтверждён.
