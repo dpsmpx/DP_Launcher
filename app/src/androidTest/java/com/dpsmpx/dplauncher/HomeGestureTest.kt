@@ -702,7 +702,9 @@ class HomeGestureTest{
                         assertEquals("https://search.example.test/search",endpoint)
                         assertEquals("DP online example",query)
                         calls.incrementAndGet()
-                        com.dpsmpx.dplauncher.core.EmbeddedSearchResponse(listOf(com.dpsmpx.dplauncher.core.EmbeddedWebHit("Native result","https://example.test/article","Plain snippet")),calls.get()==1)
+                        com.dpsmpx.dplauncher.core.EmbeddedSearchResponse(
+                            listOf(com.dpsmpx.dplauncher.core.EmbeddedWebHit("Native result","https://example.test/article","Plain snippet")),
+                            calls.get()==1,listOf(com.dpsmpx.dplauncher.core.EmbeddedRefinement("different query",true)))
                     }
                     field.setText("DP online example")
                 }
@@ -756,9 +758,15 @@ class HomeGestureTest{
                     assertFalse((0 until list.adapter.count).any{
                         (list.adapter.getItem(it) as? SearchRow.EmbeddedStatus)?.state==com.dpsmpx.dplauncher.core.EmbeddedSearchSession.State.PARTIAL_RESULTS
                     })
-                    field.setText("different query")
-                    assertFalse((0 until list.adapter.count).any{list.adapter.getItem(it) is SearchRow.EmbeddedResult})
+                    val index=(0 until list.adapter.count).first{list.adapter.getItem(it) is SearchRow.EmbeddedRefine}
+                    assertTrue(list.performItemClick(android.view.View(home),index,list.adapter.getItemId(index)))
+                    assertEquals("different query",field.text.toString())
+                    assertEquals(field.length(),field.selectionStart)
+                    assertFalse((0 until list.adapter.count).any{
+                        list.adapter.getItem(it) is SearchRow.EmbeddedResult||list.adapter.getItem(it) is SearchRow.EmbeddedRefine
+                    })
                 }
+                SystemClock.sleep(300)
                 assertEquals(2,calls.get())
                 val started=java.util.concurrent.CountDownLatch(1)
                 val stopped=java.util.concurrent.CountDownLatch(1)

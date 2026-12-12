@@ -10,10 +10,36 @@ internal data class EmbeddedWebHit(val title:String,val url:String,val snippet:S
 }
 /** Only normalized result rows and a non-identifying upstream warning.
  * Raw engine names, diagnostics and server metadata are never retained. */
-internal data class EmbeddedSearchResponse(val hits:List<EmbeddedWebHit>,val partial:Boolean=false)
+internal data class EmbeddedRefinement(val query:String,val correction:Boolean)
+internal data class EmbeddedSearchResponse(val hits:List<EmbeddedWebHit>,val partial:Boolean=false,
+    val refinements:List<EmbeddedRefinement> = emptyList())
 
 internal object EmbeddedSearchPolicy{
     const val LIMIT=10
+    const val REFINEMENT_LIMIT=6
+    const val REFINEMENT_LENGTH=160
+    /** Server text must remain an editable search query, not a local command,
+     * a direct link, a multiline value or an invisible formatting sequence. */
+    fun refinement(raw:String):String?{
+        if(raw.length !in 2..REFINEMENT_LENGTH||raw.any{
+            it.isISOControl()||Character.getType(it)==Character.FORMAT.toInt()||
+                it=='\u2028'||it=='\u2029'
+        })return null
+        val safe=query(raw)?:return null
+        if(SearchMode.typedPrefix(safe)!=null||safe.contains("://"))return null
+        return safe
+    }
+    fun refinements(original:String,candidates:Iterable<EmbeddedRefinement>):List<EmbeddedRefinement>{
+        val seen=hashSetOf(original.trim().lowercase(Locale.ROOT))
+        val accepted=ArrayList<EmbeddedRefinement>(REFINEMENT_LIMIT)
+        for(item in candidates){
+            val safe=refinement(item.query)?:continue
+            if(!seen.add(safe.lowercase(Locale.ROOT)))continue
+            accepted.add(EmbeddedRefinement(safe,item.correction))
+            if(accepted.size==REFINEMENT_LIMIT)break
+        }
+        return accepted
+    }
     // Fixed public diagnostic text; never use the current search field.
     const val PROBE_QUERY="SearXNG"
     const val MAX_BYTES=256*1024
@@ -67,9 +93,11 @@ internal class EmbeddedSearchSession{
         private set
     var hits=emptyList<EmbeddedWebHit>()
         private set
+    var refinements=emptyList<EmbeddedRefinement>()
+        private set
     fun begin(endpoint:String,query:String,language:String):Request{
         val next=Request(endpoint,query,language)
-        request=next;hits=emptyList();state=State.LOADING
+        request=next;hits=emptyList();refinements=emptyList();state=State.LOADING
         return next
     }
     fun matches(endpoint:String,query:String)=request?.let{it.endpoint==endpoint&&it.query==query}==true
@@ -79,6 +107,7 @@ internal class EmbeddedSearchSession{
         if(request!==token||state!=State.LOADING)return false
         require(error==null||error.isFailure)
         hits=if(error==null)response.hits.take(EmbeddedSearchPolicy.LIMIT)else emptyList()
+        refinements=if(error==null)EmbeddedSearchPolicy.refinements(token.query,response.refinements)else emptyList()
         state=error?:when{
             response.partial&&hits.isEmpty()->State.PARTIAL_EMPTY
             response.partial->State.PARTIAL_RESULTS
@@ -87,5 +116,5 @@ internal class EmbeddedSearchSession{
         }
         return true
     }
-    fun clear(){request=null;hits=emptyList();state=State.IDLE}
+    fun clear(){request=null;hits=emptyList();refinements=emptyList();state=State.IDLE}
 }

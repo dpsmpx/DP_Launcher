@@ -1827,6 +1827,9 @@ class HomeActivity : Activity() {
                             add(SearchRow.EmbeddedStatus(embedded.state));add(SearchRow.EmbeddedAction)
                         }
                     }
+                    if(embedded.matches(endpoint,query)){
+                        for(refinement in embedded.refinements)add(SearchRow.EmbeddedRefine(refinement))
+                    }
                 }
                 if(external!=null&&!exclusions.contains("web:"){SearchHidden.web(external)})add(SearchRow.Web(external,false))
             }
@@ -1910,6 +1913,8 @@ class HomeActivity : Activity() {
                         text=when(item){
                             is SearchRow.History->item.query
                             is SearchRow.Web->if(item.direct)getString(R.string.search_open_url,field.text.toString().trim()) else getString(R.string.search_engine_query,webEngine().displayName,field.text.toString().trim())
+                            is SearchRow.EmbeddedRefine->getString(if(item.value.correction)
+                                R.string.search_embedded_correction else R.string.search_embedded_suggestion,item.value.query)
                             SearchRow.EmbeddedAction->getString(R.string.search_embedded_action)
                             SearchRow.EmbeddedCancel->getString(R.string.search_embedded_cancel)
                             is SearchRow.EmbeddedStatus->embeddedStatusText(item.state)
@@ -2011,6 +2016,17 @@ class HomeActivity : Activity() {
                 is SearchRow.EmbeddedResult->EmbeddedSearchPolicy.resultUrl(item.hit.url)?.let{
                     openSearchIntent(Intent(Intent.ACTION_VIEW,Uri.parse(it)).addCategory(Intent.CATEGORY_BROWSABLE))
                 }
+                is SearchRow.EmbeddedRefine->{
+                    // Refine locally only. A second explicit submit is needed
+                    // before any further network request.
+                    val endpoint=embeddedEndpoint()
+                    val current=EmbeddedSearchPolicy.query(field.text.toString())
+                    val safe=EmbeddedSearchPolicy.refinement(item.value.query)
+                    if(endpoint!=null&&current!=null&&safe!=null&&
+                        embedded.matches(endpoint,current)&&item.value in embedded.refinements){
+                        field.setText(safe);field.setSelection(field.length())
+                    }
+                }
                 SearchRow.EmbeddedAction->startEmbedded()
                 SearchRow.EmbeddedCancel->{cancelEmbeddedWeb();webRows=webProjection(field.text.toString());publish()}
                 is SearchRow.EmbeddedStatus->Unit
@@ -2026,7 +2042,7 @@ class HomeActivity : Activity() {
             if(field.text.toString().isBlank())return false
             val firstLocal=SearchRows.firstLocal(localRows)
             val firstContact=contactRows.firstOrNull{it is SearchRow.Contact}
-            val firstWeb=webRows.firstOrNull{it!==SearchRow.EmbeddedCancel&&(it !is SearchRow.EmbeddedStatus||it.state==EmbeddedSearchSession.State.LOADING)}
+            val firstWeb=webRows.firstOrNull{it!==SearchRow.EmbeddedCancel&&it !is SearchRow.EmbeddedRefine&&(it !is SearchRow.EmbeddedStatus||it.state==EmbeddedSearchSession.State.LOADING)}
             when(SearchSubmission.target(firstLocal!=null,firstContact!=null,firstWeb!=null,contactsLoading,contactsUnavailable,order())){
                 SearchTarget.LOCAL->openRow(requireNotNull(firstLocal))
                 SearchTarget.CONTACT->openRow(requireNotNull(firstContact))

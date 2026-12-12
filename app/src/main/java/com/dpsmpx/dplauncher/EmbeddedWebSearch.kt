@@ -4,6 +4,7 @@ package com.dpsmpx.dplauncher
 import com.dpsmpx.dplauncher.core.EmbeddedSearchPolicy
 import com.dpsmpx.dplauncher.core.EmbeddedWebHit
 import com.dpsmpx.dplauncher.core.EmbeddedSearchResponse
+import com.dpsmpx.dplauncher.core.EmbeddedRefinement
 import com.dpsmpx.dplauncher.core.EmbeddedSearchSession.State
 import org.json.JSONObject
 import org.json.JSONTokener
@@ -87,10 +88,10 @@ internal object EmbeddedWebSearch{
                 }catch(_:CharacterCodingException){throw InvalidResponse()}
             }
             active()
-            return try{parse(data)}catch(_:org.json.JSONException){throw InvalidResponse()}
+            return try{parse(data,query)}catch(_:org.json.JSONException){throw InvalidResponse()}
         }finally{connection.disconnect()}
     }
-    internal fun parse(raw:String):EmbeddedSearchResponse{
+    internal fun parse(raw:String,original:String=""):EmbeddedSearchResponse{
         if(raw.length>EmbeddedSearchPolicy.MAX_BYTES||
             raw.any{it<' '&&it!='\t'&&it!='\n'&&it!='\r'})throw InvalidResponse()
         val tokener=JSONTokener(raw.removePrefix("\uFEFF"))
@@ -118,6 +119,16 @@ internal object EmbeddedWebSearch{
             hits.add(EmbeddedWebHit(title,url,snippet))
             if(hits.size==EmbeddedSearchPolicy.LIMIT)break
         }
-        return EmbeddedSearchResponse(hits,partial)
+        // Corrections first, then suggestions. Optional metadata is never
+        // required for valid results. Bound scanning independently per array.
+        val candidates=ArrayList<EmbeddedRefinement>()
+        for((key,correction) in listOf("corrections" to true,"suggestions" to false)){
+            val array=root.optJSONArray(key)?:continue
+            for(i in 0 until minOf(array.length(),64)){
+                val value=array.opt(i) as? String?:continue
+                candidates.add(EmbeddedRefinement(value,correction))
+            }
+        }
+        return EmbeddedSearchResponse(hits,partial,EmbeddedSearchPolicy.refinements(original,candidates))
     }
 }

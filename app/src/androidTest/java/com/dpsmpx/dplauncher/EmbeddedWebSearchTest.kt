@@ -151,6 +151,29 @@ class EmbeddedWebSearchTest{
             assertTrue(response.partial);assertTrue(response.hits.isEmpty())
         }
     }
+    @Test fun optionalRefinementArraysPreserveCorrectionPriorityAndIgnoreUnsafeValues(){
+        val raw="""{"results":[],"corrections":["query","Corrected query",42,"apps/ bank"],"suggestions":["corrected QUERY","https://example.org","related query",null],"unresponsive_engines":[["engine","timeout"]]}"""
+        val response=EmbeddedWebSearch.search("https://search.example.org","query","en"){
+            Connection(it,200,raw.toByteArray())
+        }
+        assertTrue(response.partial);assertTrue(response.hits.isEmpty())
+        assertEquals(listOf(
+            com.dpsmpx.dplauncher.core.EmbeddedRefinement("Corrected query",true),
+            com.dpsmpx.dplauncher.core.EmbeddedRefinement("related query",false)),response.refinements)
+    }
+    @Test fun malformedOptionalRefinementsDoNotDiscardResults(){
+        val response=EmbeddedWebSearch.parse("""{"results":[{"title":"Valid","url":"https://example.org"}],"corrections":{},"suggestions":"unknown"}""")
+        assertEquals(1,response.hits.size);assertTrue(response.refinements.isEmpty())
+    }
+    @Test fun refinementScanIsBoundedPerArray(){
+        val corrections=JSONArray()
+        repeat(64){corrections.put(0)}
+        corrections.put("not scanned")
+        val root=JSONObject().put("results",JSONArray()).put("corrections",corrections)
+            .put("suggestions",JSONArray().put("visible suggestion"))
+        val response=EmbeddedWebSearch.parse(root.toString())
+        assertEquals("visible suggestion",response.refinements.single().query)
+    }
     @Test fun oversizeAndMalformedResponsesFailClosed(){
         for(body in listOf(ByteArray(EmbeddedSearchPolicy.MAX_BYTES+1),"""{"unexpected":[]}""".toByteArray())){
             lateinit var c:Connection

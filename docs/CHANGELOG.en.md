@@ -1,5 +1,10 @@
 # DP Launcher changelog
 
+## 0.2.0-dev.149 (versionCode 149)
+
+- Show corrections and related queries from explicit web searches; tap to edit locally and submit again manually.
+- dev.148 Android CI and Device QA SUCCESS; new CI pending.
+
 ## 0.2.0-dev.148 (versionCode 148)
 
 - Preserve usable web results when upstream search engines fail; distinguish incomplete empty results and show connection-test warnings.

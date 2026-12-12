@@ -645,6 +645,8 @@
     <string name="search_embedded_partial">Некоторые поисковые системы не ответили. Выдача может быть неполной.</string>
     <string name="search_embedded_partial_empty">Нет результатов для отображения; некоторые поисковые системы не ответили. Повторите запрос или используйте браузер.</string>
     <string name="search_embedded_probe_partial">JSON API ответил. Результатов для отображения: %1$d. Некоторые поисковые системы не ответили.</string>
+    <string name="search_embedded_correction">Возможно, вы имели в виду: %1$s</string>
+    <string name="search_embedded_suggestion">Похожий запрос: %1$s</string>
     <string name="search_embedded_copy">Копировать ссылку</string>
     <string name="search_embedded_save">Сохранить как веб-ярлык</string>
     <string name="search_embedded_copied">Ссылка скопирована.</string>

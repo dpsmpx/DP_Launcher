@@ -645,6 +645,8 @@
     <string name="search_embedded_partial">Some search engines did not respond. Results may be incomplete.</string>
     <string name="search_embedded_partial_empty">No displayable results; some search engines did not respond. Retry or use browser search.</string>
     <string name="search_embedded_probe_partial">JSON API responded. Displayable results: %1$d. Some search engines did not respond.</string>
+    <string name="search_embedded_correction">Did you mean: %1$s</string>
+    <string name="search_embedded_suggestion">Related query: %1$s</string>
     <string name="search_embedded_copy">Copy link</string>
     <string name="search_embedded_save">Save as web shortcut</string>
     <string name="search_embedded_copied">Link copied.</string>

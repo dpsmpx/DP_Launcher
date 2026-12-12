@@ -82,6 +82,37 @@ class EmbeddedSearchTest{
         assertTrue(session.complete(next,EmbeddedSearchResponse(emptyList())))
         assertEquals(EmbeddedSearchSession.State.EMPTY,session.state)
     }
+    @Test fun refinementsRejectCommandsLinksControlsAndOversize(){
+        for(bad in listOf("apps/ banking","CONTACTS/ name","web/ query","https://example.org",
+            "example.org","a://b","x\ny","a\u202eb","a\u2028b","x".repeat(161),"a")){
+            assertNull(bad,EmbeddedSearchPolicy.refinement(bad))
+        }
+        assertEquals("русский запрос",EmbeddedSearchPolicy.refinement(" русский запрос "))
+    }
+    @Test fun refinementsAreBoundedDeduplicatedAndPreservePriority(){
+        val items=listOf(EmbeddedRefinement("original",true),EmbeddedRefinement("Fixed",true),
+            EmbeddedRefinement(" fixed ",false),EmbeddedRefinement("apps/ bank",false))+
+            (1..20).map{EmbeddedRefinement("suggestion $it",false)}
+        val accepted=EmbeddedSearchPolicy.refinements("ORIGINAL",items)
+        assertEquals(6,accepted.size)
+        assertEquals(EmbeddedRefinement("Fixed",true),accepted.first())
+        assertEquals("suggestion 5",accepted.last().query)
+    }
+    @Test fun refinementsAreScopedToOneSuccessfulRequestEvenWithoutHits(){
+        val session=EmbeddedSearchSession()
+        val token=session.begin("https://a.org/search","query","en")
+        val response=EmbeddedSearchResponse(emptyList(),true,listOf(EmbeddedRefinement("better query",true)))
+        assertTrue(session.complete(token,response))
+        assertEquals(EmbeddedSearchSession.State.PARTIAL_EMPTY,session.state)
+        assertEquals(response.refinements,session.refinements)
+        val next=session.begin(token.endpoint,"new query",token.language)
+        assertTrue(session.refinements.isEmpty())
+        assertFalse(session.complete(token,response))
+        assertTrue(session.complete(next,response,EmbeddedSearchSession.State.TIMEOUT))
+        assertTrue(session.refinements.isEmpty())
+        session.clear()
+        assertTrue(session.refinements.isEmpty())
+    }
     @Test fun errorsAndEmptyAreNotPersistedAcrossQueries(){
         val session=EmbeddedSearchSession()
         val first=session.begin("https://a.org/search","one","ru")
