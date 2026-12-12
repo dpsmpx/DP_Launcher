@@ -336,6 +336,9 @@ class NavigationServiceTest{
                 assertEquals(0,requireNotNull(NavigationProbeActivity.instance).clickCount)
                 prefs.edit().putBoolean("tapThrough",true).apply()
             }
+            waitFor("Enabled forwarding must subscribe to window-state invalidation"){
+                NavigationGestureService.tapAvailable()&&NavigationGestureService.tapWindowEventsSubscribed()
+            }
             SystemClock.sleep(300)
             for((index,edge) in listOf(NavEdge.LEFT,NavEdge.RIGHT,NavEdge.BOTTOM).withIndex()){
                 swipe(edge,tap=true)
@@ -356,6 +359,9 @@ class NavigationServiceTest{
                 assertEquals("Cancelled gestures and long presses must not replay",3,requireNotNull(NavigationProbeActivity.instance).clickCount)
                 assertEquals(cancelledSequence,NavigationGestureService.actionSequence)
                 prefs.edit().putBoolean("tapThrough",false).apply()
+            }
+            waitFor("Disabled forwarding must unsubscribe"){
+                !NavigationGestureService.tapAvailable()&&!NavigationGestureService.tapWindowEventsSubscribed()
             }
             // The first Back with a visible software keyboard must dismiss only the IME.
             waitFor("Probe keyboard starts hidden"){
@@ -626,17 +632,21 @@ class NavigationServiceTest{
             }
             // Verify actual screen power transition, including no active touch strips
             // while non-interactive. Never set or remove a device credential.
+            inst.runOnMainSync{prefs.edit().putBoolean("tapThrough",true).apply()}
+            waitFor("Forwarding observes window changes before sleep"){
+                NavigationGestureService.tapAvailable()&&NavigationGestureService.tapWindowEventsSubscribed()
+            }
             screenCycleStarted=true
             shell("input keyevent KEYCODE_SLEEP")
             waitFor("Screen off must detach all zones without revoking accessibility"){
                 NavigationGestureService.availability()==NavigationAvailability.SCREEN_LOCKED&& !power.isInteractive&&NavigationGestureService.connected&&
                     !NavigationGestureService.active&&NavigationGestureService.attachedZoneCount==0&&
-                    NavigationGestureService.zoneBounds.isEmpty()
+                    NavigationGestureService.zoneBounds.isEmpty()&&!NavigationGestureService.tapWindowEventsSubscribed()&&!NavigationGestureService.tapAvailable()
             }
             wakeAndDismiss()
             waitFor("Unlocked interactive display must restore the navigation overlays"){
                 NavigationGestureService.connected&&NavigationGestureService.active&&
-                    NavigationGestureService.zoneBounds.size==3
+                    NavigationGestureService.zoneBounds.size==3&&NavigationGestureService.tapAvailable()&&NavigationGestureService.tapWindowEventsSubscribed()
             }
             screenCycleStarted=false
             inst.runOnMainSync{
@@ -654,13 +664,16 @@ class NavigationServiceTest{
             wakeAndDismiss()
             waitFor("Wake must preserve explicit pause"){
                 NavigationGestureService.availability()==NavigationAvailability.PAUSED&&
-                    NavigationGestureService.attachedZoneCount==0&&!NavigationGestureService.active&&!NavigationPrefs.enabled(context)
+                    NavigationGestureService.attachedZoneCount==0&&!NavigationGestureService.active&&!NavigationPrefs.enabled(context)&&
+                    !NavigationGestureService.tapWindowEventsSubscribed()&&!NavigationGestureService.tapAvailable()
             }
             screenCycleStarted=false
             setEnabled(true)
             waitFor("Explicit resume restores all configured zones"){
-                NavigationGestureService.active&&NavigationGestureService.currentZoneBounds().size==3
+                NavigationGestureService.active&&NavigationGestureService.currentZoneBounds().size==3&&
+                    NavigationGestureService.tapAvailable()&&NavigationGestureService.tapWindowEventsSubscribed()
             }
+            inst.runOnMainSync{prefs.edit().putBoolean("tapThrough",false).apply()}
             launchProbe()
             waitFor("Post-wake probe must have focus, hidden IME and valid zones"){
                 NavigationProbeActivity.instance?.let{

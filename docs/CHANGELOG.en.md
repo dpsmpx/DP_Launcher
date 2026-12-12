@@ -1,5 +1,10 @@
 # DP Launcher changelog
 
+## 0.3.0-dev.161
+
+- Guard optional tap forwarding against mode changes, overlay geometry changes and lock; observe window state only while forwarding is usable.
+- dev.160 Android CI and Device QA SUCCESS. New CI pending.
+
 ## 0.3.0-dev.160
 
 - Check explicit enabled overrides, activity permission and exact launch identity; revoke carousel selection on resize, cancellation, loading or invalid index.

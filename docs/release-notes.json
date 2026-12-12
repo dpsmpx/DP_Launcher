@@ -1086,5 +1086,15 @@
     "ru": [
       "Не запускать недоступные и отключённые Activity из карусели; сбрасывать устаревший выбор при изменении размеров, отмене или некорректной позиции."
     ]
+  },
+  {
+    "code": 161,
+    "version": "0.3.0-dev.161",
+    "en": [
+      "Safer optional edge tap forwarding: verify all overlay bounds, invalidate permission-mode changes, and stop observing windows during pause or lock."
+    ],
+    "ru": [
+      "Безопасная передача касаний на краях: проверка всех зон, отмена при смене режима и прекращение наблюдения за окнами при паузе или блокировке."
+    ]
   }
 ]

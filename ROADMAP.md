@@ -1,6 +1,6 @@
 # План развития DP Launcher
 
-**Состояние на 12 декабря 2026:** стабильный 0.1.5 (125) опубликован, владелец подтвердил успешную установку. Начат этап системной интеграции 0.3.0; dev.159 прошёл Android CI и Device QA, dev.160 готовится к CI. Физическая приёмка 0.2.0 остаётся открытой. Без нового выпуска.
+**Состояние на 12 декабря 2026:** стабильный 0.1.5 (125) опубликован, владелец подтвердил успешную установку. Начат этап системной интеграции 0.3.0; dev.160 прошёл Android CI и Device QA, dev.161 готовится к CI. Физическая приёмка 0.2.0 остаётся открытой. Без нового выпуска.
 
 ## Что реализовано
 
@@ -456,3 +456,8 @@ PR #10 `203ac35`: Android CI 48962208550 SUCCESS, Device QA 48962208539 SUCCESS 
 ## 0.3.0-dev.160 — carousel presentation and launch eligibility
 
 `3606a06` Android CI 48994854505 and Device QA 48994854488 SUCCESS. All 11 secondary branch heads are ancestors; no open PR. Apply explicit PackageManager enabled overrides to application/activity, verify exported/permission/suspension and package/class identity, reuse the resolved application metadata, fail closed for interrupted or incomplete event reads and self launch. Do not clamp an invalid release index to a different card. Revoke presented selection on replacement, loading, cancellation, invalid coordinates, size/visibility/detachment and mismatched OPEN state. Preserve the requirement of a drawn CAROUSEL frame. JVM policy and Android bitmap regressions. New exact-SHA CI pending; physical HyperOS/TalkBack/Recents and operator HTTPS acceptance remain open. No release.
+
+
+## 0.3.0-dev.161 — tap forwarding lifecycle isolation
+
+`21d15d5` Android CI 48999027329 and Device QA 48999027313 SUCCESS. All 11 secondary heads unchanged and integrated; no open PR. Window-state subscription only while forwarding requested, usable and gesture capability present; failed subscription disables forwarding. Mode transitions invalidate the captured epoch; capture only at eligible DOWN, keep it across stream teardown, compare all overlay bounds and NOT_TOUCHABLE flags before dispatch, reject out-of-zone coordinates and stale display geometry. Stop screen polling during touch exploration and reuse screen readiness policy. Extend JVM condition matrix and existing disposable real tap/power-cycle test with subscription/availability assertions on enable, disable, sleep, wake and pause. No window contents or new permissions; no release. Exact new CI and physical OEM/TalkBack/secure-lock acceptance pending.

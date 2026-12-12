@@ -31,6 +31,16 @@ class NavigationAvailabilityTest{
                 NavigationScreenPolicy.observe(connected,requested,zones,signal,interactive))
         }
     }
+    @Test fun explorationStopsScreenPollingAndTapObservationRequiresEveryCondition(){
+        for(connected in listOf(false,true))for(requested in listOf(false,true))
+        for(zones in listOf(false,true))for(signal in listOf(false,true))
+        for(interactive in listOf(false,true))for(exploration in listOf(false,true)){
+            assertEquals(connected&&requested&&zones&&signal&&interactive&&!exploration,
+                NavigationScreenPolicy.observe(connected,requested,zones,signal,interactive,exploration))
+        }
+        for(usable in listOf(false,true))for(requested in listOf(false,true))for(capable in listOf(false,true))
+            assertEquals(usable&&requested&&capable,NavigationScreenPolicy.observeTapWindows(usable,requested,capable))
+    }
     @Test fun wakeBeforeKeyguardDismissalIsNotReady(){
         assertFalse(NavigationScreenPolicy.ready(false,false,false,false))
         assertFalse(NavigationScreenPolicy.ready(true,true,false,true))

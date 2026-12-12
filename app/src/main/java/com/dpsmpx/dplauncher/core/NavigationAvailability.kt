@@ -26,6 +26,8 @@ internal enum class NavigationAvailability{
 internal object NavigationScreenPolicy{
     fun ready(screenSignal:Boolean,interactive:Boolean,unlocked:Boolean,displayOn:Boolean)=
         screenSignal&&interactive&&unlocked&&displayOn
-    fun observe(connected:Boolean,requested:Boolean,hasZones:Boolean,screenSignal:Boolean,interactive:Boolean)=
-        connected&&requested&&hasZones&&screenSignal&&interactive
+    fun observe(connected:Boolean,requested:Boolean,hasZones:Boolean,screenSignal:Boolean,interactive:Boolean,
+        touchExploration:Boolean=false)=connected&&requested&&hasZones&&screenSignal&&interactive&&!touchExploration
+    // Subscribe only to window-state invalidation, only when forwarding is usable.
+    fun observeTapWindows(usable:Boolean,requested:Boolean,capable:Boolean)=usable&&requested&&capable
 }
