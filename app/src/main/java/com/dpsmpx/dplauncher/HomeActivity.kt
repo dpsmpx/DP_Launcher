@@ -1596,16 +1596,23 @@ class HomeActivity : Activity() {
         EmbeddedSearchSession.State.INVALID_RESPONSE->R.string.search_embedded_invalid_response
         else->R.string.search_embedded_error
     })
-    private fun configureEmbeddedWeb(onChanged:()->Unit){
-        val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(16),dp(8),dp(16),dp(8))}
-        panel.addView(text(getString(R.string.search_embedded_notice)))
-        val endpoint=EditText(this).apply{
-            isSingleLine=true;inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
-            filters=arrayOf(android.text.InputFilter.LengthFilter(512))
-            hint="https://search.example.org";setText(embeddedEndpoint().orEmpty())
+    private fun storeEmbeddedOptions(editor:android.content.SharedPreferences.Editor,options:EmbeddedSearchOptions)=editor
+        .putString("embeddedWebPeriod",options.period.name)
+        .putString("embeddedWebSafeSearch",options.safeSearch.name)
+        .putString("embeddedWebCategory",options.category.name)
+
+    private class EmbeddedFilterControls(val category:Spinner,val period:Spinner,val safe:Spinner){
+        fun selected()=EmbeddedSearchOptions(
+            EmbeddedPeriod.entries.getOrNull(period.selectedItemPosition)?:EmbeddedPeriod.ANY,
+            EmbeddedSafeSearch.entries.getOrNull(safe.selectedItemPosition)?:EmbeddedSafeSearch.MODERATE,
+            EmbeddedCategory.entries.getOrNull(category.selectedItemPosition)?:EmbeddedCategory.GENERAL)
+        fun select(options:EmbeddedSearchOptions){
+            category.setSelection(options.category.ordinal)
+            period.setSelection(options.period.ordinal)
+            safe.setSelection(options.safeSearch.ordinal)
         }
-        panel.addView(endpoint)
-        val initial=embeddedOptions()
+    }
+    private fun addEmbeddedFilterControls(panel:LinearLayout,initial:EmbeddedSearchOptions):EmbeddedFilterControls{
         fun choices(title:Int,labels:List<String>,selected:Int):Spinner{
             panel.addView(text(getString(title)))
             return Spinner(this).apply{
@@ -1618,31 +1625,69 @@ class HomeActivity : Activity() {
                 panel.addView(this)
             }
         }
-        val category=choices(R.string.search_embedded_category,EmbeddedCategory.entries.map(::embeddedCategoryLabel),initial.category.ordinal)
-        val period=choices(R.string.search_embedded_period,EmbeddedPeriod.entries.map(::embeddedPeriodLabel),initial.period.ordinal)
-        val safe=choices(R.string.search_embedded_safe,EmbeddedSafeSearch.entries.map(::embeddedSafeLabel),initial.safeSearch.ordinal)
-        fun selectedOptions()=EmbeddedSearchOptions(
-            EmbeddedPeriod.entries.getOrNull(period.selectedItemPosition)?:EmbeddedPeriod.ANY,
-            EmbeddedSafeSearch.entries.getOrNull(safe.selectedItemPosition)?:EmbeddedSafeSearch.MODERATE,
-            EmbeddedCategory.entries.getOrNull(category.selectedItemPosition)?:EmbeddedCategory.GENERAL)
+        return EmbeddedFilterControls(
+            choices(R.string.search_embedded_category,EmbeddedCategory.entries.map(::embeddedCategoryLabel),initial.category.ordinal),
+            choices(R.string.search_embedded_period,EmbeddedPeriod.entries.map(::embeddedPeriodLabel),initial.period.ordinal),
+            choices(R.string.search_embedded_safe,EmbeddedSafeSearch.entries.map(::embeddedSafeLabel),initial.safeSearch.ordinal))
+    }
+    /** The dialog edits a draft. Reset also edits only the draft; network
+     * submission remains a separate explicit action in the search list. */
+    internal fun showEmbeddedFilters(onChanged:()->Unit,onSetup:()->Unit):AlertDialog{
+        val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(16),dp(8),dp(16),dp(8))}
+        val controls=addEmbeddedFilterControls(panel,embeddedOptions())
+        panel.addView(text(getString(R.string.search_embedded_filter_notice)))
+        val setup=Button(this).apply{setText(R.string.search_embedded_settings);isAllCaps=false;minHeight=dp(48)}
+        panel.addView(setup)
+        val dialog=AlertDialog.Builder(this).setTitle(R.string.search_embedded_filters)
+            .setView(ScrollView(this).apply{addView(panel)})
+            .setPositiveButton(android.R.string.ok){_,_->
+                val options=controls.selected()
+                if(options!=embeddedOptions()){
+                    storeEmbeddedOptions(contactPrefs.edit(),options).apply()
+                    onChanged()
+                }
+            }.setNegativeButton(android.R.string.cancel,null)
+            .setNeutralButton(R.string.search_embedded_filter_reset,null).create()
+        setup.setOnClickListener{dialog.dismiss();onSetup()}
+        dialog.setOnShowListener{
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener{
+                controls.select(EmbeddedSearchOptions.DEFAULT)
+            }
+        }
+        dialog.show()
+        return dialog
+    }
+    private fun configureEmbeddedWeb(onChanged:()->Unit){
+        val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(16),dp(8),dp(16),dp(8))}
+        panel.addView(text(getString(R.string.search_embedded_notice)))
+        val endpoint=EditText(this).apply{
+            isSingleLine=true;inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
+            filters=arrayOf(android.text.InputFilter.LengthFilter(512))
+            hint="https://search.example.org";setText(embeddedEndpoint().orEmpty())
+        }
+        panel.addView(endpoint)
+        val controls=addEmbeddedFilterControls(panel,embeddedOptions())
         panel.addView(text(getString(R.string.search_embedded_filter_notice)))
         val status=text(getString(R.string.search_embedded_probe_notice))
         val test=Button(this).apply{setText(R.string.search_embedded_test);isAllCaps=false;minHeight=dp(48)}
         panel.addView(test);panel.addView(status)
         val scroll=ScrollView(this).apply{addView(panel)}
         val probe=EmbeddedSearchSession()
+        val previousCancel=searchCancelWeb
+        var changed=false
         val dialog=AlertDialog.Builder(this).setTitle(R.string.search_embedded_settings).setView(scroll)
             .setPositiveButton(android.R.string.ok,null)
             .setNeutralButton(R.string.search_embedded_disable){_,_->
                 cancelEmbeddedWeb()
-                contactPrefs.edit().remove("embeddedWebEndpoint").apply();onChanged()
+                contactPrefs.edit().remove("embeddedWebEndpoint").apply();changed=true
             }.setNegativeButton(android.R.string.cancel,null).create()
         fun resetProbe(){
             probe.clear()
             test.setText(R.string.search_embedded_test)
             status.text=getString(R.string.search_embedded_probe_notice)
         }
-        searchCancelWeb={resetProbe()}
+        val cancelProbe:()->Unit={resetProbe()}
+        searchCancelWeb=cancelProbe
         endpoint.addTextChangedListener(object:TextWatcher{
             override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int){}
             override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int){cancelEmbeddedWeb()}
@@ -1688,18 +1733,23 @@ class HomeActivity : Activity() {
                 }
             }
         }
-        dialog.setOnDismissListener{cancelEmbeddedWeb();searchCancelWeb=null}
+        dialog.setOnDismissListener{
+            // A setup dialog temporarily owns the shared worker's cancel hook.
+            // Never overwrite a newer search's hook if the screen was replaced.
+            if(searchCancelWeb===cancelProbe){
+                cancelEmbeddedWeb()
+                searchCancelWeb=previousCancel
+            }
+            if(changed)onChanged()
+        }
         dialog.setOnShowListener{
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
                 val valid=EmbeddedSearchPolicy.endpoint(endpoint.text.toString())
                 if(valid==null){endpoint.error=getString(R.string.search_embedded_invalid);return@setOnClickListener}
                 cancelEmbeddedWeb()
-                val options=selectedOptions()
-                contactPrefs.edit().putString("embeddedWebEndpoint",valid)
-                    .putString("embeddedWebPeriod",options.period.name)
-                    .putString("embeddedWebSafeSearch",options.safeSearch.name)
-                    .putString("embeddedWebCategory",options.category.name).apply()
-                dialog.dismiss();onChanged()
+                storeEmbeddedOptions(contactPrefs.edit().putString("embeddedWebEndpoint",valid),controls.selected()).apply()
+                changed=true
+                dialog.dismiss()
             }
         }
         dialog.show()
@@ -1889,7 +1939,9 @@ class HomeActivity : Activity() {
                     if(embedded.matches(endpoint,query,options)){
                         for(refinement in embedded.refinements)add(SearchRow.EmbeddedRefine(refinement))
                     }
-                    add(SearchRow.EmbeddedCategoryChoice(options.category))
+                    add(SearchRow.EmbeddedFilters(options))
+                }else if(endpoint==null&&query!=null){
+                    add(SearchRow.EmbeddedSetup)
                 }
                 if(external!=null&&!exclusions.contains("web:"){SearchHidden.web(external)})add(SearchRow.Web(external,false))
             }
@@ -1979,7 +2031,10 @@ class HomeActivity : Activity() {
                             is SearchRow.Web->if(item.direct)getString(R.string.search_open_url,field.text.toString().trim()) else getString(R.string.search_engine_query,webEngine().displayName,field.text.toString().trim())
                             is SearchRow.EmbeddedRefine->getString(if(item.value.correction)
                                 R.string.search_embedded_correction else R.string.search_embedded_suggestion,item.value.query)
-                            is SearchRow.EmbeddedCategoryChoice->getString(R.string.search_embedded_category_change,embeddedCategoryLabel(item.category))
+                            is SearchRow.EmbeddedFilters->getString(R.string.search_embedded_filters_summary,
+                                embeddedCategoryLabel(item.options.category),embeddedPeriodLabel(item.options.period),
+                                embeddedSafeLabel(item.options.safeSearch))
+                            SearchRow.EmbeddedSetup->getString(R.string.search_embedded_setup_action)
                             is SearchRow.EmbeddedMore->getString(if(item.retry)R.string.search_embedded_page_retry else R.string.search_embedded_more)
                             SearchRow.EmbeddedPageEnd->getString(R.string.search_embedded_page_end)
                             SearchRow.EmbeddedAction->getString(R.string.search_embedded_action)
@@ -2077,6 +2132,16 @@ class HomeActivity : Activity() {
                 }
             }
         }
+        fun refreshEmbeddedRows(){
+            if(!searching||searchField!==field||isDestroyed)return
+            webRows=webProjection(field.text.toString());publish()
+        }
+        fun setupEmbeddedFromSearch(){
+            if(!searching||searchField!==field||!mode.web(webSearchEnabled()))return
+            cancelEmbeddedWeb()
+            refreshEmbeddedRows()
+            configureEmbeddedWeb{refreshEmbeddedRows()}
+        }
         fun openRow(item:SearchRow){
             pendingEnter=false
             when(item){
@@ -2098,21 +2163,13 @@ class HomeActivity : Activity() {
                         field.setText(safe);field.setSelection(field.length())
                     }
                 }
-                is SearchRow.EmbeddedCategoryChoice->{
+                is SearchRow.EmbeddedFilters->{
                     if(!mode.web(webSearchEnabled())||embeddedEndpoint()==null)return
-                    val categories=EmbeddedCategory.entries
-                    AlertDialog.Builder(this).setTitle(R.string.search_embedded_category)
-                        .setSingleChoiceItems(categories.map(::embeddedCategoryLabel).toTypedArray(),
-                            embeddedOptions().category.ordinal){dialog,index->
-                            val selected=categories.getOrNull(index)
-                            if(selected!=null&&selected!=embeddedOptions().category){
-                                cancelEmbeddedWeb()
-                                contactPrefs.edit().putString("embeddedWebCategory",selected.name).apply()
-                                webRows=webProjection(field.text.toString());publish()
-                            }
-                            dialog.dismiss()
-                        }.setNegativeButton(android.R.string.cancel,null).show()
+                    showEmbeddedFilters(onChanged={
+                        cancelEmbeddedWeb();refreshEmbeddedRows()
+                    },onSetup={setupEmbeddedFromSearch()})
                 }
+                SearchRow.EmbeddedSetup->setupEmbeddedFromSearch()
                 is SearchRow.EmbeddedMore->startEmbedded(true)
                 SearchRow.EmbeddedPageEnd->Unit
                 SearchRow.EmbeddedAction->startEmbedded()
@@ -2133,7 +2190,7 @@ class HomeActivity : Activity() {
             if(field.text.toString().isBlank())return false
             val firstLocal=SearchRows.firstLocal(localRows)
             val firstContact=contactRows.firstOrNull{it is SearchRow.Contact}
-            val firstWeb=webRows.firstOrNull{it!==SearchRow.EmbeddedCancel&&it !is SearchRow.EmbeddedRefine&&it !is SearchRow.EmbeddedMore&&it !is SearchRow.EmbeddedCategoryChoice&&it!==SearchRow.EmbeddedPageEnd&&(it !is SearchRow.EmbeddedStatus||it.state==EmbeddedSearchSession.State.LOADING)}
+            val firstWeb=webRows.firstOrNull{it!==SearchRow.EmbeddedCancel&&it !is SearchRow.EmbeddedRefine&&it !is SearchRow.EmbeddedMore&&it !is SearchRow.EmbeddedFilters&&it!==SearchRow.EmbeddedSetup&&it!==SearchRow.EmbeddedPageEnd&&(it !is SearchRow.EmbeddedStatus||it.state==EmbeddedSearchSession.State.LOADING)}
             when(SearchSubmission.target(firstLocal!=null,firstContact!=null,firstWeb!=null,contactsLoading,contactsUnavailable,order())){
                 SearchTarget.LOCAL->openRow(requireNotNull(firstLocal))
                 SearchTarget.CONTACT->openRow(requireNotNull(firstContact))

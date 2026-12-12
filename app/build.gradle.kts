@@ -28,8 +28,8 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         minSdk = 26
         targetSdk = 36
-        versionCode = 152
-        versionName = "0.2.0-dev.152"
+        versionCode = 153
+        versionName = "0.2.0-dev.153"
     }
     val releaseStore = System.getenv("DP_RELEASE_KEYSTORE")
     val releasePassword = System.getenv("KEYSTORE_PASSWORD")

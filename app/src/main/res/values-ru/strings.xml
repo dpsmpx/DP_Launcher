@@ -672,6 +672,10 @@
     <string name="search_embedded_category_change">Сменить категорию: %1$s</string>
     <string name="search_embedded_category_current">Категория: %1$s</string>
     <string name="search_embedded_published">Опубликовано: %1$s</string>
+    <string name="search_embedded_filters">Фильтры веб-поиска</string>
+    <string name="search_embedded_filters_summary">Фильтры: %1$s · %2$s · %3$s</string>
+    <string name="search_embedded_filter_reset">Сбросить</string>
+    <string name="search_embedded_setup_action">Настроить встроенный веб-поиск (SearXNG)</string>
     <string name="search_embedded_copy">Копировать ссылку</string>
     <string name="search_embedded_save">Сохранить как веб-ярлык</string>
     <string name="search_embedded_copied">Ссылка скопирована.</string>

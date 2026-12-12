@@ -891,14 +891,53 @@ class HomeGestureTest{
                     assertEquals(listOf(hit.url,next.url),urls)
                     assertTrue((0 until list.adapter.count).any{list.adapter.getItem(it) is SearchRow.Web})
                     assertTrue((0 until list.adapter.count).any{
-                        (list.adapter.getItem(it) as? SearchRow.EmbeddedCategoryChoice)?.category==com.dpsmpx.dplauncher.core.EmbeddedCategory.NEWS
+                        (list.adapter.getItem(it) as? SearchRow.EmbeddedFilters)?.options?.category==com.dpsmpx.dplauncher.core.EmbeddedCategory.NEWS
                     })
-                    check(prefs.edit().putString("embeddedWebCategory","SCIENCE").commit())
-                    home.refreshSearchResults()
+                }
+                var applied=0
+                lateinit var dialog:android.app.AlertDialog
+                fun openFilters(){
+                    inst.runOnMainSync{
+                        dialog=home.showEmbeddedFilters(onChanged={applied++;home.refreshSearchResults()},
+                            onSetup={error("Unexpected server setup")})
+                    }
+                    inst.waitForIdleSync()
+                }
+                fun pressFilterButton(which:Int){
+                    inst.runOnMainSync{assertTrue(dialog.getButton(which).performClick())}
+                    inst.waitForIdleSync()
+                }
+                openFilters()
+                pressFilterButton(android.app.AlertDialog.BUTTON_NEUTRAL)
+                assertEquals("NEWS",prefs.getString("embeddedWebCategory",null))
+                pressFilterButton(android.app.AlertDialog.BUTTON_NEGATIVE)
+                assertEquals(0,applied)
+                assertEquals("MONTH",prefs.getString("embeddedWebPeriod",null))
+                inst.runOnMainSync{
+                    assertTrue((0 until list.adapter.count).any{list.adapter.getItem(it) is SearchRow.EmbeddedResult})
+                }
+                openFilters()
+                pressFilterButton(android.app.AlertDialog.BUTTON_NEUTRAL)
+                pressFilterButton(android.app.AlertDialog.BUTTON_POSITIVE)
+                assertEquals(1,applied)
+                assertEquals("GENERAL",prefs.getString("embeddedWebCategory",null))
+                assertEquals("ANY",prefs.getString("embeddedWebPeriod",null))
+                assertEquals("MODERATE",prefs.getString("embeddedWebSafeSearch",null))
+                inst.runOnMainSync{
                     assertFalse((0 until list.adapter.count).any{
                         list.adapter.getItem(it) is SearchRow.EmbeddedResult||list.adapter.getItem(it) is SearchRow.EmbeddedMore
                     })
                     assertTrue((0 until list.adapter.count).any{list.adapter.getItem(it)===SearchRow.EmbeddedAction})
+                }
+                openFilters()
+                pressFilterButton(android.app.AlertDialog.BUTTON_POSITIVE)
+                assertEquals(1,applied)
+                inst.runOnMainSync{
+                    check(prefs.edit().remove("embeddedWebEndpoint").commit())
+                    home.refreshSearchResults()
+                    assertTrue((0 until list.adapter.count).any{list.adapter.getItem(it)===SearchRow.EmbeddedSetup})
+                    assertTrue((0 until list.adapter.count).any{list.adapter.getItem(it) is SearchRow.Web})
+                    assertFalse((0 until list.adapter.count).any{list.adapter.getItem(it)===SearchRow.EmbeddedAction})
                     field.setText("new query")
                     home.embeddedWebClientForTest=null
                 }

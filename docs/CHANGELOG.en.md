@@ -1,5 +1,10 @@
 # DP Launcher changelog
 
+## 0.2.0-dev.153 (versionCode 153)
+
+- Unified in-search web filters, draft reset and direct server setup without automatic requests.
+- dev.152 Android CI and Device QA SUCCESS; new CI pending.
+
 ## 0.2.0-dev.152 (versionCode 152)
 
 - Seven web search categories, explicit in-search switching and optional result category/publication date labels.

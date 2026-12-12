@@ -12,7 +12,8 @@ internal sealed interface SearchRow{
     data class Web(val url:String,val direct:Boolean):SearchRow
     data class EmbeddedResult(val hit:com.dpsmpx.dplauncher.core.EmbeddedWebHit):SearchRow
     data class EmbeddedRefine(val value:com.dpsmpx.dplauncher.core.EmbeddedRefinement):SearchRow
-    data class EmbeddedCategoryChoice(val category:com.dpsmpx.dplauncher.core.EmbeddedCategory):SearchRow
+    data class EmbeddedFilters(val options:com.dpsmpx.dplauncher.core.EmbeddedSearchOptions):SearchRow
+    object EmbeddedSetup:SearchRow
     data class EmbeddedMore(val retry:Boolean):SearchRow
     object EmbeddedPageEnd:SearchRow
     object EmbeddedAction:SearchRow

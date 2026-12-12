@@ -672,6 +672,10 @@
     <string name="search_embedded_category_change">Change category: %1$s</string>
     <string name="search_embedded_category_current">Category: %1$s</string>
     <string name="search_embedded_published">Published: %1$s</string>
+    <string name="search_embedded_filters">Web search filters</string>
+    <string name="search_embedded_filters_summary">Filters: %1$s · %2$s · %3$s</string>
+    <string name="search_embedded_filter_reset">Reset</string>
+    <string name="search_embedded_setup_action">Set up built-in web search (SearXNG)</string>
     <string name="search_embedded_copy">Copy link</string>
     <string name="search_embedded_save">Save as web shortcut</string>
     <string name="search_embedded_copied">Link copied.</string>
