@@ -353,3 +353,8 @@ Dev.143 both CI success. New opt-in SearXNG endpoint, HTTPS only, no redirect, n
 ## 0.2.0-dev.145 — web connection diagnostics
 
 Dev.144 both CI passed API26/35. Explicit fixed-query probe in endpoint dialog, no auto save, input/dismiss/pause cancellation and identity guard; valid empty JSON is successful connection but not evidence of upstream results. Native cancel action, retry/browser fallback, distinct HTTP/TLS/timeout/invalid response states. Three new tests plus native UI cancellation and forbidden-state regression with fake provider. Live server not configured; no external network claim. New CI pending.
+
+
+## 0.2.0-dev.146 — web result actions and TLS integration
+
+Dev.145 both CI passed API26/35. Native row has distinct title/domain/snippet, tested actual adapter binding and recycling. Explicit long-press copy/save actions use validated URL and existing transactional shortcut rules. Three actual loopback HTTPS tests verify POST bytes, JSON results, default trust rejection and redirect refusal; only the positive fixture client trusts the test certificate, no global trust or hostname override. Test-only public key material, no external traffic. Real remote SearXNG and manual result actions remain unverified. New CI pending.

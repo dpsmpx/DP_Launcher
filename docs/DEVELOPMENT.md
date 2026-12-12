@@ -162,3 +162,8 @@ SearXNG JSON API documented at https://docs.searxng.org/dev/search_api.html; cho
 ## 0.2.0-dev.145 — endpoint probe and cancellation
 
 Use existing bounded web worker and session identity for a user-initiated test with fixed SearXNG query. Entered URL not persisted until OK; editing/dismiss/pause cancels probe. Empty valid JSON confirms response format only. Network diagnostics map HTTP 401/403, redirects, TLS exceptions, socket timeout/deadline, invalid/oversize response and 429 separately, without logging response or query. Native cancel row invalidates request while preserving query. Unit and simulated transport/UI tests; external service acceptance pending. No new dependencies.
+
+
+## 0.2.0-dev.146 — native result actions and TLS fixture
+
+Use dedicated reusable row layout with separate plain-text title, domain, optional snippet; explicit long press copies link or transactionally creates WebLink in New (duplicate and workspace lock checks). No automatic persistence. Android instrumentation loopback SSLServerSocket with checked-in public test-only EC key/cert; test client custom trust only for positive fixture, standard hostname verification; negative uses default trust and redirect is rejected. Real socket and production HTTP/parsing code, not a live SearXNG upstream. Three new TLS tests plus UI binding regression. New CI pending.

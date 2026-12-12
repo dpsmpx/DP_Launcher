@@ -642,4 +642,9 @@
     <string name="search_embedded_tls">Не удалось установить защищённое соединение. Проверьте TLS-сертификат сервера.</string>
     <string name="search_embedded_timeout">Истекло время ожидания. Проверьте соединение или повторите запрос.</string>
     <string name="search_embedded_invalid_response">Некорректный или слишком большой ответ. Проверьте JSON API.</string>
+    <string name="search_embedded_copy">Копировать ссылку</string>
+    <string name="search_embedded_save">Сохранить как веб-ярлык</string>
+    <string name="search_embedded_copied">Ссылка скопирована.</string>
+    <string name="search_embedded_exists">Такой веб-ярлык уже существует.</string>
+    <string name="search_embedded_save_failed">Не удалось сохранить ярлык. Проверьте блокировку рабочего стола и доступное место.</string>
 </resources>

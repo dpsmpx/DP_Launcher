@@ -930,5 +930,15 @@
     "ru": [
       "Проверка подключения SearXNG без сохранения адреса, подробные ошибки сети/API и отмена поиска без изменения запроса."
     ]
+  },
+  {
+    "code": 146,
+    "version": "0.2.0-dev.146",
+    "en": [
+      "Native web result cards, explicit copy and save-as-shortcut actions, and real loopback TLS transport tests including default trust rejection and redirect refusal."
+    ],
+    "ru": [
+      "Оформление веб-результатов, копирование ссылки и сохранение веб-ярлыка, реальные локальные TLS-тесты с проверкой доверия и запрета перенаправлений."
+    ]
   }
 ]

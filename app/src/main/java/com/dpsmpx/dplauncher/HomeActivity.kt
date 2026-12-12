@@ -1510,13 +1510,36 @@ class HomeActivity : Activity() {
             is SearchRow.EmbeddedResult->row.hit.title+": "+row.hit.url
             else->return
         }
-        val choices=if(row is SearchRow.App)arrayOf(getString(R.string.search_hide_result),getString(R.string.search_edit_aliases))
-            else arrayOf(getString(R.string.search_hide_result))
+        val choices=when(row){
+            is SearchRow.App->arrayOf(getString(R.string.search_hide_result),getString(R.string.search_edit_aliases))
+            is SearchRow.EmbeddedResult->arrayOf(getString(R.string.search_hide_result),getString(R.string.search_embedded_copy),getString(R.string.search_embedded_save))
+            else->arrayOf(getString(R.string.search_hide_result))
+        }
         AlertDialog.Builder(this).setTitle(title).setItems(choices){_,i->
             if(i==0){
                 if(hiddenSearch.hide(key,title)){refreshSearchResults();searchUndo?.invoke(key)}
                 else Toast.makeText(this,R.string.search_hidden_limit,Toast.LENGTH_SHORT).show()
             }else if(row is SearchRow.App)editAliases(row.entry)
+            else if(row is SearchRow.EmbeddedResult){
+                val url=EmbeddedSearchPolicy.resultUrl(row.hit.url)?:return@setItems
+                if(i==1){
+                    try{
+                        getSystemService(android.content.ClipboardManager::class.java)
+                            .setPrimaryClip(android.content.ClipData.newPlainText(row.hit.title,url))
+                        if(Build.VERSION.SDK_INT<33)Toast.makeText(this,R.string.search_embedded_copied,Toast.LENGTH_SHORT).show()
+                    }catch(_:Exception){documentMessage(R.string.launch_error)}
+                }else if(i==2){
+                    // Explicit user action only; workspace transaction enforces
+                    // lock, duplicate and persistence rules.
+                    val normalized=WebLink.normalize(url)
+                    if(normalized!=null&&workspace.get(WebLink.id(normalized))!=null)
+                        documentMessage(R.string.search_embedded_exists)
+                    else if(mutate{workspace.createWeb(row.hit.title,url,Workspace.NEW)}){
+                        refreshSearchResults()
+                        Toast.makeText(this,R.string.web_added,Toast.LENGTH_SHORT).show()
+                    }else documentMessage(R.string.search_embedded_save_failed)
+                }
+            }
         }.setNegativeButton(android.R.string.cancel,null).show()
     }
     private fun chooseSearchOrder(onChanged:()->Unit){
@@ -1807,10 +1830,11 @@ class HomeActivity : Activity() {
             override fun getItemId(position:Int)=position.toLong()
             override fun areAllItemsEnabled()=false
             override fun isEnabled(position:Int)=rows[position]!==SearchRow.ContactLoading&&rows[position]!==SearchRow.ContactUnavailable&&rows[position] !is SearchRow.EmbeddedStatus
-            override fun getViewTypeCount()=3
+            override fun getViewTypeCount()=4
             override fun getItemViewType(position:Int)=when(rows[position]){
                 is SearchRow.App->1
                 is SearchRow.Contact->2
+                is SearchRow.EmbeddedResult->3
                 else->0
             }
             override fun getView(position:Int,convertView:View?,parent:ViewGroup):View{
@@ -1852,11 +1876,28 @@ class HomeActivity : Activity() {
                         }
                         row
                     }
+                    is SearchRow.EmbeddedResult->{
+                        val row=convertView as? LinearLayout ?: LinearLayout(this@HomeActivity).apply{
+                            orientation=LinearLayout.VERTICAL
+                            minimumHeight=dp(48);setPadding(dp(8),dp(8),dp(8),dp(8))
+                            addView(text("").apply{
+                                setPadding(0,0,0,0);setTypeface(typeface,android.graphics.Typeface.BOLD)
+                            })
+                            addView(text("").apply{setPadding(0,dp(2),0,0);textSize=13f})
+                            addView(text("").apply{setPadding(0,dp(4),0,0);textSize=14f})
+                        }
+                        (row.getChildAt(0) as TextView).text=item.hit.title
+                        (row.getChildAt(1) as TextView).text=item.hit.host
+                        (row.getChildAt(2) as TextView).apply{
+                            text=item.hit.snippet
+                            visibility=if(item.hit.snippet.isBlank())View.GONE else View.VISIBLE
+                        }
+                        row
+                    }
                     else->(convertView as? TextView ?: text("")).apply{
                         text=when(item){
                             is SearchRow.History->item.query
                             is SearchRow.Web->if(item.direct)getString(R.string.search_open_url,field.text.toString().trim()) else getString(R.string.search_engine_query,webEngine().displayName,field.text.toString().trim())
-                            is SearchRow.EmbeddedResult->listOf(item.hit.title,item.hit.host,item.hit.snippet).filter{it.isNotBlank()}.joinToString("\n")
                             SearchRow.EmbeddedAction->getString(R.string.search_embedded_action)
                             SearchRow.EmbeddedCancel->getString(R.string.search_embedded_cancel)
                             is SearchRow.EmbeddedStatus->embeddedStatusText(item.state)

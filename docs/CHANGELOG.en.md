@@ -1,5 +1,10 @@
 # DP Launcher changelog
 
+## 0.2.0-dev.146 (versionCode 146)
+
+- Native web result cards, explicit copy and save-as-shortcut actions, and real loopback TLS transport tests including default trust rejection and redirect refusal.
+- dev.145 Android CI and Device QA SUCCESS; new CI pending.
+
 ## 0.2.0-dev.145 (versionCode 145)
 
 - Test SearXNG connectivity without saving the endpoint, distinguish actionable network/API errors, and cancel a running search without changing the query.

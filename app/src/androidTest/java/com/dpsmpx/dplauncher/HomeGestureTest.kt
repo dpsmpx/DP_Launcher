@@ -726,6 +726,13 @@ class HomeGestureTest{
                 assertEquals(1,calls.get())
                 inst.runOnMainSync{
                     assertTrue((0 until list.adapter.count).any{list.adapter.getItem(it) is SearchRow.Web})
+                    val resultIndex=(0 until list.adapter.count).first{list.adapter.getItem(it) is SearchRow.EmbeddedResult}
+                    val native=list.adapter.getView(resultIndex,null,list) as android.widget.LinearLayout
+                    assertEquals("Native result",(native.getChildAt(0) as android.widget.TextView).text.toString())
+                    assertEquals("example.test",(native.getChildAt(1) as android.widget.TextView).text.toString())
+                    assertEquals("Plain snippet",(native.getChildAt(2) as android.widget.TextView).text.toString())
+                    val recycled=list.adapter.getView(resultIndex,native,list)
+                    assertSame(native,recycled)
                     home.refreshSearchResults()
                     assertTrue((0 until list.adapter.count).any{list.adapter.getItem(it) is SearchRow.EmbeddedResult})
                     field.setText("different query")

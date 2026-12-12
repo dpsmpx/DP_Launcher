@@ -359,3 +359,8 @@ Dev.142 `f3dd099`: Android CI 48900530574 / Device QA 48900530545 SUCCESS API26/
 ## 0.2.0-dev.145 — подключение и диагностика веб-поиска
 
 Dev.144 `992d23f`: Android CI 48913289141 / Device QA 48913289158 SUCCESS API26/35. Add explicit test connection in server configuration with fixed public query SearXNG, no address save or personal query. Cancel on edit/dismiss/pause; same bounded worker and token guard. Native cancel action keeps query, stale result ignored, retry/browser fallback. Distinguish HTTP 401/403, redirect, TLS, timeout, malformed/oversize JSON, 429 and generic errors. Localized messages; added state/transport tests and expanded native UI cancel/403 regression. No remote endpoint provisioned, live HTTPS service acceptance still open. New CI pending.
+
+
+## 0.2.0-dev.146 — действия веб-выдачи и реальный TLS-стенд
+
+Dev.145 `d2f4969`: Android CI 48916231174 / Device QA 48916231204 SUCCESS API26/35. Native result rows separately render title/domain/snippet with a dedicated recycled view type; long press copy link or save as existing web shortcut in New, explicit only, workspace lock/duplicate/transaction rules retained. Localized errors. Extend UI binding regression. Three Android loopback TLS tests: actual form POST and JSON with fixture-only trust and standard hostname verification, default trust rejects self-signed fixture, real redirect not followed. Public test-only key and certificate in androidTest; no production trust changes, no remote server/dependencies. Live SearXNG upstream still open. New CI pending.
