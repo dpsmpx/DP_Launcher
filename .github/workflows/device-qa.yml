@@ -40,6 +40,8 @@ on:
       - 'scripts/test-catalog-scale-qa.sh'
       - 'scripts/fixtures/catalog/**'
       - 'scripts/test-catalog-fixture.sh'
+      - 'scripts/gradle-ci.sh'
+      - 'scripts/test-gradle-ci.sh'
       - 'scripts/device-qa-run.sh'
       - 'scripts/test-device-qa-run.sh'
       - 'scripts/summarize-emulator-benchmark.py'
@@ -76,6 +78,22 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.13'
+      - name: Shared dependency fingerprint
+        id: dependency_key
+        shell: bash
+        run: echo "key=$(bash scripts/gradle-ci.sh key)" >> "$GITHUB_OUTPUT"
+      - name: Restore shared read-only Gradle dependencies
+        id: dependency_seed
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/dp-gradle-ro
+          key: dp-gradle-ro-v1-${{ runner.os }}-${{ runner.arch }}-8.13-${{ steps.dependency_key.outputs.key }}
+      - name: Enable shared dependencies when present
+        if: steps.dependency_seed.outputs.cache-hit == 'true'
+        shell: bash
+        run: |
+          test -d "$RUNNER_TEMP/dp-gradle-ro/modules-2/files-2.1"
+          echo "GRADLE_RO_DEP_CACHE=$RUNNER_TEMP/dp-gradle-ro" >> "$GITHUB_ENV"
       - name: Prepare Android SDK 36
         shell: bash
         run: |
@@ -96,6 +114,7 @@ jobs:
           bash scripts/test-catalog-scale-qa.sh
           bash scripts/test-catalog-fixture.sh
           bash scripts/test-device-qa-run.sh
+          bash scripts/test-gradle-ci.sh
           bash -n scripts/searxng-lab/run.sh
           python3 scripts/test-emulator-benchmark.py
           python3 scripts/test-release-evidence.py

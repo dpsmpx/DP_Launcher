@@ -20,7 +20,7 @@ old="$(sed -n "s/^package:.*versionCode='\([^']*\)'.*/\1/p" <<< "$badging")"
 [[ "$old" =~ ^[0-9]+$ ]]
 new=$((old+1))
 # Build with the same debug keystore. The variant-specific property cannot affect release.
-gradle --no-daemon :app:assembleDebug -PdpQaUpgradeVersionCode="$new" > "$out/build-upgrade.txt" 2>&1 || { cat "$out/build-upgrade.txt"; exit 1; }
+bash scripts/gradle-ci.sh run --no-daemon :app:assembleDebug -PdpQaUpgradeVersionCode="$new" > "$out/build-upgrade.txt" 2>&1 || { cat "$out/build-upgrade.txt"; exit 1; }
 cp "$apk" "$out/upgrade.apk"
 badging="$("$tools/aapt" dump badging "$out/upgrade.apk")"
 actual="$(sed -n "s/^package:.*versionCode='\([^']*\)'.*/\1/p" <<< "$badging")"

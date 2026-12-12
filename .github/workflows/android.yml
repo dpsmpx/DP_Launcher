@@ -22,6 +22,7 @@ jobs:
           bash -n scripts/test-device-qa-run.sh
           bash -n scripts/searxng-lab/run.sh
           bash scripts/test-device-qa-run.sh
+          bash scripts/test-gradle-ci.sh
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -29,6 +30,18 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.13'
+      - name: Shared dependency fingerprint
+        id: dependency_key
+        shell: bash
+        run: echo "key=$(bash scripts/gradle-ci.sh key)" >> "$GITHUB_OUTPUT"
+      - name: Check shared dependency seed
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        id: dependency_seed
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/dp-gradle-ro
+          key: dp-gradle-ro-v1-${{ runner.os }}-${{ runner.arch }}-8.13-${{ steps.dependency_key.outputs.key }}
+          lookup-only: true
       - name: Check bilingual resources and release notes
         run: python3 scripts/test-localization-and-release-notes.py
       - name: Test category database generator and folder symbols
@@ -48,7 +61,7 @@ jobs:
           yes | "$manager" --sdk_root="$sdk" --licenses
           set -o pipefail
           "$manager" --sdk_root="$sdk" "platforms;android-36" "build-tools;36.0.0"
-      - run: gradle --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest
+      - run: bash scripts/gradle-ci.sh run --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Search scale timing report
         shell: bash
         run: |
@@ -77,6 +90,15 @@ jobs:
           printf 'APK bytes: %s\nProvisional budget: 5242880 bytes\n' "$bytes" | tee app/build/reports/apk-size.txt
           if (( bytes > 5242880 )); then echo "::warning::Debug APK exceeds provisional 5 MiB budget"; fi
           cat app/build/reports/apk-size.txt >> "$GITHUB_STEP_SUMMARY"
+      - name: Prepare shared dependency seed after successful build
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.dependency_seed.outputs.cache-hit != 'true'
+        run: bash scripts/gradle-ci.sh seed "$GRADLE_USER_HOME" "$RUNNER_TEMP/dp-gradle-ro"
+      - name: Save shared dependency seed
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.dependency_seed.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/dp-gradle-ro
+          key: dp-gradle-ro-v1-${{ runner.os }}-${{ runner.arch }}-8.13-${{ steps.dependency_key.outputs.key }}
       - name: Upload diagnostics (including failed builds)
         if: always()
         uses: actions/upload-artifact@v4

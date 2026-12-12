@@ -6,7 +6,7 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 cd "$work"
 mkdir -p bin scripts/searxng-lab
-cp "$root/scripts/device-qa-run.sh" scripts/
+cp "$root/scripts/device-qa-run.sh" "$root/scripts/gradle-ci.sh" scripts/
 export TRACE="$work/trace"
 export PATH="$work/bin:$PATH"
 cat > bin/adb <<'EOF'

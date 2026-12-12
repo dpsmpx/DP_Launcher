@@ -25,7 +25,7 @@ adb shell wm dismiss-keyguard || true
 adb shell input keyevent 82 || true
 bash scripts/catalog-fixture.sh setup
 trap 'bash scripts/catalog-fixture.sh cleanup || true' EXIT
-gradle --no-daemon :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.dpDisposable=true -Pandroid.testInstrumentationRunnerArguments.dpCatalogFixture=true "-Pandroid.testInstrumentationRunnerArguments.dpCategoryIoTrials=$trials" || {
+bash scripts/gradle-ci.sh run --no-daemon :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.dpDisposable=true -Pandroid.testInstrumentationRunnerArguments.dpCatalogFixture=true "-Pandroid.testInstrumentationRunnerArguments.dpCategoryIoTrials=$trials" || {
     capture || true
     bash scripts/report-ui-scale.sh || true
     exit 1

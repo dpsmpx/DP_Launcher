@@ -358,3 +358,7 @@ Dev.144 both CI passed API26/35. Explicit fixed-query probe in endpoint dialog, 
 ## 0.2.0-dev.146 — web result actions and TLS integration
 
 Dev.145 both CI passed API26/35. Native row has distinct title/domain/snippet, tested actual adapter binding and recycling. Explicit long-press copy/save actions use validated URL and existing transactional shortcut rules. Three actual loopback HTTPS tests verify POST bytes, JSON results, default trust rejection and redirect refusal; only the positive fixture client trusts the test certificate, no global trust or hostname override. Test-only public key material, no external traffic. Real remote SearXNG and manual result actions remain unverified. New CI pending.
+
+## SearXNG Android QA — dependency rate limit
+
+`45b0105`: Android CI and contract QA SUCCESS; Device QA API26 SUCCESS, API35 failed configuring root classpath (Maven Central HTTP 429) before task execution, not a proven application/test defect. Shared dependency seed is created only after successful main CI and excludes mutable locks; device jobs use read-only seed when present. New stub tests cover fingerprint change/unchanged version, seed validation and no retry on failed tasks, wrong host, non-429 or persistent refusal; new CI pending. Real HTTPS lab adds exact page5/year, default moderate and nonpartial duplicate tests plus emulator/user0 guard. No real external instance or physical device acceptance claim.
