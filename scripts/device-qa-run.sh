@@ -34,6 +34,9 @@ capture
 bash scripts/report-ui-scale.sh
 bash scripts/catalog-fixture.sh cleanup
 trap - EXIT
+if [[ "${DP_SEARXNG_ANDROID:-false}" == true ]]; then
+    bash scripts/searxng-lab/run.sh android
+fi
 bash scripts/crash-restore-qa.sh
 bash scripts/backup-reboot-qa.sh
 bash scripts/backup-execution-qa.sh

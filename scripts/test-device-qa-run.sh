@@ -5,7 +5,7 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 cd "$work"
-mkdir -p bin scripts
+mkdir -p bin scripts/searxng-lab
 cp "$root/scripts/device-qa-run.sh" scripts/
 export TRACE="$work/trace"
 export PATH="$work/bin:$PATH"
@@ -23,6 +23,11 @@ chmod +x bin/*
 for name in catalog-fixture report-ui-scale crash-restore-qa backup-reboot-qa backup-execution-qa emulator-benchmark readme-screenshots catalog-scale-qa upgrade-qa; do
     printf '#!/bin/bash\necho "%s $*" >> "$TRACE"\n[[ "${FAIL_STEP:-}" != "%s" ]]\n' "$name" "$name" > "scripts/$name.sh"
 done
+cat > scripts/searxng-lab/run.sh <<'EOF'
+#!/bin/bash
+echo "searxng-lab $*" >> "$TRACE"
+[[ "${FAIL_STEP:-}" != searxng-lab ]]
+EOF
 run(){ DP_DISPOSABLE_EMULATOR=true bash scripts/device-qa-run.sh "$@"; }
 : > "$TRACE"
 run false false 50
@@ -68,4 +73,14 @@ if run false false 51; then exit 1; fi
 : > "$TRACE"
 if FAIL_STEP=catalog-scale-qa run false false 50; then exit 1; fi
 ! grep -q '^upgrade-qa' "$TRACE"
+: > "$TRACE"
+DP_SEARXNG_ANDROID=true run false false 50
+grep -q '^searxng-lab android
+ "$TRACE"
+[[ "$(grep -n '^catalog-fixture cleanup
+ "$TRACE" | cut -d: -f1)" -lt "$(grep -n '^searxng-lab android
+ "$TRACE" | cut -d: -f1)" ]]
+: > "$TRACE"
+if DP_SEARXNG_ANDROID=true FAIL_STEP=searxng-lab run false false 50; then exit 1; fi
+! grep -q '^crash-restore-qa\|^upgrade-qa' "$TRACE"
 echo 'PASS: device QA orchestration, optional paths and failure propagation (stubbed commands)'

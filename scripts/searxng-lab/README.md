@@ -30,3 +30,7 @@ acceptance remain necessary. Do not expose this lab to the Internet.
 References: [Docker](https://docs.searxng.org/admin/installation-docker.html),
 [JSON engine](https://docs.searxng.org/dev/engines/json_engine.html),
 [search API](https://docs.searxng.org/dev/search_api.html).
+
+## Android integration
+
+The API 35 disposable Device QA reuses the already installed debug/test packages and runs `bash scripts/searxng-lab/run.sh android`. After the server contract passes, a host loopback TLS bridge forwards only bounded POST /search to the isolated container IP. A fresh certificate (SAN 127.0.0.1) is trusted only by the instrumented client; default trust rejection is checked separately. adb reverse is removed and the key deleted on exit. The test verifies real production transport/parser, filters, UTF-8, pagination, exclusions, empty and partial results. The actual operator-owned HTTPS service and physical acceptance remain separate. No production trust or release changes.

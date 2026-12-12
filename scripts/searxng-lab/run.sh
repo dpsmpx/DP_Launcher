@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-only
 set -euo pipefail
+mode="${1:-contract}"
+[[ $# -le 1 && ( "$mode" == contract || "$mode" == android ) ]] || exit 2
+if [[ "$mode" == android ]]; then
+    [[ "${DP_DISPOSABLE_EMULATOR:-}" == true && "$(adb get-serialno)" == emulator-* ]] || exit 2
+fi
+root="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$(dirname "$0")"
 image="${SEARXNG_IMAGE:-ghcr.io/searxng/searxng@sha256:90a1434f9681b174675c183054238a37c55da9dac86bd4b0cec14045093eac4b}"
 case "$image" in
@@ -18,12 +24,18 @@ suffix="dp-searxng-$$-$RANDOM"
 net="$suffix-net"
 upstream="$suffix-upstream"
 server="$suffix-server"
+work=""
+bridge_pid=""
+reverse_port=""
 cleanup() {
     local rc=$?
     if (( rc != 0 )); then
         docker logs "$server" 2>&1 | tail -n 100 || true
         docker logs "$upstream" 2>&1 | tail -n 40 || true
     fi
+    if [[ -n "$reverse_port" ]]; then adb reverse --remove "tcp:$reverse_port" >/dev/null 2>&1 || true; fi
+    if [[ -n "$bridge_pid" ]]; then kill "$bridge_pid" 2>/dev/null || true; wait "$bridge_pid" 2>/dev/null || true; fi
+    if [[ -n "$work" ]]; then rm -rf -- "$work"; fi
     docker rm -fv "$server" "$upstream" >/dev/null 2>&1 || true
     docker network rm "$net" >/dev/null 2>&1 || true
 }
@@ -40,3 +52,43 @@ docker run -d --name "$server" --network "$net" \
     --mount "type=bind,src=$PWD/lab.py,dst=/tmp/dp-lab.py,readonly" \
     "$image_id" >/dev/null
 docker exec "$server" "$python" /tmp/dp-lab.py check
+
+if [[ "$mode" == android ]]; then
+    out="$root/app/build/reports/emulator-benchmark/searxng-android"
+    mkdir -p "$out"
+    work="$(mktemp -d)"
+    # Fresh short-lived key. No private key or trust modification in the APK/device.
+    openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes \
+        -days 2 -subj /CN=localhost -addext 'subjectAltName=IP:127.0.0.1,DNS:localhost' \
+        -keyout "$work/key.pem" -out "$work/cert.pem" > "$work/openssl.log" 2>&1
+    upstream_ip="$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$server")"
+    python3 tls_bridge.py --upstream "$upstream_ip" --cert "$work/cert.pem" \
+        --key "$work/key.pem" --port-file "$work/port" > "$out/bridge.log" 2>&1 &
+    bridge_pid=$!
+    for _ in {1..100}; do
+        [[ -s "$work/port" ]] && break
+        kill -0 "$bridge_pid"
+        sleep 0.1
+    done
+    host_port="$(cat "$work/port")"
+    [[ "$host_port" =~ ^[0-9]+$ ]]
+    # Confirm the bridge reaches the real server before involving Android.
+    curl --silent --show-error --fail --max-time 8 --cacert "$work/cert.pem" \
+        --data 'q=dp+launcher+fixture&format=json&categories=general&language=en&safesearch=1' \
+        "https://127.0.0.1:$host_port/search" > "$work/bridge.json"
+    python3 -c 'import json,sys; assert any(r["url"]=="https://example.test/general/1" for r in json.load(open(sys.argv[1]))["results"])' "$work/bridge.json"
+    device_port=18765
+    adb reverse --no-rebind "tcp:$device_port" "tcp:$host_port"
+    reverse_port="$device_port"
+    cert="$(openssl x509 -in "$work/cert.pem" -outform DER | base64 -w0)"
+    pkg=com.dpsmpx.dplauncher
+    # Reuse the packages installed by connectedDebugAndroidTest. No second Gradle build.
+    timeout 90s adb shell am instrument -w -r \
+        -e class "$pkg.EmbeddedRealSearxngTest" -e dpDisposable true \
+        -e dpSearxngPort "$device_port" -e dpSearxngCert "$cert" \
+        "$pkg.test/androidx.test.runner.AndroidJUnitRunner" | tr -d '\r' | tee "$out/instrumentation.txt"
+    grep -Fq 'OK (1 test)' "$out/instrumentation.txt"
+    grep -Fq 'DP_SEARXNG_ANDROID_PASS' "$out/instrumentation.txt"
+    echo 'PASS Android HTTPS to real isolated SearXNG' | tee "$out/summary.txt"
+    if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then cat "$out/summary.txt" >> "$GITHUB_STEP_SUMMARY"; fi
+fi

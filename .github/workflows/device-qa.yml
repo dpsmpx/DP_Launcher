@@ -53,6 +53,7 @@ on:
       - 'scripts/test-qa-adb-reboot.sh'
       - 'scripts/backup-execution-qa.sh'
       - 'scripts/upgrade-qa.sh'
+      - 'scripts/searxng-lab/**'
 permissions:
   contents: read
 concurrency:
@@ -106,6 +107,8 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: Instrumentation on disposable API ${{ matrix.api }}
+        env:
+          DP_SEARXNG_ANDROID: ${{ matrix.api == 35 && 'true' || 'false' }}
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ matrix.api }}
