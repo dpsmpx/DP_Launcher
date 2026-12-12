@@ -100,9 +100,10 @@ class EmbeddedWebTlsTest{
             val result=EmbeddedWebSearch.search(endpoint,"русский & Kotlin","ru"){
                 (it.openConnection(Proxy.NO_PROXY) as HttpsURLConnection).apply{sslSocketFactory=factory}
             }
-            assertEquals(1,result.size)
-            assertEquals("Local TLS result",result.single().title)
-            assertEquals("https://example.test/article",result.single().url)
+            assertEquals(1,result.hits.size)
+            assertFalse(result.partial)
+            assertEquals("Local TLS result",result.hits.single().title)
+            assertEquals("https://example.test/article",result.hits.single().url)
         }
     }
     @Test fun defaultTrustRejectsUntrustedFixture(){

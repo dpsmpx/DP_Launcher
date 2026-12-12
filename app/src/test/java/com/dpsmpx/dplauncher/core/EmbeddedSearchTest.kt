@@ -54,6 +54,34 @@ class EmbeddedSearchTest{
         assertFalse(EmbeddedSearchSession.State.EMPTY.isFailure)
         assertFalse(EmbeddedSearchSession.State.LOADING.isFailure)
     }
+    @Test fun partialResponsePreservesHitsAndDistinguishesEmpty(){
+        val session=EmbeddedSearchSession()
+        val hit=EmbeddedWebHit("Title","https://example.org","Snippet")
+        val token=session.begin("https://a.org/search","query","en")
+        assertTrue(session.complete(token,EmbeddedSearchResponse(List(20){hit},true)))
+        assertEquals(EmbeddedSearchSession.State.PARTIAL_RESULTS,session.state)
+        assertEquals(EmbeddedSearchPolicy.LIMIT,session.hits.size)
+        assertFalse(session.state.isFailure)
+        val next=session.begin(token.endpoint,token.query,token.language)
+        assertFalse(session.complete(token,EmbeddedSearchResponse(listOf(hit),true)))
+        assertTrue(session.complete(next,EmbeddedSearchResponse(emptyList(),true)))
+        assertEquals(EmbeddedSearchSession.State.PARTIAL_EMPTY,session.state)
+        assertFalse(session.state.isFailure)
+        assertTrue(session.hits.isEmpty())
+        session.clear()
+        assertEquals(EmbeddedSearchSession.State.IDLE,session.state)
+    }
+    @Test fun transportFailureTakesPriorityAndCannotRetainHits(){
+        val session=EmbeddedSearchSession()
+        val token=session.begin("https://a.org/search","query","en")
+        assertTrue(session.complete(token,EmbeddedSearchResponse(listOf(EmbeddedWebHit("Title","https://example.org","")),true),
+            EmbeddedSearchSession.State.TIMEOUT))
+        assertEquals(EmbeddedSearchSession.State.TIMEOUT,session.state)
+        assertTrue(session.hits.isEmpty())
+        val next=session.begin(token.endpoint,token.query,token.language)
+        assertTrue(session.complete(next,EmbeddedSearchResponse(emptyList())))
+        assertEquals(EmbeddedSearchSession.State.EMPTY,session.state)
+    }
     @Test fun errorsAndEmptyAreNotPersistedAcrossQueries(){
         val session=EmbeddedSearchSession()
         val first=session.begin("https://a.org/search","one","ru")

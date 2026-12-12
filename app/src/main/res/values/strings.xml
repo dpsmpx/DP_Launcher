@@ -642,6 +642,9 @@
     <string name="search_embedded_tls">Secure connection failed. Check the server TLS certificate.</string>
     <string name="search_embedded_timeout">Search timed out. Check connectivity or try again.</string>
     <string name="search_embedded_invalid_response">Invalid or oversized search response. Check the JSON API.</string>
+    <string name="search_embedded_partial">Some search engines did not respond. Results may be incomplete.</string>
+    <string name="search_embedded_partial_empty">No displayable results; some search engines did not respond. Retry or use browser search.</string>
+    <string name="search_embedded_probe_partial">JSON API responded. Displayable results: %1$d. Some search engines did not respond.</string>
     <string name="search_embedded_copy">Copy link</string>
     <string name="search_embedded_save">Save as web shortcut</string>
     <string name="search_embedded_copied">Link copied.</string>

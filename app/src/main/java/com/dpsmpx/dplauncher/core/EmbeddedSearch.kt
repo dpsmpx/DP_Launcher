@@ -8,6 +8,10 @@ import java.util.Locale
 internal data class EmbeddedWebHit(val title:String,val url:String,val snippet:String){
     val host:String get()=URI(url).host.orEmpty()
 }
+/** Only normalized result rows and a non-identifying upstream warning.
+ * Raw engine names, diagnostics and server metadata are never retained. */
+internal data class EmbeddedSearchResponse(val hits:List<EmbeddedWebHit>,val partial:Boolean=false)
+
 internal object EmbeddedSearchPolicy{
     const val LIMIT=10
     // Fixed public diagnostic text; never use the current search field.
@@ -51,7 +55,7 @@ internal object EmbeddedSearchPolicy{
 internal class EmbeddedSearchSession{
     class Request(val endpoint:String,val query:String,val language:String)
     enum class State {
-        IDLE, LOADING, RESULTS, EMPTY, ERROR, LIMITED, FORBIDDEN, REDIRECT, TLS_ERROR, TIMEOUT, INVALID_RESPONSE;
+        IDLE, LOADING, RESULTS, EMPTY, PARTIAL_RESULTS, PARTIAL_EMPTY, ERROR, LIMITED, FORBIDDEN, REDIRECT, TLS_ERROR, TIMEOUT, INVALID_RESPONSE;
         val isFailure:Boolean get()=when(this){
             ERROR,LIMITED,FORBIDDEN,REDIRECT,TLS_ERROR,TIMEOUT,INVALID_RESPONSE->true
             else->false
@@ -69,11 +73,18 @@ internal class EmbeddedSearchSession{
         return next
     }
     fun matches(endpoint:String,query:String)=request?.let{it.endpoint==endpoint&&it.query==query}==true
-    fun complete(token:Request,results:List<EmbeddedWebHit>,error:State?=null):Boolean{
+    fun complete(token:Request,results:List<EmbeddedWebHit>,error:State?=null):Boolean=
+        complete(token,EmbeddedSearchResponse(results),error)
+    fun complete(token:Request,response:EmbeddedSearchResponse,error:State?=null):Boolean{
         if(request!==token||state!=State.LOADING)return false
         require(error==null||error.isFailure)
-        hits=if(error==null)results.take(EmbeddedSearchPolicy.LIMIT)else emptyList()
-        state=error?:if(hits.isEmpty())State.EMPTY else State.RESULTS
+        hits=if(error==null)response.hits.take(EmbeddedSearchPolicy.LIMIT)else emptyList()
+        state=error?:when{
+            response.partial&&hits.isEmpty()->State.PARTIAL_EMPTY
+            response.partial->State.PARTIAL_RESULTS
+            hits.isEmpty()->State.EMPTY
+            else->State.RESULTS
+        }
         return true
     }
     fun clear(){request=null;hits=emptyList();state=State.IDLE}

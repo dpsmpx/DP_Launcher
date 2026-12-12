@@ -642,6 +642,9 @@
     <string name="search_embedded_tls">Не удалось установить защищённое соединение. Проверьте TLS-сертификат сервера.</string>
     <string name="search_embedded_timeout">Истекло время ожидания. Проверьте соединение или повторите запрос.</string>
     <string name="search_embedded_invalid_response">Некорректный или слишком большой ответ. Проверьте JSON API.</string>
+    <string name="search_embedded_partial">Некоторые поисковые системы не ответили. Выдача может быть неполной.</string>
+    <string name="search_embedded_partial_empty">Нет результатов для отображения; некоторые поисковые системы не ответили. Повторите запрос или используйте браузер.</string>
+    <string name="search_embedded_probe_partial">JSON API ответил. Результатов для отображения: %1$d. Некоторые поисковые системы не ответили.</string>
     <string name="search_embedded_copy">Копировать ссылку</string>
     <string name="search_embedded_save">Сохранить как веб-ярлык</string>
     <string name="search_embedded_copied">Ссылка скопирована.</string>

@@ -74,7 +74,7 @@ class HomeActivity : Activity() {
         java.util.concurrent.TimeUnit.MILLISECONDS,java.util.concurrent.LinkedBlockingQueue<Runnable>(1))
     private var webRequest:java.util.concurrent.Future<*>?=null
     private var searchCancelWeb:(()->Unit)?=null
-    internal var embeddedWebClientForTest:((String,String,String)->List<EmbeddedWebHit>)?=null
+    internal var embeddedWebClientForTest:((String,String,String)->EmbeddedSearchResponse)?=null
     private fun cancelEmbeddedWeb(){
         webRequest?.cancel(true);webRequest=null;webWorker.purge()
         searchCancelWeb?.invoke()
@@ -1559,6 +1559,8 @@ class HomeActivity : Activity() {
     private fun embeddedStatusText(state:EmbeddedSearchSession.State)=getString(when(state){
         EmbeddedSearchSession.State.LOADING->R.string.search_embedded_loading
         EmbeddedSearchSession.State.EMPTY->R.string.search_embedded_empty
+        EmbeddedSearchSession.State.PARTIAL_RESULTS->R.string.search_embedded_partial
+        EmbeddedSearchSession.State.PARTIAL_EMPTY->R.string.search_embedded_partial_empty
         EmbeddedSearchSession.State.LIMITED->R.string.search_embedded_limited
         EmbeddedSearchSession.State.FORBIDDEN->R.string.search_embedded_forbidden
         EmbeddedSearchSession.State.REDIRECT->R.string.search_embedded_redirect
@@ -1619,11 +1621,16 @@ class HomeActivity : Activity() {
                         if(!dialog.isShowing||!updateResumed||isDestroyed||
                             EmbeddedSearchPolicy.endpoint(endpoint.text.toString())!=valid)return@post
                         val error=response.exceptionOrNull()?.let(EmbeddedWebSearch::failureState)
-                        if(probe.complete(token,response.getOrDefault(emptyList()),error)){
+                        if(probe.complete(token,response.getOrDefault(EmbeddedSearchResponse(emptyList())),error)){
                             webRequest=null
                             test.setText(R.string.search_embedded_test)
-                            status.text=if(probe.state==EmbeddedSearchSession.State.RESULTS||probe.state==EmbeddedSearchSession.State.EMPTY)
-                                getString(R.string.search_embedded_probe_ok,probe.hits.size) else embeddedStatusText(probe.state)
+                            status.text=when(probe.state){
+                                EmbeddedSearchSession.State.RESULTS,EmbeddedSearchSession.State.EMPTY->
+                                    getString(R.string.search_embedded_probe_ok,probe.hits.size)
+                                EmbeddedSearchSession.State.PARTIAL_RESULTS,EmbeddedSearchSession.State.PARTIAL_EMPTY->
+                                    getString(R.string.search_embedded_probe_partial,probe.hits.size)
+                                else->embeddedStatusText(probe.state)
+                            }
                         }
                     }
                 }
@@ -1803,14 +1810,17 @@ class HomeActivity : Activity() {
                     if(!embedded.matches(endpoint,query)||embedded.state==EmbeddedSearchSession.State.IDLE)add(SearchRow.EmbeddedAction)
                     else when(embedded.state){
                         EmbeddedSearchSession.State.LOADING->{add(SearchRow.EmbeddedStatus(embedded.state));add(SearchRow.EmbeddedCancel)}
-                        EmbeddedSearchSession.State.RESULTS->{
+                        EmbeddedSearchSession.State.RESULTS,EmbeddedSearchSession.State.PARTIAL_RESULTS->{
                             for(hit in embedded.hits)if(!exclusions.contains("web:"){SearchHidden.web(hit.url)})
                                 add(SearchRow.EmbeddedResult(hit))
-                            if(none{it is SearchRow.EmbeddedResult})add(SearchRow.EmbeddedStatus(EmbeddedSearchSession.State.EMPTY))
+                            if(embedded.state==EmbeddedSearchSession.State.PARTIAL_RESULTS)
+                                add(SearchRow.EmbeddedStatus(if(none{it is SearchRow.EmbeddedResult})
+                                    EmbeddedSearchSession.State.PARTIAL_EMPTY else EmbeddedSearchSession.State.PARTIAL_RESULTS))
+                            else if(none{it is SearchRow.EmbeddedResult})add(SearchRow.EmbeddedStatus(EmbeddedSearchSession.State.EMPTY))
                             // Explicit repeat remains available even if all returned URLs are hidden.
                             add(SearchRow.EmbeddedAction)
                         }
-                        EmbeddedSearchSession.State.EMPTY->{
+                        EmbeddedSearchSession.State.EMPTY,EmbeddedSearchSession.State.PARTIAL_EMPTY->{
                             add(SearchRow.EmbeddedStatus(embedded.state));add(SearchRow.EmbeddedAction)
                         }
                         else->if(embedded.state.isFailure){
@@ -1979,7 +1989,7 @@ class HomeActivity : Activity() {
                             !mode.web(webSearchEnabled())||embeddedEndpoint()!=endpoint||
                             EmbeddedSearchPolicy.query(field.text.toString())!=query)return@post
                         val error=response.exceptionOrNull()?.let(EmbeddedWebSearch::failureState)
-                        if(embedded.complete(request,response.getOrDefault(emptyList()),error)){
+                        if(embedded.complete(request,response.getOrDefault(EmbeddedSearchResponse(emptyList())),error)){
                             webRequest=null
                             webRows=webProjection(field.text.toString());publish()
                         }

@@ -3,6 +3,7 @@ package com.dpsmpx.dplauncher
 
 import com.dpsmpx.dplauncher.core.EmbeddedSearchPolicy
 import com.dpsmpx.dplauncher.core.EmbeddedWebHit
+import com.dpsmpx.dplauncher.core.EmbeddedSearchResponse
 import com.dpsmpx.dplauncher.core.EmbeddedSearchSession.State
 import org.json.JSONObject
 import org.json.JSONTokener
@@ -32,7 +33,7 @@ internal object EmbeddedWebSearch{
         else->State.ERROR
     }
     fun search(endpoint:String,query:String,language:String,
-        connect:(URL)->HttpURLConnection={it.openConnection() as HttpsURLConnection}):List<EmbeddedWebHit>{
+        connect:(URL)->HttpURLConnection={it.openConnection() as HttpsURLConnection}):EmbeddedSearchResponse{
         val safe=requireNotNull(EmbeddedSearchPolicy.endpoint(endpoint))
         val bytes=EmbeddedSearchPolicy.body(query,language).toByteArray(Charsets.UTF_8)
         val deadline=System.nanoTime()+15_000_000_000L
@@ -89,7 +90,7 @@ internal object EmbeddedWebSearch{
             return try{parse(data)}catch(_:org.json.JSONException){throw InvalidResponse()}
         }finally{connection.disconnect()}
     }
-    internal fun parse(raw:String):List<EmbeddedWebHit>{
+    internal fun parse(raw:String):EmbeddedSearchResponse{
         if(raw.length>EmbeddedSearchPolicy.MAX_BYTES||
             raw.any{it<' '&&it!='\t'&&it!='\n'&&it!='\r'})throw InvalidResponse()
         val tokener=JSONTokener(raw.removePrefix("\uFEFF"))
@@ -102,6 +103,10 @@ internal object EmbeddedWebSearch{
             if(next!=' '&&next!='\t'&&next!='\r'&&next!='\n')throw InvalidResponse()
         }
         val entries=root.getJSONArray("results")
+        // SearXNG reports unavailable engines as [engine, translated error]
+        // tuples. A nonempty array means possible incomplete coverage. Unknown
+        // or missing metadata is tolerated; no raw diagnostics reach the UI.
+        val partial=(root.optJSONArray("unresponsive_engines")?.length()?:0)>0
         val seen=HashSet<String>()
         val hits=ArrayList<EmbeddedWebHit>()
         for(i in 0 until minOf(entries.length(),200)){
@@ -113,6 +118,6 @@ internal object EmbeddedWebSearch{
             hits.add(EmbeddedWebHit(title,url,snippet))
             if(hits.size==EmbeddedSearchPolicy.LIMIT)break
         }
-        return hits
+        return EmbeddedSearchResponse(hits,partial)
     }
 }

@@ -702,7 +702,7 @@ class HomeGestureTest{
                         assertEquals("https://search.example.test/search",endpoint)
                         assertEquals("DP online example",query)
                         calls.incrementAndGet()
-                        listOf(com.dpsmpx.dplauncher.core.EmbeddedWebHit("Native result","https://example.test/article","Plain snippet"))
+                        com.dpsmpx.dplauncher.core.EmbeddedSearchResponse(listOf(com.dpsmpx.dplauncher.core.EmbeddedWebHit("Native result","https://example.test/article","Plain snippet")),calls.get()==1)
                     }
                     field.setText("DP online example")
                 }
@@ -735,6 +735,10 @@ class HomeGestureTest{
                     assertSame(native,recycled)
                     home.refreshSearchResults()
                     assertTrue((0 until list.adapter.count).any{list.adapter.getItem(it) is SearchRow.EmbeddedResult})
+                    val warningIndex=(0 until list.adapter.count).first{
+                        (list.adapter.getItem(it) as? SearchRow.EmbeddedStatus)?.state==com.dpsmpx.dplauncher.core.EmbeddedSearchSession.State.PARTIAL_RESULTS
+                    }
+                    assertTrue(warningIndex>resultIndex)
                     val refreshIndex=(0 until list.adapter.count).first{list.adapter.getItem(it)===SearchRow.EmbeddedAction}
                     assertTrue(refreshIndex>resultIndex)
                     assertTrue(list.performItemClick(android.view.View(home),refreshIndex,list.adapter.getItemId(refreshIndex)))
@@ -749,6 +753,9 @@ class HomeGestureTest{
                 }while(!refreshed&&SystemClock.uptimeMillis()<refreshDeadline)
                 assertTrue("Explicit repeat returns results",refreshed)
                 inst.runOnMainSync{
+                    assertFalse((0 until list.adapter.count).any{
+                        (list.adapter.getItem(it) as? SearchRow.EmbeddedStatus)?.state==com.dpsmpx.dplauncher.core.EmbeddedSearchSession.State.PARTIAL_RESULTS
+                    })
                     field.setText("different query")
                     assertFalse((0 until list.adapter.count).any{list.adapter.getItem(it) is SearchRow.EmbeddedResult})
                 }
@@ -761,7 +768,7 @@ class HomeGestureTest{
                         try{java.util.concurrent.CountDownLatch(1).await(10,java.util.concurrent.TimeUnit.SECONDS)}
                         catch(_:InterruptedException){}
                         finally{stopped.countDown()}
-                        listOf(com.dpsmpx.dplauncher.core.EmbeddedWebHit("Cancelled result","https://example.test/old","Must not appear"))
+                        com.dpsmpx.dplauncher.core.EmbeddedSearchResponse(listOf(com.dpsmpx.dplauncher.core.EmbeddedWebHit("Cancelled result","https://example.test/old","Must not appear")),true)
                     }
                     val index=(0 until list.adapter.count).first{list.adapter.getItem(it)===SearchRow.EmbeddedAction}
                     assertTrue(list.performItemClick(android.view.View(home),index,list.adapter.getItemId(index)))

@@ -39,9 +39,10 @@ class EmbeddedWebSearchTest{
             assertEquals("https://search.example.org/search",it.toString())
             Connection(it,200,JSONObject().put("results",items).toString().toByteArray()).also{c->connection=c}
         }
-        assertEquals(10,results.size)
-        assertEquals("First",results.first().title)
-        assertEquals("Summary",results.first().snippet)
+        assertEquals(10,results.hits.size)
+        assertFalse(results.partial)
+        assertEquals("First",results.hits.first().title)
+        assertEquals("Summary",results.hits.first().snippet)
         assertEquals("POST",connection.requestMethod)
         assertFalse(connection.instanceFollowRedirects)
         assertFalse(connection.useCaches)
@@ -104,7 +105,7 @@ class EmbeddedWebSearchTest{
                 Connection(it,200,("\uFEFF"+"""{"results":[{"title":"Привет","url":"https://example.org"}]}"""+"\r\n").toByteArray(),
                     mapOf("Content-Type" to type,"Content-Encoding" to "identity"))
             }
-            assertEquals("Привет",hits.single().title)
+            assertEquals("Привет",hits.hits.single().title)
         }
     }
     @Test fun malformedUtf8AndTrailingDataFailClosed(){
@@ -128,7 +129,27 @@ class EmbeddedWebSearchTest{
             .put(JSONObject().put("title"," ").put("url","https://example.org/a"))
             .put(JSONObject().put("title","Valid").put("url","https://example.org/a").put("content",123))
         val hits=EmbeddedWebSearch.parse(JSONObject().put("results",items).toString())
-        assertEquals(1,hits.size);assertEquals("Valid",hits.single().title);assertEquals("",hits.single().snippet)
+        assertEquals(1,hits.hits.size);assertEquals("Valid",hits.hits.single().title);assertEquals("",hits.hits.single().snippet)
+    }
+    @Test fun upstreamFailureMetadataDoesNotDiscardValidRows(){
+        val raw="""{"query":"fixture","results":[{"title":"Valid","url":"https://example.org"}],"unresponsive_engines":[["engine-a","timeout"],["engine-b","Suspended: CAPTCHA"]]}"""
+        val response=EmbeddedWebSearch.search("https://search.example.org","query","en"){
+            Connection(it,200,raw.toByteArray())
+        }
+        assertTrue(response.partial)
+        assertEquals("Valid",response.hits.single().title)
+    }
+    @Test fun upstreamFailureMetadataIsOptionalAndDoesNotExposeRawMessages(){
+        for(raw in listOf("""{"results":[]}""","""{"results":[],"unresponsive_engines":[]}""",
+            """{"results":[],"unresponsive_engines":null}""","""{"results":[],"unresponsive_engines":"unexpected"}""")){
+            val response=EmbeddedWebSearch.parse(raw)
+            assertFalse(response.partial);assertTrue(response.hits.isEmpty())
+        }
+        for(raw in listOf("""{"results":[],"unresponsive_engines":[["engine","timeout"]]}""",
+            """{"results":[],"unresponsive_engines":[null]}""")){
+            val response=EmbeddedWebSearch.parse(raw)
+            assertTrue(response.partial);assertTrue(response.hits.isEmpty())
+        }
     }
     @Test fun oversizeAndMalformedResponsesFailClosed(){
         for(body in listOf(ByteArray(EmbeddedSearchPolicy.MAX_BYTES+1),"""{"unexpected":[]}""".toByteArray())){
@@ -138,6 +159,6 @@ class EmbeddedWebSearchTest{
             }}.isFailure)
             assertTrue(c.closed)
         }
-        assertTrue(EmbeddedWebSearch.parse("""{"results":[]}""").isEmpty())
+        assertTrue(EmbeddedWebSearch.parse("""{"results":[]}""").hits.isEmpty())
     }
 }
