@@ -301,7 +301,7 @@ class HomeActivity : Activity() {
     // Only the guarded live instrumentation test can attach a trace and
     // request the unbatched reference. No setting or persistent override.
     internal var immediateCatalogReferenceForTest=false
-    internal fun catalogSettledForTest()=ready&&!refreshing&&!pending&&!catalogDirty&&packageRefreshBatch.deadline==null
+    internal fun catalogSettledForTest()=ready&&!refreshing&&!packageRefreshBatch.hasDeferredRefresh&&!catalogDirty&&packageRefreshBatch.deadline==null
     private val packageRefreshTask=object:Runnable{
         override fun run(){
             val deadline=packageRefreshBatch.deadline?:return
@@ -611,7 +611,6 @@ class HomeActivity : Activity() {
     override fun onDestroy(){ cancelPackageRefresh();widgetScrollGrid?.releasePool();cancelContactSearch();videoConversion?.close();videoConversion=null; if(profileReceiverRegistered)unregisterReceiver(profileReceiver); NotificationBadges.unobserve(badgeObserver); if(Build.VERSION.SDK_INT>=33)platformBack?.let{onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it)}; handler.removeCallbacksAndMessages(null); if(callbackRegistered){launcher.unregisterCallback(callback);prefs.unregisterOnSharedPreferenceChangeListener(backupSettingsListener)}; worker.shutdownNow(); contactWorker.shutdownNow(); documentWorker.shutdownNow();updateWorker.shutdownNow(); super.onDestroy() }
 
     private var refreshing=false
-    private var pending=false
     private var lastCatalogScan=0L
     private fun refresh(){
         // A direct refresh supersedes a scheduled package refresh, even if a
@@ -619,7 +618,9 @@ class HomeActivity : Activity() {
         cancelPackageRefresh()
         if(loadFailed||isDestroyed||!callbackRegistered||setupPending)return
         if(tracking||drag!=null||quickFolder!=null||inlineEditLayer!=null){refreshAfterGesture=true;return}
-        if(refreshing){pending=true;return};refreshing=true
+        if(refreshing){packageRefreshBatch.deferRefresh();return}
+        packageRefreshBatch.consumeDeferredRefresh()
+        refreshing=true
         val forced=catalogDirty;catalogDirty=false
         val changes=iconChanges;iconChanges=CatalogIconChanges.NONE
         val scanStart=SystemClock.elapsedRealtime()
@@ -726,9 +727,9 @@ class HomeActivity : Activity() {
                     includeProfiles!=prefs.getBoolean("otherProfiles",false)||packId!=selectedIconPack()||
                     rawOverrides!=overrideRaw()||catalogDirty)){
                     trace?.discarded()
-                    pending=false;catalogDirty=true
+                    catalogDirty=true
                     iconChanges=iconChanges.merge(changes)
-                    if(packageRefreshBatch.deadline==null)refresh()
+                    if(packageRefreshBatch.restartAfterStale())refresh()
                     return@runOnUiThread
                 }
                 loaded.onSuccess { (scanned,metadata,lookup) ->
@@ -807,7 +808,7 @@ class HomeActivity : Activity() {
                         refreshSearchResults(searchIcons)
                     }
                 }.onFailure { trace?.discarded();markCatalogDirty();hideSecondaryUntilScan();Toast.makeText(this,R.string.launch_error,Toast.LENGTH_SHORT).show() }
-                if(pending){pending=false;refresh()}
+                if(packageRefreshBatch.consumeDeferredRefresh())refresh()
             }
         }
     }

@@ -147,3 +147,8 @@ Dev.140 paired worker-only CPU evidence saved. Replace full distinct list plus b
 ## 0.1.6-dev.142 — category value sharing
 
 Keep database validation and connection lifetime unchanged. Package cache canonicalizes equal immutable OfflineCategory objects in a bounded LRU (max 64 and <= cache capacity) only for the current cache generation, preserving full translated value and confirmed misses. Clear both maps together; stale reads cannot repopulate either. Installed probe runs cold then warm on actual package IDs plus known F-Droid positive control, checks query counts, independent single SQL parity, reports object identity counts, heap/PSS snapshots and CPU/wall timing outside existing scan samples. Three cache tests and host evidence checks. New CI pending at 500 actual fixtures per API. No new RAM or battery claim.
+
+
+## 0.1.6-dev.143 — bounded refresh priority and lazy cache results
+
+Dev.142 real 500-fixture results saved. Fix stale completion losing a previously deferred direct request when a new noncritical batch opens: CatalogRefreshBatch owns deferred flag independently of timer, stale completion consumes and restarts immediately if necessary, worker start consumes flag, normal completion handles deferred refresh. Gesture deferral, profile visibility, invalidation and deadline unchanged. Four deterministic tests. Allocate cache hits/pending only as needed, reuse emptyMap for all misses, preserve generation guards and fallback. Two cache tests. One-time 2000 APK Device QA marker; 180 minute cap, default 50 remains. No claimed new RAM savings; CI pending.

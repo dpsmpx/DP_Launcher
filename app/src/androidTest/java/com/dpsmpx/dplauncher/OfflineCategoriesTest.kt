@@ -96,6 +96,30 @@ class OfflineCategoriesTest {
         assertTrue(runCatching{cache.findBatch(listOf("a","a")){emptyMap()}}.isFailure)
     }
 
+    @Test fun allMissBatchReusesEmptyResultAndAvoidsWarmReader(){
+        val cache=OfflineCategoryCache()
+        val keys=(0 until 128).map{"missing$it"}
+        val cold=cache.findBatch(keys){assertEquals(keys,it);emptyMap()}
+        val warm=cache.findBatch(keys.reversed()){error("confirmed misses must not query")}
+        assertTrue(cold.isEmpty())
+        assertSame(cold,warm)
+        assertEquals(128,cache.size())
+        assertEquals(0,cache.pooledCategoryCount())
+    }
+    @Test fun mixedWarmAndColdResultsRetainEveryPositive(){
+        val cache=OfflineCategoryCache()
+        val tools=OfflineCategory("tools","Tools","Инструменты")
+        val media=OfflineCategory("media","Media","Медиа")
+        cache.find("warm"){tools}
+        cache.find("miss"){null}
+        val result=cache.findBatch(listOf("warm","miss","cold","newmiss")){
+            assertEquals(listOf("cold","newmiss"),it)
+            mapOf("cold" to media)
+        }
+        assertEquals(mapOf("warm" to tools,"cold" to media),result)
+        assertEquals(result,cache.findBatch(listOf("newmiss","cold","miss","warm")){error("cached")})
+        assertEquals(4,cache.size())
+    }
     @Test fun sharedCategoriesReuseExactValuesAcrossSingleAndBatchReads(){
         val cache=OfflineCategoryCache()
         val first=cache.find("a"){OfflineCategory("tools","Tools","Инструменты")}

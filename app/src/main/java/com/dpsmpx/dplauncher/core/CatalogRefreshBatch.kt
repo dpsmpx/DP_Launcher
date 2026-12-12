@@ -10,6 +10,17 @@ internal class CatalogRefreshBatch(
 ){
     init{require(quietMs>0&&maxMs>=quietMs)}
     private var firstAt:Long?=null
+    var hasDeferredRefresh=false
+        private set
+    // A direct refresh or an expired batch already waiting for the worker
+    // must not lose priority when another noncritical event opens a window.
+    fun deferRefresh(){hasDeferredRefresh=true}
+    fun consumeDeferredRefresh():Boolean{
+        val deferred=hasDeferredRefresh
+        hasDeferredRefresh=false
+        return deferred
+    }
+    fun restartAfterStale():Boolean=consumeDeferredRefresh()||deadline==null
     var deadline:Long?=null
         private set
     fun offer(now:Long):Long{

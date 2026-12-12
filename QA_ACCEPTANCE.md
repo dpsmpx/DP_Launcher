@@ -338,3 +338,8 @@ Dev.140 both CI success; actual worker CPU and two pre-scan skips documented. Di
 ## 0.1.6-dev.142 — category pool and cold/warm probe
 
 Dev.141 both CI success. Cache shares immutable category objects by complete localized value in bounded pool, clears pool with generation, rejects stale publication. Three regressions for identity, distinct translations, bounds and stale read/failure. Installed scale measures cold/warm classification after enumeration; real package IDs plus positive control, exact independent single-query parity, no fixture matches, exact cold batch count and warm zero SQL within 2048 entries. Two unique records mandatory; heap/PSS are process snapshots, no forced GC or isolated allocations. One-time 500 fixture marker, normal 50. New CI pending.
+
+
+## 0.1.6-dev.143 — deferred refresh and category allocation
+
+Dev.142 both CI passed at 500 fixtures, cold/warm exact category parity and zero warm SQL; recorded object counts. New deferred refresh state in CatalogRefreshBatch: an immediate request pending while worker runs outranks newer batch window at stale completion; timer cancellation independent, next worker consumes deferred request once. Four unit tests. Category cache lazily allocates hit/pending maps; all confirmed misses return shared empty result, mixed positives retained; two cache regressions. Same existing exact checks at 2000 fixtures (one-time marker); no measured memory reduction or new device result yet.

@@ -900,5 +900,15 @@
     "ru": [
       "Переиспользование неизменяемых объектов категорий в ограниченном пуле; замеры холодной и тёплой классификации установленных пакетов с независимой проверкой SQL."
     ]
+  },
+  {
+    "code": 143,
+    "version": "0.1.6-dev.143",
+    "en": [
+      "Preserve deferred immediate catalog refresh priority across newer batched events; allocate category batch maps only when needed and validate at 2000 installed fixtures."
+    ],
+    "ru": [
+      "Сохранение приоритета ожидающего немедленного обновления каталога; выделение коллекций категорий только по необходимости и проверка на 2000 установленных APK."
+    ]
   }
 ]

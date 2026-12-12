@@ -47,24 +47,33 @@ internal class OfflineCategoryCache(private val capacity:Int=2048){
      * failed reader must not publish any of its pending keys. */
     fun findBatch(keys:List<String>,read:(List<String>)->Map<String,OfflineCategory>):Map<String,OfflineCategory>{
         require(keys.size<=128&&keys.size==keys.toSet().size)
-        val hits=LinkedHashMap<String,OfflineCategory>()
-        val pending=ArrayList<String>()
+        // Most installed-package batches may be confirmed misses. Only
+        // allocate result/pending collections when actually needed.
+        var hits:LinkedHashMap<String,OfflineCategory>?=null
+        var pending:ArrayList<String>?=null
+        fun hit(key:String,value:OfflineCategory){
+            val result=hits?:LinkedHashMap<String,OfflineCategory>().also{hits=it}
+            result[key]=value
+        }
         val before=synchronized(this){
             for(key in keys){
-                if(values.containsKey(key))values[key]?.let{hits[key]=it}
-                else pending.add(key)
+                if(values.containsKey(key))values[key]?.let{hit(key,it)}
+                else{
+                    val missing=pending?:ArrayList<String>().also{pending=it}
+                    missing.add(key)
+                }
             }
             generation
         }
-        if(pending.isEmpty())return hits
-        val found=read(pending)
+        val missing=pending?:return hits?:emptyMap()
+        val found=read(missing)
         synchronized(this){
-            for(key in pending){
+            for(key in missing){
                 val value=if(generation==before)canonical(found[key]).also{values[key]=it}else found[key]
-                if(value!=null)hits[key]=value
+                if(value!=null)hit(key,value)
             }
         }
-        return hits
+        return hits?:emptyMap()
     }
     @Synchronized fun clear(){values.clear();categories.clear();generation++}
     @Synchronized fun size()=values.size

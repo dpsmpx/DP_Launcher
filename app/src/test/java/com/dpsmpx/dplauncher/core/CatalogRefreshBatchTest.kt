@@ -70,6 +70,43 @@ class CatalogRefreshBatchTest{
         assertTrue(batch.consumeIfDue(500))
         assertEquals(780L,batch.offer(540))
     }
+    @Test fun deferredImmediateRequestOutranksNewBatch(){
+        val batch=CatalogRefreshBatch()
+        batch.deferRefresh()
+        assertTrue(batch.hasDeferredRefresh)
+        batch.offer(100)
+        assertTrue(batch.restartAfterStale())
+        assertFalse(batch.hasDeferredRefresh)
+        // The caller starts refresh immediately and clears its timer.
+        batch.clear()
+        assertNull(batch.deadline)
+    }
+    @Test fun staleWorkerWithoutDeferredRequestWaitsForNewBatch(){
+        val batch=CatalogRefreshBatch()
+        batch.offer(100)
+        assertFalse(batch.restartAfterStale())
+        assertEquals(340L,batch.deadline)
+        assertFalse(batch.hasDeferredRefresh)
+        assertTrue(batch.consumeIfDue(340))
+        assertTrue(batch.restartAfterStale())
+    }
+    @Test fun timerClearDoesNotEraseDeferredRefresh(){
+        val batch=CatalogRefreshBatch()
+        batch.offer(0)
+        batch.deferRefresh()
+        batch.clear()
+        assertTrue(batch.hasDeferredRefresh)
+        assertTrue(batch.consumeDeferredRefresh())
+        assertFalse(batch.consumeDeferredRefresh())
+    }
+    @Test fun newWorkerConsumesDeferredRequestExactlyOnce(){
+        val batch=CatalogRefreshBatch()
+        repeat(5){batch.deferRefresh()}
+        assertTrue(batch.consumeDeferredRefresh())
+        assertFalse(batch.hasDeferredRefresh)
+        batch.offer(200)
+        assertFalse(batch.restartAfterStale())
+    }
     @Test fun invalidWindowsRejected(){
         for((quiet,max) in listOf(0L to 500L,120L to 119L,-1L to 10L)){
             try{CatalogRefreshBatch(quiet,max);fail("Invalid bounds accepted")}

@@ -1,5 +1,10 @@
 # DP Launcher changelog
 
+## 0.1.6-dev.143 (versionCode 143)
+
+- Preserve deferred immediate catalog refresh priority across newer batched events; allocate category batch maps only when needed and validate at 2000 installed fixtures.
+- dev.142 both CI passed at 500 fixtures; cold/warm category parity and zero warm SQL confirmed. New CI pending.
+
 ## 0.1.6-dev.142 (versionCode 142)
 
 - Share immutable category values in a bounded generation-local pool; measure cold/warm classification on actual installed packages, with independent single-query parity.
