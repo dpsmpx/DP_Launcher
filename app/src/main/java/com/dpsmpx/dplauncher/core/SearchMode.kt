@@ -40,6 +40,8 @@ internal enum class SearchOrder(val sources:List<SearchTarget>){
 }
 /** Enter respects the visible source order; never races a higher-priority pending contact. */
 internal object SearchSubmission{
+    fun activeContactAction(active:Boolean,permitted:Boolean,visible:Boolean)=active&&permitted&&visible
+    fun contactQueryReady(query:String)=query.trim().length>=2
     fun target(hasLocal:Boolean,hasContact:Boolean,hasWeb:Boolean,contactsPending:Boolean,
         contactsUnavailable:Boolean=false,order:SearchOrder=SearchOrder.LOCAL_CONTACT_WEB):SearchTarget{
         for(source in order.sources){

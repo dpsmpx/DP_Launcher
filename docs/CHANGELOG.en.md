@@ -1,5 +1,9 @@
 # DP Launcher changelog
 
+## 0.2.0-dev.158
+
+- Guard stale search actions and short contact queries. dev.157 CI SUCCESS.
+
 ## 0.2.0-dev.157 (versionCode 157)
 
 - Expand contact results explicitly from 30 to 60, 90 or 100; distinguish scan and display limits.

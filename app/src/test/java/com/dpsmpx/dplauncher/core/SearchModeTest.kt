@@ -5,6 +5,21 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class SearchModeTest{
+    @Test fun contactActionRequiresEveryLiveCondition(){
+        for(active in listOf(false,true))for(permitted in listOf(false,true))for(visible in listOf(false,true))
+            assertEquals(active&&permitted&&visible,SearchSubmission.activeContactAction(active,permitted,visible))
+    }
+    @Test fun shortContactQueryDoesNotImplicitlyFallThroughToWeb(){
+        for(q in listOf(""," ","a"," я ")){
+            assertFalse(SearchSubmission.contactQueryReady(q))
+            for(order in SearchOrder.entries){
+                assertEquals(if(order.contactsBeforeWeb())SearchTarget.NONE else SearchTarget.WEB,
+                    SearchSubmission.target(false,false,true,false,true,order))
+                assertEquals(SearchTarget.LOCAL,SearchSubmission.target(true,false,false,false,true,order))
+            }
+        }
+        for(q in listOf("Ив","12"," ab "))assertTrue(SearchSubmission.contactQueryReady(q))
+    }
     @Test fun prefixesAndSourceFilters(){
         assertEquals(listOf("full/","apps/","contacts/","web/","shortcuts/"),SearchMode.entries.map{it.prefix})
         for(mode in SearchMode.entries){

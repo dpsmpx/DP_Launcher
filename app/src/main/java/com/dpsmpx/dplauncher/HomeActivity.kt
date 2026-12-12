@@ -1526,9 +1526,9 @@ class HomeActivity : Activity() {
         is SearchRow.EmbeddedResult->SearchHidden.web(row.hit.url)
         else->null
     }
-    private fun searchRowMenu(row:SearchRow){
+    private fun searchRowMenu(row:SearchRow,stillVisible:()->Boolean={true}){
         val key=hiddenKey(row) ?: return
-        if(row is SearchRow.Contact&&(!contactsEnabled()||!ContactSearch.allowed(this)))return
+        if(row is SearchRow.Contact&&(!stillVisible()||!contactsEnabled()||!ContactSearch.allowed(this)))return
         searchCancelSubmission?.invoke()
         val title=when(row){
             is SearchRow.App->label(row.entry)
@@ -1545,7 +1545,7 @@ class HomeActivity : Activity() {
             else->arrayOf(getString(R.string.search_hide_result))
         }
         AlertDialog.Builder(this).setTitle(title).setItems(choices){_,i->
-            if(row is SearchRow.Contact&&(!updateResumed||!contactsEnabled()||!ContactSearch.allowed(this)))return@setItems
+            if(row is SearchRow.Contact&&(!stillVisible()||!updateResumed||!contactsEnabled()||!ContactSearch.allowed(this)))return@setItems
             if(i==0){
                 if(hiddenSearch.hide(key,title)){refreshSearchResults();searchUndo?.invoke(key)}
                 else Toast.makeText(this,R.string.search_hidden_limit,Toast.LENGTH_SHORT).show()
@@ -1831,15 +1831,15 @@ class HomeActivity : Activity() {
             startActivity(intent)
         }catch(e:Exception){startedExternal=false;documentMessage(R.string.launch_error)}
     }
-    private fun dialContact(hit:PhoneHit,direct:Boolean){
-        if(!updateResumed||!contactsEnabled()||!ContactSearch.allowed(this))return
+    private fun dialContact(hit:PhoneHit,direct:Boolean,stillVisible:()->Boolean){
+        if(!stillVisible()||!updateResumed||!contactsEnabled()||!ContactSearch.allowed(this))return
         val number=SearchSources.dialNumber(hit.number) ?: return
         val uri=Uri.fromParts("tel",number,null)
         if(direct&&checkSelfPermission(android.Manifest.permission.CALL_PHONE)!=android.content.pm.PackageManager.PERMISSION_GRANTED){
             AlertDialog.Builder(this).setMessage(R.string.search_call_permission_notice)
-                .setPositiveButton(R.string.search_allow_call){_,_->requestPermissions(arrayOf(android.Manifest.permission.CALL_PHONE),821)}
+                .setPositiveButton(R.string.search_allow_call){_,_->if(stillVisible()&&updateResumed&&contactsEnabled()&&ContactSearch.allowed(this))requestPermissions(arrayOf(android.Manifest.permission.CALL_PHONE),821)}
                 .setNeutralButton(R.string.search_dial){_,_->
-                    if(updateResumed&&contactsEnabled()&&ContactSearch.allowed(this))openSearchIntent(Intent(Intent.ACTION_DIAL,uri))
+                    if(stillVisible()&&updateResumed&&contactsEnabled()&&ContactSearch.allowed(this))openSearchIntent(Intent(Intent.ACTION_DIAL,uri))
                 }
                 .setNegativeButton(android.R.string.cancel,null).show()
             return
@@ -1971,6 +1971,9 @@ class HomeActivity : Activity() {
         var contactsUnavailable=false
         var pendingEnter=false
         searchCancelSubmission={pendingEnter=false}
+        fun activeSearch()=searching&&updateResumed&&searchField===field&&field.isAttachedToWindow&&!isFinishing&&!isDestroyed
+        fun contactVisible(item:SearchRow.Contact)=SearchSubmission.activeContactAction(activeSearch(),
+            contactsEnabled()&&ContactSearch.allowed(this),item in contactRows)
         val adapter=object:BaseAdapter(){
             override fun getCount()=rows.size
             override fun getItem(position:Int):SearchRow=rows[position]
@@ -2018,12 +2021,12 @@ class HomeActivity : Activity() {
                         }
                         (row.getChildAt(0) as TextView).apply{
                             text=item.hit.name+"\n"+item.hit.number
-                            setOnClickListener{dialContact(item.hit,false)}
-                            setOnLongClickListener{searchRowMenu(item);true}
+                            setOnClickListener{dialContact(item.hit,false){contactVisible(item)}}
+                            setOnLongClickListener{if(contactVisible(item)){searchRowMenu(item){contactVisible(item)};true}else false}
                         }
                         (row.getChildAt(1) as Button).apply{
                             contentDescription=getString(R.string.search_call_contact,item.hit.name,item.hit.number)
-                            setOnClickListener{dialContact(item.hit,true)}
+                            setOnClickListener{dialContact(item.hit,true){contactVisible(item)}}
                         }
                         row
                     }
@@ -2175,11 +2178,12 @@ class HomeActivity : Activity() {
             configureEmbeddedWeb{refreshEmbeddedRows()}
         }
         fun openRow(item:SearchRow){
+            if(!activeSearch()||item !in rows)return
             pendingEnter=false
             when(item){
                 is SearchRow.History->{field.setText(item.query);field.setSelection(field.length())}
                 is SearchRow.App->{if(item.entry.kind!=Kind.FOLDER){remember(field.text.toString().trim());open(item.entry)}}
-                is SearchRow.Contact->dialContact(item.hit,false)
+                is SearchRow.Contact->dialContact(item.hit,false){contactVisible(item)}
                 is SearchRow.Web->openSearchIntent(Intent(Intent.ACTION_VIEW,Uri.parse(item.url)).addCategory(Intent.CATEGORY_BROWSABLE))
                 is SearchRow.EmbeddedResult->EmbeddedSearchPolicy.resultUrl(item.hit.url)?.let{
                     openSearchIntent(Intent(Intent.ACTION_VIEW,Uri.parse(it)).addCategory(Intent.CATEGORY_BROWSABLE))
@@ -2224,10 +2228,12 @@ class HomeActivity : Activity() {
         }
         results.onItemClickListener=AdapterView.OnItemClickListener{_,_,i,_->rows.getOrNull(i)?.let(::openRow)}
         results.onItemLongClickListener=AdapterView.OnItemLongClickListener{_,_,i,_->
-            rows.getOrNull(i)?.takeIf{hiddenKey(it)!=null}?.let{searchRowMenu(it);true} ?: false
+            rows.getOrNull(i)?.takeIf{activeSearch()&&hiddenKey(it)!=null}?.let{item->
+                searchRowMenu(item){activeSearch()&&item in rows};true
+            } ?: false
         }
         fun submit():Boolean{
-            if(field.text.toString().isBlank())return false
+            if(!activeSearch()||field.text.toString().isBlank())return false
             val firstLocal=SearchRows.firstLocal(localRows)
             val firstContact=contactRows.firstOrNull{it is SearchRow.Contact}
             val firstWeb=webRows.firstOrNull{it!==SearchRow.EmbeddedCancel&&it !is SearchRow.EmbeddedRefine&&it !is SearchRow.EmbeddedMore&&it !is SearchRow.EmbeddedFilters&&it!==SearchRow.EmbeddedSetup&&it!==SearchRow.EmbeddedPageEnd&&(it !is SearchRow.EmbeddedStatus||it.state==EmbeddedSearchSession.State.LOADING)}
@@ -2279,7 +2285,7 @@ class HomeActivity : Activity() {
                 if(mode.web(webSearchEnabled())){
                     webRows=webProjection(q)
                 }
-                if(mode.contacts(contactsEnabled())&&contactsEnabled()&&ContactSearch.allowed(this)&&q.trim().length>=2){
+                if(mode.contacts(contactsEnabled())&&contactsEnabled()&&ContactSearch.allowed(this)&&SearchSubmission.contactQueryReady(q)){
                     val signal=android.os.CancellationSignal()
                     val limit=contactLimit
                     contactsLoading=true
@@ -2312,8 +2318,9 @@ class HomeActivity : Activity() {
                 }else if(mode.contacts(contactsEnabled())&&(!contactsEnabled()||!ContactSearch.allowed(this))){
                     contactsUnavailable=true
                     contactRows=listOf(SearchRow.ContactPermission)
-                }else if(mode==SearchMode.CONTACTS){
-                    contactRows=listOf(SearchRow.ContactShort)
+                }else if(mode.contacts(contactsEnabled())&&!SearchSubmission.contactQueryReady(q)){
+                    contactsUnavailable=true
+                    if(mode==SearchMode.CONTACTS)contactRows=listOf(SearchRow.ContactShort)
                 }
             }
             val publishStart=if(phaseObserver!=null)SystemClock.elapsedRealtimeNanos()else 0L
