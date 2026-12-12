@@ -21,6 +21,25 @@ class WidgetBindingStateTest{
         try{test(prefs,open)}finally{context.deleteSharedPreferences(name)}
     }
     private val component=ComponentName("test.provider","test.provider.Widget")
+    @Test fun durableSequenceDistinguishesReusedIdAcrossSavedInstances(){
+        isolated{_,open->
+            val state=open()
+            assertTrue(state.begin(123,component))
+            val old=state.pendingSequence()
+            assertNotNull(old)
+            assertTrue(state.stage(1))
+            assertEquals(old,open().pendingSequence())
+            assertTrue(state.clearPending())
+            assertNull(open().pendingSequence())
+            assertTrue(open().begin(123,component))
+            val current=open().pendingSequence()
+            assertNotNull(current)
+            assertNotEquals(old,current)
+            assertFalse(com.dpsmpx.dplauncher.core.WidgetBindingFlow.sameRestoredRequest(123,old,123,current))
+            assertTrue(com.dpsmpx.dplauncher.core.WidgetBindingFlow.sameRestoredRequest(123,current,123,current))
+            assertTrue(open().clearPending())
+        }
+    }
     @Test fun pendingAndActiveSurviveReopen(){
         isolated{_,open->
             val state=open()

@@ -19,6 +19,7 @@ import com.dpsmpx.dplauncher.core.WidgetSizeDelivery
 import com.dpsmpx.dplauncher.core.WidgetProviderIdentity
 import com.dpsmpx.dplauncher.core.WidgetViewEpoch
 import com.dpsmpx.dplauncher.core.WidgetRequestCodes
+import com.dpsmpx.dplauncher.core.WidgetBindingFlow
 import android.os.Build
 import android.util.SizeF
 import org.json.JSONArray
@@ -78,6 +79,7 @@ internal class WidgetBindingState(private val prefs:SharedPreferences){
     fun pending()=pendingState()?.id ?: -1
     fun component()=pendingState()?.component
     fun stage()=pendingState()?.stage ?: -1
+    fun pendingSequence()=pendingState()?.sequence
     fun requestCode(stage:Int):Int?{
         val pending=pendingState() ?: return null
         if(pending.stage!=stage||cancellablePendingId()==null)return null
@@ -185,6 +187,7 @@ internal class WidgetShelf(private val activity:Activity){
     private val manager by lazy{AppWidgetManager.getInstance(activity)}
     private val host by lazy{AppWidgetHost(activity,HOST_ID)}
     private var listening=false
+    private var restoredRequestAllowed=true
     private val viewEpoch=WidgetViewEpoch()
     fun records()=state.records()
     fun recordsReadable()=state.recordsReadable()
@@ -193,27 +196,43 @@ internal class WidgetShelf(private val activity:Activity){
     fun discardUnverifiedPending()=state.discardUnverifiedPending()
     fun hasWork()=records().isNotEmpty()||hasPending()
     fun pendingId()=state.pending()
+    fun pendingSequence()=state.pendingSequence()
+    fun restorablePendingId()=if(restoredRequestAllowed)pendingId() else -1
+    fun restorablePendingSequence()=if(restoredRequestAllowed)pendingSequence() else null
     fun pendingRecord()=state.pendingRecord()
     fun update(record:WidgetRecord)=state.update(record)
     fun move(id:Int,delta:Int)=state.move(id,delta)
-    fun recover(savedPendingId:Int){
-        if(hasPending()&&(pendingId()<=0||savedPendingId!=pendingId()))cancelPending()
+    fun recover(savedPendingId:Int,savedSequence:Int?,restored:Boolean){
+        if(!hasPending())return
+        if(!restored){
+            // A fresh Activity has no outstanding external result to resume.
+            restoredRequestAllowed=false
+            cancelPending()
+            return
+        }
+        // A stale saved instance must never delete or receive a newer transaction.
+        // Leave the durable pending record for explicit cancellation/repair instead.
+        restoredRequestAllowed=WidgetBindingFlow.sameRestoredRequest(savedPendingId,savedSequence,pendingId(),pendingSequence())
     }
     fun start(){if(!listening&&hasWork())runCatching{host.startListening();listening=true}}
     fun isListening()=listening
     fun stop(){if(listening){runCatching{host.stopListening()};listening=false}}
     fun providers():List<AppWidgetProviderInfo> = runCatching{
         manager.getInstalledProvidersForProfile(Process.myUserHandle())
-            .filter{it.profile==Process.myUserHandle()&&it.widgetCategory and AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN!=0}
+            .filter{identity(it).isNotBlank()}
             .distinctBy{it.provider}
             .map{it to label(it).lowercase(java.util.Locale.ROOT)}
             .sortedWith(compareBy({it.second},{it.first.provider.flattenToString()}))
             .map{it.first}
     }.getOrDefault(emptyList())
-    fun currentProvider(component:ComponentName)=providers().firstOrNull{it.provider==component}
+    fun currentProvider(component:ComponentName):AppWidgetProviderInfo?=runCatching{
+        manager.getInstalledProvidersForProfile(Process.myUserHandle())
+            .filter{it.provider==component&&identity(it).isNotBlank()}.singleOrNull()
+    }.getOrNull()
     fun label(info:AppWidgetProviderInfo)=runCatching{info.loadLabel(activity.packageManager)}.getOrDefault(info.provider.className)
     private fun identity(info:AppWidgetProviderInfo):String=
-        if(info.profile==Process.myUserHandle()&&info.widgetCategory and AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN!=0)
+        if(info.profile==Process.myUserHandle()&&info.widgetCategory and AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN!=0&&
+            info.provider.packageName.isNotBlank()&&info.provider.className.isNotBlank())
             info.provider.flattenToString() else ""
     private fun localInfo(id:Int):AppWidgetProviderInfo?{
         if(id<=0)return null
@@ -253,29 +272,45 @@ internal class WidgetShelf(private val activity:Activity){
             runCatching{host.deleteAppWidgetId(id)}
             error("Widget state not durable")
         }
+        restoredRequestAllowed=true
         // A false result must go through the Android consent activity.
         manager.bindAppWidgetIdIfAllowed(id,current.provider,options())
     }
     @Suppress("DEPRECATION")
     fun requestBind(){
         val provider=requireNotNull(state.component())
-        check(currentProvider(provider)!=null&&pendingId() in (ownedIds() ?: emptySet()))
+        val id=requireNotNull(state.cancellablePendingId())
+        check(restoredRequestAllowed&&currentProvider(provider)!=null&&id in (ownedIds() ?: emptySet()))
+        // Null from a successful platform query is unbound. Foreign providers
+        // and query failures must not open another consent transaction.
+        val unbound=runCatching{manager.getAppWidgetInfo(id)==null}.getOrDefault(false)
+        check(WidgetBindingFlow.mayRequestBind(state.stage(),unbound))
         check(state.stage(1))
         val requestCode=requireNotNull(state.requestCode(1))
         activity.startActivityForResult(Intent(AppWidgetManager.ACTION_APPWIDGET_BIND).apply{
-            putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,pendingId())
+            putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,id)
             putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER,provider)
             putExtra(AppWidgetManager.EXTRA_APPWIDGET_OPTIONS,options())
         },requestCode)
     }
     fun requestConfigure(){
-        check(pendingInfo()!=null&&state.stage(2))
+        val info=requireNotNull(pendingInfo())
+        val live=requireNotNull(currentProvider(info.provider))
+        check(restoredRequestAllowed&&WidgetBindingFlow.mayRequestConfigure(state.stage(),
+            info.configure!=null,info.configure==live.configure))
+        val id=requireNotNull(state.cancellablePendingId())
+        check(state.stage(2))
         val requestCode=requireNotNull(state.requestCode(2))
-        host.startAppWidgetConfigureActivityForResult(activity,pendingId(),0,requestCode,null)
+        host.startAppWidgetConfigureActivityForResult(activity,id,0,requestCode,null)
     }
-    fun matchesRequest(code:Int)=state.matchesRequest(code)
-    fun isBindRequest(code:Int)=state.requestCode(1)==code
-    fun commit()=pendingInfo()!=null&&state.complete()
+    fun matchesRequest(code:Int)=restoredRequestAllowed&&state.matchesRequest(code)
+    fun isBindRequest(code:Int)=restoredRequestAllowed&&state.requestCode(1)==code
+    fun commit():Boolean{
+        if(!restoredRequestAllowed)return false
+        val info=pendingInfo() ?: return false
+        val live=currentProvider(info.provider) ?: return false
+        return WidgetBindingFlow.mayComplete(state.stage(),info.configure!=null,info.configure==live.configure)&&state.complete()
+    }
     private fun ownedIds():Set<Int>?=runCatching{host.appWidgetIds.toSet()}.getOrNull()
     /** Delete only an owned ID whose current provider agrees with the durable pin.
      * A failed system query is not equivalent to an unbound ID.

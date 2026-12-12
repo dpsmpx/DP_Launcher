@@ -563,7 +563,8 @@ class HomeActivity : Activity() {
         setupPending=firstSetup
         if(!firstSetup)refresh()
         val initialUiStart=SystemClock.elapsedRealtime()
-        widgetShelf.recover(state?.getInt("pendingWidgetId",-1) ?: -1)
+        val savedWidgetSequence=state?.getInt("pendingWidgetSequence",-1)?.takeIf{it>=0}
+        widgetShelf.recover(state?.getInt("pendingWidgetId",-1) ?: -1,savedWidgetSequence,state!=null)
         applyOrientation()
         if(state?.getBoolean("searchOpen")==true)search(
             state.getString("searchQuery").orEmpty(),
@@ -3518,7 +3519,8 @@ class HomeActivity : Activity() {
         }
         outState.putString("inventoryFormat",pendingFormat.name)
         outState.putString("pendingScriptImageId",pendingScriptImageId)
-        outState.putInt("pendingWidgetId",widgetShelf.pendingId())
+        outState.putInt("pendingWidgetId",widgetShelf.restorablePendingId())
+        outState.putInt("pendingWidgetSequence",widgetShelf.restorablePendingSequence() ?: -1)
         outState.putBoolean("setupPending",setupPending)
         super.onSaveInstanceState(outState)
     }

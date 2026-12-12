@@ -5,6 +5,25 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class WidgetHostPolicyTest{
+    @Test fun restoredRequestMustMatchIdAndDurableSequence(){
+        assertTrue(WidgetBindingFlow.sameRestoredRequest(7,0,7,0))
+        assertTrue(WidgetBindingFlow.sameRestoredRequest(7,null,7,null))
+        assertFalse(WidgetBindingFlow.sameRestoredRequest(7,0,7,1))
+        assertFalse(WidgetBindingFlow.sameRestoredRequest(7,null,7,0))
+        assertFalse(WidgetBindingFlow.sameRestoredRequest(7,0,7,null))
+        assertFalse(WidgetBindingFlow.sameRestoredRequest(8,0,7,0))
+        assertFalse(WidgetBindingFlow.sameRestoredRequest(-1,null,-1,null))
+        assertFalse(WidgetBindingFlow.sameRestoredRequest(7,-1,7,-1))
+        assertFalse(WidgetBindingFlow.sameRestoredRequest(7,8192,7,8192))
+    }
+    @Test fun externalConsentAndCompletionRequireLegalStagesAndCurrentProvider(){
+        for(stage in -1..3)for(flag in listOf(false,true))for(matches in listOf(false,true)){
+            assertEquals(stage==0&&flag,WidgetBindingFlow.mayRequestBind(stage,flag))
+            assertEquals(stage in 0..1&&flag&&matches,WidgetBindingFlow.mayRequestConfigure(stage,flag,matches))
+            assertEquals(matches&&(if(flag)stage==2 else stage in 0..1),
+                WidgetBindingFlow.mayComplete(stage,flag,matches))
+        }
+    }
     @Test fun requestCodesAreDisjointAndNeverWrap(){
         val used=mutableSetOf<Int>()
         for(sequence in 0 until WidgetRequestCodes.CAPACITY){

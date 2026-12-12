@@ -1106,5 +1106,15 @@
     "ru": [
       "Повторная проверка видимости и идентичности рабочего профиля перед публикацией каталога; запрет запуска приостановленных и недоступных приложений."
     ]
+  },
+  {
+    "code": 163,
+    "version": "0.3.0-dev.163",
+    "en": [
+      "Protect widget binding recovery from stale activity state; verify provider configuration and consent stages before binding or completion."
+    ],
+    "ru": [
+      "Защита восстановления привязки виджета от устаревшего состояния Activity; проверка конфигурации провайдера и этапов согласия перед привязкой."
+    ]
   }
 ]

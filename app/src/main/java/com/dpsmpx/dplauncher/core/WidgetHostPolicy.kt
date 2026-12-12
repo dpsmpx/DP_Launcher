@@ -66,3 +66,15 @@ internal object WidgetRequestCodes{
         return FIRST+sequence*2+stage-1
     }
 }
+
+/** Durable transaction identity and legal external stages; stage 0 has no outstanding consent. */
+internal object WidgetBindingFlow{
+    fun sameRestoredRequest(savedId:Int,savedSequence:Int?,pendingId:Int,pendingSequence:Int?):Boolean=
+        pendingId>0&&savedId==pendingId&&savedSequence==pendingSequence&&
+            (pendingSequence==null||pendingSequence in 0 until WidgetRequestCodes.CAPACITY)
+    fun mayRequestBind(stage:Int,unbound:Boolean)=stage==0&&unbound
+    fun mayRequestConfigure(stage:Int,hasConfiguration:Boolean,configurationMatches:Boolean)=
+        stage in 0..1&&hasConfiguration&&configurationMatches
+    fun mayComplete(stage:Int,hasConfiguration:Boolean,configurationMatches:Boolean)=
+        configurationMatches&&if(hasConfiguration)stage==2 else stage in 0..1
+}

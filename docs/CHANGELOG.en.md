@@ -1,5 +1,9 @@
 # DP Launcher changelog
 
+## 0.3.0-dev.163
+
+- Guard widget recovery using ID and durable transaction sequence; revalidate provider and external consent/configuration stages. dev.161/162 Android CI and Device QA SUCCESS. New CI pending.
+
 ## 0.3.0-dev.162
 
 - Recheck secondary profile membership and identity after scanning and before publication; preserve hidden workspace placement and reject suspended launch targets. New CI pending.
