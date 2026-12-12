@@ -174,6 +174,29 @@ class EmbeddedWebSearchTest{
         val response=EmbeddedWebSearch.parse(root.toString())
         assertEquals("visible suggestion",response.refinements.single().query)
     }
+    @Test fun priorPageUrlsDoNotConsumeNewPageQuota(){
+        val items=JSONArray()
+        repeat(30){i->items.put(JSONObject().put("title","Hit $i").put("url","https://example.org/$i"))}
+        val known=(0 until 15).map{"https://example.org/$it"}.toSet()
+        val result=EmbeddedWebSearch.search("https://search.example.org","query","en",2,known){
+            Connection(it,200,JSONObject().put("results",items).toString().toByteArray())
+        }
+        assertEquals((15 until 25).map{"https://example.org/$it"},result.hits.map{it.url})
+    }
+    @Test fun explicitPageUsesDocumentedPostParameter(){
+        lateinit var connection:Connection
+        val response=EmbeddedWebSearch.search("https://search.example.org","query","en",3){
+            Connection(it,200,"""{"results":[{"title":"Page three","url":"https://example.org/3"}]}""".toByteArray()).also{v->connection=v}
+        }
+        assertEquals("Page three",response.hits.single().title)
+        assertTrue(connection.sent.toString("UTF-8").endsWith("&pageno=3"))
+        assertEquals("POST",connection.requestMethod);assertTrue(connection.closed)
+        var calls=0
+        assertTrue(runCatching{EmbeddedWebSearch.search("https://search.example.org","query","en",6){
+            calls++;Connection(it,200,byteArrayOf())
+        }}.isFailure)
+        assertEquals(0,calls)
+    }
     @Test fun oversizeAndMalformedResponsesFailClosed(){
         for(body in listOf(ByteArray(EmbeddedSearchPolicy.MAX_BYTES+1),"""{"unexpected":[]}""".toByteArray())){
             lateinit var c:Connection

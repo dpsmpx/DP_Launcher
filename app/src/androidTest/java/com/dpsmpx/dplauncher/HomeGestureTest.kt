@@ -698,7 +698,8 @@ class HomeGestureTest{
                 val field=home.findViewById<EditText>(R.id.search_query)
                 val list=home.findViewById<ListView>(R.id.search_results)
                 inst.runOnMainSync{
-                    home.embeddedWebClientForTest={endpoint,query,_->
+                    home.embeddedWebClientForTest={endpoint,query,_,page->
+                        assertEquals(1,page)
                         assertEquals("https://search.example.test/search",endpoint)
                         assertEquals("DP online example",query)
                         calls.incrementAndGet()
@@ -771,7 +772,8 @@ class HomeGestureTest{
                 val started=java.util.concurrent.CountDownLatch(1)
                 val stopped=java.util.concurrent.CountDownLatch(1)
                 inst.runOnMainSync{
-                    home.embeddedWebClientForTest={_,_,_->
+                    home.embeddedWebClientForTest={_,_,_,page->
+                        assertEquals(1,page)
                         started.countDown()
                         try{java.util.concurrent.CountDownLatch(1).await(10,java.util.concurrent.TimeUnit.SECONDS)}
                         catch(_:InterruptedException){}
@@ -787,7 +789,7 @@ class HomeGestureTest{
                     assertTrue(list.performItemClick(android.view.View(home),index,list.adapter.getItemId(index)))
                     assertEquals("different query",field.text.toString())
                     assertTrue((0 until list.adapter.count).any{list.adapter.getItem(it)===SearchRow.EmbeddedAction})
-                    home.embeddedWebClientForTest={_,_,_->throw EmbeddedWebSearch.Forbidden()}
+                    home.embeddedWebClientForTest={_,_,_,_->throw EmbeddedWebSearch.Forbidden()}
                 }
                 assertTrue(stopped.await(5,java.util.concurrent.TimeUnit.SECONDS))
                 inst.runOnMainSync{
@@ -811,6 +813,83 @@ class HomeGestureTest{
                     assertTrue((0 until list.adapter.count).any{list.adapter.getItem(it)===SearchRow.EmbeddedAction})
                     home.embeddedWebClientForTest=null
                 }
+            }
+        }finally{
+            check(prefs.edit().apply{
+                if(oldMode==null)remove("mode")else putString("mode",oldMode)
+                if(oldEndpoint==null)remove("embeddedWebEndpoint")else putString("embeddedWebEndpoint",oldEndpoint)
+            }.commit())
+        }
+    }
+    @Test fun explicitEmbeddedPagesRetainRowsOnFailureAndDeduplicate(){
+        org.junit.Assume.assumeTrue(InstrumentationRegistry.getArguments().getString("dpDisposable")=="true")
+        val inst=InstrumentationRegistry.getInstrumentation()
+        val ctx=inst.targetContext
+        val prefs=ctx.getSharedPreferences("contact_search",android.content.Context.MODE_PRIVATE)
+        val oldMode=prefs.getString("mode",null)
+        val oldEndpoint=prefs.getString("embeddedWebEndpoint",null)
+        val pages=java.util.concurrent.CopyOnWriteArrayList<Int>()
+        try{
+            check(prefs.edit().putString("mode","WEB").putString("embeddedWebEndpoint","https://search.example.test/search").commit())
+            exercise(false){home->
+                val field=home.findViewById<EditText>(R.id.search_query)
+                val list=home.findViewById<ListView>(R.id.search_results)
+                fun click(predicate:(Any?)->Boolean){
+                    inst.runOnMainSync{
+                        val index=(0 until list.adapter.count).first{predicate(list.adapter.getItem(it))}
+                        assertTrue(list.performItemClick(android.view.View(home),index,list.adapter.getItemId(index)))
+                    }
+                }
+                fun awaitRows(expected:Int,retry:Boolean=false,end:Boolean=false){
+                    val deadline=SystemClock.uptimeMillis()+10000
+                    var ready=false
+                    do{
+                        inst.runOnMainSync{
+                            val items=(0 until list.adapter.count).map{list.adapter.getItem(it)}
+                            ready=items.count{it is SearchRow.EmbeddedResult}==expected&&
+                                (if(end)items.any{it===SearchRow.EmbeddedPageEnd}
+                                 else items.any{it is SearchRow.EmbeddedMore&&it.retry==retry})
+                        }
+                        if(!ready)SystemClock.sleep(80)
+                    }while(!ready&&SystemClock.uptimeMillis()<deadline)
+                    assertTrue("Expected rows=$expected retry=$retry end=$end",ready)
+                }
+                val hit=com.dpsmpx.dplauncher.core.EmbeddedWebHit("Page one","https://example.test/first","")
+                val next=com.dpsmpx.dplauncher.core.EmbeddedWebHit("Page two","https://example.test/second","")
+                inst.runOnMainSync{
+                    home.embeddedWebClientForTest={_,query,_,page->
+                        assertEquals("pagination fixture",query)
+                        pages.add(page)
+                        val hits=when(page){
+                            1->listOf(hit)
+                            2->if(pages.count{it==2}==1)throw EmbeddedWebSearch.Limited()else listOf(hit,next)
+                            3->listOf(hit,next)
+                            else->error("Unexpected page")
+                        }
+                        com.dpsmpx.dplauncher.core.EmbeddedSearchResponse(hits)
+                    }
+                    field.setText("pagination fixture")
+                }
+                click{it===SearchRow.EmbeddedAction}
+                awaitRows(1)
+                SystemClock.sleep(300);assertEquals(listOf(1),pages.toList())
+                click{it is SearchRow.EmbeddedMore}
+                awaitRows(1,retry=true)
+                click{it is SearchRow.EmbeddedMore&&it.retry}
+                awaitRows(2)
+                click{it is SearchRow.EmbeddedMore}
+                awaitRows(2,end=true)
+                inst.runOnMainSync{
+                    val urls=(0 until list.adapter.count).mapNotNull{(list.adapter.getItem(it) as? SearchRow.EmbeddedResult)?.hit?.url}
+                    assertEquals(listOf(hit.url,next.url),urls)
+                    assertTrue((0 until list.adapter.count).any{list.adapter.getItem(it) is SearchRow.Web})
+                    field.setText("new query")
+                    assertFalse((0 until list.adapter.count).any{
+                        list.adapter.getItem(it) is SearchRow.EmbeddedResult||list.adapter.getItem(it) is SearchRow.EmbeddedMore
+                    })
+                    home.embeddedWebClientForTest=null
+                }
+                assertEquals(listOf(1,2,2,3),pages.toList())
             }
         }finally{
             check(prefs.edit().apply{

@@ -33,10 +33,10 @@ internal object EmbeddedWebSearch{
         is InvalidResponse, is org.json.JSONException->State.INVALID_RESPONSE
         else->State.ERROR
     }
-    fun search(endpoint:String,query:String,language:String,
+    fun search(endpoint:String,query:String,language:String,page:Int=1,excludedUrls:Set<String> = emptySet(),
         connect:(URL)->HttpURLConnection={it.openConnection() as HttpsURLConnection}):EmbeddedSearchResponse{
         val safe=requireNotNull(EmbeddedSearchPolicy.endpoint(endpoint))
-        val bytes=EmbeddedSearchPolicy.body(query,language).toByteArray(Charsets.UTF_8)
+        val bytes=EmbeddedSearchPolicy.body(query,language,page).toByteArray(Charsets.UTF_8)
         val deadline=System.nanoTime()+15_000_000_000L
         fun active(){
             if(Thread.currentThread().isInterrupted)throw InterruptedException()
@@ -88,10 +88,10 @@ internal object EmbeddedWebSearch{
                 }catch(_:CharacterCodingException){throw InvalidResponse()}
             }
             active()
-            return try{parse(data,query)}catch(_:org.json.JSONException){throw InvalidResponse()}
+            return try{parse(data,query,excludedUrls)}catch(_:org.json.JSONException){throw InvalidResponse()}
         }finally{connection.disconnect()}
     }
-    internal fun parse(raw:String,original:String=""):EmbeddedSearchResponse{
+    internal fun parse(raw:String,original:String="",excludedUrls:Set<String> = emptySet()):EmbeddedSearchResponse{
         if(raw.length>EmbeddedSearchPolicy.MAX_BYTES||
             raw.any{it<' '&&it!='\t'&&it!='\n'&&it!='\r'})throw InvalidResponse()
         val tokener=JSONTokener(raw.removePrefix("\uFEFF"))
@@ -108,7 +108,8 @@ internal object EmbeddedWebSearch{
         // tuples. A nonempty array means possible incomplete coverage. Unknown
         // or missing metadata is tolerated; no raw diagnostics reach the UI.
         val partial=(root.optJSONArray("unresponsive_engines")?.length()?:0)>0
-        val seen=HashSet<String>()
+        // Previously accepted URLs must not consume this page's display quota.
+        val seen=HashSet<String>(excludedUrls)
         val hits=ArrayList<EmbeddedWebHit>()
         for(i in 0 until minOf(entries.length(),200)){
             val item=entries.optJSONObject(i)?:continue

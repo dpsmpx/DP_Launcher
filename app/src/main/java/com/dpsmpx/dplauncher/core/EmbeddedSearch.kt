@@ -16,6 +16,8 @@ internal data class EmbeddedSearchResponse(val hits:List<EmbeddedWebHit>,val par
 
 internal object EmbeddedSearchPolicy{
     const val LIMIT=10
+    const val MAX_PAGES=5
+    const val TOTAL_LIMIT=LIMIT*MAX_PAGES
     const val REFINEMENT_LIMIT=6
     const val REFINEMENT_LENGTH=160
     /** Server text must remain an editable search query, not a local command,
@@ -58,9 +60,11 @@ internal object EmbeddedSearchPolicy{
     }
     fun query(raw:String):String?=raw.trim().takeIf{it.length in 2..512&&it.none{c->c.isISOControl()}&&SearchSources.direct(it)==null}
     fun language(raw:String)=if(raw.lowercase(Locale.ROOT).startsWith("ru"))"ru" else "en"
-    fun body(query:String,language:String):String{
+    fun body(query:String,language:String,page:Int=1):String{
+        require(page in 1..MAX_PAGES)
         val safe=requireNotNull(this.query(query))
-        return "q="+URLEncoder.encode(safe,"UTF-8")+"&format=json&categories=general&language="+this.language(language)+"&safesearch=1"
+        val first="q="+URLEncoder.encode(safe,"UTF-8")+"&format=json&categories=general&language="+this.language(language)+"&safesearch=1"
+        return if(page==1)first else "$first&pageno=$page"
     }
     fun resultUrl(raw:String):String?{
         if(raw.length !in 1..2048||raw.any{it.isISOControl()})return null
@@ -79,7 +83,7 @@ internal object EmbeddedSearchPolicy{
 /** Main-thread, one query, no persisted results. Identity prevents an old
  * completion (even with the same text) from replacing a newer request. */
 internal class EmbeddedSearchSession{
-    class Request(val endpoint:String,val query:String,val language:String)
+    class Request(val endpoint:String,val query:String,val language:String,val page:Int=1)
     enum class State {
         IDLE, LOADING, RESULTS, EMPTY, PARTIAL_RESULTS, PARTIAL_EMPTY, ERROR, LIMITED, FORBIDDEN, REDIRECT, TLS_ERROR, TIMEOUT, INVALID_RESPONSE;
         val isFailure:Boolean get()=when(this){
@@ -95,10 +99,41 @@ internal class EmbeddedSearchSession{
         private set
     var refinements=emptyList<EmbeddedRefinement>()
         private set
+    var loadedPage=0
+        private set
+    var pageError:State?=null
+        private set
+    private var partial=false
+    private var exhausted=false
+    val isLoadingMore:Boolean get()=state==State.LOADING&&(request?.page?:1)>1
+    val canLoadMore:Boolean get()=state!=State.LOADING&&loadedPage in 1 until EmbeddedSearchPolicy.MAX_PAGES&&
+        hits.isNotEmpty()&&!exhausted
+    val reachedPageEnd:Boolean get()=loadedPage>1&&(exhausted||loadedPage>=EmbeddedSearchPolicy.MAX_PAGES)
+    private fun settledState():State=when{
+        partial&&hits.isEmpty()->State.PARTIAL_EMPTY
+        partial->State.PARTIAL_RESULTS
+        hits.isEmpty()->State.EMPTY
+        else->State.RESULTS
+    }
     fun begin(endpoint:String,query:String,language:String):Request{
+        clear()
         val next=Request(endpoint,query,language)
-        request=next;hits=emptyList();refinements=emptyList();state=State.LOADING
+        request=next;state=State.LOADING
         return next
+    }
+    fun beginMore(endpoint:String,query:String,language:String):Request?{
+        if(!canLoadMore||!matches(endpoint,query)||request?.language!=language)return null
+        val next=Request(endpoint,query,language,loadedPage+1)
+        request=next;pageError=null;state=State.LOADING
+        return next
+    }
+    fun cancelMore():Boolean{
+        if(!isLoadingMore)return false
+        // Leave the prior pages intact and invalidate the cancelled token.
+        val old=requireNotNull(request)
+        request=Request(old.endpoint,old.query,old.language,loadedPage)
+        pageError=null;state=settledState()
+        return true
     }
     fun matches(endpoint:String,query:String)=request?.let{it.endpoint==endpoint&&it.query==query}==true
     fun complete(token:Request,results:List<EmbeddedWebHit>,error:State?=null):Boolean=
@@ -106,15 +141,28 @@ internal class EmbeddedSearchSession{
     fun complete(token:Request,response:EmbeddedSearchResponse,error:State?=null):Boolean{
         if(request!==token||state!=State.LOADING)return false
         require(error==null||error.isFailure)
-        hits=if(error==null)response.hits.take(EmbeddedSearchPolicy.LIMIT)else emptyList()
-        refinements=if(error==null)EmbeddedSearchPolicy.refinements(token.query,response.refinements)else emptyList()
-        state=error?:when{
-            response.partial&&hits.isEmpty()->State.PARTIAL_EMPTY
-            response.partial->State.PARTIAL_RESULTS
-            hits.isEmpty()->State.EMPTY
-            else->State.RESULTS
+        if(error!=null){
+            if(token.page>1){
+                pageError=error;state=settledState()
+            }else{
+                state=error
+            }
+            return true
         }
+        val seen=hits.mapTo(HashSet()){it.url}
+        val added=response.hits.asSequence().filter{seen.add(it.url)}
+            .take(EmbeddedSearchPolicy.LIMIT).toList()
+        hits=(hits+added).take(EmbeddedSearchPolicy.TOTAL_LIMIT)
+        refinements=EmbeddedSearchPolicy.refinements(token.query,refinements+response.refinements)
+        partial=partial||response.partial
+        exhausted=added.isEmpty()
+        loadedPage=token.page
+        pageError=null
+        state=settledState()
         return true
     }
-    fun clear(){request=null;hits=emptyList();refinements=emptyList();state=State.IDLE}
+    fun clear(){
+        request=null;hits=emptyList();refinements=emptyList();state=State.IDLE
+        loadedPage=0;pageError=null;partial=false;exhausted=false
+    }
 }

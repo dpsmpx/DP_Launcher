@@ -58,9 +58,10 @@ class EmbeddedSearchTest{
         val session=EmbeddedSearchSession()
         val hit=EmbeddedWebHit("Title","https://example.org","Snippet")
         val token=session.begin("https://a.org/search","query","en")
-        assertTrue(session.complete(token,EmbeddedSearchResponse(List(20){hit},true)))
+        assertTrue(session.complete(token,EmbeddedSearchResponse((1..20).flatMap{listOf(pageHit(it),pageHit(it))},true)))
         assertEquals(EmbeddedSearchSession.State.PARTIAL_RESULTS,session.state)
         assertEquals(EmbeddedSearchPolicy.LIMIT,session.hits.size)
+        assertEquals((1..10).map(::pageHit),session.hits)
         assertFalse(session.state.isFailure)
         val next=session.begin(token.endpoint,token.query,token.language)
         assertFalse(session.complete(token,EmbeddedSearchResponse(listOf(hit),true)))
@@ -112,6 +113,68 @@ class EmbeddedSearchTest{
         assertTrue(session.refinements.isEmpty())
         session.clear()
         assertTrue(session.refinements.isEmpty())
+    }
+    @Test fun pageBodyIsBoundedAndFirstPageRemainsCompatible(){
+        assertFalse(EmbeddedSearchPolicy.body("query","en").contains("pageno"))
+        assertTrue(EmbeddedSearchPolicy.body("query","en",2).endsWith("&pageno=2"))
+        for(page in listOf(0,6,Int.MAX_VALUE))assertTrue(runCatching{EmbeddedSearchPolicy.body("query","en",page)}.isFailure)
+    }
+    private fun pageHit(id:Int)=EmbeddedWebHit("Hit $id","https://example.org/$id","")
+    @Test fun pagesAppendDistinctRowsAndKeepInitialOrder(){
+        val s=EmbeddedSearchSession()
+        val first=s.begin("https://a.org/search","query","en")
+        assertTrue(s.complete(first,EmbeddedSearchResponse(listOf(pageHit(1),pageHit(2)),true,
+            listOf(EmbeddedRefinement("first suggestion",false)))))
+        assertTrue(s.canLoadMore)
+        assertNull(s.beginMore(first.endpoint,"other query","en"))
+        assertNull(s.beginMore(first.endpoint,first.query,"ru"))
+        val next=requireNotNull(s.beginMore(first.endpoint,first.query,first.language))
+        assertEquals(2,next.page);assertTrue(s.isLoadingMore);assertFalse(s.canLoadMore)
+        assertEquals(listOf(pageHit(1),pageHit(2)),s.hits)
+        assertNull(s.beginMore(first.endpoint,first.query,first.language))
+        assertTrue(s.complete(next,EmbeddedSearchResponse(listOf(pageHit(2),pageHit(3),pageHit(3)),
+            false,listOf(EmbeddedRefinement("second suggestion",true)))))
+        assertEquals(listOf(pageHit(1),pageHit(2),pageHit(3)),s.hits)
+        assertEquals(2,s.loadedPage)
+        assertEquals(EmbeddedSearchSession.State.PARTIAL_RESULTS,s.state)
+        assertEquals(2,s.refinements.size)
+        assertTrue(s.canLoadMore)
+    }
+    @Test fun pageFailureAndCancellationPreserveResultsAndRetrySamePage(){
+        val s=EmbeddedSearchSession()
+        val first=s.begin("https://a.org/search","query","en")
+        assertTrue(s.complete(first,listOf(pageHit(1))))
+        val second=requireNotNull(s.beginMore(first.endpoint,first.query,first.language))
+        assertTrue(s.complete(second,emptyList(),EmbeddedSearchSession.State.LIMITED))
+        assertEquals(EmbeddedSearchSession.State.LIMITED,s.pageError)
+        assertEquals(EmbeddedSearchSession.State.RESULTS,s.state)
+        assertEquals(1,s.loadedPage);assertEquals(listOf(pageHit(1)),s.hits)
+        val retry=requireNotNull(s.beginMore(first.endpoint,first.query,first.language))
+        assertEquals(2,retry.page);assertNull(s.pageError)
+        assertTrue(s.cancelMore())
+        assertFalse(s.complete(retry,listOf(pageHit(9))))
+        assertTrue(s.canLoadMore);assertEquals(listOf(pageHit(1)),s.hits)
+        val last=requireNotNull(s.beginMore(first.endpoint,first.query,first.language))
+        assertEquals(2,last.page)
+        s.begin(first.endpoint,"new query","en")
+        assertFalse(s.complete(last,listOf(pageHit(10))))
+        assertTrue(s.hits.isEmpty());assertEquals(0,s.loadedPage)
+    }
+    @Test fun duplicateOnlyPageStopsAndFivePagesBoundMemory(){
+        val s=EmbeddedSearchSession()
+        val first=s.begin("https://a.org/search","query","en")
+        assertTrue(s.complete(first,listOf(pageHit(1))))
+        assertTrue(s.complete(requireNotNull(s.beginMore(first.endpoint,first.query,first.language)),listOf(pageHit(1))))
+        assertTrue(s.reachedPageEnd);assertFalse(s.canLoadMore)
+        val fresh=s.begin(first.endpoint,first.query,first.language)
+        assertTrue(s.complete(fresh,(1..10).map(::pageHit)))
+        for(page in 2..5){
+            val next=requireNotNull(s.beginMore(first.endpoint,first.query,first.language))
+            assertEquals(page,next.page)
+            assertTrue(s.complete(next,((page-1)*10+1..page*10).map(::pageHit)))
+        }
+        assertEquals(50,s.hits.size);assertFalse(s.canLoadMore);assertTrue(s.reachedPageEnd)
+        s.clear();assertFalse(s.reachedPageEnd);assertFalse(s.cancelMore())
     }
     @Test fun errorsAndEmptyAreNotPersistedAcrossQueries(){
         val session=EmbeddedSearchSession()

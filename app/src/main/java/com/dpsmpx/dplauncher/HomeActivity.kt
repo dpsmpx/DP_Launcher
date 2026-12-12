@@ -74,9 +74,12 @@ class HomeActivity : Activity() {
         java.util.concurrent.TimeUnit.MILLISECONDS,java.util.concurrent.LinkedBlockingQueue<Runnable>(1))
     private var webRequest:java.util.concurrent.Future<*>?=null
     private var searchCancelWeb:(()->Unit)?=null
-    internal var embeddedWebClientForTest:((String,String,String)->EmbeddedSearchResponse)?=null
-    private fun cancelEmbeddedWeb(){
+    internal var embeddedWebClientForTest:((String,String,String,Int)->EmbeddedSearchResponse)?=null
+    private fun interruptEmbeddedWeb(){
         webRequest?.cancel(true);webRequest=null;webWorker.purge()
+    }
+    private fun cancelEmbeddedWeb(){
+        interruptEmbeddedWeb()
         searchCancelWeb?.invoke()
     }
     private fun embeddedEndpoint()=EmbeddedSearchPolicy.endpoint(contactPrefs.getString("embeddedWebEndpoint","").orEmpty())
@@ -1614,7 +1617,7 @@ class HomeActivity : Activity() {
             try{
                 webRequest=webWorker.submit{
                     val response=runCatching{
-                        if(client!=null)client(valid,token.query,language)
+                        if(client!=null)client(valid,token.query,language,1)
                         else EmbeddedWebSearch.search(valid,token.query,language)
                     }
                     handler.post{
@@ -1808,23 +1811,29 @@ class HomeActivity : Activity() {
                 if(direct!=null&&!exclusions.contains("web:"){SearchHidden.web(direct)})add(SearchRow.Web(direct,true))
                 if(endpoint!=null&&query!=null){
                     if(!embedded.matches(endpoint,query)||embedded.state==EmbeddedSearchSession.State.IDLE)add(SearchRow.EmbeddedAction)
-                    else when(embedded.state){
-                        EmbeddedSearchSession.State.LOADING->{add(SearchRow.EmbeddedStatus(embedded.state));add(SearchRow.EmbeddedCancel)}
-                        EmbeddedSearchSession.State.RESULTS,EmbeddedSearchSession.State.PARTIAL_RESULTS->{
-                            for(hit in embedded.hits)if(!exclusions.contains("web:"){SearchHidden.web(hit.url)})
-                                add(SearchRow.EmbeddedResult(hit))
-                            if(embedded.state==EmbeddedSearchSession.State.PARTIAL_RESULTS)
-                                add(SearchRow.EmbeddedStatus(if(none{it is SearchRow.EmbeddedResult})
-                                    EmbeddedSearchSession.State.PARTIAL_EMPTY else EmbeddedSearchSession.State.PARTIAL_RESULTS))
-                            else if(none{it is SearchRow.EmbeddedResult})add(SearchRow.EmbeddedStatus(EmbeddedSearchSession.State.EMPTY))
-                            // Explicit repeat remains available even if all returned URLs are hidden.
-                            add(SearchRow.EmbeddedAction)
-                        }
-                        EmbeddedSearchSession.State.EMPTY,EmbeddedSearchSession.State.PARTIAL_EMPTY->{
-                            add(SearchRow.EmbeddedStatus(embedded.state));add(SearchRow.EmbeddedAction)
-                        }
-                        else->if(embedded.state.isFailure){
-                            add(SearchRow.EmbeddedStatus(embedded.state));add(SearchRow.EmbeddedAction)
+                    else{
+                        for(hit in embedded.hits)if(!exclusions.contains("web:"){SearchHidden.web(hit.url)})
+                            add(SearchRow.EmbeddedResult(hit))
+                        when(embedded.state){
+                            EmbeddedSearchSession.State.LOADING->{
+                                add(SearchRow.EmbeddedStatus(embedded.state));add(SearchRow.EmbeddedCancel)
+                            }
+                            EmbeddedSearchSession.State.RESULTS,EmbeddedSearchSession.State.PARTIAL_RESULTS->{
+                                if(embedded.state==EmbeddedSearchSession.State.PARTIAL_RESULTS)
+                                    add(SearchRow.EmbeddedStatus(if(none{it is SearchRow.EmbeddedResult})
+                                        EmbeddedSearchSession.State.PARTIAL_EMPTY else EmbeddedSearchSession.State.PARTIAL_RESULTS))
+                                else if(none{it is SearchRow.EmbeddedResult})add(SearchRow.EmbeddedStatus(EmbeddedSearchSession.State.EMPTY))
+                                embedded.pageError?.let{add(SearchRow.EmbeddedStatus(it))}
+                                if(embedded.canLoadMore)add(SearchRow.EmbeddedMore(embedded.pageError!=null))
+                                else if(embedded.reachedPageEnd)add(SearchRow.EmbeddedPageEnd)
+                                add(SearchRow.EmbeddedAction)
+                            }
+                            EmbeddedSearchSession.State.EMPTY,EmbeddedSearchSession.State.PARTIAL_EMPTY->{
+                                add(SearchRow.EmbeddedStatus(embedded.state));add(SearchRow.EmbeddedAction)
+                            }
+                            else->if(embedded.state.isFailure){
+                                add(SearchRow.EmbeddedStatus(embedded.state));add(SearchRow.EmbeddedAction)
+                            }
                         }
                     }
                     if(embedded.matches(endpoint,query)){
@@ -1844,7 +1853,7 @@ class HomeActivity : Activity() {
             override fun getItem(position:Int):SearchRow=rows[position]
             override fun getItemId(position:Int)=position.toLong()
             override fun areAllItemsEnabled()=false
-            override fun isEnabled(position:Int)=rows[position]!==SearchRow.ContactLoading&&rows[position]!==SearchRow.ContactUnavailable&&rows[position] !is SearchRow.EmbeddedStatus
+            override fun isEnabled(position:Int)=rows[position]!==SearchRow.ContactLoading&&rows[position]!==SearchRow.ContactUnavailable&&rows[position] !is SearchRow.EmbeddedStatus&&rows[position]!==SearchRow.EmbeddedPageEnd
             override fun getViewTypeCount()=4
             override fun getItemViewType(position:Int)=when(rows[position]){
                 is SearchRow.App->1
@@ -1915,6 +1924,8 @@ class HomeActivity : Activity() {
                             is SearchRow.Web->if(item.direct)getString(R.string.search_open_url,field.text.toString().trim()) else getString(R.string.search_engine_query,webEngine().displayName,field.text.toString().trim())
                             is SearchRow.EmbeddedRefine->getString(if(item.value.correction)
                                 R.string.search_embedded_correction else R.string.search_embedded_suggestion,item.value.query)
+                            is SearchRow.EmbeddedMore->getString(if(item.retry)R.string.search_embedded_page_retry else R.string.search_embedded_more)
+                            SearchRow.EmbeddedPageEnd->getString(R.string.search_embedded_page_end)
                             SearchRow.EmbeddedAction->getString(R.string.search_embedded_action)
                             SearchRow.EmbeddedCancel->getString(R.string.search_embedded_cancel)
                             is SearchRow.EmbeddedStatus->embeddedStatusText(item.state)
@@ -1973,21 +1984,24 @@ class HomeActivity : Activity() {
         // still opens through ListView's item click or the command's Enter path.
         results.itemsCanFocus=true
         results.adapter=adapter
-        fun startEmbedded(){
+        fun startEmbedded(more:Boolean=false){
             val endpoint=embeddedEndpoint()?:return
             val query=EmbeddedSearchPolicy.query(field.text.toString())?:return
             if(!searching||!updateResumed||!mode.web(webSearchEnabled()))return
             if(embedded.state==EmbeddedSearchSession.State.LOADING&&embedded.matches(endpoint,query))return
-            cancelEmbeddedWeb()
             val language=EmbeddedSearchPolicy.language(resources.configuration.locales[0].language)
-            val request=embedded.begin(endpoint,query,language)
+            val request=if(more)embedded.beginMore(endpoint,query,language)?:return else{
+                cancelEmbeddedWeb()
+                embedded.begin(endpoint,query,language)
+            }
+            val previousUrls=if(more)embedded.hits.mapTo(HashSet()){it.url}else emptySet()
             webRows=webProjection(field.text.toString());publish()
             val client=embeddedWebClientForTest
             try{
                 webRequest=webWorker.submit{
                     val response=runCatching{
-                        if(client!=null)client(endpoint,query,language)
-                        else EmbeddedWebSearch.search(endpoint,query,language)
+                        if(client!=null)client(endpoint,query,language,request.page)
+                        else EmbeddedWebSearch.search(endpoint,query,language,request.page,previousUrls)
                     }
                     handler.post{
                         if(isDestroyed||!searching||!updateResumed||searchField!==field||!field.isAttachedToWindow||
@@ -2027,8 +2041,13 @@ class HomeActivity : Activity() {
                         field.setText(safe);field.setSelection(field.length())
                     }
                 }
+                is SearchRow.EmbeddedMore->startEmbedded(true)
+                SearchRow.EmbeddedPageEnd->Unit
                 SearchRow.EmbeddedAction->startEmbedded()
-                SearchRow.EmbeddedCancel->{cancelEmbeddedWeb();webRows=webProjection(field.text.toString());publish()}
+                SearchRow.EmbeddedCancel->{
+                    if(embedded.cancelMore())interruptEmbeddedWeb()else cancelEmbeddedWeb()
+                    webRows=webProjection(field.text.toString());publish()
+                }
                 is SearchRow.EmbeddedStatus->Unit
                 SearchRow.ContactPermission->enableContactSearch()
                 SearchRow.ContactLoading,SearchRow.ContactUnavailable->Unit
@@ -2042,7 +2061,7 @@ class HomeActivity : Activity() {
             if(field.text.toString().isBlank())return false
             val firstLocal=SearchRows.firstLocal(localRows)
             val firstContact=contactRows.firstOrNull{it is SearchRow.Contact}
-            val firstWeb=webRows.firstOrNull{it!==SearchRow.EmbeddedCancel&&it !is SearchRow.EmbeddedRefine&&(it !is SearchRow.EmbeddedStatus||it.state==EmbeddedSearchSession.State.LOADING)}
+            val firstWeb=webRows.firstOrNull{it!==SearchRow.EmbeddedCancel&&it !is SearchRow.EmbeddedRefine&&it !is SearchRow.EmbeddedMore&&it!==SearchRow.EmbeddedPageEnd&&(it !is SearchRow.EmbeddedStatus||it.state==EmbeddedSearchSession.State.LOADING)}
             when(SearchSubmission.target(firstLocal!=null,firstContact!=null,firstWeb!=null,contactsLoading,contactsUnavailable,order())){
                 SearchTarget.LOCAL->openRow(requireNotNull(firstLocal))
                 SearchTarget.CONTACT->openRow(requireNotNull(firstContact))

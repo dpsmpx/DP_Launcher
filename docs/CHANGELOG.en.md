@@ -1,5 +1,10 @@
 # DP Launcher changelog
 
+## 0.2.0-dev.150 (versionCode 150)
+
+- Explicit web result pagination with stable deduplication, bounded memory and retry/cancel without losing previous pages.
+- dev.149 Android CI and Device QA SUCCESS; new CI pending.
+
 ## 0.2.0-dev.149 (versionCode 149)
 
 - Show corrections and related queries from explicit web searches; tap to edit locally and submit again manually.
