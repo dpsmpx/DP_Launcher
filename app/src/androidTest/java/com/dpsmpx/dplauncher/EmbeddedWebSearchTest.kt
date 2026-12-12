@@ -58,6 +58,32 @@ class EmbeddedWebSearchTest{
             assertEquals(1,calls);assertFalse(c.read);assertTrue(c.closed)
         }
     }
+    @Test fun distinguishesServerErrorsWithoutReadingBodies(){
+        val expected=mapOf(301 to com.dpsmpx.dplauncher.core.EmbeddedSearchSession.State.REDIRECT,
+            401 to com.dpsmpx.dplauncher.core.EmbeddedSearchSession.State.FORBIDDEN,
+            403 to com.dpsmpx.dplauncher.core.EmbeddedSearchSession.State.FORBIDDEN,
+            429 to com.dpsmpx.dplauncher.core.EmbeddedSearchSession.State.LIMITED,
+            503 to com.dpsmpx.dplauncher.core.EmbeddedSearchSession.State.ERROR)
+        for((code,state) in expected){
+            lateinit var c:Connection
+            val error=runCatching{EmbeddedWebSearch.search("https://search.example.org","query","en"){
+                Connection(it,code,byteArrayOf()).also{v->c=v}
+            }}.exceptionOrNull()
+            assertEquals(state,EmbeddedWebSearch.failureState(requireNotNull(error)))
+            assertTrue(c.closed);assertFalse(c.read)
+        }
+    }
+    @Test fun distinguishesTlsTimeoutAndMalformedJson(){
+        assertEquals(com.dpsmpx.dplauncher.core.EmbeddedSearchSession.State.TLS_ERROR,
+            EmbeddedWebSearch.failureState(javax.net.ssl.SSLHandshakeException("fixture")))
+        assertEquals(com.dpsmpx.dplauncher.core.EmbeddedSearchSession.State.TIMEOUT,
+            EmbeddedWebSearch.failureState(java.net.SocketTimeoutException()))
+        val error=runCatching{EmbeddedWebSearch.search("https://search.example.org","query","en"){
+            Connection(it,200,"""{"wrong":[]}""".toByteArray())
+        }}.exceptionOrNull()
+        assertEquals(com.dpsmpx.dplauncher.core.EmbeddedSearchSession.State.INVALID_RESPONSE,
+            EmbeddedWebSearch.failureState(requireNotNull(error)))
+    }
     @Test fun oversizeAndMalformedResponsesFailClosed(){
         for(body in listOf(ByteArray(EmbeddedSearchPolicy.MAX_BYTES+1),"""{"unexpected":[]}""".toByteArray())){
             lateinit var c:Connection

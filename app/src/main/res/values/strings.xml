@@ -633,4 +633,13 @@
     <string name="search_embedded_empty">No web results to display.</string>
     <string name="search_embedded_limited">Search server rate limit reached. Try again later or use browser search.</string>
     <string name="search_embedded_error">Web search unavailable. Check the server and JSON access, or use browser search.</string>
+    <string name="search_embedded_test">Test connection</string>
+    <string name="search_embedded_cancel">Cancel web search</string>
+    <string name="search_embedded_probe_notice">Testing sends only the fixed query SearXNG to the entered server. It does not save the address.</string>
+    <string name="search_embedded_probe_ok">JSON API responded. Displayable results: %1$d.</string>
+    <string name="search_embedded_forbidden">Access denied (401/403). Check server permissions and whether JSON output is enabled.</string>
+    <string name="search_embedded_redirect">Server redirected the request. Enter the final HTTPS endpoint.</string>
+    <string name="search_embedded_tls">Secure connection failed. Check the server TLS certificate.</string>
+    <string name="search_embedded_timeout">Search timed out. Check connectivity or try again.</string>
+    <string name="search_embedded_invalid_response">Invalid or oversized search response. Check the JSON API.</string>
 </resources>

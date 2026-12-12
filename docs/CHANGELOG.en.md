@@ -1,5 +1,10 @@
 # DP Launcher changelog
 
+## 0.2.0-dev.145 (versionCode 145)
+
+- Test SearXNG connectivity without saving the endpoint, distinguish actionable network/API errors, and cancel a running search without changing the query.
+- dev.144 Android CI and Device QA SUCCESS; new CI pending.
+
 ## 0.2.0-dev.144 (versionCode 144)
 
 - Native optional web results via a user-configured HTTPS SearXNG JSON endpoint; explicit submissions only, bounded results, cancellation and browser fallback.

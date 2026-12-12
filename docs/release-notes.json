@@ -920,5 +920,15 @@
     "ru": [
       "Нативная опциональная веб-выдача через настроенный HTTPS JSON API SearXNG; явная отправка, ограниченные результаты, отмена и браузерный поиск."
     ]
+  },
+  {
+    "code": 145,
+    "version": "0.2.0-dev.145",
+    "en": [
+      "Test SearXNG connectivity without saving the endpoint, distinguish actionable network/API errors, and cancel a running search without changing the query."
+    ],
+    "ru": [
+      "Проверка подключения SearXNG без сохранения адреса, подробные ошибки сети/API и отмена поиска без изменения запроса."
+    ]
   }
 ]

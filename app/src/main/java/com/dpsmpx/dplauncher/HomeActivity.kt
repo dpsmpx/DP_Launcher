@@ -1533,6 +1533,17 @@ class HomeActivity : Activity() {
                 prefs.edit().putString("webSearchEngine",engines[i].name).apply();d.dismiss();onChanged()
             }.setNegativeButton(android.R.string.cancel,null).show()
     }
+    private fun embeddedStatusText(state:EmbeddedSearchSession.State)=getString(when(state){
+        EmbeddedSearchSession.State.LOADING->R.string.search_embedded_loading
+        EmbeddedSearchSession.State.EMPTY->R.string.search_embedded_empty
+        EmbeddedSearchSession.State.LIMITED->R.string.search_embedded_limited
+        EmbeddedSearchSession.State.FORBIDDEN->R.string.search_embedded_forbidden
+        EmbeddedSearchSession.State.REDIRECT->R.string.search_embedded_redirect
+        EmbeddedSearchSession.State.TLS_ERROR->R.string.search_embedded_tls
+        EmbeddedSearchSession.State.TIMEOUT->R.string.search_embedded_timeout
+        EmbeddedSearchSession.State.INVALID_RESPONSE->R.string.search_embedded_invalid_response
+        else->R.string.search_embedded_error
+    })
     private fun configureEmbeddedWeb(onChanged:()->Unit){
         val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(16),dp(8),dp(16),dp(8))}
         panel.addView(text(getString(R.string.search_embedded_notice)))
@@ -1542,12 +1553,64 @@ class HomeActivity : Activity() {
             hint="https://search.example.org";setText(embeddedEndpoint().orEmpty())
         }
         panel.addView(endpoint)
-        val dialog=AlertDialog.Builder(this).setTitle(R.string.search_embedded_settings).setView(panel)
+        val status=text(getString(R.string.search_embedded_probe_notice))
+        val test=Button(this).apply{setText(R.string.search_embedded_test);isAllCaps=false;minHeight=dp(48)}
+        panel.addView(test);panel.addView(status)
+        val scroll=ScrollView(this).apply{addView(panel)}
+        val probe=EmbeddedSearchSession()
+        val dialog=AlertDialog.Builder(this).setTitle(R.string.search_embedded_settings).setView(scroll)
             .setPositiveButton(android.R.string.ok,null)
             .setNeutralButton(R.string.search_embedded_disable){_,_->
                 cancelEmbeddedWeb()
                 contactPrefs.edit().remove("embeddedWebEndpoint").apply();onChanged()
             }.setNegativeButton(android.R.string.cancel,null).create()
+        fun resetProbe(){
+            probe.clear()
+            test.setText(R.string.search_embedded_test)
+            status.text=getString(R.string.search_embedded_probe_notice)
+        }
+        searchCancelWeb={resetProbe()}
+        endpoint.addTextChangedListener(object:TextWatcher{
+            override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int){}
+            override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int){cancelEmbeddedWeb()}
+            override fun afterTextChanged(s:Editable?){}
+        })
+        test.setOnClickListener{
+            if(probe.state==EmbeddedSearchSession.State.LOADING){cancelEmbeddedWeb();return@setOnClickListener}
+            val valid=EmbeddedSearchPolicy.endpoint(endpoint.text.toString())
+            if(valid==null){endpoint.error=getString(R.string.search_embedded_invalid);return@setOnClickListener}
+            if(!updateResumed||!dialog.isShowing)return@setOnClickListener
+            cancelEmbeddedWeb()
+            val language=EmbeddedSearchPolicy.language(resources.configuration.locales[0].language)
+            val token=probe.begin(valid,EmbeddedSearchPolicy.PROBE_QUERY,language)
+            test.setText(R.string.search_embedded_cancel)
+            status.text=embeddedStatusText(probe.state)
+            val client=embeddedWebClientForTest
+            try{
+                webRequest=webWorker.submit{
+                    val response=runCatching{
+                        if(client!=null)client(valid,token.query,language)
+                        else EmbeddedWebSearch.search(valid,token.query,language)
+                    }
+                    handler.post{
+                        if(!dialog.isShowing||!updateResumed||isDestroyed||
+                            EmbeddedSearchPolicy.endpoint(endpoint.text.toString())!=valid)return@post
+                        val error=response.exceptionOrNull()?.let(EmbeddedWebSearch::failureState)
+                        if(probe.complete(token,response.getOrDefault(emptyList()),error)){
+                            webRequest=null
+                            test.setText(R.string.search_embedded_test)
+                            status.text=if(probe.state==EmbeddedSearchSession.State.RESULTS||probe.state==EmbeddedSearchSession.State.EMPTY)
+                                getString(R.string.search_embedded_probe_ok,probe.hits.size) else embeddedStatusText(probe.state)
+                        }
+                    }
+                }
+            }catch(_:java.util.concurrent.RejectedExecutionException){
+                if(probe.complete(token,emptyList(),EmbeddedSearchSession.State.ERROR)){
+                    test.setText(R.string.search_embedded_test);status.text=embeddedStatusText(probe.state)
+                }
+            }
+        }
+        dialog.setOnDismissListener{cancelEmbeddedWeb();searchCancelWeb=null}
         dialog.setOnShowListener{
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
                 val valid=EmbeddedSearchPolicy.endpoint(endpoint.text.toString())
@@ -1716,16 +1779,18 @@ class HomeActivity : Activity() {
                 if(endpoint!=null&&query!=null){
                     if(!embedded.matches(endpoint,query)||embedded.state==EmbeddedSearchSession.State.IDLE)add(SearchRow.EmbeddedAction)
                     else when(embedded.state){
-                        EmbeddedSearchSession.State.LOADING->add(SearchRow.EmbeddedStatus(embedded.state))
+                        EmbeddedSearchSession.State.LOADING->{add(SearchRow.EmbeddedStatus(embedded.state));add(SearchRow.EmbeddedCancel)}
                         EmbeddedSearchSession.State.RESULTS->{
                             for(hit in embedded.hits)if(!exclusions.contains("web:"){SearchHidden.web(hit.url)})
                                 add(SearchRow.EmbeddedResult(hit))
                             if(none{it is SearchRow.EmbeddedResult})add(SearchRow.EmbeddedStatus(EmbeddedSearchSession.State.EMPTY))
                         }
-                        EmbeddedSearchSession.State.EMPTY,EmbeddedSearchSession.State.ERROR,EmbeddedSearchSession.State.LIMITED->{
+                        EmbeddedSearchSession.State.EMPTY->{
                             add(SearchRow.EmbeddedStatus(embedded.state));add(SearchRow.EmbeddedAction)
                         }
-                        else->Unit
+                        else->if(embedded.state.isFailure){
+                            add(SearchRow.EmbeddedStatus(embedded.state));add(SearchRow.EmbeddedAction)
+                        }
                     }
                 }
                 if(external!=null&&!exclusions.contains("web:"){SearchHidden.web(external)})add(SearchRow.Web(external,false))
@@ -1793,12 +1858,8 @@ class HomeActivity : Activity() {
                             is SearchRow.Web->if(item.direct)getString(R.string.search_open_url,field.text.toString().trim()) else getString(R.string.search_engine_query,webEngine().displayName,field.text.toString().trim())
                             is SearchRow.EmbeddedResult->listOf(item.hit.title,item.hit.host,item.hit.snippet).filter{it.isNotBlank()}.joinToString("\n")
                             SearchRow.EmbeddedAction->getString(R.string.search_embedded_action)
-                            is SearchRow.EmbeddedStatus->getString(when(item.state){
-                                EmbeddedSearchSession.State.LOADING->R.string.search_embedded_loading
-                                EmbeddedSearchSession.State.EMPTY->R.string.search_embedded_empty
-                                EmbeddedSearchSession.State.LIMITED->R.string.search_embedded_limited
-                                else->R.string.search_embedded_error
-                            })
+                            SearchRow.EmbeddedCancel->getString(R.string.search_embedded_cancel)
+                            is SearchRow.EmbeddedStatus->embeddedStatusText(item.state)
                             SearchRow.ContactPermission->getString(R.string.search_enable_contacts)
                             SearchRow.ContactLoading->getString(R.string.search_contacts_loading)
                             SearchRow.ContactUnavailable->getString(R.string.search_contacts_unavailable)
@@ -1874,12 +1935,7 @@ class HomeActivity : Activity() {
                         if(isDestroyed||!searching||!updateResumed||searchField!==field||!field.isAttachedToWindow||
                             !mode.web(webSearchEnabled())||embeddedEndpoint()!=endpoint||
                             EmbeddedSearchPolicy.query(field.text.toString())!=query)return@post
-                        val failure=response.exceptionOrNull()
-                        val error=when(failure){
-                            null->null
-                            is EmbeddedWebSearch.Limited->EmbeddedSearchSession.State.LIMITED
-                            else->EmbeddedSearchSession.State.ERROR
-                        }
+                        val error=response.exceptionOrNull()?.let(EmbeddedWebSearch::failureState)
                         if(embedded.complete(request,response.getOrDefault(emptyList()),error)){
                             webRequest=null
                             webRows=webProjection(field.text.toString());publish()
@@ -1903,6 +1959,7 @@ class HomeActivity : Activity() {
                     openSearchIntent(Intent(Intent.ACTION_VIEW,Uri.parse(it)).addCategory(Intent.CATEGORY_BROWSABLE))
                 }
                 SearchRow.EmbeddedAction->startEmbedded()
+                SearchRow.EmbeddedCancel->{cancelEmbeddedWeb();webRows=webProjection(field.text.toString());publish()}
                 is SearchRow.EmbeddedStatus->Unit
                 SearchRow.ContactPermission->enableContactSearch()
                 SearchRow.ContactLoading,SearchRow.ContactUnavailable->Unit
@@ -1916,7 +1973,7 @@ class HomeActivity : Activity() {
             if(field.text.toString().isBlank())return false
             val firstLocal=SearchRows.firstLocal(localRows)
             val firstContact=contactRows.firstOrNull{it is SearchRow.Contact}
-            val firstWeb=webRows.firstOrNull{it !is SearchRow.EmbeddedStatus||it.state==EmbeddedSearchSession.State.LOADING}
+            val firstWeb=webRows.firstOrNull{it!==SearchRow.EmbeddedCancel&&(it !is SearchRow.EmbeddedStatus||it.state==EmbeddedSearchSession.State.LOADING)}
             when(SearchSubmission.target(firstLocal!=null,firstContact!=null,firstWeb!=null,contactsLoading,contactsUnavailable,order())){
                 SearchTarget.LOCAL->openRow(requireNotNull(firstLocal))
                 SearchTarget.CONTACT->openRow(requireNotNull(firstContact))

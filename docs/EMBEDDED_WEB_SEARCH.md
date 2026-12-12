@@ -32,3 +32,8 @@ search:
 - Server unavailable, invalid certificate, JSON disabled, 429, empty response: visible fallback; no auto retries.
 - Tap result opens correct HTTPS/HTTP URL in browser; long-press exclusion; close/reopen clears results.
 - Record server/version and APK commit, never include credentials or personal queries in public reports.
+
+
+## Проверка подключения (dev.145)
+
+Кнопка «Проверить подключение» отправляет фиксированный запрос `SearXNG` на введённый адрес, не сохраняя его и не используя пользовательский поисковый текст. Успешный ответ с нулём результатов подтверждает формат API, но не работу upstream-поисковиков. Отмена, изменение адреса, закрытие диалога и пауза Activity отменяют тест. При 401/403 проверьте доступ и JSON, при redirect — конечный URL, при TLS — сертификат, при timeout — сеть, при invalid response — JSON и размер. 429 требует ожидания; автоматического повтора нет. В выдаче можно отменить запрос, сохранив текст. Live acceptance по-прежнему требует настроенного сервера.

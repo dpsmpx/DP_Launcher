@@ -633,4 +633,13 @@
     <string name="search_embedded_empty">Нет веб-результатов для отображения.</string>
     <string name="search_embedded_limited">Сервер ограничил частоту запросов. Повторите позже или используйте браузер.</string>
     <string name="search_embedded_error">Веб-поиск недоступен. Проверьте сервер и доступ к JSON API или используйте браузер.</string>
+    <string name="search_embedded_test">Проверить подключение</string>
+    <string name="search_embedded_cancel">Отменить веб-поиск</string>
+    <string name="search_embedded_probe_notice">Проверка отправляет только фиксированный запрос SearXNG на указанный сервер. Адрес не сохраняется.</string>
+    <string name="search_embedded_probe_ok">JSON API ответил. Результатов для отображения: %1$d.</string>
+    <string name="search_embedded_forbidden">Доступ запрещён (401/403). Проверьте права доступа и включён ли JSON на сервере.</string>
+    <string name="search_embedded_redirect">Сервер перенаправил запрос. Укажите конечный HTTPS-адрес.</string>
+    <string name="search_embedded_tls">Не удалось установить защищённое соединение. Проверьте TLS-сертификат сервера.</string>
+    <string name="search_embedded_timeout">Истекло время ожидания. Проверьте соединение или повторите запрос.</string>
+    <string name="search_embedded_invalid_response">Некорректный или слишком большой ответ. Проверьте JSON API.</string>
 </resources>

@@ -10,6 +10,8 @@ internal data class EmbeddedWebHit(val title:String,val url:String,val snippet:S
 }
 internal object EmbeddedSearchPolicy{
     const val LIMIT=10
+    // Fixed public diagnostic text; never use the current search field.
+    const val PROBE_QUERY="SearXNG"
     const val MAX_BYTES=256*1024
     fun endpoint(raw:String):String?{
         val value=raw.trim()
@@ -48,7 +50,13 @@ internal object EmbeddedSearchPolicy{
  * completion (even with the same text) from replacing a newer request. */
 internal class EmbeddedSearchSession{
     class Request(val endpoint:String,val query:String,val language:String)
-    enum class State { IDLE, LOADING, RESULTS, EMPTY, ERROR, LIMITED }
+    enum class State {
+        IDLE, LOADING, RESULTS, EMPTY, ERROR, LIMITED, FORBIDDEN, REDIRECT, TLS_ERROR, TIMEOUT, INVALID_RESPONSE;
+        val isFailure:Boolean get()=when(this){
+            ERROR,LIMITED,FORBIDDEN,REDIRECT,TLS_ERROR,TIMEOUT,INVALID_RESPONSE->true
+            else->false
+        }
+    }
     var state=State.IDLE
         private set
     var request:Request?=null
@@ -63,7 +71,7 @@ internal class EmbeddedSearchSession{
     fun matches(endpoint:String,query:String)=request?.let{it.endpoint==endpoint&&it.query==query}==true
     fun complete(token:Request,results:List<EmbeddedWebHit>,error:State?=null):Boolean{
         if(request!==token||state!=State.LOADING)return false
-        require(error==null||error==State.ERROR||error==State.LIMITED)
+        require(error==null||error.isFailure)
         hits=if(error==null)results.take(EmbeddedSearchPolicy.LIMIT)else emptyList()
         state=error?:if(hits.isEmpty())State.EMPTY else State.RESULTS
         return true

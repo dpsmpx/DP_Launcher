@@ -42,6 +42,18 @@ class EmbeddedSearchTest{
         assertEquals(listOf(hit),session.hits)
         assertFalse(session.complete(next,emptyList()))
     }
+    @Test fun diagnosticErrorsAreDistinctAndClearable(){
+        val session=EmbeddedSearchSession()
+        for(state in EmbeddedSearchSession.State.entries.filter{it.isFailure}){
+            val token=session.begin("https://a.org/search",EmbeddedSearchPolicy.PROBE_QUERY,"en")
+            assertTrue(session.complete(token,emptyList(),state))
+            assertEquals(state,session.state)
+            session.clear()
+            assertFalse(session.complete(token,emptyList(),state))
+        }
+        assertFalse(EmbeddedSearchSession.State.EMPTY.isFailure)
+        assertFalse(EmbeddedSearchSession.State.LOADING.isFailure)
+    }
     @Test fun errorsAndEmptyAreNotPersistedAcrossQueries(){
         val session=EmbeddedSearchSession()
         val first=session.begin("https://a.org/search","one","ru")

@@ -354,3 +354,8 @@ Dev.142 `f3dd099`: Android CI 48900530574 / Device QA 48900530545 SUCCESS API26/
 ## 0.2.0-dev.144 — встроенная интернет-выдача
 
 По указанию владельца 12 декабря 2026 остановить микрооптимизации; dev.143 `d0b0e53` Android CI 48904203801 / Device QA 48904204097 SUCCESS. Реализовать этап 0.2.0: SearXNG documented JSON POST (https://docs.searxng.org/dev/search_api.html), user-selected trusted HTTPS endpoint, disabled until configured, no bundled keys, public shared instance or paid service. Native rows in web/full, title/domain/snippet, explicit submit, unchanged external providers, 10 results, 256 KiB cap, bounded worker, no automatic network on typing/restore/refresh, stale result cancellation, HTTP errors/429/empty fallback, RU/EN, long-press exclusion. Endpoint device-local; no results persisted by feature. Unit/pseudo transport/native UI tests; no live endpoint configured, no real internet acceptance yet. New CI pending; do not claim end-to-end live service or release.
+
+
+## 0.2.0-dev.145 — подключение и диагностика веб-поиска
+
+Dev.144 `992d23f`: Android CI 48913289141 / Device QA 48913289158 SUCCESS API26/35. Add explicit test connection in server configuration with fixed public query SearXNG, no address save or personal query. Cancel on edit/dismiss/pause; same bounded worker and token guard. Native cancel action keeps query, stale result ignored, retry/browser fallback. Distinguish HTTP 401/403, redirect, TLS, timeout, malformed/oversize JSON, 429 and generic errors. Localized messages; added state/transport tests and expanded native UI cancel/403 regression. No remote endpoint provisioned, live HTTPS service acceptance still open. New CI pending.

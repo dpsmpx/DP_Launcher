@@ -730,9 +730,51 @@ class HomeGestureTest{
                     assertTrue((0 until list.adapter.count).any{list.adapter.getItem(it) is SearchRow.EmbeddedResult})
                     field.setText("different query")
                     assertFalse((0 until list.adapter.count).any{list.adapter.getItem(it) is SearchRow.EmbeddedResult})
-                    home.embeddedWebClientForTest=null
                 }
                 assertEquals(1,calls.get())
+                val started=java.util.concurrent.CountDownLatch(1)
+                val stopped=java.util.concurrent.CountDownLatch(1)
+                inst.runOnMainSync{
+                    home.embeddedWebClientForTest={_,_,_->
+                        started.countDown()
+                        try{java.util.concurrent.CountDownLatch(1).await(10,java.util.concurrent.TimeUnit.SECONDS)}
+                        catch(_:InterruptedException){}
+                        finally{stopped.countDown()}
+                        listOf(com.dpsmpx.dplauncher.core.EmbeddedWebHit("Cancelled result","https://example.test/old","Must not appear"))
+                    }
+                    val index=(0 until list.adapter.count).first{list.adapter.getItem(it)===SearchRow.EmbeddedAction}
+                    assertTrue(list.performItemClick(android.view.View(home),index,list.adapter.getItemId(index)))
+                }
+                assertTrue(started.await(5,java.util.concurrent.TimeUnit.SECONDS))
+                inst.runOnMainSync{
+                    val index=(0 until list.adapter.count).first{list.adapter.getItem(it)===SearchRow.EmbeddedCancel}
+                    assertTrue(list.performItemClick(android.view.View(home),index,list.adapter.getItemId(index)))
+                    assertEquals("different query",field.text.toString())
+                    assertTrue((0 until list.adapter.count).any{list.adapter.getItem(it)===SearchRow.EmbeddedAction})
+                    home.embeddedWebClientForTest={_,_,_->throw EmbeddedWebSearch.Forbidden()}
+                }
+                assertTrue(stopped.await(5,java.util.concurrent.TimeUnit.SECONDS))
+                inst.runOnMainSync{
+                    val index=(0 until list.adapter.count).first{list.adapter.getItem(it)===SearchRow.EmbeddedAction}
+                    assertTrue(list.performItemClick(android.view.View(home),index,list.adapter.getItemId(index)))
+                }
+                val errorDeadline=SystemClock.uptimeMillis()+10000
+                var forbidden=false
+                do{
+                    inst.runOnMainSync{
+                        forbidden=(0 until list.adapter.count).any{
+                            (list.adapter.getItem(it) as? SearchRow.EmbeddedStatus)?.state==com.dpsmpx.dplauncher.core.EmbeddedSearchSession.State.FORBIDDEN
+                        }
+                        assertFalse((0 until list.adapter.count).any{list.adapter.getItem(it) is SearchRow.EmbeddedResult})
+                    }
+                    if(!forbidden)SystemClock.sleep(80)
+                }while(!forbidden&&SystemClock.uptimeMillis()<errorDeadline)
+                assertTrue("Server error is visible",forbidden)
+                inst.runOnMainSync{
+                    assertTrue((0 until list.adapter.count).any{list.adapter.getItem(it) is SearchRow.Web})
+                    assertTrue((0 until list.adapter.count).any{list.adapter.getItem(it)===SearchRow.EmbeddedAction})
+                    home.embeddedWebClientForTest=null
+                }
             }
         }finally{
             check(prefs.edit().apply{

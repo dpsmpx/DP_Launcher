@@ -3,6 +3,7 @@ package com.dpsmpx.dplauncher
 
 import com.dpsmpx.dplauncher.core.EmbeddedSearchPolicy
 import com.dpsmpx.dplauncher.core.EmbeddedWebHit
+import com.dpsmpx.dplauncher.core.EmbeddedSearchSession.State
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.IOException
@@ -14,6 +15,18 @@ import javax.net.ssl.HttpsURLConnection
  * embedded credentials, disk cache, automatic retries or query logs. */
 internal object EmbeddedWebSearch{
     class Limited:IOException()
+    class Forbidden:IOException()
+    class Redirect:IOException()
+    class InvalidResponse:IOException()
+    fun failureState(error:Throwable):State=when(error){
+        is Limited->State.LIMITED
+        is Forbidden->State.FORBIDDEN
+        is Redirect->State.REDIRECT
+        is javax.net.ssl.SSLException->State.TLS_ERROR
+        is java.net.SocketTimeoutException->State.TIMEOUT
+        is InvalidResponse, is org.json.JSONException->State.INVALID_RESPONSE
+        else->State.ERROR
+    }
     fun search(endpoint:String,query:String,language:String,
         connect:(URL)->HttpURLConnection={it.openConnection() as HttpsURLConnection}):List<EmbeddedWebHit>{
         val safe=requireNotNull(EmbeddedSearchPolicy.endpoint(endpoint))
@@ -21,7 +34,7 @@ internal object EmbeddedWebSearch{
         val deadline=System.nanoTime()+15_000_000_000L
         fun active(){
             if(Thread.currentThread().isInterrupted)throw InterruptedException()
-            if(System.nanoTime()-deadline>=0)throw IOException("Search deadline")
+            if(System.nanoTime()-deadline>=0)throw java.net.SocketTimeoutException("Search deadline")
         }
         active()
         val connection=connect(URL(safe))
@@ -41,8 +54,10 @@ internal object EmbeddedWebSearch{
             active()
             val code=connection.responseCode
             if(code==429)throw Limited()
+            if(code==401||code==403)throw Forbidden()
+            if(code in 300..399)throw Redirect()
             if(code!=200)throw IOException("Search HTTP status")
-            if(connection.contentLengthLong>EmbeddedSearchPolicy.MAX_BYTES)throw IOException("Search response too large")
+            if(connection.contentLengthLong>EmbeddedSearchPolicy.MAX_BYTES)throw InvalidResponse()
             val data=connection.inputStream.use{input->
                 val out=ByteArrayOutputStream()
                 val buffer=ByteArray(8192)
@@ -50,13 +65,13 @@ internal object EmbeddedWebSearch{
                     active()
                     val n=input.read(buffer)
                     if(n<0)break
-                    if(n==0||n>EmbeddedSearchPolicy.MAX_BYTES-out.size())throw IOException("Search response too large")
+                    if(n==0||n>EmbeddedSearchPolicy.MAX_BYTES-out.size())throw InvalidResponse()
                     out.write(buffer,0,n)
                 }
                 out.toString("UTF-8")
             }
             active()
-            return parse(data)
+            return try{parse(data)}catch(_:org.json.JSONException){throw InvalidResponse()}
         }finally{connection.disconnect()}
     }
     internal fun parse(raw:String):List<EmbeddedWebHit>{

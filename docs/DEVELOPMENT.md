@@ -157,3 +157,8 @@ Dev.142 real 500-fixture results saved. Fix stale completion losing a previously
 ## 0.2.0-dev.144 — search provider architecture
 
 SearXNG JSON API documented at https://docs.searxng.org/dev/search_api.html; choose operator-owned HTTPS instance with JSON enabled. No public shared default, API keys, scraping or new dependency. Search policy/session in core, transport uses bounded POST and standard TLS verification, no redirect, no auto retry, response size cap, safe result schemes and native text. Explicit web action (or Enter when selected by existing source priority); no requests while typing, on catalog refresh, Activity restore or background. Cancel Future and clear request identity on query/mode/root/pause; queued cancelled work purged; stale completions ignored. External provider stays available. Device-local contact_search endpoint not included in portable backup. Tests simulated; live SearXNG verification still needed. New CI pending.
+
+
+## 0.2.0-dev.145 — endpoint probe and cancellation
+
+Use existing bounded web worker and session identity for a user-initiated test with fixed SearXNG query. Entered URL not persisted until OK; editing/dismiss/pause cancels probe. Empty valid JSON confirms response format only. Network diagnostics map HTTP 401/403, redirects, TLS exceptions, socket timeout/deadline, invalid/oversize response and 429 separately, without logging response or query. Native cancel row invalidates request while preserving query. Unit and simulated transport/UI tests; external service acceptance pending. No new dependencies.
