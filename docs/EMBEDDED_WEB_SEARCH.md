@@ -1,0 +1,34 @@
+# Built-in web search — SearXNG / Встроенная веб-выдача
+
+## Подключение
+
+1. Разверните собственный или выберите доверенный SearXNG (не используйте чужой сервер без разрешения владельца). Настройка: [официальная документация](https://docs.searxng.org/admin/installation.html).
+2. В конфигурации сервера включите JSON в существующем списке `search.formats` (не заменяйте остальные необходимые настройки):
+
+```yaml
+search:
+  formats:
+    - html
+    - json
+```
+
+3. Используйте действительный HTTPS-сертификат. В приложении: Настройки → Поиск и рекомендации → Встроенная веб-выдача (SearXNG). Введите URL сервера или его /search.
+4. В web/ введите запрос и нажмите «Найти в интернете здесь (SearXNG)». В full/ Enter соблюдает выбранный порядок источников. Результаты представлены нативными строками; нажатие открывает ссылку в браузере.
+
+## API / limits
+
+- [SearXNG search API](https://docs.searxng.org/dev/search_api.html), form-encoded POST to /search, JSON, general category, ru/en, safe search 1 (provider support varies).
+- No bundled server or secret; use an operator-controlled HTTPS endpoint. The app does not configure or administer the service.
+- 2–512 query characters, 10 results, 256 KiB response, bounded connection/read timeouts, one worker and at most one waiting request. No automatic retries or redirects. No automatic request during typing, local refresh, resume, or mode changes. User-selected browser search remains available.
+- Provider sees submitted text; upstream engines may see it as well. Choose only authorized engines and follow their terms. No provider credentials or result cache on disk. Explicitly hiding a link stores its existing local exclusion.
+- The transport does not follow redirects: configure the final HTTPS endpoint. HTTP 403 can mean JSON is disabled; HTTP 429 means rate limit. Error and empty states allow retry or external search.
+- Integration tests exercise actual UI with a simulated provider and transport with fake HTTP responses; real remote HTTPS acceptance remains open until an operator configures a working server.
+
+## Live acceptance checklist (not yet run)
+
+- Known general query returns ranked results with title, domain, summary.
+- Russian and English queries; direct URLs bypass embedded search.
+- No network while typing, in apps/contacts/shortcuts, after cancellation or restoration.
+- Server unavailable, invalid certificate, JSON disabled, 429, empty response: visible fallback; no auto retries.
+- Tap result opens correct HTTPS/HTTP URL in browser; long-press exclusion; close/reopen clears results.
+- Record server/version and APK commit, never include credentials or personal queries in public reports.

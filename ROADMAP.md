@@ -25,7 +25,7 @@
 - Встроенное обновление через реальный интернет/системный установщик, отмена, каналы, диагностика неполного сканирования.
 - Физические жесты, профили, сторонние виджеты, TalkBack, звонок, SAF и автобэкапы при естественном Doze.
 - Замеры производительности на реальных каталогах и медиа; dev.58 подтвердил субъективное улучшение, количественных данных нет.
-- Встроенная выдача поисковой системы не реализована: сейчас запрос открывает выбранный поисковик во внешнем браузере.
+- Встроенная выдача через пользовательский HTTPS SearXNG реализована в dev.144; CI и живой сервер ещё требуют проверки. Остальные поисковики открываются во внешнем браузере.
 
 [Матрица приёмки](QA_ACCEPTANCE.md) · [Физические проверки](docs/PHYSICAL_QA.md) · [Исходное ТЗ](RESEARCH_AND_REQUIREMENTS.md) · [История инкрементов до dev.58](docs/history/ROADMAP_THROUGH_DEV58.md).
 
@@ -349,3 +349,8 @@ Dev.141 `9a293e5`: Android CI 48897818156 / Device QA 48897818119 SUCCESS API26/
 ## 0.1.6-dev.143 — приоритет обновлений и максимальный масштаб
 
 Dev.142 `f3dd099`: Android CI 48900530574 / Device QA 48900530545 SUCCESS API26/35; 500 actual fixtures exact search/cleanup and classification. [DEV142_CATEGORY_SCALE.md](docs/benchmarks/DEV142_CATEGORY_SCALE.md). Cold/warm 16.274/1.772 ms API26, 11.590/1.124 ms API35, zero warm SQL; 23 matches/9 identities and 18/7. No isolated heap savings proven. Fix pending immediate refresh priority: move pending state into CatalogRefreshBatch, stale worker restarts if deferred request exists even if newer window opened; timer clear never clears deferred request, worker start consumes it. Four deterministic priority tests. Lazy batch hit/pending collections, shared empty map for all-negative warm/cold, same exact validation/cache generation; two SQLite cache regressions. One-time [catalog-scale-2000] to validate full catalog, warm SQL and live burst; normal 50/manual priority; 180 min budget. New CI pending. Physical OEM/accessibility/battery remain open.
+
+
+## 0.2.0-dev.144 — встроенная интернет-выдача
+
+По указанию владельца 12 декабря 2026 остановить микрооптимизации; dev.143 `d0b0e53` Android CI 48904203801 / Device QA 48904204097 SUCCESS. Реализовать этап 0.2.0: SearXNG documented JSON POST (https://docs.searxng.org/dev/search_api.html), user-selected trusted HTTPS endpoint, disabled until configured, no bundled keys, public shared instance or paid service. Native rows in web/full, title/domain/snippet, explicit submit, unchanged external providers, 10 results, 256 KiB cap, bounded worker, no automatic network on typing/restore/refresh, stale result cancellation, HTTP errors/429/empty fallback, RU/EN, long-press exclusion. Endpoint device-local; no results persisted by feature. Unit/pseudo transport/native UI tests; no live endpoint configured, no real internet acceptance yet. New CI pending; do not claim end-to-end live service or release.

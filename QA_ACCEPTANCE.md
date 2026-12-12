@@ -30,7 +30,7 @@
 | U12–U18, U20–U24, U26–U29, U33–U38 | Реализованы; физические жесты, профили, блокировка, ориентации |
 | U25/U30 | Реализованы; реальные SAF grant/revoke, естественный Doze, перенос и сбой питания |
 | U07/U16/U31 | Реализованы; сторонние providers, медиакодеки, батарея, поворот |
-| Позднее расширение поиска | Выбор внешнего провайдера подготовлен; встроенная выдача не реализована |
+| Позднее расширение поиска | dev.144: опциональная нативная выдача SearXNG; CI и живой сервер ещё требуют проверки; внешние провайдеры сохранены |
 
 Физические сценарии P01–P23: [PHYSICAL_QA](docs/PHYSICAL_QA.md). Не считать пустые проверки PASS. Исторические результаты: [матрица до dev.58](docs/history/QA_THROUGH_DEV58.md), [ранний архив QA](docs/history/QA_LEDGER.md).
 
@@ -343,3 +343,8 @@ Dev.141 both CI success. Cache shares immutable category objects by complete loc
 ## 0.1.6-dev.143 — deferred refresh and category allocation
 
 Dev.142 both CI passed at 500 fixtures, cold/warm exact category parity and zero warm SQL; recorded object counts. New deferred refresh state in CatalogRefreshBatch: an immediate request pending while worker runs outranks newer batch window at stale completion; timer cancellation independent, next worker consumes deferred request once. Four unit tests. Category cache lazily allocates hit/pending maps; all confirmed misses return shared empty result, mixed positives retained; two cache regressions. Same existing exact checks at 2000 fixtures (one-time marker); no measured memory reduction or new device result yet.
+
+
+## 0.2.0-dev.144 — native web results
+
+Dev.143 both CI success. New opt-in SearXNG endpoint, HTTPS only, no redirect, no credentials or arbitrary result schemes, bounded POST/response/result count, no auto retries or send on typing/restore. Native row action/status/results and browser fallback in web/full with existing order; result clicks explicit, query/mode/pause cancellation and stale token rejection, no persistent results. Six policy/session tests, three simulated transport/parser tests and native UI test (injected provider, no real network). Live server, privacy/terms of configured upstream engines, physical device acceptance remain open. New CI pending.

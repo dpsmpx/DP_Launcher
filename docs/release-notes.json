@@ -910,5 +910,15 @@
     "ru": [
       "Сохранение приоритета ожидающего немедленного обновления каталога; выделение коллекций категорий только по необходимости и проверка на 2000 установленных APK."
     ]
+  },
+  {
+    "code": 144,
+    "version": "0.2.0-dev.144",
+    "en": [
+      "Native optional web results via a user-configured HTTPS SearXNG JSON endpoint; explicit submissions only, bounded results, cancellation and browser fallback."
+    ],
+    "ru": [
+      "Нативная опциональная веб-выдача через настроенный HTTPS JSON API SearXNG; явная отправка, ограниченные результаты, отмена и браузерный поиск."
+    ]
   }
 ]

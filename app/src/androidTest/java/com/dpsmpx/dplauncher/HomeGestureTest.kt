@@ -684,6 +684,63 @@ class HomeGestureTest{
         }
     }
 
+    @Test fun explicitEmbeddedWebSearchShowsNativeRowsWithoutTypingRequests(){
+        org.junit.Assume.assumeTrue(InstrumentationRegistry.getArguments().getString("dpDisposable")=="true")
+        val inst=InstrumentationRegistry.getInstrumentation()
+        val ctx=inst.targetContext
+        val prefs=ctx.getSharedPreferences("contact_search",android.content.Context.MODE_PRIVATE)
+        val oldMode=prefs.getString("mode",null)
+        val oldEndpoint=prefs.getString("embeddedWebEndpoint",null)
+        val calls=java.util.concurrent.atomic.AtomicInteger()
+        try{
+            check(prefs.edit().putString("mode","WEB").putString("embeddedWebEndpoint","https://search.example.test/search").commit())
+            exercise(false){home->
+                val field=home.findViewById<EditText>(R.id.search_query)
+                val list=home.findViewById<ListView>(R.id.search_results)
+                inst.runOnMainSync{
+                    home.embeddedWebClientForTest={endpoint,query,_->
+                        assertEquals("https://search.example.test/search",endpoint)
+                        assertEquals("DP online example",query)
+                        calls.incrementAndGet()
+                        listOf(com.dpsmpx.dplauncher.core.EmbeddedWebHit("Native result","https://example.test/article","Plain snippet"))
+                    }
+                    field.setText("DP online example")
+                }
+                SystemClock.sleep(300)
+                assertEquals(0,calls.get())
+                inst.runOnMainSync{
+                    val index=(0 until list.adapter.count).first{list.adapter.getItem(it)===SearchRow.EmbeddedAction}
+                    assertTrue(list.performItemClick(android.view.View(home),index,list.adapter.getItemId(index)))
+                }
+                val deadline=SystemClock.uptimeMillis()+10000
+                var received=false
+                do{
+                    inst.runOnMainSync{
+                        received=(0 until list.adapter.count).any{
+                            (list.adapter.getItem(it) as? SearchRow.EmbeddedResult)?.hit?.title=="Native result"
+                        }
+                    }
+                    if(!received)SystemClock.sleep(80)
+                }while(!received&&SystemClock.uptimeMillis()<deadline)
+                assertTrue("Native web result",received)
+                assertEquals(1,calls.get())
+                inst.runOnMainSync{
+                    assertTrue((0 until list.adapter.count).any{list.adapter.getItem(it) is SearchRow.Web})
+                    home.refreshSearchResults()
+                    assertTrue((0 until list.adapter.count).any{list.adapter.getItem(it) is SearchRow.EmbeddedResult})
+                    field.setText("different query")
+                    assertFalse((0 until list.adapter.count).any{list.adapter.getItem(it) is SearchRow.EmbeddedResult})
+                    home.embeddedWebClientForTest=null
+                }
+                assertEquals(1,calls.get())
+            }
+        }finally{
+            check(prefs.edit().apply{
+                if(oldMode==null)remove("mode")else putString("mode",oldMode)
+                if(oldEndpoint==null)remove("embeddedWebEndpoint")else putString("embeddedWebEndpoint",oldEndpoint)
+            }.commit())
+        }
+    }
     @Test fun searchFromEmptyCell(){exercise(false)}
     @Test fun settingsCategoriesFromRightSwipe(){exercise(true)}
     private fun exercise(settingsSwipe:Boolean,afterSearch:((HomeActivity)->Unit)?=null){

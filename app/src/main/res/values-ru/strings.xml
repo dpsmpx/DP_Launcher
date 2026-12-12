@@ -622,4 +622,15 @@
     <string name="folder_panel_hint">Размер 1 × 1 — обычная иконка. Больший размер показывает прокручиваемый список. Если места недостаточно, переместите папку на свободный участок.</string>
     <string name="folder_panel_collapse">Свернуть</string>
     <string name="folder_panel_editor_hint">Потяните за грань для изменения размера или за центр для перемещения. Крестик сворачивает папку без удаления приложений.</string>
+    <string name="search_embedded_settings">Встроенная веб-выдача (SearXNG)</string>
+    <string name="search_embedded_notice">Укажите доверенный HTTPS-сервер SearXNG с включённым JSON API. Только явная команда отправляет введённый запрос на сервер, который может передать его настроенным поисковикам. При наборе текста запросы не отправляются. Поиск в браузере остаётся доступным.</string>
+    <string name="search_embedded_disable">Отключить</string>
+    <string name="search_embedded_invalid">Введите корректный HTTPS-адрес сервера без логина, пароля и параметров запроса.</string>
+    <string name="search_embedded_current">Встроенная выдача: %1$s</string>
+    <string name="search_embedded_off">Встроенная веб-выдача отключена.</string>
+    <string name="search_embedded_action">Найти в интернете здесь (SearXNG)</string>
+    <string name="search_embedded_loading">Поиск в интернете…</string>
+    <string name="search_embedded_empty">Нет веб-результатов для отображения.</string>
+    <string name="search_embedded_limited">Сервер ограничил частоту запросов. Повторите позже или используйте браузер.</string>
+    <string name="search_embedded_error">Веб-поиск недоступен. Проверьте сервер и доступ к JSON API или используйте браузер.</string>
 </resources>

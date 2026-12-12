@@ -622,4 +622,15 @@
     <string name="folder_panel_hint">A 1 × 1 folder is an ordinary icon. Larger sizes show a scrollable list. Move the folder to a free area if there is not enough space.</string>
     <string name="folder_panel_collapse">Collapse</string>
     <string name="folder_panel_editor_hint">Drag an edge to resize, or the center to move. The cross collapses the folder without deleting its apps.</string>
+    <string name="search_embedded_settings">Built-in web results (SearXNG)</string>
+    <string name="search_embedded_notice">Enter a trusted HTTPS SearXNG server with JSON output enabled. Only an explicit search sends the typed query to that server; it can forward the query to its configured engines. No search runs while typing. The browser search remains available.</string>
+    <string name="search_embedded_disable">Disable</string>
+    <string name="search_embedded_invalid">Enter a valid HTTPS server address without credentials or query parameters.</string>
+    <string name="search_embedded_current">Built-in results: %1$s</string>
+    <string name="search_embedded_off">Built-in web results are disabled.</string>
+    <string name="search_embedded_action">Search the web here (SearXNG)</string>
+    <string name="search_embedded_loading">Searching the web…</string>
+    <string name="search_embedded_empty">No web results to display.</string>
+    <string name="search_embedded_limited">Search server rate limit reached. Try again later or use browser search.</string>
+    <string name="search_embedded_error">Web search unavailable. Check the server and JSON access, or use browser search.</string>
 </resources>

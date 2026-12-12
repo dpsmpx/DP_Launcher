@@ -10,6 +10,9 @@ internal sealed interface SearchRow{
     data class History(val query:String):SearchRow
     data class Contact(val hit:PhoneHit):SearchRow
     data class Web(val url:String,val direct:Boolean):SearchRow
+    data class EmbeddedResult(val hit:com.dpsmpx.dplauncher.core.EmbeddedWebHit):SearchRow
+    object EmbeddedAction:SearchRow
+    data class EmbeddedStatus(val state:com.dpsmpx.dplauncher.core.EmbeddedSearchSession.State):SearchRow
     object ContactPermission:SearchRow
     object ContactLoading:SearchRow
     object ContactUnavailable:SearchRow

@@ -152,3 +152,8 @@ Keep database validation and connection lifetime unchanged. Package cache canoni
 ## 0.1.6-dev.143 — bounded refresh priority and lazy cache results
 
 Dev.142 real 500-fixture results saved. Fix stale completion losing a previously deferred direct request when a new noncritical batch opens: CatalogRefreshBatch owns deferred flag independently of timer, stale completion consumes and restarts immediately if necessary, worker start consumes flag, normal completion handles deferred refresh. Gesture deferral, profile visibility, invalidation and deadline unchanged. Four deterministic tests. Allocate cache hits/pending only as needed, reuse emptyMap for all misses, preserve generation guards and fallback. Two cache tests. One-time 2000 APK Device QA marker; 180 minute cap, default 50 remains. No claimed new RAM savings; CI pending.
+
+
+## 0.2.0-dev.144 — search provider architecture
+
+SearXNG JSON API documented at https://docs.searxng.org/dev/search_api.html; choose operator-owned HTTPS instance with JSON enabled. No public shared default, API keys, scraping or new dependency. Search policy/session in core, transport uses bounded POST and standard TLS verification, no redirect, no auto retry, response size cap, safe result schemes and native text. Explicit web action (or Enter when selected by existing source priority); no requests while typing, on catalog refresh, Activity restore or background. Cancel Future and clear request identity on query/mode/root/pause; queued cancelled work purged; stale completions ignored. External provider stays available. Device-local contact_search endpoint not included in portable backup. Tests simulated; live SearXNG verification still needed. New CI pending.

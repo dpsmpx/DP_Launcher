@@ -1,5 +1,10 @@
 # DP Launcher changelog
 
+## 0.2.0-dev.144 (versionCode 144)
+
+- Native optional web results via a user-configured HTTPS SearXNG JSON endpoint; explicit submissions only, bounded results, cancellation and browser fallback.
+- dev.143 both CI passed at 2000 fixtures; stop micro-optimizations and prioritize user functionality. New CI pending.
+
 ## 0.1.6-dev.143 (versionCode 143)
 
 - Preserve deferred immediate catalog refresh priority across newer batched events; allocate category batch maps only when needed and validate at 2000 installed fixtures.

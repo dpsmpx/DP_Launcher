@@ -1,0 +1,78 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package com.dpsmpx.dplauncher
+
+import com.dpsmpx.dplauncher.core.EmbeddedSearchPolicy
+import com.dpsmpx.dplauncher.core.EmbeddedWebHit
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+import javax.net.ssl.HttpsURLConnection
+
+/** SearXNG documented JSON search API. No scraping, redirects, cookies,
+ * embedded credentials, disk cache, automatic retries or query logs. */
+internal object EmbeddedWebSearch{
+    class Limited:IOException()
+    fun search(endpoint:String,query:String,language:String,
+        connect:(URL)->HttpURLConnection={it.openConnection() as HttpsURLConnection}):List<EmbeddedWebHit>{
+        val safe=requireNotNull(EmbeddedSearchPolicy.endpoint(endpoint))
+        val bytes=EmbeddedSearchPolicy.body(query,language).toByteArray(Charsets.UTF_8)
+        val deadline=System.nanoTime()+15_000_000_000L
+        fun active(){
+            if(Thread.currentThread().isInterrupted)throw InterruptedException()
+            if(System.nanoTime()-deadline>=0)throw IOException("Search deadline")
+        }
+        active()
+        val connection=connect(URL(safe))
+        try{
+            connection.instanceFollowRedirects=false
+            connection.useCaches=false
+            connection.connectTimeout=6000
+            connection.readTimeout=6000
+            connection.requestMethod="POST"
+            connection.doOutput=true
+            connection.setRequestProperty("Accept","application/json")
+            connection.setRequestProperty("Content-Type","application/x-www-form-urlencoded; charset=UTF-8")
+            connection.setRequestProperty("Cache-Control","no-store")
+            connection.setRequestProperty("Accept-Encoding","identity")
+            connection.setFixedLengthStreamingMode(bytes.size)
+            connection.outputStream.use{it.write(bytes)}
+            active()
+            val code=connection.responseCode
+            if(code==429)throw Limited()
+            if(code!=200)throw IOException("Search HTTP status")
+            if(connection.contentLengthLong>EmbeddedSearchPolicy.MAX_BYTES)throw IOException("Search response too large")
+            val data=connection.inputStream.use{input->
+                val out=ByteArrayOutputStream()
+                val buffer=ByteArray(8192)
+                while(true){
+                    active()
+                    val n=input.read(buffer)
+                    if(n<0)break
+                    if(n==0||n>EmbeddedSearchPolicy.MAX_BYTES-out.size())throw IOException("Search response too large")
+                    out.write(buffer,0,n)
+                }
+                out.toString("UTF-8")
+            }
+            active()
+            return parse(data)
+        }finally{connection.disconnect()}
+    }
+    internal fun parse(raw:String):List<EmbeddedWebHit>{
+        require(raw.length<=EmbeddedSearchPolicy.MAX_BYTES)
+        val entries=JSONObject(raw).getJSONArray("results")
+        val seen=HashSet<String>()
+        val hits=ArrayList<EmbeddedWebHit>()
+        for(i in 0 until minOf(entries.length(),200)){
+            val item=entries.optJSONObject(i)?:continue
+            val url=EmbeddedSearchPolicy.resultUrl(item.opt("url") as? String?:continue)?:continue
+            val title=EmbeddedSearchPolicy.display(item.opt("title") as? String?:"",180)
+            if(title.isBlank()||!seen.add(url))continue
+            val snippet=EmbeddedSearchPolicy.display(item.opt("content") as? String?:"",420)
+            hits.add(EmbeddedWebHit(title,url,snippet))
+            if(hits.size==EmbeddedSearchPolicy.LIMIT)break
+        }
+        return hits
+    }
+}
