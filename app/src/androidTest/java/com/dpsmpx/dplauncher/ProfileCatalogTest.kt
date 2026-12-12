@@ -40,11 +40,18 @@ class ProfileCatalogTest{
         assertFalse(scan.summary.secondaryEnabled)
         assertTrue(scan.summary.secondary.isEmpty())
         assertFalse(scan.summary.enumerationFailed)
+        assertTrue(scan.secondaryStates.isEmpty())
+        assertTrue(scan.secondaryScopes.isEmpty())
+        assertSame("Personal-only scan needs no additional profile queries",scan,catalog.revalidateSecondary(scan))
         assertTrue(scan.summary.personal in listOf(ProfileScanState.READY,ProfileScanState.EMPTY))
         for((id,items) in scan.apps){
             val info=items.first()
             assertFalse(catalog.launchable(info,"app:wrong.package"))
-            assertEquals(launcher.isActivityEnabled(info.componentName,info.user),catalog.launchable(info,id))
+            val app=launcher.getApplicationInfo(info.componentName.packageName,0,info.user)
+            val expected=launcher.isPackageEnabled(info.componentName.packageName,info.user)&&
+                launcher.isActivityEnabled(info.componentName,info.user)&&app.enabled&&
+                app.flags and ApplicationInfo.FLAG_SUSPENDED==0
+            assertEquals(expected,catalog.launchable(info,id))
         }
         assertEquals(reference,scan.apps.mapValues{(_,items)->items.map{it.componentName.className}})
 

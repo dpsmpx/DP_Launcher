@@ -2,6 +2,7 @@
 package com.dpsmpx.dplauncher
 import android.content.Context
 import android.content.pm.LauncherActivityInfo
+import android.content.pm.ApplicationInfo
 import android.content.pm.LauncherApps
 import android.os.Process
 import android.os.UserHandle
@@ -9,6 +10,7 @@ import android.os.UserManager
 import com.dpsmpx.dplauncher.core.ProfileIdentity
 import com.dpsmpx.dplauncher.core.ProfileScanState
 import com.dpsmpx.dplauncher.core.ProfileScanSummary
+import com.dpsmpx.dplauncher.core.ProfileScanPolicy
 import java.util.UUID
 
 /** Shared with the real installed-package regression; include the profile identity. */
@@ -25,7 +27,8 @@ class ProfileCatalog(private val context:Context,private val launcher:LauncherAp
         val p=context.getSharedPreferences("profile_identity",Context.MODE_PRIVATE)
         p.getString("namespace",null) ?: UUID.randomUUID().toString().also{check(p.edit().putString("namespace",it).commit())}
     }
-    internal data class Scan(val apps:Map<String,List<LauncherActivityInfo>>,val authoritativeScopes:Set<String>,val summary:ProfileScanSummary)
+    internal data class Scan(val apps:Map<String,List<LauncherActivityInfo>>,val authoritativeScopes:Set<String>,val summary:ProfileScanSummary,
+        val secondaryStates:Map<UserHandle,ProfileScanState> = emptyMap(),val secondaryScopes:Map<UserHandle,String> = emptyMap())
     fun scope(user:UserHandle):String?{
         if(user==Process.myUserHandle())return ProfileIdentity.PERSONAL
         return runCatching{val serial=users.getSerialNumberForUser(user);if(serial<0)null else ProfileIdentity.scope(namespace,serial)}.getOrNull()
@@ -44,7 +47,12 @@ class ProfileCatalog(private val context:Context,private val launcher:LauncherAp
         }
     }.getOrDefault(ProfileScanState.UNAVAILABLE)
     internal fun launchable(info:LauncherActivityInfo,expectedId:String):Boolean=runCatching{
-        id(info)==expectedId&&state(info.user)==ProfileScanState.READY&&launcher.isActivityEnabled(info.componentName,info.user)
+        val pkg=info.componentName.packageName
+        if(pkg==context.packageName||id(info)!=expectedId||state(info.user)!=ProfileScanState.READY)return@runCatching false
+        if(!launcher.isPackageEnabled(pkg,info.user)||!launcher.isActivityEnabled(info.componentName,info.user))return@runCatching false
+        val app=launcher.getApplicationInfo(pkg,0,info.user)
+        app.packageName==pkg&&app.enabled&&app.flags and ApplicationInfo.FLAG_SUSPENDED==0&&
+            state(info.user)==ProfileScanState.READY&&id(info)==expectedId
     }.getOrDefault(false)
     internal data class ScopeTiming(val scope:String,val queryNs:Long,val groupingNs:Long,val sortNs:Long,val publishNs:Long)
     internal fun scan(include:Boolean,observe:((ScopeTiming)->Unit)?=null):Scan{
@@ -54,13 +62,15 @@ class ProfileCatalog(private val context:Context,private val launcher:LauncherAp
         val result=if(include)runCatching{launcher.profiles} else Result.success(emptyList<UserHandle>())
         val profiles=result.getOrDefault(emptyList()).toSet()
         var personal=ProfileScanState.UNAVAILABLE
-        val secondary=mutableListOf<ProfileScanState>()
-        fun report(user:UserHandle,state:ProfileScanState){if(user==own)personal=state else secondary.add(state)}
+        val secondary=linkedMapOf<UserHandle,ProfileScanState>()
+        val secondaryScopes=linkedMapOf<UserHandle,String>()
+        fun report(user:UserHandle,state:ProfileScanState){if(user==own)personal=state else secondary[user]=state}
         val found=linkedMapOf<String,List<LauncherActivityInfo>>()
         val authoritative=linkedSetOf<String>()
         for(user in linkedSetOf(own).apply{addAll(profiles)}){
             val scope=scope(user)
             if(scope==null){report(user,ProfileScanState.UNAVAILABLE);continue}
+            if(user!=own)secondaryScopes[user]=scope
             // Reuse the enumeration snapshot within this scan. Launches still recheck
             // live profile membership, quiet mode, unlock and component availability.
             val state=scanState(user,user==own||user in profiles)
@@ -94,6 +104,34 @@ class ProfileCatalog(private val context:Context,private val launcher:LauncherAp
             found.putAll(grouped)
             if(observe!=null)observe(ScopeTiming(scope,queryEnd-queryStart,groupingEnd-queryEnd,sortEnd-sortStart,now()-sortEnd))
         }
-        return Scan(found,authoritative,ProfileScanSummary(personal,include,result.isFailure,secondary.toList()))
+        return revalidateSecondary(Scan(found,authoritative,ProfileScanSummary(personal,include,result.isFailure,secondary.values.toList()),
+            secondary.toMap(),secondaryScopes.toMap()))
+    }
+
+    /** Recheck once per ready secondary profile, never once per application.
+     * Also called on the catalog worker after metadata/usage work, just before publication.
+     * A failed or changed membership must revoke both visible data and uninstall authority.
+     */
+    internal fun revalidateSecondary(scan:Scan):Scan{
+        if(scan.secondaryStates.values.none{ProfileScanPolicy.isReady(it)})return scan
+        check(!Thread.currentThread().isInterrupted)
+        val membership=runCatching{launcher.profiles.toSet()}
+        val visible=membership.getOrDefault(emptySet())
+        val states=scan.secondaryStates.toMutableMap()
+        val rejected=linkedSetOf<String>()
+        for((user,before) in scan.secondaryStates){
+            if(!ProfileScanPolicy.isReady(before))continue
+            check(!Thread.currentThread().isInterrupted)
+            val oldScope=scan.secondaryScopes[user]
+            val live=scanState(user,user in visible)
+            val after=ProfileScanPolicy.revalidated(before,live,oldScope,if(live==ProfileScanState.READY)scope(user) else null)
+            states[user]=after
+            if(!ProfileScanPolicy.isReady(after)&&oldScope!=null)rejected.add(oldScope)
+        }
+        if(rejected.isEmpty()&&states==scan.secondaryStates&&membership.isSuccess)return scan
+        return scan.copy(apps=ProfileScanPolicy.withoutScopes(scan.apps,rejected),
+            authoritativeScopes=scan.authoritativeScopes-rejected,
+            summary=scan.summary.copy(enumerationFailed=scan.summary.enumerationFailed||membership.isFailure,secondary=states.values.toList()),
+            secondaryStates=states)
     }
 }

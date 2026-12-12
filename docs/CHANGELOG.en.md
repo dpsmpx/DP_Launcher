@@ -1,5 +1,9 @@
 # DP Launcher changelog
 
+## 0.3.0-dev.162
+
+- Recheck secondary profile membership and identity after scanning and before publication; preserve hidden workspace placement and reject suspended launch targets. New CI pending.
+
 ## 0.3.0-dev.161
 
 - Guard optional tap forwarding against mode changes, overlay geometry changes and lock; observe window state only while forwarding is usable.

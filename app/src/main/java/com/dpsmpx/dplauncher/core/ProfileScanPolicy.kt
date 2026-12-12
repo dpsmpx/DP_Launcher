@@ -10,6 +10,18 @@ internal data class ProfileScanSummary(val personal:ProfileScanState=ProfileScan
     val unavailableCount get()=secondary.count{it==ProfileScanState.UNAVAILABLE}
 }
 internal object ProfileScanPolicy{
+    fun isReady(state:ProfileScanState)=state==ProfileScanState.READY||state==ProfileScanState.EMPTY
+    /** Only an already scanned, unchanged, still visible and unlocked scope can be published. */
+    fun revalidated(before:ProfileScanState,live:ProfileScanState,expectedScope:String?,liveScope:String?):ProfileScanState=when{
+        !isReady(before)->before
+        live!=ProfileScanState.READY->live
+        expectedScope==null||expectedScope!=liveScope->ProfileScanState.UNAVAILABLE
+        else->before
+    }
+    fun <T> withoutScopes(apps:Map<String,T>,rejected:Set<String>):Map<String,T>{
+        if(rejected.isEmpty())return apps
+        return apps.filterKeys{id->!ProfileIdentity.secondary(id)||rejected.none{scope->id.startsWith(scope)}}
+    }
     /** Keep personal cached entries during non-authoritative scans; secondary data is fail-closed. */
     fun <T> merge(scanned:Map<String,T>,previous:Map<String,T>,personal:ProfileScanState,unavailable:Set<String>):Map<String,T>{
         val merged=LinkedHashMap<String,T>()

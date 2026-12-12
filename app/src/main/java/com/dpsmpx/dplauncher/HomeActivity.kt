@@ -697,7 +697,7 @@ class HomeActivity : Activity() {
             var scanEnd=packEnd
             var scanInvoked=false
             val allowUsage=prefs.getBoolean("systemUsage",false)
-            val loaded=prepared.mapCatching {
+            val loadedBeforeFinalProfileCheck=prepared.mapCatching {
                 catalogEpoch.requireCurrent(epoch)
                 scanInvoked=true
                 trace?.scan()
@@ -737,7 +737,13 @@ class HomeActivity : Activity() {
                 Triple(scan,metadata,lookup.stats.copy(projectionMs=SystemClock.elapsedRealtime()-projectionStart) to lookupMs)
             }
             val metadataEnd=SystemClock.elapsedRealtime()
-            val usage=if(allowUsage&&loaded.isSuccess&&catalogEpoch.isCurrent(epoch))runCatching{systemUsage.read(loaded.getOrNull()?.first?.apps?.keys?.filter{!ProfileIdentity.secondary(it)}?.toSet() ?: emptySet())}.getOrDefault(emptyMap())else emptyMap()
+            val usage=if(allowUsage&&loadedBeforeFinalProfileCheck.isSuccess&&catalogEpoch.isCurrent(epoch))runCatching{systemUsage.read(loadedBeforeFinalProfileCheck.getOrNull()?.first?.apps?.keys?.filter{!ProfileIdentity.secondary(it)}?.toSet() ?: emptySet())}.getOrDefault(emptyMap())else emptyMap()
+            val loaded=loadedBeforeFinalProfileCheck.mapCatching{(scan,metadata,stats)->
+                catalogEpoch.requireCurrent(epoch)
+                val validated=profileCatalog.revalidateSecondary(scan)
+                catalogEpoch.requireCurrent(epoch)
+                Triple(validated,if(validated===scan)metadata else metadata.filter{it.id in validated.apps},stats)
+            }
             val workerEnd=SystemClock.elapsedRealtime()
             if(trace!=null){
                 val cpuEnd=android.os.Debug.threadCpuTimeNanos()

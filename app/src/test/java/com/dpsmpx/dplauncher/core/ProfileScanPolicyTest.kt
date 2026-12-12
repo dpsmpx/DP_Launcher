@@ -7,6 +7,26 @@ import org.junit.Test
 class ProfileScanPolicyTest{
     private val personal="app:com.test"
     private val work=ProfileIdentity.scope("12345678-1234-1234-1234-123456789abc",12)+"com.test"
+    @Test fun secondaryRevalidationRequiresSameScopeAndLiveReadiness(){
+        val scope=work.substringBeforeLast(':')+":"
+        for(before in ProfileScanState.entries)for(live in ProfileScanState.entries){
+            val expected=if(!ProfileScanPolicy.isReady(before))before else if(live==ProfileScanState.READY)before else live
+            assertEquals(expected,ProfileScanPolicy.revalidated(before,live,scope,scope))
+        }
+        for(before in listOf(ProfileScanState.READY,ProfileScanState.EMPTY)){
+            assertEquals(ProfileScanState.UNAVAILABLE,ProfileScanPolicy.revalidated(before,ProfileScanState.READY,scope,null))
+            assertEquals(ProfileScanState.UNAVAILABLE,ProfileScanPolicy.revalidated(before,ProfileScanState.READY,scope,scope+"changed:"))
+            assertEquals(ProfileScanState.UNAVAILABLE,ProfileScanPolicy.revalidated(before,ProfileScanState.READY,null,null))
+        }
+    }
+    @Test fun removingRejectedScopeKeepsPersonalAndOtherProfiles(){
+        val scope=work.substringBeforeLast(':')+":"
+        val other=ProfileIdentity.scope("12345678-1234-1234-1234-123456789abc",123)+"com.test"
+        val scanned=linkedMapOf(personal to "personal",work to "work",scope+"other" to "other",other to "independent")
+        assertSame(scanned,ProfileScanPolicy.withoutScopes(scanned,emptySet()))
+        assertEquals(mapOf(personal to "personal",other to "independent"),ProfileScanPolicy.withoutScopes(scanned,setOf(scope)))
+        assertEquals(scanned,ProfileScanPolicy.withoutScopes(scanned,setOf("app:")))
+    }
     @Test fun nonAuthoritativePersonalScanRetainsOnlyPersonalCache(){
         for(state in ProfileScanState.entries.filter{it!=ProfileScanState.READY}){
             assertEquals(mapOf(personal to "personal"),ProfileScanPolicy.merge(emptyMap(),mapOf(personal to "personal",work to "work"),state,emptySet()))
