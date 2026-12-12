@@ -661,6 +661,17 @@
     <string name="search_embedded_safe_strict">Strict</string>
     <string name="search_embedded_filter_notice">Filters apply only to built-in search. Support depends on the selected server and search engines. Connection testing uses default filters.</string>
     <string name="search_embedded_filter_summary">Period: %1$s · Safe search: %2$s</string>
+    <string name="search_embedded_category">Web search category</string>
+    <string name="search_embedded_category_general">General</string>
+    <string name="search_embedded_category_news">News</string>
+    <string name="search_embedded_category_images">Images</string>
+    <string name="search_embedded_category_videos">Videos</string>
+    <string name="search_embedded_category_music">Music</string>
+    <string name="search_embedded_category_science">Science</string>
+    <string name="search_embedded_category_it">IT</string>
+    <string name="search_embedded_category_change">Change category: %1$s</string>
+    <string name="search_embedded_category_current">Category: %1$s</string>
+    <string name="search_embedded_published">Published: %1$s</string>
     <string name="search_embedded_copy">Copy link</string>
     <string name="search_embedded_save">Save as web shortcut</string>
     <string name="search_embedded_copied">Link copied.</string>

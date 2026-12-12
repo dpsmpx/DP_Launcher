@@ -1,5 +1,10 @@
 # DP Launcher changelog
 
+## 0.2.0-dev.152 (versionCode 152)
+
+- Seven web search categories, explicit in-search switching and optional result category/publication date labels.
+- dev.151 Android CI and Device QA SUCCESS; new CI pending.
+
 ## 0.2.0-dev.151 (versionCode 151)
 
 - Configurable web search period and safe-search level, persistent local preferences and consistent filters across pages.

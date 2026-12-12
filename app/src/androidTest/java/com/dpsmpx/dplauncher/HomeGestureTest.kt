@@ -829,11 +829,12 @@ class HomeGestureTest{
         val oldMode=prefs.getString("mode",null)
         val oldEndpoint=prefs.getString("embeddedWebEndpoint",null)
         val pages=java.util.concurrent.CopyOnWriteArrayList<Int>()
+        val oldCategory=prefs.getString("embeddedWebCategory",null)
         val oldPeriod=prefs.getString("embeddedWebPeriod",null)
         val oldSafe=prefs.getString("embeddedWebSafeSearch",null)
         try{
             check(prefs.edit().putString("mode","WEB").putString("embeddedWebEndpoint","https://search.example.test/search")
-                .putString("embeddedWebPeriod","MONTH").putString("embeddedWebSafeSearch","STRICT").commit())
+                .putString("embeddedWebPeriod","MONTH").putString("embeddedWebSafeSearch","STRICT").putString("embeddedWebCategory","NEWS").commit())
             exercise(false){home->
                 val field=home.findViewById<EditText>(R.id.search_query)
                 val list=home.findViewById<ListView>(R.id.search_results)
@@ -864,6 +865,7 @@ class HomeGestureTest{
                         assertEquals("pagination fixture",query)
                         assertEquals(com.dpsmpx.dplauncher.core.EmbeddedPeriod.MONTH,options.period)
                         assertEquals(com.dpsmpx.dplauncher.core.EmbeddedSafeSearch.STRICT,options.safeSearch)
+                        assertEquals(com.dpsmpx.dplauncher.core.EmbeddedCategory.NEWS,options.category)
                         pages.add(page)
                         val hits=when(page){
                             1->listOf(hit)
@@ -888,7 +890,10 @@ class HomeGestureTest{
                     val urls=(0 until list.adapter.count).mapNotNull{(list.adapter.getItem(it) as? SearchRow.EmbeddedResult)?.hit?.url}
                     assertEquals(listOf(hit.url,next.url),urls)
                     assertTrue((0 until list.adapter.count).any{list.adapter.getItem(it) is SearchRow.Web})
-                    check(prefs.edit().putString("embeddedWebPeriod","YEAR").commit())
+                    assertTrue((0 until list.adapter.count).any{
+                        (list.adapter.getItem(it) as? SearchRow.EmbeddedCategoryChoice)?.category==com.dpsmpx.dplauncher.core.EmbeddedCategory.NEWS
+                    })
+                    check(prefs.edit().putString("embeddedWebCategory","SCIENCE").commit())
                     home.refreshSearchResults()
                     assertFalse((0 until list.adapter.count).any{
                         list.adapter.getItem(it) is SearchRow.EmbeddedResult||list.adapter.getItem(it) is SearchRow.EmbeddedMore
@@ -903,6 +908,7 @@ class HomeGestureTest{
             check(prefs.edit().apply{
                 if(oldMode==null)remove("mode")else putString("mode",oldMode)
                 if(oldEndpoint==null)remove("embeddedWebEndpoint")else putString("embeddedWebEndpoint",oldEndpoint)
+                if(oldCategory==null)remove("embeddedWebCategory")else putString("embeddedWebCategory",oldCategory)
                 if(oldPeriod==null)remove("embeddedWebPeriod")else putString("embeddedWebPeriod",oldPeriod)
                 if(oldSafe==null)remove("embeddedWebSafeSearch")else putString("embeddedWebSafeSearch",oldSafe)
             }.commit())

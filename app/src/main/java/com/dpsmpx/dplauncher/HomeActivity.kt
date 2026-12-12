@@ -85,7 +85,8 @@ class HomeActivity : Activity() {
     private fun embeddedEndpoint()=EmbeddedSearchPolicy.endpoint(contactPrefs.getString("embeddedWebEndpoint","").orEmpty())
     private fun embeddedOptions()=EmbeddedSearchOptions(
         EmbeddedPeriod.fromStored(contactPrefs.all["embeddedWebPeriod"] as? String),
-        EmbeddedSafeSearch.fromStored(contactPrefs.all["embeddedWebSafeSearch"] as? String))
+        EmbeddedSafeSearch.fromStored(contactPrefs.all["embeddedWebSafeSearch"] as? String),
+        EmbeddedCategory.fromStored(contactPrefs.all["embeddedWebCategory"] as? String))
     private fun embeddedPeriodLabel(period:EmbeddedPeriod)=getString(when(period){
         EmbeddedPeriod.ANY->R.string.search_embedded_period_any
         EmbeddedPeriod.DAY->R.string.search_embedded_period_day
@@ -96,6 +97,15 @@ class HomeActivity : Activity() {
         EmbeddedSafeSearch.OFF->R.string.search_embedded_safe_off
         EmbeddedSafeSearch.MODERATE->R.string.search_embedded_safe_moderate
         EmbeddedSafeSearch.STRICT->R.string.search_embedded_safe_strict
+    })
+    private fun embeddedCategoryLabel(category:EmbeddedCategory)=getString(when(category){
+        EmbeddedCategory.GENERAL->R.string.search_embedded_category_general
+        EmbeddedCategory.NEWS->R.string.search_embedded_category_news
+        EmbeddedCategory.IMAGES->R.string.search_embedded_category_images
+        EmbeddedCategory.VIDEOS->R.string.search_embedded_category_videos
+        EmbeddedCategory.MUSIC->R.string.search_embedded_category_music
+        EmbeddedCategory.SCIENCE->R.string.search_embedded_category_science
+        EmbeddedCategory.IT->R.string.search_embedded_category_it
     })
     private val hiddenSearchDelegate=lazy{SearchHidden(this)}
     private val hiddenSearch by hiddenSearchDelegate
@@ -1608,11 +1618,13 @@ class HomeActivity : Activity() {
                 panel.addView(this)
             }
         }
+        val category=choices(R.string.search_embedded_category,EmbeddedCategory.entries.map(::embeddedCategoryLabel),initial.category.ordinal)
         val period=choices(R.string.search_embedded_period,EmbeddedPeriod.entries.map(::embeddedPeriodLabel),initial.period.ordinal)
         val safe=choices(R.string.search_embedded_safe,EmbeddedSafeSearch.entries.map(::embeddedSafeLabel),initial.safeSearch.ordinal)
         fun selectedOptions()=EmbeddedSearchOptions(
             EmbeddedPeriod.entries.getOrNull(period.selectedItemPosition)?:EmbeddedPeriod.ANY,
-            EmbeddedSafeSearch.entries.getOrNull(safe.selectedItemPosition)?:EmbeddedSafeSearch.MODERATE)
+            EmbeddedSafeSearch.entries.getOrNull(safe.selectedItemPosition)?:EmbeddedSafeSearch.MODERATE,
+            EmbeddedCategory.entries.getOrNull(category.selectedItemPosition)?:EmbeddedCategory.GENERAL)
         panel.addView(text(getString(R.string.search_embedded_filter_notice)))
         val status=text(getString(R.string.search_embedded_probe_notice))
         val test=Button(this).apply{setText(R.string.search_embedded_test);isAllCaps=false;minHeight=dp(48)}
@@ -1685,7 +1697,8 @@ class HomeActivity : Activity() {
                 val options=selectedOptions()
                 contactPrefs.edit().putString("embeddedWebEndpoint",valid)
                     .putString("embeddedWebPeriod",options.period.name)
-                    .putString("embeddedWebSafeSearch",options.safeSearch.name).apply()
+                    .putString("embeddedWebSafeSearch",options.safeSearch.name)
+                    .putString("embeddedWebCategory",options.category.name).apply()
                 dialog.dismiss();onChanged()
             }
         }
@@ -1876,6 +1889,7 @@ class HomeActivity : Activity() {
                     if(embedded.matches(endpoint,query,options)){
                         for(refinement in embedded.refinements)add(SearchRow.EmbeddedRefine(refinement))
                     }
+                    add(SearchRow.EmbeddedCategoryChoice(options.category))
                 }
                 if(external!=null&&!exclusions.contains("web:"){SearchHidden.web(external)})add(SearchRow.Web(external,false))
             }
@@ -1948,7 +1962,11 @@ class HomeActivity : Activity() {
                             addView(text("").apply{setPadding(0,dp(4),0,0);textSize=14f})
                         }
                         (row.getChildAt(0) as TextView).text=item.hit.title
-                        (row.getChildAt(1) as TextView).text=item.hit.host
+                        (row.getChildAt(1) as TextView).text=buildList{
+                            add(item.hit.host)
+                            item.hit.category?.takeIf{it!=EmbeddedCategory.GENERAL}?.let{add(embeddedCategoryLabel(it))}
+                            item.hit.publishedDay?.let{add(getString(R.string.search_embedded_published,it))}
+                        }.joinToString(" · ")
                         (row.getChildAt(2) as TextView).apply{
                             text=item.hit.snippet
                             visibility=if(item.hit.snippet.isBlank())View.GONE else View.VISIBLE
@@ -1961,6 +1979,7 @@ class HomeActivity : Activity() {
                             is SearchRow.Web->if(item.direct)getString(R.string.search_open_url,field.text.toString().trim()) else getString(R.string.search_engine_query,webEngine().displayName,field.text.toString().trim())
                             is SearchRow.EmbeddedRefine->getString(if(item.value.correction)
                                 R.string.search_embedded_correction else R.string.search_embedded_suggestion,item.value.query)
+                            is SearchRow.EmbeddedCategoryChoice->getString(R.string.search_embedded_category_change,embeddedCategoryLabel(item.category))
                             is SearchRow.EmbeddedMore->getString(if(item.retry)R.string.search_embedded_page_retry else R.string.search_embedded_more)
                             SearchRow.EmbeddedPageEnd->getString(R.string.search_embedded_page_end)
                             SearchRow.EmbeddedAction->getString(R.string.search_embedded_action)
@@ -2079,6 +2098,21 @@ class HomeActivity : Activity() {
                         field.setText(safe);field.setSelection(field.length())
                     }
                 }
+                is SearchRow.EmbeddedCategoryChoice->{
+                    if(!mode.web(webSearchEnabled())||embeddedEndpoint()==null)return
+                    val categories=EmbeddedCategory.entries
+                    AlertDialog.Builder(this).setTitle(R.string.search_embedded_category)
+                        .setSingleChoiceItems(categories.map(::embeddedCategoryLabel).toTypedArray(),
+                            embeddedOptions().category.ordinal){dialog,index->
+                            val selected=categories.getOrNull(index)
+                            if(selected!=null&&selected!=embeddedOptions().category){
+                                cancelEmbeddedWeb()
+                                contactPrefs.edit().putString("embeddedWebCategory",selected.name).apply()
+                                webRows=webProjection(field.text.toString());publish()
+                            }
+                            dialog.dismiss()
+                        }.setNegativeButton(android.R.string.cancel,null).show()
+                }
                 is SearchRow.EmbeddedMore->startEmbedded(true)
                 SearchRow.EmbeddedPageEnd->Unit
                 SearchRow.EmbeddedAction->startEmbedded()
@@ -2099,7 +2133,7 @@ class HomeActivity : Activity() {
             if(field.text.toString().isBlank())return false
             val firstLocal=SearchRows.firstLocal(localRows)
             val firstContact=contactRows.firstOrNull{it is SearchRow.Contact}
-            val firstWeb=webRows.firstOrNull{it!==SearchRow.EmbeddedCancel&&it !is SearchRow.EmbeddedRefine&&it !is SearchRow.EmbeddedMore&&it!==SearchRow.EmbeddedPageEnd&&(it !is SearchRow.EmbeddedStatus||it.state==EmbeddedSearchSession.State.LOADING)}
+            val firstWeb=webRows.firstOrNull{it!==SearchRow.EmbeddedCancel&&it !is SearchRow.EmbeddedRefine&&it !is SearchRow.EmbeddedMore&&it !is SearchRow.EmbeddedCategoryChoice&&it!==SearchRow.EmbeddedPageEnd&&(it !is SearchRow.EmbeddedStatus||it.state==EmbeddedSearchSession.State.LOADING)}
             when(SearchSubmission.target(firstLocal!=null,firstContact!=null,firstWeb!=null,contactsLoading,contactsUnavailable,order())){
                 SearchTarget.LOCAL->openRow(requireNotNull(firstLocal))
                 SearchTarget.CONTACT->openRow(requireNotNull(firstContact))
@@ -2350,6 +2384,7 @@ class HomeActivity : Activity() {
                     val options=embeddedOptions()
                     body.addView(text(getString(R.string.search_embedded_filter_summary,
                         embeddedPeriodLabel(options.period),embeddedSafeLabel(options.safeSearch))))
+                    body.addView(text(getString(R.string.search_embedded_category_current,embeddedCategoryLabel(options.category))))
                 }
                 toggle(R.string.system_usage,prefs.getBoolean("systemUsage",false)){v->
                     prefs.edit().putBoolean("systemUsage",v).apply()

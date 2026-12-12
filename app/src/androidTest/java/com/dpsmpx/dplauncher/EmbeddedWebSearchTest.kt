@@ -183,6 +183,21 @@ class EmbeddedWebSearchTest{
         }
         assertEquals((15 until 25).map{"https://example.org/$it"},result.hits.map{it.url})
     }
+    @Test fun categoryRequestAndOptionalResultMetadataAreBounded(){
+        lateinit var connection:Connection
+        val category=com.dpsmpx.dplauncher.core.EmbeddedCategory.NEWS
+        val options=com.dpsmpx.dplauncher.core.EmbeddedSearchOptions(category=category)
+        val result=EmbeddedWebSearch.search("https://search.example.org","query","en",options=options){
+            Connection(it,200,"""{"results":[{"title":"Article","url":"https://example.org/a","category":"news","pubdate":"2026-12-01 12:00:00+0000","img_src":"https://example.org/tracker"},{"title":"Other","url":"https://example.org/b","category":"unknown","pubdate":"2026-02-31"},{"title":"Paper","url":"https://example.org/c","publishedDate":"2024-02-29T12:00:00Z"}]}""".toByteArray()).also{v->connection=v}
+        }
+        assertEquals(3,result.hits.size)
+        assertTrue(connection.sent.toString("UTF-8").contains("&categories=news&"))
+        assertEquals(category,result.hits[0].category)
+        assertEquals("2026-12-01",result.hits[0].publishedDay)
+        assertNull(result.hits[1].category);assertNull(result.hits[1].publishedDay)
+        assertEquals("2024-02-29",result.hits[2].publishedDay)
+        assertTrue(connection.closed)
+    }
     @Test fun transportUsesSelectedFiltersWithoutChangingQuery(){
         lateinit var connection:Connection
         val options=com.dpsmpx.dplauncher.core.EmbeddedSearchOptions(

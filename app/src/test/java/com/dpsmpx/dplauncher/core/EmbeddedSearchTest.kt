@@ -114,6 +114,37 @@ class EmbeddedSearchTest{
         session.clear()
         assertTrue(session.refinements.isEmpty())
     }
+    @Test fun categoriesUseFixedWireIdentifiersAndDefaultGeneral(){
+        assertEquals(EmbeddedCategory.GENERAL,EmbeddedCategory.fromStored("invalid"))
+        assertNull(EmbeddedCategory.fromWire("unknown"))
+        for(category in EmbeddedCategory.entries){
+            assertEquals(category,EmbeddedCategory.fromStored(category.name))
+            assertEquals(category,EmbeddedCategory.fromWire(category.wire))
+            val body=EmbeddedSearchPolicy.body("query","en",2,EmbeddedSearchOptions(category=category))
+            assertTrue(body.contains("&categories="+category.wire+"&language=en"))
+        }
+        assertTrue(EmbeddedSearchPolicy.body("query","en").contains("&categories=general&"))
+    }
+    @Test fun categoryChangeCannotReusePages(){
+        val s=EmbeddedSearchSession()
+        val options=EmbeddedSearchOptions(category=EmbeddedCategory.NEWS)
+        val first=s.begin("https://a.org/search","query","en",options)
+        assertTrue(s.complete(first,listOf(pageHit(1))))
+        assertNull(s.beginMore(first.endpoint,first.query,"en",options.copy(category=EmbeddedCategory.SCIENCE)))
+        val next=requireNotNull(s.beginMore(first.endpoint,first.query,"en",options))
+        assertEquals(EmbeddedCategory.NEWS,next.options.category)
+        val fresh=s.begin(first.endpoint,first.query,"en",options.copy(category=EmbeddedCategory.IMAGES))
+        assertFalse(s.complete(next,listOf(pageHit(2))))
+        assertTrue(s.hits.isEmpty());assertEquals(EmbeddedCategory.IMAGES,fresh.options.category)
+    }
+    @Test fun publishedDayAcceptsOnlyValidCalendarDates(){
+        assertEquals("2024-02-29",EmbeddedSearchPolicy.publishedDay("2024-02-29T10:00:00Z"))
+        assertEquals("2026-12-01",EmbeddedSearchPolicy.publishedDay("2026-12-01 09:00:00+0000"))
+        for(raw in listOf(null,"yesterday","2026-02-29","1900-02-29","0000-01-01","2026-13-01",
+            "2026-04-31","2026-01-00","2026-01-01<bad>","2026-1-01","x".repeat(65))){
+            assertNull(EmbeddedSearchPolicy.publishedDay(raw))
+        }
+    }
     @Test fun filterOptionsUseStableWireValuesAndSafeDefaults(){
         assertEquals(EmbeddedPeriod.ANY,EmbeddedPeriod.fromStored("invalid"))
         assertEquals(EmbeddedSafeSearch.MODERATE,EmbeddedSafeSearch.fromStored(null))

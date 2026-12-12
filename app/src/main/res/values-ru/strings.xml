@@ -661,6 +661,17 @@
     <string name="search_embedded_safe_strict">Строгий</string>
     <string name="search_embedded_filter_notice">Фильтры действуют только во встроенном поиске. Поддержка зависит от сервера и поисковых систем. Проверка подключения использует параметры по умолчанию.</string>
     <string name="search_embedded_filter_summary">Период: %1$s · Безопасный поиск: %2$s</string>
+    <string name="search_embedded_category">Категория веб-поиска</string>
+    <string name="search_embedded_category_general">Общий поиск</string>
+    <string name="search_embedded_category_news">Новости</string>
+    <string name="search_embedded_category_images">Изображения</string>
+    <string name="search_embedded_category_videos">Видео</string>
+    <string name="search_embedded_category_music">Музыка</string>
+    <string name="search_embedded_category_science">Наука</string>
+    <string name="search_embedded_category_it">IT</string>
+    <string name="search_embedded_category_change">Сменить категорию: %1$s</string>
+    <string name="search_embedded_category_current">Категория: %1$s</string>
+    <string name="search_embedded_published">Опубликовано: %1$s</string>
     <string name="search_embedded_copy">Копировать ссылку</string>
     <string name="search_embedded_save">Сохранить как веб-ярлык</string>
     <string name="search_embedded_copied">Ссылка скопирована.</string>

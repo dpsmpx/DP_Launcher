@@ -5,7 +5,8 @@ import java.net.URI
 import java.net.URLEncoder
 import java.util.Locale
 
-internal data class EmbeddedWebHit(val title:String,val url:String,val snippet:String){
+internal data class EmbeddedWebHit(val title:String,val url:String,val snippet:String,
+    val category:EmbeddedCategory?=null,val publishedDay:String?=null){
     val host:String get()=URI(url).host.orEmpty()
 }
 /** Only normalized result rows and a non-identifying upstream warning.
@@ -26,9 +27,19 @@ internal enum class EmbeddedSafeSearch(val wire:Int){
         fun fromStored(raw:String?)=entries.firstOrNull{it.name==raw}?:MODERATE
     }
 }
+/** Fixed upstream category identifiers, independent of the UI locale. */
+internal enum class EmbeddedCategory(val wire:String){
+    GENERAL("general"), NEWS("news"), IMAGES("images"), VIDEOS("videos"),
+    MUSIC("music"), SCIENCE("science"), IT("it");
+    companion object{
+        fun fromStored(raw:String?)=entries.firstOrNull{it.name==raw}?:GENERAL
+        fun fromWire(raw:String?)=entries.firstOrNull{it.wire==raw}
+    }
+}
 internal data class EmbeddedSearchOptions(
     val period:EmbeddedPeriod=EmbeddedPeriod.ANY,
-    val safeSearch:EmbeddedSafeSearch=EmbeddedSafeSearch.MODERATE
+    val safeSearch:EmbeddedSafeSearch=EmbeddedSafeSearch.MODERATE,
+    val category:EmbeddedCategory=EmbeddedCategory.GENERAL
 ){
     companion object{val DEFAULT=EmbeddedSearchOptions()}
 }
@@ -84,11 +95,30 @@ internal object EmbeddedSearchPolicy{
         val safe=requireNotNull(this.query(query))
         return buildString{
             append("q=").append(URLEncoder.encode(safe,"UTF-8"))
-            append("&format=json&categories=general&language=").append(EmbeddedSearchPolicy.language(language))
+            append("&format=json&categories=").append(options.category.wire)
+            append("&language=").append(EmbeddedSearchPolicy.language(language))
             append("&safesearch=").append(options.safeSearch.wire)
             options.period.wire?.let{append("&time_range=").append(it)}
             if(page!=1)append("&pageno=").append(page)
         }
+    }
+    /** Display only a verified calendar day from an optional upstream date.
+     * Do not interpret relative text, timezone or arbitrary markup. */
+    fun publishedDay(raw:String?):String?{
+        if(raw==null||raw.length !in 10..64)return null
+        if(raw.length>10&&raw[10]!='T'&&raw[10]!=' ')return null
+        val day=raw.take(10)
+        if(!day.matches(Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}")))return null
+        val y=day.substring(0,4).toInt()
+        val m=day.substring(5,7).toInt()
+        val d=day.substring(8,10).toInt()
+        val max=when(m){
+            2->if(y%4==0&&(y%100!=0||y%400==0))29 else 28
+            4,6,9,11->30
+            1,3,5,7,8,10,12->31
+            else->0
+        }
+        return day.takeIf{y>0&&d in 1..max}
     }
     fun resultUrl(raw:String):String?{
         if(raw.length !in 1..2048||raw.any{it.isISOControl()})return null

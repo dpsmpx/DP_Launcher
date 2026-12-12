@@ -5,6 +5,7 @@ import com.dpsmpx.dplauncher.core.EmbeddedSearchPolicy
 import com.dpsmpx.dplauncher.core.EmbeddedWebHit
 import com.dpsmpx.dplauncher.core.EmbeddedSearchResponse
 import com.dpsmpx.dplauncher.core.EmbeddedRefinement
+import com.dpsmpx.dplauncher.core.EmbeddedCategory
 import com.dpsmpx.dplauncher.core.EmbeddedSearchSession.State
 import org.json.JSONObject
 import org.json.JSONTokener
@@ -118,7 +119,10 @@ internal object EmbeddedWebSearch{
             val title=EmbeddedSearchPolicy.display(item.opt("title") as? String?:"",180)
             if(title.isBlank()||!seen.add(url))continue
             val snippet=EmbeddedSearchPolicy.display(item.opt("content") as? String?:"",420)
-            hits.add(EmbeddedWebHit(title,url,snippet))
+            val category=EmbeddedCategory.fromWire(item.opt("category") as? String)
+            val day=EmbeddedSearchPolicy.publishedDay(item.opt("pubdate") as? String)
+                ?:EmbeddedSearchPolicy.publishedDay(item.opt("publishedDate") as? String)
+            hits.add(EmbeddedWebHit(title,url,snippet,category,day))
             if(hits.size==EmbeddedSearchPolicy.LIMIT)break
         }
         // Corrections first, then suggestions. Optional metadata is never
