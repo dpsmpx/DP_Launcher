@@ -1957,7 +1957,11 @@ class HomeActivity : Activity() {
             override fun getItem(position:Int):SearchRow=rows[position]
             override fun getItemId(position:Int)=position.toLong()
             override fun areAllItemsEnabled()=false
-            override fun isEnabled(position:Int)=rows[position]!==SearchRow.ContactLoading&&rows[position]!==SearchRow.ContactUnavailable&&rows[position] !is SearchRow.EmbeddedStatus&&rows[position]!==SearchRow.EmbeddedPageEnd
+            override fun isEnabled(position:Int)=when(rows[position]){
+                SearchRow.ContactLoading,SearchRow.ContactUnavailable,SearchRow.ContactLimited,
+                SearchRow.ContactEmpty,SearchRow.ContactShort,SearchRow.EmbeddedPageEnd,is SearchRow.EmbeddedStatus->false
+                else->true
+            }
             override fun getViewTypeCount()=4
             override fun getItemViewType(position:Int)=when(rows[position]){
                 is SearchRow.App->1
@@ -2046,6 +2050,10 @@ class HomeActivity : Activity() {
                             SearchRow.ContactPermission->getString(R.string.search_enable_contacts)
                             SearchRow.ContactLoading->getString(R.string.search_contacts_loading)
                             SearchRow.ContactUnavailable->getString(R.string.search_contacts_unavailable)
+                            SearchRow.ContactRetry->getString(R.string.search_contacts_retry)
+                            SearchRow.ContactLimited->getString(R.string.search_contacts_limited)
+                            SearchRow.ContactEmpty->getString(R.string.search_contacts_empty)
+                            SearchRow.ContactShort->getString(R.string.search_contacts_short)
                             else->""
                         }
                     }
@@ -2182,7 +2190,8 @@ class HomeActivity : Activity() {
                 }
                 is SearchRow.EmbeddedStatus->Unit
                 SearchRow.ContactPermission->enableContactSearch()
-                SearchRow.ContactLoading,SearchRow.ContactUnavailable->Unit
+                SearchRow.ContactRetry->if(mode.contacts(contactsEnabled())&&contactsEnabled()&&ContactSearch.allowed(this))refreshSearchResults()
+                SearchRow.ContactLoading,SearchRow.ContactUnavailable,SearchRow.ContactLimited,SearchRow.ContactEmpty,SearchRow.ContactShort->Unit
             }
         }
         results.onItemClickListener=AdapterView.OnItemClickListener{_,_,i,_->rows.getOrNull(i)?.let(::openRow)}
@@ -2222,8 +2231,8 @@ class HomeActivity : Activity() {
                         EmptySearchRanking.alphabetical(entries,30)
                     else UsageRanking.rank(entries,stats(),emptyMode==EmptySearch.FREQUENT,30))
                 }
-                if(mode==SearchMode.CONTACTS&&(!contactsEnabled()||!ContactSearch.allowed(this))){
-                    contactRows=listOf(SearchRow.ContactPermission)
+                if(mode==SearchMode.CONTACTS){
+                    contactRows=listOf(if(!contactsEnabled()||!ContactSearch.allowed(this))SearchRow.ContactPermission else SearchRow.ContactShort)
                 }
             }else{
                 if(mode!=SearchMode.CONTACTS){
@@ -2254,13 +2263,17 @@ class HomeActivity : Activity() {
                             val found=runCatching{ContactSearch.find(applicationContext,q,signal){hit->exclusions.contains("contact:"){SearchHidden.contact(hit)}}}
                             handler.post{
                                 if(!signal.isCanceled&&contactSignal===signal&&searching&&updateResumed&&field.isAttachedToWindow&&
-                                    field.text.toString()==q&&mode.contacts(contactsEnabled())&&contactsEnabled()&&ContactSearch.allowed(this)){
+                                    field.text.toString()==q&&mode.contacts(contactsEnabled())){
+                                    contactSignal=null
                                     contactsLoading=false
-                                    contactsUnavailable=found.isFailure
-                                    contactRows=found.fold(
-                                        onSuccess={hits->hits.map{SearchRow.Contact(it)}},
-                                        onFailure={listOf(SearchRow.ContactUnavailable)})
+                                    val permitted=contactsEnabled()&&ContactSearch.allowed(this)
+                                    val result=found.getOrNull()
+                                    contactsUnavailable=!permitted||result==null||result.truncated
+                                    contactRows=if(!permitted)listOf(SearchRow.ContactPermission)
+                                        else SearchRows.contacts(result,mode==SearchMode.CONTACTS)
                                     publish()
+                                    // An incomplete/failed higher-priority contact scan
+                                    // must never turn Enter into a web request.
                                     if(pendingEnter){pendingEnter=false;submit()}
                                 }
                             }
@@ -2270,6 +2283,8 @@ class HomeActivity : Activity() {
                 }else if(mode.contacts(contactsEnabled())&&(!contactsEnabled()||!ContactSearch.allowed(this))){
                     contactsUnavailable=true
                     contactRows=listOf(SearchRow.ContactPermission)
+                }else if(mode==SearchMode.CONTACTS){
+                    contactRows=listOf(SearchRow.ContactShort)
                 }
             }
             val publishStart=if(phaseObserver!=null)SystemClock.elapsedRealtimeNanos()else 0L

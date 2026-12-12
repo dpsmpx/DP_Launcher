@@ -375,6 +375,10 @@
     <string name="search_mode_shortcuts">Shortcuts</string>
     <string name="search_contacts_loading">Searching contacts…</string>
     <string name="search_contacts_unavailable">Contacts unavailable. Choose a web result explicitly if needed.</string>
+    <string name="search_contacts_retry">Retry contact search</string>
+    <string name="search_contacts_limited">Contact scan limit reached; results may be incomplete. Choose web search explicitly if needed.</string>
+    <string name="search_contacts_empty">No matching contacts.</string>
+    <string name="search_contacts_short">Enter at least two characters to find a contact.</string>
     <string name="search_hint_apps">App name</string>
     <string name="search_hint_contacts">Name or phone</string>
     <string name="search_hint_web">Query or address</string>

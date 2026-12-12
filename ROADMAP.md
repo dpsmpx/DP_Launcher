@@ -1,6 +1,6 @@
 # План развития DP Launcher
 
-**Состояние на 11 декабря 2026:** стабильный 0.1.5 (125) опубликован, владелец подтвердил успешную установку. Разработка 0.1.6 возобновлена, без нового выпуска.
+**Состояние на 12 декабря 2026:** стабильный 0.1.5 (125) опубликован, владелец подтвердил успешную установку. Разработка 0.2.0 продолжается; dev.155 прошёл все автоматические проверки, dev.156 готовится к CI. Без нового выпуска.
 
 ## Что реализовано
 
@@ -25,7 +25,7 @@
 - Встроенное обновление через реальный интернет/системный установщик, отмена, каналы, диагностика неполного сканирования.
 - Физические жесты, профили, сторонние виджеты, TalkBack, звонок, SAF и автобэкапы при естественном Doze.
 - Замеры производительности на реальных каталогах и медиа; dev.58 подтвердил субъективное улучшение, количественных данных нет.
-- Встроенная выдача через пользовательский HTTPS SearXNG реализована в dev.144; CI и живой сервер ещё требуют проверки. Остальные поисковики открываются во внешнем браузере.
+- Встроенная выдача через пользовательский HTTPS SearXNG реализована; dev.155 подтвердил реальную изолированную HTTPS-связь и интерфейс на эмуляторе API35. Операторский сервер и физическая приёмка остаются открытыми. Остальные поисковики открываются во внешнем браузере.
 
 [Матрица приёмки](QA_ACCEPTANCE.md) · [Физические проверки](docs/PHYSICAL_QA.md) · [Исходное ТЗ](RESEARCH_AND_REQUIREMENTS.md) · [История инкрементов до dev.58](docs/history/ROADMAP_THROUGH_DEV58.md).
 
@@ -435,3 +435,7 @@ Dev.153 `bb5b17a`: Android CI 48954393443 SUCCESS, Device QA 48954393357 SUCCESS
 ## 0.2.0-dev.155 — native UI with real SearXNG
 
 PR #10 `203ac35`: Android CI 48962208550 SUCCESS, Device QA 48962208539 SUCCESS on API26/35, actual `DP_SEARXNG_ANDROID_PASS` and bridge positive PASS; shared Gradle cache restored/enabled by all three jobs. Verified clean ancestry, integrate tested dev.154 and the next batch without a release. New localized page number (including retry), only next committed page is actionable, old page row cannot initiate a different page; correction priority across pages, stable deduplication and six-item bound. JVM regression for page budget/retry/cancel and correction promotion, UI label regression. Extend real isolated TLS lab with existing real HomeActivity gesture helper: type without sending, explicitly submit Russian text with news/month/strict, check real rendered title/domain/snippet, page 2 and preserved options, local refresh no network, query replacement and empty fallback. Only test-only trust injected; no production trust changes. Require distinct native UI marker and original transport marker; intentional upstream error stays last. New CI pending. Physical and operator endpoint acceptance remain open. Next: physical UI checklist and actual operator-owned server when available; no public endpoint assumed.
+
+## 0.2.0-dev.156 — contact search reliability
+
+`8db899b`: Android CI 48966667891, Device QA 48966667856 (API26/35), SearXNG contract 48966667853 SUCCESS; actual `DP_SEARXNG_ANDROID_UI_PASS` and `DP_SEARXNG_ANDROID_PASS`, shared cache restored. All 12 branches integrated, no open PR. Next 0.2.0 block: distinguish null provider cursor, permission changes and bounded scan truncation from successful empty result; exact 20k scan plus one lookahead, no cursor.count, cancellation and closure on all paths; preserve ranked visible hits, manual retry for provider failure, explicit contacts/ empty and short hints, disable non-action status rows, block implicit web fallback for incomplete contact scan where contacts precede web, RU/EN and provider/MatrixCursor/UI projection regressions. Real operator/physical acceptance remains open. New CI pending. No release.

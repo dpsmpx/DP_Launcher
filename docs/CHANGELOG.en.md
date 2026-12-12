@@ -1,5 +1,10 @@
 # DP Launcher changelog
 
+## 0.2.0-dev.156 (versionCode 156)
+
+- Distinguish unavailable, incomplete and empty contact searches; show a manual retry and short-query hint without automatically falling back to web search.
+- dev.155 Android CI, Device QA and SearXNG contract QA SUCCESS; native HTTPS UI PASS. New CI pending.
+
 ## 0.2.0-dev.155 (versionCode 155)
 
 - Show the next web page number and keep corrections ahead of suggestions across pages.

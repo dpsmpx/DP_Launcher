@@ -374,3 +374,7 @@ API35 run 48961109947 дошёл до HTTPS bridge после зелёной о�
 ## 0.2.0-dev.155
 
 `203ac355` PR #10 passed Android CI 48962208550 and Device QA 48962208539 on both APIs. API35 real `PASS HTTPS bridge positive contract`, `DP_SEARXNG_ANDROID_PASS`, `PASS Android HTTPS to real isolated SearXNG`. All three jobs enabled shared Gradle cache. New batch tests correction promotion and next-page identity/retry/cancel, localized numbered row, real Activity through isolated HTTPS with three explicit client calls, exact native data, local refresh no network and empty browser fallback. Test-only client uses ephemeral trust; ordinary production trust rejection remains checked. Requires both markers in one bounded run; no new result claimed before CI. Physical device and external operator server not tested.
+
+## 0.2.0-dev.156
+
+`8db899b` dev.155: Android CI 48966667891, Device QA 48966667856 both APIs, SearXNG contract 48966667853 SUCCESS; API35 log confirms both Android HTTPS and native UI markers, shared read-only Gradle cache enabled. New contact search tests cover exact cap/one-row lookahead, empty/partial/null provider, exclusion, cancellation/closure, projection and actual contacts/ Activity on a disposable emulator with existing provider fixture. No new tests executed locally in this iteration; CI pending. Physical and operator HTTPS acceptance remain open.

@@ -10,6 +10,20 @@ import org.junit.Test
 
 class SearchRowsTest{
     private fun entries(n:Int)=List(n){Entry("app:$it",Kind.APP,"App $it",Workspace.ROOT,it,it)}
+    @Test fun contactProjectionDistinguishesFailureEmptyAndPartialWithoutLosingHits(){
+        val hit=PhoneHit("Demo","1234")
+        val complete=com.dpsmpx.dplauncher.core.ContactScanResult(listOf(hit))
+        assertEquals(listOf(SearchRow.Contact(hit)),SearchRows.contacts(complete,true))
+        assertEquals(listOf(SearchRow.Contact(hit),SearchRow.ContactLimited),
+            SearchRows.contacts(complete.copy(truncated=true),false))
+        val empty=com.dpsmpx.dplauncher.core.ContactScanResult(emptyList())
+        assertEquals(emptyList<SearchRow>(),SearchRows.contacts(empty,false))
+        assertEquals(listOf(SearchRow.ContactEmpty),SearchRows.contacts(empty,true))
+        for(explicit in listOf(false,true)){
+            assertEquals(listOf(SearchRow.ContactLimited),SearchRows.contacts(empty.copy(truncated=true),explicit))
+            assertEquals(listOf(SearchRow.ContactUnavailable,SearchRow.ContactRetry),SearchRows.contacts(null,explicit))
+        }
+    }
     @Test fun lazyLocalListDoesNotReadUnrequestedEntries(){
         val source=entries(2000)
         var reads=0

@@ -23,6 +23,31 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class ContactSearchTest{
+    @Test fun boundedCursorDistinguishesExactLimitFromLookaheadAndCloses(){
+        fun cursor(count:Int)=android.database.MatrixCursor(arrayOf("name","number")).apply{
+            repeat(count){addRow(arrayOf("Demo "+it,"12345"+it))}
+        }
+        for(count in 0..4){
+            val source=cursor(count)
+            val result=ContactSearch.scan(source,"Demo",CancellationSignal(),2)
+            assertEquals(count>2,result.truncated)
+            assertEquals(minOf(count,2),result.hits.size)
+            assertTrue(source.isClosed)
+        }
+        val excluded=cursor(3)
+        val partial=ContactSearch.scan(excluded,"Demo",CancellationSignal(),2){true}
+        assertTrue(partial.truncated);assertTrue(partial.hits.isEmpty());assertTrue(excluded.isClosed)
+        val unavailable=runCatching{ContactSearch.scan(null,"Demo",CancellationSignal(),2)}
+        assertTrue(unavailable.exceptionOrNull() is IllegalStateException)
+        val cancelled=cursor(3)
+        val signal=CancellationSignal()
+        val error=runCatching{ContactSearch.scan(cancelled,"Demo",signal,2){signal.cancel();false}}.exceptionOrNull()
+        assertTrue(error is OperationCanceledException);assertTrue(cancelled.isClosed)
+        val preCancelled=cursor(1)
+        assertTrue(runCatching{ContactSearch.scan(preCancelled,"Demo",CancellationSignal().apply{cancel()},2)}
+            .exceptionOrNull() is OperationCanceledException)
+        assertTrue(preCancelled.isClosed)
+    }
     @Test fun disposableProviderSearchesRealNamesNumbersAndCancels(){
         assumeTrue(InstrumentationRegistry.getArguments().getString("dpDisposable")=="true")
         assertTrue("Fixture must never write to a physical device",
@@ -54,17 +79,74 @@ class ContactSearchTest{
         }
         val rawUri=requireNotNull(resolver.applyBatch(ContactsContract.AUTHORITY,ops)[0].uri)
         try{
-            val found=ContactSearch.find(context,marker,CancellationSignal())
+            val result=ContactSearch.find(context,marker,CancellationSignal())
+            assertFalse(result.truncated)
+            val found=result.hits
             assertEquals(2,found.size)
             assertEquals(setOf("12025550107","12025550108"),found.map{it.number.filter(Char::isDigit)}.toSet())
-            val reverse=ContactSearch.find(context,"Иванов "+marker,CancellationSignal())
+            val reverse=ContactSearch.find(context,"Иванов "+marker,CancellationSignal()).hits
             assertEquals(2,reverse.size)
-            assertTrue(ContactSearch.find(context,"2025550108",CancellationSignal()).any{it.name.contains(marker)})
+            assertTrue(ContactSearch.find(context,"2025550108",CancellationSignal()).hits.any{it.name.contains(marker)})
             val cancelled=CancellationSignal().apply{cancel()}
             try{ContactSearch.find(context,marker,cancelled);fail("Cancelled query was executed")}
             catch(expected:OperationCanceledException){/* expected */}
+            verifySearchUi(context,marker)
         }finally{
             resolver.delete(rawUri,null,null)
+        }
+    }
+
+    private fun verifySearchUi(context:android.content.Context,marker:String){
+        val inst=InstrumentationRegistry.getInstrumentation()
+        val prefs=context.getSharedPreferences("contact_search",android.content.Context.MODE_PRIVATE)
+        val oldMode=prefs.getString("mode",null)
+        val oldEnabled=prefs.all["enabled"] as? Boolean
+        try{
+            check(prefs.edit().putString("mode","CONTACTS").putBoolean("enabled",true).commit())
+            HomeGestureTest().exercise(false){home->
+                val field=home.findViewById<android.widget.EditText>(R.id.search_query)
+                val list=home.findViewById<android.widget.ListView>(R.id.search_results)
+                fun items()=(0 until list.adapter.count).map{list.adapter.getItem(it)}
+                fun await(predicate:(List<Any?>)->Boolean){
+                    var ready=false
+                    val deadline=android.os.SystemClock.uptimeMillis()+10000
+                    do{
+                        inst.runOnMainSync{ready=predicate(items())}
+                        if(!ready)android.os.SystemClock.sleep(80)
+                    }while(!ready&&android.os.SystemClock.uptimeMillis()<deadline)
+                    assertTrue("Expected contacts search rows",ready)
+                }
+                inst.runOnMainSync{
+                    field.setText("D")
+                    val current=items()
+                    assertEquals(listOf(SearchRow.ContactShort),current)
+                    assertFalse(list.adapter.isEnabled(0))
+                }
+                inst.runOnMainSync{field.setText(marker)}
+                await{it.filterIsInstance<SearchRow.Contact>().size==2}
+                inst.runOnMainSync{
+                    val current=items()
+                    assertEquals(setOf("12025550107","12025550108"),
+                        current.filterIsInstance<SearchRow.Contact>().map{it.hit.number.filter(Char::isDigit)}.toSet())
+                    assertTrue(current.none{it is SearchRow.Web||it===SearchRow.EmbeddedAction})
+                    val index=current.indexOfFirst{it is SearchRow.Contact}
+                    assertTrue(list.adapter.isEnabled(index))
+                    field.setText(marker+" nonexistent")
+                }
+                await{it==listOf(SearchRow.ContactEmpty)}
+                inst.runOnMainSync{
+                    assertFalse(list.adapter.isEnabled(0))
+                    assertEquals(context.getString(R.string.search_contacts_empty),
+                        (list.adapter.getView(0,null,list) as android.widget.TextView).text.toString())
+                    field.setText("")
+                    assertEquals(listOf(SearchRow.ContactShort),items())
+                }
+            }
+        }finally{
+            check(prefs.edit().apply{
+                if(oldMode==null)remove("mode")else putString("mode",oldMode)
+                if(oldEnabled==null)remove("enabled")else putBoolean("enabled",oldEnabled)
+            }.commit())
         }
     }
 }

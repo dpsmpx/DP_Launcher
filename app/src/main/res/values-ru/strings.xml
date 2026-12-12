@@ -375,6 +375,10 @@
     <string name="search_mode_shortcuts">Ярлыки</string>
     <string name="search_contacts_loading">Поиск контактов…</string>
     <string name="search_contacts_unavailable">Контакты недоступны. При необходимости выберите веб-результат вручную.</string>
+    <string name="search_contacts_retry">Повторить поиск контактов</string>
+    <string name="search_contacts_limited">Достигнут предел сканирования контактов; выдача может быть неполной. При необходимости выберите веб-поиск вручную.</string>
+    <string name="search_contacts_empty">Подходящих контактов нет.</string>
+    <string name="search_contacts_short">Введите не менее двух символов для поиска контакта.</string>
     <string name="search_hint_apps">Название приложения</string>
     <string name="search_hint_contacts">Имя или номер</string>
     <string name="search_hint_web">Запрос или адрес</string>
