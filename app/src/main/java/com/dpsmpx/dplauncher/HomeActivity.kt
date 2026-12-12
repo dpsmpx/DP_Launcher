@@ -1807,6 +1807,8 @@ class HomeActivity : Activity() {
                             for(hit in embedded.hits)if(!exclusions.contains("web:"){SearchHidden.web(hit.url)})
                                 add(SearchRow.EmbeddedResult(hit))
                             if(none{it is SearchRow.EmbeddedResult})add(SearchRow.EmbeddedStatus(EmbeddedSearchSession.State.EMPTY))
+                            // Explicit repeat remains available even if all returned URLs are hidden.
+                            add(SearchRow.EmbeddedAction)
                         }
                         EmbeddedSearchSession.State.EMPTY->{
                             add(SearchRow.EmbeddedStatus(embedded.state));add(SearchRow.EmbeddedAction)

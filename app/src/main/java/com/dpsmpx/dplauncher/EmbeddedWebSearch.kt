@@ -5,6 +5,10 @@ import com.dpsmpx.dplauncher.core.EmbeddedSearchPolicy
 import com.dpsmpx.dplauncher.core.EmbeddedWebHit
 import com.dpsmpx.dplauncher.core.EmbeddedSearchSession.State
 import org.json.JSONObject
+import org.json.JSONTokener
+import java.nio.ByteBuffer
+import java.nio.charset.CharacterCodingException
+import java.nio.charset.CodingErrorAction
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -57,6 +61,12 @@ internal object EmbeddedWebSearch{
             if(code==401||code==403)throw Forbidden()
             if(code in 300..399)throw Redirect()
             if(code!=200)throw IOException("Search HTTP status")
+            val media=connection.getHeaderField("Content-Type")?.substringBefore(';')?.trim()
+                ?.lowercase(java.util.Locale.ROOT)
+            if(media!=null&&media!="application/json"&&
+                !(media.startsWith("application/")&&media.endsWith("+json")))throw InvalidResponse()
+            val encoding=connection.getHeaderField("Content-Encoding")?.trim()
+            if(!encoding.isNullOrEmpty()&&!encoding.equals("identity",true))throw InvalidResponse()
             if(connection.contentLengthLong>EmbeddedSearchPolicy.MAX_BYTES)throw InvalidResponse()
             val data=connection.inputStream.use{input->
                 val out=ByteArrayOutputStream()
@@ -68,15 +78,30 @@ internal object EmbeddedWebSearch{
                     if(n==0||n>EmbeddedSearchPolicy.MAX_BYTES-out.size())throw InvalidResponse()
                     out.write(buffer,0,n)
                 }
-                out.toString("UTF-8")
+                try{
+                    Charsets.UTF_8.newDecoder()
+                        .onMalformedInput(CodingErrorAction.REPORT)
+                        .onUnmappableCharacter(CodingErrorAction.REPORT)
+                        .decode(ByteBuffer.wrap(out.toByteArray())).toString()
+                }catch(_:CharacterCodingException){throw InvalidResponse()}
             }
             active()
             return try{parse(data)}catch(_:org.json.JSONException){throw InvalidResponse()}
         }finally{connection.disconnect()}
     }
     internal fun parse(raw:String):List<EmbeddedWebHit>{
-        require(raw.length<=EmbeddedSearchPolicy.MAX_BYTES)
-        val entries=JSONObject(raw).getJSONArray("results")
+        if(raw.length>EmbeddedSearchPolicy.MAX_BYTES||
+            raw.any{it<' '&&it!='\t'&&it!='\n'&&it!='\r'})throw InvalidResponse()
+        val tokener=JSONTokener(raw.removePrefix("\uFEFF"))
+        val root=tokener.nextValue() as? JSONObject?:throw InvalidResponse()
+        // Android's JSON parser is permissive; never accept an extra document
+        // or trailing non-JSON data after the top-level object.
+        while(true){
+            val next=tokener.next()
+            if(next=='\u0000')break
+            if(next!=' '&&next!='\t'&&next!='\r'&&next!='\n')throw InvalidResponse()
+        }
+        val entries=root.getJSONArray("results")
         val seen=HashSet<String>()
         val hits=ArrayList<EmbeddedWebHit>()
         for(i in 0 until minOf(entries.length(),200)){

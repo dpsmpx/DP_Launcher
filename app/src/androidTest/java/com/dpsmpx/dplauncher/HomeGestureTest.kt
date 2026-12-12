@@ -735,10 +735,24 @@ class HomeGestureTest{
                     assertSame(native,recycled)
                     home.refreshSearchResults()
                     assertTrue((0 until list.adapter.count).any{list.adapter.getItem(it) is SearchRow.EmbeddedResult})
+                    val refreshIndex=(0 until list.adapter.count).first{list.adapter.getItem(it)===SearchRow.EmbeddedAction}
+                    assertTrue(refreshIndex>resultIndex)
+                    assertTrue(list.performItemClick(android.view.View(home),refreshIndex,list.adapter.getItemId(refreshIndex)))
+                }
+                val refreshDeadline=SystemClock.uptimeMillis()+10000
+                var refreshed=false
+                do{
+                    inst.runOnMainSync{
+                        refreshed=calls.get()==2&&(0 until list.adapter.count).any{list.adapter.getItem(it) is SearchRow.EmbeddedResult}
+                    }
+                    if(!refreshed)SystemClock.sleep(80)
+                }while(!refreshed&&SystemClock.uptimeMillis()<refreshDeadline)
+                assertTrue("Explicit repeat returns results",refreshed)
+                inst.runOnMainSync{
                     field.setText("different query")
                     assertFalse((0 until list.adapter.count).any{list.adapter.getItem(it) is SearchRow.EmbeddedResult})
                 }
-                assertEquals(1,calls.get())
+                assertEquals(2,calls.get())
                 val started=java.util.concurrent.CountDownLatch(1)
                 val stopped=java.util.concurrent.CountDownLatch(1)
                 inst.runOnMainSync{

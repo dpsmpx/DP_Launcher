@@ -15,7 +15,8 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class EmbeddedWebSearchTest{
-    private class Connection(url:URL,private val code:Int,private val body:ByteArray):HttpURLConnection(url){
+    private class Connection(url:URL,private val code:Int,private val body:ByteArray,
+        private val headers:Map<String,String> = emptyMap()):HttpURLConnection(url){
         val sent=ByteArrayOutputStream()
         var closed=false
         var read=false
@@ -24,7 +25,8 @@ class EmbeddedWebSearchTest{
         override fun usingProxy()=false
         override fun getOutputStream()=sent
         override fun getResponseCode()=code
-        override fun getContentLengthLong()=-1L
+        override fun getContentLengthLong()=headers["Content-Length"]?.toLongOrNull()?:-1L
+        override fun getHeaderField(name:String?)=headers.entries.firstOrNull{it.key.equals(name,true)}?.value
         override fun getInputStream():java.io.InputStream{read=true;return ByteArrayInputStream(body)}
     }
     @Test fun nativeResultsUsePostAndRejectUnsafeLinks(){
@@ -83,6 +85,50 @@ class EmbeddedWebSearchTest{
         }}.exceptionOrNull()
         assertEquals(com.dpsmpx.dplauncher.core.EmbeddedSearchSession.State.INVALID_RESPONSE,
             EmbeddedWebSearch.failureState(requireNotNull(error)))
+    }
+    @Test fun incompatibleHeadersFailBeforeReading(){
+        for(headers in listOf(mapOf("Content-Type" to "text/html"),
+            mapOf("Content-Encoding" to "gzip"),
+            mapOf("Content-Length" to (EmbeddedSearchPolicy.MAX_BYTES+1).toString()))){
+            lateinit var c:Connection
+            val error=runCatching{EmbeddedWebSearch.search("https://search.example.org","query","en"){
+                Connection(it,200,"""{"results":[]}""".toByteArray(),headers).also{v->c=v}
+            }}.exceptionOrNull()
+            assertTrue(error is EmbeddedWebSearch.InvalidResponse)
+            assertFalse(c.read);assertTrue(c.closed)
+        }
+    }
+    @Test fun validJsonMediaTypesAndOptionalBomAreAccepted(){
+        for(type in listOf("application/json; charset=utf-8","application/vnd.example+json")){
+            val hits=EmbeddedWebSearch.search("https://search.example.org","query","en"){
+                Connection(it,200,("\uFEFF"+"""{"results":[{"title":"Привет","url":"https://example.org"}]}"""+"\r\n").toByteArray(),
+                    mapOf("Content-Type" to type,"Content-Encoding" to "identity"))
+            }
+            assertEquals("Привет",hits.single().title)
+        }
+    }
+    @Test fun malformedUtf8AndTrailingDataFailClosed(){
+        val prefix="""{"results":[{"title":"""".toByteArray()
+        val suffix="""","url":"https://example.org"}]}""".toByteArray()
+        val invalid=listOf(prefix+byteArrayOf(0xc3.toByte(),0x28)+suffix,
+            """{"results":[]}{}""".toByteArray(),"""{"results":[]}garbage""".toByteArray(),
+            """{"results":[]}""".toByteArray()+byteArrayOf(0),"""[]""".toByteArray())
+        for(bytes in invalid){
+            lateinit var c:Connection
+            val error=runCatching{EmbeddedWebSearch.search("https://search.example.org","query","en"){
+                Connection(it,200,bytes).also{v->c=v}
+            }}.exceptionOrNull()
+            assertTrue("Invalid response: $error",error is EmbeddedWebSearch.InvalidResponse)
+            assertTrue(c.closed)
+        }
+    }
+    @Test fun nonStringAndUnsafeResultsNeverConsumeTheValidLimit(){
+        val items=JSONArray().put(1).put(JSONObject().put("title",123).put("url","https://example.org/a"))
+            .put(JSONObject().put("title","Unsafe").put("url","https://user:pass@example.org"))
+            .put(JSONObject().put("title"," ").put("url","https://example.org/a"))
+            .put(JSONObject().put("title","Valid").put("url","https://example.org/a").put("content",123))
+        val hits=EmbeddedWebSearch.parse(JSONObject().put("results",items).toString())
+        assertEquals(1,hits.size);assertEquals("Valid",hits.single().title);assertEquals("",hits.single().snippet)
     }
     @Test fun oversizeAndMalformedResponsesFailClosed(){
         for(body in listOf(ByteArray(EmbeddedSearchPolicy.MAX_BYTES+1),"""{"unexpected":[]}""".toByteArray())){

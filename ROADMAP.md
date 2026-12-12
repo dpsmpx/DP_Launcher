@@ -364,3 +364,8 @@ Dev.144 `992d23f`: Android CI 48913289141 / Device QA 48913289158 SUCCESS API26/
 ## 0.2.0-dev.146 — действия веб-выдачи и реальный TLS-стенд
 
 Dev.145 `d2f4969`: Android CI 48916231174 / Device QA 48916231204 SUCCESS API26/35. Native result rows separately render title/domain/snippet with a dedicated recycled view type; long press copy link or save as existing web shortcut in New, explicit only, workspace lock/duplicate/transaction rules retained. Localized errors. Extend UI binding regression. Three Android loopback TLS tests: actual form POST and JSON with fixture-only trust and standard hostname verification, default trust rejects self-signed fixture, real redirect not followed. Public test-only key and certificate in androidTest; no production trust changes, no remote server/dependencies. Live SearXNG upstream still open. New CI pending.
+
+
+## 0.2.0-dev.147 — повтор выдачи и проверка ответа
+
+Dev.146 `9fd0446`: Android CI 48917884621 / Device QA 48917884663 SUCCESS; все 10 дополнительных веток — предки, открытых PR нет. Явное повторение поиска после результата, в том числе если все ссылки скрыты; первый видимый результат остаётся приоритетным. Проверка объявленных media type, content encoding и размера до чтения, строгий UTF-8, опциональный BOM, отказ при лишних данных после JSON и raw control characters. Существующий лимит, fallback, отсутствие автоматических запросов и стандартное TLS доверие сохранены. Android transport/parser и native repeat regressions; новый CI ожидается. Следующий функциональный блок — подтверждение совместимости реального SearXNG и обработка частичной выдачи upstream. Внешний сервер не настроен; физическая приёмка отдельно. Без публикации.

@@ -1,5 +1,10 @@
 # DP Launcher changelog
 
+## 0.2.0-dev.147 (versionCode 147)
+
+- Explicit repeat of native web search; reject incompatible response headers, malformed UTF-8 and trailing response data.
+- dev.146 Android CI and Device QA SUCCESS; new CI pending.
+
 ## 0.2.0-dev.146 (versionCode 146)
 
 - Native web result cards, explicit copy and save-as-shortcut actions, and real loopback TLS transport tests including default trust rejection and redirect refusal.
