@@ -9,13 +9,17 @@ internal class RecentRanking(private val self:String,private val from:Long,priva
     fun accept(pkg:String?,time:Long){
         if(pkg.isNullOrBlank()||time !in from..to)return
         latest[pkg]=maxOf(latest[pkg] ?: Long.MIN_VALUE,time)
-        if(time>=foregroundTime){foregroundTime=time;foreground=pkg}
+        // Equal timestamps have no reliable temporal order. Use a stable
+        // package tie-break rather than depending on provider enumeration.
+        if(time>foregroundTime||(time==foregroundTime&&pkg<(foreground ?: pkg))){foregroundTime=time;foreground=pkg}
     }
     fun ranked():List<String> = latest.entries.asSequence()
         .filter{it.key!=self&&it.key!=foreground}
         .sortedWith(compareByDescending<Map.Entry<String,Long>>{it.value}.thenBy{it.key})
         .map{it.key}.toList()
     companion object{
+        fun sameLaunchTarget(pkg:String,shown:String?,fresh:String?):Boolean =
+            !shown.isNullOrBlank()&&shown==fresh&&shown.substringBefore('/')==pkg&&shown.substringAfter('/',"").isNotBlank()
         const val MAX_EVENTS=50000
         const val MAX_CARDS=12
     }

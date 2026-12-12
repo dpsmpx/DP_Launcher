@@ -1,5 +1,9 @@
 # DP Launcher changelog
 
+## 0.3.0-dev.159
+
+- Validate carousel launch target and deterministic timestamp ties. dev.158 CI SUCCESS.
+
 ## 0.2.0-dev.158
 
 - Guard stale search actions and short contact queries. dev.157 CI SUCCESS.

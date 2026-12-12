@@ -384,3 +384,5 @@ API35 run 48961109947 дошёл до HTTPS bridge после зелёной о�
 `f1a64fb`: Android CI 48971279338 and Device QA 48971279349 API26/35 SUCCESS; shared Gradle cache enabled and both real SearXNG markers present. New tests: distinct overflow including invalid/excluded/duplicate rows, bounded stable prefixes 30/60/90/100, separate scan/display states, cursor closure, real provider with 35 synthetic phone numbers and UI expansion/reset. Clipboard uses an explicit long-press action and sensitive flag, not tested against a physical device; no actual call or external query is made by the new tests. New CI pending; no locally executed Android build.
 
 Dev.157 `60982a9` CI 48973342551 / Device QA 48973342522 SUCCESS. Dev.158 adds live action guards and short-query source order regressions; new CI pending.
+
+Dev.158 `131331f` CI 48975620051 / Device QA 48975620072 SUCCESS. Dev.159 Recents launch identity and timestamp regressions pending CI; OEM physical checks open.

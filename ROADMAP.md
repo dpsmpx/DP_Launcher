@@ -1,6 +1,6 @@
 # План развития DP Launcher
 
-**Состояние на 12 декабря 2026:** стабильный 0.1.5 (125) опубликован, владелец подтвердил успешную установку. Разработка 0.2.0 продолжается; dev.156 прошёл Android CI и Device QA API26/35, dev.157 готовится к CI. Без нового выпуска.
+**Состояние на 12 декабря 2026:** стабильный 0.1.5 (125) опубликован, владелец подтвердил успешную установку. Начат этап системной интеграции 0.3.0; dev.158 прошёл Android CI и Device QA, dev.159 готовится к CI. Физическая приёмка 0.2.0 остаётся открытой. Без нового выпуска.
 
 ## Что реализовано
 
@@ -447,3 +447,7 @@ PR #10 `203ac35`: Android CI 48962208550 SUCCESS, Device QA 48962208539 SUCCESS 
 ## 0.2.0-dev.158 — command and contact action safety
 
 `60982a9` dev.157 Android CI 48973342551 and Device QA 48973342522 SUCCESS. Preserve parallel contact expansion. Guard current search field, foreground, attachment, current row, contact permission, stale recycled row clicks, long press, dialog copy/hide and delayed permission/dial actions; prevent short contact query implicit web fallback when contacts precede web. JVM condition and source-order regression. New CI pending; physical and operator acceptance open. No release.
+
+## 0.3.0-dev.159 — Recents launch identity
+
+`131331f` Android CI 48975620051 and Device QA 48975620072 SUCCESS. Carousel checks explicit component, package identity, exported/enabled activity, enabled application, suspended flag at load and launch; refuses changed component and interrupted launch, deterministic equal timestamp tie. JVM regressions. New CI pending; no physical/OEM acceptance claim or release.
