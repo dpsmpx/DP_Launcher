@@ -25,13 +25,35 @@ class NotificationIntegrationTest{
         val context=inst.targetContext
         val fixture="com.dpsmpx.dplauncher.qacatalog"
         val id="app:$fixture"
-        val component=ComponentName(context,LauncherNotificationListener::class.java).flattenToString()
+        val listener=ComponentName(context,LauncherNotificationListener::class.java)
+        val component=listener.flattenToString()
         val prefs=DpWallpaperSettings.prefs(context)
         val oldBadge=prefs.all["badgeMode"]
         val oldWallpaper=prefs.all[WallpaperNotificationData.KEY]
         val automation=inst.uiAutomation
         fun shell(command:String)=ParcelFileDescriptor.AutoCloseInputStream(automation.executeShellCommand(command))
             .bufferedReader().use{it.readText().trim()}
+        // Android 8.0 does not grant listener access through the modern shell
+        // command on our QA image. Preserve the legacy secure setting exactly
+        // (apart from equivalent absent/empty state), never overwrite other grants.
+        val legacy=Build.VERSION.SDK_INT==26
+        val setting="enabled_notification_listeners"
+        val initialListeners=if(legacy)shell("settings --user current get secure $setting") else ""
+        val previous=if(initialListeners=="null"||initialListeners.isEmpty())emptyList()
+            else initialListeners.split(':').filter{it.isNotEmpty()}
+        if(legacy)assertTrue(previous.all{ComponentName.unflattenFromString(it)!=null&&it.matches(Regex("[A-Za-z0-9_.$/+-]+"))})
+        fun setLegacy(value:String){
+            if(value.isEmpty()||value=="null")shell("settings --user current delete secure $setting")
+            else shell("settings --user current put secure $setting $value")
+        }
+        fun grant(){
+            if(legacy)setLegacy((previous+component).joinToString(":"))
+            else shell("cmd notification allow_listener $component")
+        }
+        fun revoke(){
+            if(legacy)setLegacy(initialListeners)
+            else shell("cmd notification disallow_listener $component")
+        }
         fun waitFor(message:String,predicate:()->Boolean){
             val deadline=SystemClock.elapsedRealtime()+15000L
             do{
@@ -66,7 +88,7 @@ class NotificationIntegrationTest{
             }
             fixtureAction("CLEAR_QA_NOTIFICATIONS")
             setOptions("COUNT",false)
-            shell("cmd notification allow_listener $component")
+            grant()
             waitFor("Notification listener access not granted"){NotificationBadges.allowed(context)}
             fixtureAction("POST_QA_NOTIFICATIONS")
             waitFor("Real notifications did not reach badge projection"){
@@ -96,14 +118,14 @@ class NotificationIntegrationTest{
             }
             fixtureAction("POST_QA_NOTIFICATIONS")
             waitFor("Fixture re-post not observed"){NotificationBadges.count(id)==2&&publicTitle()}
-            shell("cmd notification disallow_listener $component")
+            revoke()
             waitFor("Notification access not revoked"){!NotificationBadges.allowed(context)}
             inst.runOnMainSync{NotificationBadges.refresh()}
             waitFor("Revocation retained private data"){
                 NotificationBadges.count(id)==0&&WallpaperNotificationData.snapshot==null
             }
         }finally{
-            try{shell("cmd notification disallow_listener $component")}
+            try{revoke()}
             finally{
                 try{fixtureAction("CLEAR_QA_NOTIFICATIONS")}
                 finally{

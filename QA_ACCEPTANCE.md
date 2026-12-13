@@ -1,6 +1,6 @@
 # Матрица приёмки DP Launcher
 
-Дата обновления: 13 декабря 2026. Последний опубликованный стабильный APK — 0.1.5 (125); рабочий кандидат — 0.3.0-dev.179 (CI ожидается); dev.178 прошёл Android CI и Device QA. Исторические результаты относятся только к своим SHA. Не переносить PASS между APK.
+Дата обновления: 13 декабря 2026. Последний опубликованный стабильный APK — 0.1.5 (125); рабочий кандидат — 0.3.0-dev.180 (CI ожидается); dev.179 Android CI SUCCESS, Device QA проверяется. Исторические результаты относятся только к своим SHA. Не переносить PASS между APK.
 
 ## Подтверждённые результаты dev.58
 
@@ -444,3 +444,6 @@ Dev.177 `cc3f6a6` CI 49096072957 / QA 49096072912 SUCCESS API26/35. Dev.178 adds
 
 
 Dev.178 `f93cc15` CI 49097833330 / QA 49097833221 SUCCESS API26/35; docs-only `3a26bc6` CI 49100043032 SUCCESS. Dev.179 real fixture notification grant/independent consent/secret and summary filtering/removal/repost/revoke and cleanup regression pending. Archive DPNotificationQA and DPUsageQA markers; physical acceptance remains open. No changes to future 0.4.0 criteria.
+
+
+Dev.180 optimization: separate local preference stores and DPW classes with unchanged schema/render bodies; added real SharedPreferences regressions. All existing tests remain required. Dev.179 CI 49105478597 SUCCESS, QA 49105478646 API26 FAILURE (notification listener access not granted); API35 in progress at recheck. Fix legacy API26 test grant/revoke with secure settings and restore original listener list. Existing assertions retained; new result pending. No performance or physical acceptance claim; pending work in [TODO](TODO.md).

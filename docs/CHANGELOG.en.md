@@ -1,5 +1,9 @@
 # DP Launcher changelog
 
+## 0.3.0-dev.180
+
+- Extract search/usage stores and wallpaper components; add SharedPreferences regressions and archive historical development notes. Fix legacy API26 test notification access grant; new CI pending.
+
 ## 0.3.0-dev.179
 
 - Coalesce notification callbacks; add a real disposable notification integration test for independent consent, filtering and revocation. New CI pending.

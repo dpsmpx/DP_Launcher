@@ -15,7 +15,6 @@ import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.Drawable
 import android.util.LruCache
-import org.json.JSONObject
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -200,10 +199,8 @@ class HomeActivity : Activity() {
     private val searchSamples=PerfSamples()
     private val scanSamples=PerfSamples()
     private val reconcileSamples=PerfSamples()
-    private val observedPreference=RawPreferenceSnapshot<Map<String,Long>>()
-    private val aliasesPreference=RawPreferenceSnapshot<Map<String,List<String>>>()
-    private val historyPreference=RawPreferenceSnapshot<List<String>>()
-    private val localStatsPreference=RawPreferenceSnapshot<Map<String,LaunchStat>>()
+    private val usageStore by lazy{LauncherUsageStore(prefs)}
+    private val searchStore by lazy{LauncherSearchStore(prefs)}
     private val dockIdsPreference=RawPreferenceSnapshot<List<String>>()
     private val dockModePreference=RawPreferenceSnapshot<DockMode>()
     private val badgeModePreference=RawPreferenceSnapshot<BadgeMode>()
@@ -650,8 +647,8 @@ class HomeActivity : Activity() {
     // UI_HIDDEN alone is not memory pressure and should not penalize ordinary HOME return.
     private fun releaseSearchIndex(){
         searchIndex=null;searchIndexEntries=emptyList();searchIndexAliases=""
-        observedPreference.clear();usageMergeCache.clear()
-        aliasesPreference.clear();historyPreference.clear();localStatsPreference.clear()
+        usageStore.clearCaches();usageMergeCache.clear()
+        searchStore.clearCaches()
         dockIdsPreference.clear();dockModePreference.clear();badgeModePreference.clear()
         if(hiddenSearchDelegate.isInitialized())hiddenSearch.clearCache()
     }
@@ -1468,27 +1465,8 @@ class HomeActivity : Activity() {
             if(workspace.get(id)?.unopened==true){mutate{workspace.markOpened(id)};if(::surface.isInitialized)invalidateIcons(surface)}
         }catch(e:Exception){startedExternal=false;if(ProfileIdentity.secondary(id))hideSecondaryUntilScan();markCatalogDirty();refresh();Toast.makeText(this,R.string.launch_error,Toast.LENGTH_SHORT).show()}
     }
-    private fun localStats():Map<String,LaunchStat> =
-        localStatsPreference.get(prefs.getString("launchStats","{}") ?: "{}"){raw->
-            val json=runCatching{JSONObject(raw)}.getOrDefault(JSONObject())
-            java.util.Collections.unmodifiableMap(json.keys().asSequence().mapNotNull{key->
-                json.optJSONObject(key)?.let{
-                    val count=it.optLong("count");val last=it.optLong("last")
-                    if(key.isNotBlank()&&count>0&&last>0)key to LaunchStat(count,last) else null
-                }
-            }.toMap())
-        }
-    private fun recordLaunch(id:String){
-        val old=localStats().toMutableMap();val stat=old[id]
-        val now=System.currentTimeMillis()
-        if(now<=0)return
-        val count=(stat?.count ?: 0L).coerceIn(0L,Long.MAX_VALUE-1)+1
-        old[id]=LaunchStat(count,maxOf(stat?.last ?: 0L,now))
-        val json=JSONObject();old.forEach{(key,value)->json.put(key,JSONObject().put("count",value.count).put("last",value.last))}
-        val raw=json.toString()
-        prefs.edit().putString("launchStats",raw).apply()
-        localStatsPreference.get(raw){java.util.Collections.unmodifiableMap(old)}
-    }
+    private fun localStats()=usageStore.localStats()
+    private fun recordLaunch(id:String)=usageStore.recordLaunch(id)
     private fun invalidateSystemUsage(){
         usageConsent.invalidate()
         usageMergeCache.clear()
@@ -1501,38 +1479,16 @@ class HomeActivity : Activity() {
         }
         return usageMergeCache.get(local,usageSnapshot)
     }
-    private fun observed():Map<String,Long>{
-        return observedPreference.get(prefs.getString("observed","{}") ?: "{}"){raw->
-            val data=runCatching{JSONObject(raw)}.getOrDefault(JSONObject())
-            data.keys().asSequence().associateWith{data.optLong(it)}
-        }
-    }
-    private fun recordObserved(ids:Set<String>){
-        val old=observed()
-        if(old.keys==ids)return
-        val now=System.currentTimeMillis()
-        val next=ids.associateWith{old[it] ?: now}
-        val data=JSONObject();next.forEach{(id,t)->data.put(id,t)}
-        val raw=data.toString()
-        prefs.edit().putString("observed",raw).apply()
-        observedPreference.get(raw){next}
-    }
-    private fun aliases(raw:String=prefs.getString("aliases","{}").orEmpty()):Map<String,List<String>> =
-        aliasesPreference.get(raw){value->
-            val data=runCatching{JSONObject(value)}.getOrDefault(JSONObject())
-            java.util.Collections.unmodifiableMap(data.keys().asSequence().filter{!it.startsWith("folder:")&&!it.startsWith("system:")}.associateWith{id->
-                val a=data.optJSONArray(id) ?: JSONArray()
-                java.util.Collections.unmodifiableList((0 until a.length()).map{a.optString(it)}.filter{it.isNotBlank()})
-            })
-        }
+    private fun observed()=usageStore.observed()
+    private fun recordObserved(ids:Set<String>)=usageStore.recordObserved(ids)
+    private fun aliases(raw:String=prefs.getString("aliases","{}").orEmpty())=searchStore.aliases(raw)
     private fun editAliases(e:Entry){
         val edit=EditText(this).apply{setText(aliases()[e.id].orEmpty().joinToString(", "));hint=getString(R.string.alias_hint)}
         AlertDialog.Builder(this).setTitle(R.string.aliases).setView(edit).setPositiveButton(android.R.string.ok){_,_->
             val map=aliases().toMutableMap()
             val values=edit.text.toString().split(',').map{it.trim()}.filter{it.isNotBlank()}.distinct().take(20)
             if(values.isEmpty())map.remove(e.id)else map[e.id]=values
-            val data=JSONObject();map.forEach{(id,a)->data.put(id,JSONArray(a))}
-            prefs.edit().putString("aliases",data.toString()).apply()
+            searchStore.saveAliases(map)
             refreshSearchResults()
         }.setNegativeButton(android.R.string.cancel,null).show()
     }
@@ -1577,19 +1533,8 @@ class HomeActivity : Activity() {
         dialog.show()
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled=false
     }
-    private fun history():List<String> =
-        historyPreference.get(prefs.getString("history","[]") ?: "[]"){raw->
-            val a=runCatching{JSONArray(raw)}.getOrDefault(JSONArray())
-            java.util.Collections.unmodifiableList((0 until a.length()).map{a.optString(it)}.filter{it.isNotBlank()})
-        }
-    private fun remember(q:String){if(q.isBlank()||!contactPrefs.getBoolean("recordHistory",true))return
-        val before=history()
-        val next=(listOf(q)+before.filter{it!=q}).take(30)
-        if(next==before)return
-        val raw=JSONArray(next).toString()
-        prefs.edit().putString("history",raw).apply()
-        historyPreference.get(raw){java.util.Collections.unmodifiableList(next)}
-    }
+    private fun history()=searchStore.history()
+    private fun remember(q:String){if(contactPrefs.getBoolean("recordHistory",true))searchStore.remember(q)}
     private fun hiddenKey(row:SearchRow):String?=when(row){
         is SearchRow.App->if(row.entry.kind==Kind.FOLDER)null else SearchHidden.app(row.entry.id)
         is SearchRow.History->SearchHidden.history(row.query)
