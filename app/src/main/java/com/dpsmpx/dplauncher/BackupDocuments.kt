@@ -119,7 +119,17 @@ class BackupDocuments(private val context:Context,private val store:WorkspaceSto
             // A different source must never inherit the old entry's local image identity.
             editor.remove(WallpaperLibrary.ACTIVE_SCRIPT)
         }
-        return editor.commit()
+        if(!editor.commit())return false
+        // Commit is necessary, but verify the exact portable snapshot and local
+        // identity before allowing the caller to discard its durable undo log.
+        val expectedIdentity=when{
+            restoreIdentity->activeId
+            source==null||before["dpWallpaperDsl"]!=source->null
+            else->before[WallpaperLibrary.ACTIVE_SCRIPT]
+        }
+        val committed=prefs.all
+        return committed.filterKeys{isPortableSetting(it)}==values&&
+            committed[WallpaperLibrary.ACTIVE_SCRIPT]==expectedIdentity
     }
     fun read(uri:Uri):String{
         val input=context.contentResolver.openInputStream(uri) ?: error("Cannot open document")

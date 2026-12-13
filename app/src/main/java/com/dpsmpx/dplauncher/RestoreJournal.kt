@@ -15,7 +15,7 @@ class RestoreJournal(context:Context,private val store:WorkspaceStore,private va
     private fun pending():String?{
         if(!PrivateStorage.committed(file))return null
         val bytes=PrivateStorage.read(file,BackupDocuments.MAX_BYTES)
-        return String(bytes,Charsets.UTF_8)
+        return BackupDocuments.decodeUtf8(bytes)
     }
     fun hasPending()=PrivateStorage.committed(file)
     private fun prepare(raw:String){
@@ -47,7 +47,7 @@ class RestoreJournal(context:Context,private val store:WorkspaceStore,private va
             // Validate both portable snapshots before changing either persistent store.
             val decodedBefore=documents.decode(portableBefore)
             val after=documents.encodeSettings(next,settings)
-            documents.decode(after)
+            check(documents.decode(after).settings==settings){"Unsupported import settings"}
             val active=(snapshot[WallpaperLibrary.ACTIVE_SCRIPT] as? String)?.takeIf{
                 it.matches(Regex("[0-9a-f]{32}"))&&decodedBefore.settings["dpWallpaperDsl"] is String
             }

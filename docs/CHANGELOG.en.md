@@ -1,5 +1,9 @@
 # DP Launcher changelog
 
+## 0.3.0-dev.173
+
+- Verify undo identity and committed settings before acknowledging imports. Reject malformed UTF-8 in private storage. dev.172 Android CI and Device QA SUCCESS. New CI pending.
+
 ## 0.3.0-dev.172
 
 - Preserve healthy input windows on feedback interruption and coalesce identical asynchronous attachments. Require laid-out zone readiness. Strengthen first-swipe regression. New CI pending.

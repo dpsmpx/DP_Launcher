@@ -43,7 +43,7 @@ class WorkspaceStore(context: Context) {
     fun load():Workspace=synchronized(IO_LOCK){
         if(!PrivateStorage.committed(file))return@synchronized Workspace()
         try{
-            val w=decodeWorkspace(String(PrivateStorage.read(file,MAX_BYTES),Charsets.UTF_8))
+            val w=decodeWorkspace(BackupDocuments.decodeUtf8(PrivateStorage.read(file,MAX_BYTES)))
             if(w.legacyFoldersMigrated)save(w)
             w
         }

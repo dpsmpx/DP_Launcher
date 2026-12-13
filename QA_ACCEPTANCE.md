@@ -418,3 +418,6 @@ Dev.170 `a6d7304` CI 49082719403 / QA 49082719463 SUCCESS. Both cache-refresh in
 
 
 Dev.171 Android CI 49085209494 SUCCESS; Device QA 49085209477 API26 SUCCESS / API35 FAILURE (single post-wake right-edge BACK: no DOWN, generation 16→17). dev.172 repairs healthy-window churn, maintains strict single-swipe assertion and adds real interruption regression. Exact callback cause not established in old logs; new CI pending. Physical gates remain open.
+
+
+Dev.172 `182d644` Android CI 49087126400 / Device QA 49087126353 SUCCESS on both APIs, including first post-wake swipe. dev.173 adds undo identity/clear and committed settings verification; tests pending, no physical result claimed.

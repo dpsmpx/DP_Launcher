@@ -107,6 +107,82 @@ class AndroidStorageTest{
             assertEquals(WorkspaceStore.MAX_BYTES.toLong()+1,workspace.length())
         }finally{base.deleteSharedPreferences(id);temp.deleteRecursively()}
     }
+    @Test fun damagedUtf8JournalAndWorkspaceFailClosed(){
+        val base=InstrumentationRegistry.getInstrumentation().targetContext
+        val id="qa-utf8-restore-"+java.util.UUID.randomUUID()
+        val temp=File(base.cacheDir,id).apply{mkdirs()}
+        val ctx=object:ContextWrapper(base){override fun getFilesDir()=temp}
+        val prefs=base.getSharedPreferences(id,Context.MODE_PRIVATE)
+        try{
+            val store=WorkspaceStore(ctx);val documents=BackupDocuments(ctx,store)
+            val old=Workspace();assertTrue(old.reconcile(listOf(CatalogItem("app:old","Old",null))))
+            val next=Workspace();assertTrue(next.reconcile(listOf(CatalogItem("app:new","New",null))))
+            store.save(next);check(prefs.edit().putInt("cellDp",72).commit())
+            // Invalid UTF-8 within an otherwise valid JSON string used to become U+FFFD.
+            val raw=documents.encodeSettings(old,mapOf("cellDp" to 48)).replace("Old","BAD_UTF8")
+            check(raw.contains("BAD_UTF8"))
+            fun damaged(text:String)=text.substringBefore("BAD_UTF8").toByteArray()+byteArrayOf(0xc3.toByte(),0x28)+
+                text.substringAfter("BAD_UTF8").toByteArray()
+            val pending=File(temp,"restore-pending.json")
+            val bad=damaged(raw);pending.writeBytes(bad)
+            val journal=RestoreJournal(ctx,store,documents)
+            assertTrue(runCatching{journal.recover(prefs)}.isFailure)
+            assertArrayEquals(bad,pending.readBytes())
+            assertEquals(next.snapshot(),store.load().snapshot())
+            assertEquals(72,prefs.getInt("cellDp",0))
+            val workspace=File(temp,"workspace.json")
+            val corrupt=damaged(store.encodeWorkspace(old).replace("Old","BAD_UTF8"))
+            workspace.writeBytes(corrupt)
+            assertTrue(runCatching{store.load()}.isFailure)
+            assertArrayEquals(corrupt,workspace.readBytes())
+        }finally{base.deleteSharedPreferences(id);temp.deleteRecursively()}
+    }
+    @Test fun unsupportedImportSettingsNeverCreateUndoOrModifyStores(){
+        val base=InstrumentationRegistry.getInstrumentation().targetContext
+        val id="qa-invalid-import-"+java.util.UUID.randomUUID()
+        val temp=File(base.cacheDir,id).apply{mkdirs()}
+        val ctx=object:ContextWrapper(base){override fun getFilesDir()=temp}
+        val prefs=base.getSharedPreferences(id,Context.MODE_PRIVATE)
+        try{
+            val store=WorkspaceStore(ctx);val docs=BackupDocuments(ctx,store)
+            val old=Workspace();assertTrue(old.reconcile(listOf(CatalogItem("app:old","Old",null))))
+            val next=Workspace();assertTrue(next.reconcile(listOf(CatalogItem("app:new","New",null))))
+            store.save(old);check(prefs.edit().putInt("cellDp",48).commit())
+            val journal=RestoreJournal(ctx,store,docs)
+            for(values in listOf(mapOf("private_marker" to "bad"),mapOf("cellDp" to "72"),mapOf("cellDp" to 999))){
+                assertTrue(runCatching{journal.replace(old,next,values,prefs)}.isFailure)
+                assertFalse(journal.hasPending());assertFalse(File(temp,"before-import.json").exists())
+                assertEquals(old.snapshot(),store.load().snapshot());assertEquals(48,prefs.getInt("cellDp",0))
+            }
+        }finally{base.deleteSharedPreferences(id);temp.deleteRecursively()}
+    }
+    @Test fun settingsCommitWithoutActualWriteCannotAcknowledgeImport(){
+        val base=InstrumentationRegistry.getInstrumentation().targetContext
+        val id="qa-false-commit-"+java.util.UUID.randomUUID()
+        val temp=File(base.cacheDir,id).apply{mkdirs()}
+        val ctx=object:ContextWrapper(base){override fun getFilesDir()=temp}
+        val prefs=base.getSharedPreferences(id,Context.MODE_PRIVATE)
+        try{
+            val store=WorkspaceStore(ctx);val docs=BackupDocuments(ctx,store)
+            val old=Workspace();assertTrue(old.reconcile(listOf(CatalogItem("app:old","Old",null))))
+            val next=Workspace();assertTrue(next.reconcile(listOf(CatalogItem("app:new","New",null))))
+            store.save(old);check(prefs.edit().putInt("cellDp",48).putString("history","private").commit())
+            val intercepted=object:android.content.SharedPreferences by prefs{
+                override fun edit():android.content.SharedPreferences.Editor{
+                    val delegate=prefs.edit()
+                    return object:android.content.SharedPreferences.Editor by delegate{
+                        override fun commit()=true
+                    }
+                }
+            }
+            val journal=RestoreJournal(ctx,store,docs)
+            assertTrue(runCatching{journal.replace(old,next,mapOf("cellDp" to 72),intercepted)}.isFailure)
+            assertEquals(old.snapshot(),store.load().snapshot())
+            assertEquals(48,prefs.getInt("cellDp",0));assertEquals("private",prefs.getString("history",null))
+            assertFalse(journal.hasPending())
+            assertEquals(old.snapshot(),docs.decode(docs.recoveryText()).workspace.snapshot())
+        }finally{base.deleteSharedPreferences(id);temp.deleteRecursively()}
+    }
     @Test fun verifiedImportCommitKeepsRecoverySnapshotAndPrivatePreferences(){
         val base=InstrumentationRegistry.getInstrumentation().targetContext
         val id="qa-commit-"+java.util.UUID.randomUUID()
