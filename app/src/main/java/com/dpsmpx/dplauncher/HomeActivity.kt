@@ -312,10 +312,15 @@ class HomeActivity : Activity() {
         return panelPlan(after).expanded.containsAll(panelPlan(before).expanded)
     }
     private fun widgetDesktop(w:Int,h:Int,cell:Int)=widgetDesktop(w,h,cell,widgetTiles(widgetShelf.records(),cell))
-    private fun widgetFits(records:List<WidgetRecord>,extra:WidgetTile?=null):Boolean{
+    private fun widgetFits(records:List<WidgetRecord>,extra:WidgetTile?=null,replacement:Int?=null):Boolean{
         val (w,h)=workspaceArea(cellDp())
-        val tiles=widgetTiles(records,cellDp())+listOfNotNull(extra)
-        val before=widgetDesktop(w,h,cellDp(),widgetTiles(records,cellDp()))
+        val current=widgetTiles(records,cellDp())
+        val tiles=if(replacement==null)current+listOfNotNull(extra) else{
+            if(extra==null||records.none{it.id==replacement}||current.any{it.id==replacement})return false
+            val byId=current.associateBy{it.id}
+            records.mapNotNull{if(it.id==replacement)extra else byId[it.id]}
+        }
+        val before=widgetDesktop(w,h,cellDp(),current)
         return widgetChangeAllowed(before,widgetDesktop(w,h,cellDp(),tiles),tiles.map{it.id}.toSet())
     }
     private val badgeRefresh=Runnable{
@@ -2878,7 +2883,7 @@ class HomeActivity : Activity() {
         labels.addAll(bindings.map{binding->
             val record=binding.record
             val info=binding.info
-            val name=info?.let{widgetShelf.label(it)} ?: getString(widgetHealthLabel(binding.health))
+            val name=info?.let{widgetShelf.label(it)} ?: listOfNotNull(widgetShelf.savedProviderName(record.id),getString(widgetHealthLabel(binding.health))).joinToString(" · ")
             val width=getString(if(record.half(orientation()))R.string.widget_half_width else R.string.widget_full_width)
             val placement=if(record.slot(orientation())!=null)" · "+getString(R.string.widget_grid_requested) else ""
             "$name · $width$placement"
@@ -2901,7 +2906,7 @@ class HomeActivity : Activity() {
         val message=getString(R.string.widget_health_count,bindings.count{it.health==WidgetBindingHealth.READY},bindings.size)+
             "\n"+getString(if(widgetShelf.isListening())R.string.widget_health_listening else R.string.widget_health_not_listening)+
             "\n\n"+bindings.joinToString("\n\n"){binding->
-                val name=binding.info?.let{widgetShelf.label(it)} ?: getString(R.string.widget_unavailable)
+                val name=binding.info?.let{widgetShelf.label(it)} ?: widgetShelf.savedProviderName(binding.record.id) ?: getString(R.string.widget_unavailable)
                 getString(R.string.widget_health_entry,name,binding.record.id,getString(widgetHealthLabel(binding.health)))
             }
         AlertDialog.Builder(this).setTitle(R.string.widget_health_title).setMessage(message)
@@ -2969,6 +2974,8 @@ class HomeActivity : Activity() {
         val openedOrientation=orientation()
         val info=widgetShelf.info(id)
         val choices=mutableListOf<Pair<Int,()->Unit>>()
+        if(info==null&&widgetShelf.recoveryProvider(id)!=null)choices.add(R.string.widget_recover to {recoverWidgetDialog(id)})
+        if(info==null)choices.add(R.string.widget_health_title to {widgetHealthDialog()})
         choices.add(R.string.widget_remove to {
             AlertDialog.Builder(this).setMessage(R.string.widget_remove_confirm)
                 .setPositiveButton(android.R.string.ok){_,_->if(!workspace.locked){
@@ -3010,14 +3017,34 @@ class HomeActivity : Activity() {
                 choices.add(R.string.widget_grid_edit to {editWidgetGrid(id)})
             }
         }
-        if(record.slot(orientation())!=null)choices.add(R.string.widget_grid_shelf to {
+        if(info!=null&&record.slot(orientation())!=null)choices.add(R.string.widget_grid_shelf to {
             if(orientation()!=openedOrientation||!returnWidgetToShelf(id))documentMessage(R.string.widget_no_space)
         })
         if(index>0)choices.add(R.string.widget_move_up to {moveWidget(id,-1)})
         if(index<records.lastIndex)choices.add(R.string.widget_move_down to {moveWidget(id,1)})
-        AlertDialog.Builder(this).setTitle(info?.let{widgetShelf.label(it)} ?: getString(R.string.widget_unavailable))
+        AlertDialog.Builder(this).setTitle(info?.let{widgetShelf.label(it)} ?: widgetShelf.savedProviderName(id) ?: getString(R.string.widget_unavailable))
             .setItems(choices.map{getString(it.first)}.toTypedArray()){_,i->if(!workspace.locked)choices[i].second()}
             .setNegativeButton(android.R.string.cancel,null).show()
+    }
+    private fun recoverWidgetDialog(id:Int){
+        if(workspace.locked||widgetShelf.hasPending())return
+        val record=widgetShelf.records().singleOrNull{it.id==id} ?: return
+        val provider=widgetShelf.recoveryProvider(id) ?: run{documentMessage(R.string.widget_provider_changed);return}
+        AlertDialog.Builder(this).setTitle(R.string.widget_recover)
+            .setMessage(getString(R.string.widget_recover_confirm,widgetShelf.label(provider)))
+            .setPositiveButton(R.string.widget_recover){_,_->
+                if(workspace.locked||widgetShelf.hasPending())return@setPositiveButton
+                val live=widgetShelf.recoveryProvider(id)
+                if(live==null||live.provider!=provider.provider||widgetShelf.records().singleOrNull{it.id==id}!=record){
+                    documentMessage(R.string.widget_provider_changed);return@setPositiveButton
+                }
+                if(!widgetFits(widgetShelf.records(),widgetTile(record,live,cellDp()),id)){
+                    documentMessage(R.string.widget_no_space);return@setPositiveButton
+                }
+                runCatching{widgetShelf.begin(live,replacement=id);advanceWidget()}.onFailure{
+                    widgetShelf.cancelPending();documentMessage(R.string.widget_failed)
+                }
+            }.setNegativeButton(android.R.string.cancel,null).show()
     }
     internal fun returnWidgetToShelf(id:Int):Boolean{
         if(workspace.locked)return false
@@ -3345,7 +3372,9 @@ class HomeActivity : Activity() {
     }
     private fun completeWidget(){
         val info=widgetShelf.pendingInfo()
-        if(workspace.locked||info==null||!widgetFits(widgetShelf.records(),widgetTile(widgetShelf.pendingRecord(),info,cellDp()))||!widgetShelf.commit()){
+        val pending=widgetShelf.pendingRecord()
+        if(workspace.locked||info==null||!pending.valid()||
+            !widgetFits(widgetShelf.records(),widgetTile(pending,info,cellDp()),widgetShelf.pendingReplacement())||!widgetShelf.commit()){
             widgetShelf.cancelPending();documentMessage(R.string.widget_failed);return
         }
         if(activityStarted)widgetShelf.start()

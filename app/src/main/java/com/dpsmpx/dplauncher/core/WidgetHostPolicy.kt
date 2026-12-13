@@ -86,3 +86,13 @@ internal data class WidgetProviderRevision(
     val maximumWidth:Int,val maximumHeight:Int,val initialLayout:Int,val category:Int
 )
 internal data class WidgetPresentation(val health:WidgetBindingHealth,val revision:WidgetProviderRevision?)
+
+/** Recovery is a new consent transaction, not reuse or deletion of the lost system ID. */
+internal object WidgetRecoveryPolicy{
+    fun eligible(id:Int,owned:Set<Int>?,expected:String?,actual:String?)=
+        id>0&&owned!=null&&id !in owned&&!expected.isNullOrBlank()&&expected==actual
+    fun replacement(records:List<WidgetRecord>,oldId:Int,newId:Int):List<WidgetRecord>?{
+        if(newId<=0||oldId<=0||records.any{it.id==newId}||records.count{it.id==oldId}!=1)return null
+        return records.map{if(it.id==oldId)it.copy(id=newId)else it}
+    }
+}

@@ -1,5 +1,9 @@
 # DP Launcher changelog
 
+## 0.3.0-dev.165
+
+- Explicit recovery of lost widget ownership via a new Android binding, preserving placement, size and order; atomically replace the ID only on completion. dev.164 Android CI and Device QA SUCCESS. New CI pending.
+
 ## 0.3.0-dev.164
 
 - React to AppWidgetHost provider updates and resume, compare binding and layout metadata, guard size delivery against stale provider revisions. dev.163 Android CI and Device QA SUCCESS. New CI pending.

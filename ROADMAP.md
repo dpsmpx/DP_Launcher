@@ -1,6 +1,6 @@
 # План развития DP Launcher
 
-**Состояние на 12 декабря 2026:** стабильный 0.1.5 (125) опубликован, владелец подтвердил успешную установку. Начат этап системной интеграции 0.3.0; dev.163 прошёл Android CI и Device QA, dev.164 готовится к CI. Физическая приёмка 0.2.0 остаётся открытой. Без нового выпуска.
+**Состояние на 12 декабря 2026:** стабильный 0.1.5 (125) опубликован, владелец подтвердил успешную установку. Начат этап системной интеграции 0.3.0; dev.164 прошёл Android CI и Device QA, dev.165 готовится к CI. Физическая приёмка 0.2.0 остаётся открытой. Без нового выпуска.
 
 ## Что реализовано
 
@@ -476,3 +476,8 @@ PR #10 `203ac35`: Android CI 48962208550 SUCCESS, Device QA 48962208539 SUCCESS 
 ## 0.3.0-dev.164 — widget provider lifecycle
 
 `40555e1` Android CI 49006970227 and Device QA 49006970179 SUCCESS. All 12 secondary heads integrated, no open PR at start. Observe AppWidgetHost provider callbacks and recheck on resume; coalesce on main handler, skip non-root/non-visible/unchanged screens and defer through the existing gesture refresh path while editing. Root layout and comparison baseline share one binding snapshot. Track health and layout metadata (identity, configuration, min/resize/target/max dimensions, resize mode, layout and category). Reject size delivery from stale views if metadata changes. Preserve all durable placements, no rebinding or deletion on provider change. Add JVM revision comparison and real disposable host ID disappearance assertions. New CI pending; third-party physical provider update/configuration and work-profile/TalkBack acceptance remain open. No release. Next: physical QA checklist and accessible recovery flow, not speculative feature expansion.
+
+
+## 0.3.0-dev.165 — explicit widget binding recovery
+
+`88eb556` Android CI 49068362473 and Device QA 49068362438 SUCCESS. All 12 secondary heads unchanged and integrated; no open PR. Recover only a missing host ID with an exact valid pinned local HOME provider, never a still-owned ID, uncertain ownership, legacy or damaged pin. User confirmation and standard consent/configure flow; persistent replacement ID, same saved order and both orientation geometry, supported at full record count. Atomic completion swaps only the record and provider pin; cancellation leaves original intact, revalidate old ownership and new provider at completion, never delete old ID. Check available geometry before and after consent; show saved provider identity and status in accessible standard dialogs; remove invalid return-to-shelf action. JVM and state tests plus actual host-loss eligibility assertions. Full external consent/configuration recovery and physical TalkBack/OEM QA still open. No release. Next: acceptance matrix and actual UI recovery regression.

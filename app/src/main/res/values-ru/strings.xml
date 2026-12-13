@@ -205,6 +205,8 @@
     <string name="icon_pack_system">Системные иконки</string>
     <string name="icon_pack_missing">Набор иконок недоступен — выберите другой</string>
     <string name="widgets">Виджет рабочего стола</string>
+    <string name="widget_recover">Восстановить привязку виджета</string>
+    <string name="widget_recover_confirm">Восстановить %1$s через новую системную привязку Android? Может потребоваться согласие и повторная настройка виджета. Сохранённые позиция и размер останутся прежними. Старый системный ID не будет удалён.</string>
     <string name="widget_add">Добавить виджет</string>
     <string name="widget_none">В текущем профиле нет совместимых виджетов.</string>
     <string name="widget_pending">Назначение виджета не завершено. Отменить?</string>

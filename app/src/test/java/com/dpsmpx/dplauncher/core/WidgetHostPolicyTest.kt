@@ -5,6 +5,26 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class WidgetHostPolicyTest{
+    @Test fun recoveryRequiresLostOwnershipAndExactPinnedProvider(){
+        val provider="pkg/pkg.Widget"
+        assertTrue(WidgetRecoveryPolicy.eligible(7,emptySet(),provider,provider))
+        assertFalse(WidgetRecoveryPolicy.eligible(7,null,provider,provider))
+        assertFalse(WidgetRecoveryPolicy.eligible(7,setOf(7),provider,provider))
+        assertFalse(WidgetRecoveryPolicy.eligible(7,emptySet(),null,provider))
+        assertFalse(WidgetRecoveryPolicy.eligible(7,emptySet(),"",""))
+        assertFalse(WidgetRecoveryPolicy.eligible(7,emptySet(),provider,"other"))
+        assertFalse(WidgetRecoveryPolicy.eligible(7,emptySet(),provider,null))
+    }
+    @Test fun replacementPreservesOrderAndBothOrientationLayouts(){
+        val old=WidgetRecord(7,192,true,3,8,2,4,128,256,false,true)
+        val records=listOf(WidgetRecord(1),old,WidgetRecord(2),WidgetRecord(3))
+        assertEquals(listOf(records[0],old.copy(id=9),records[2],records[3]),
+            WidgetRecoveryPolicy.replacement(records,7,9))
+        assertNull(WidgetRecoveryPolicy.replacement(records,7,2))
+        assertNull(WidgetRecoveryPolicy.replacement(records,7,7))
+        assertNull(WidgetRecoveryPolicy.replacement(records,8,9))
+        assertNull(WidgetRecoveryPolicy.replacement(records,7,-1))
+    }
     @Test fun providerPresentationDetectsChangesWithoutChangingWidgetId(){
         val revision=WidgetProviderRevision("pkg/pkg.Widget",null,120,80,40,40,3,2,1,0,0,17,1)
         val ready=WidgetPresentation(WidgetBindingHealth.READY,revision)

@@ -21,6 +21,46 @@ class WidgetBindingStateTest{
         try{test(prefs,open)}finally{context.deleteSharedPreferences(name)}
     }
     private val component=ComponentName("test.provider","test.provider.Widget")
+    @Test fun replacementIsDurableAtomicAndCancellationKeepsOriginal(){
+        isolated{prefs,open->
+            val state=open()
+            for(id in 1..WidgetRecord.MAX_COUNT){assertTrue(state.begin(id,component));assertTrue(state.complete())}
+            val old=WidgetRecord(2,192,true,3,8,2,4,128,256,false,true)
+            assertTrue(state.update(old))
+            val before=state.records()
+            assertFalse(state.begin(8,component))
+            assertFalse(state.begin(8,ComponentName("other","other.Widget"),replacement=2))
+            assertTrue(state.begin(8,component,replacement=2))
+            assertEquals(2,open().pendingReplacement())
+            assertEquals(old.copy(id=8),open().pendingRecord())
+            assertEquals(before,open().records())
+            assertTrue(open().clearPending())
+            assertEquals(before,open().records())
+            assertEquals(component.flattenToString(),open().providerIdentity(2))
+            assertTrue(open().begin(9,component,replacement=2))
+            assertTrue(open().stage(1))
+            assertTrue(open().complete())
+            assertEquals(before.map{if(it.id==2)old.copy(id=9)else it},open().records())
+            assertNull(open().providerIdentity(2))
+            assertEquals(component.flattenToString(),open().providerIdentity(9))
+            assertFalse(open().hasPendingMetadata())
+            assertFalse(prefs.contains("pendingReplacement"))
+        }
+    }
+    @Test fun malformedOrChangedReplacementCannotComplete(){
+        isolated{prefs,open->
+            val state=open()
+            assertTrue(state.begin(2,component));assertTrue(state.complete())
+            assertTrue(state.begin(8,component,replacement=2))
+            val before=state.records()
+            check(prefs.edit().putString("provider_identity_2","other/other.Widget").commit())
+            assertFalse(open().complete());assertEquals(before,open().records())
+            check(prefs.edit().putString("pendingReplacement","2").commit())
+            assertFalse(open().complete());assertNull(open().cancellablePendingId())
+            assertTrue(open().discardUnverifiedPending())
+            assertEquals(before,open().records())
+        }
+    }
     @Test fun durableSequenceDistinguishesReusedIdAcrossSavedInstances(){
         isolated{_,open->
             val state=open()

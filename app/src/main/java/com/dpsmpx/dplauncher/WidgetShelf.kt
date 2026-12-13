@@ -22,6 +22,7 @@ import com.dpsmpx.dplauncher.core.WidgetRequestCodes
 import com.dpsmpx.dplauncher.core.WidgetBindingFlow
 import com.dpsmpx.dplauncher.core.WidgetPresentation
 import com.dpsmpx.dplauncher.core.WidgetProviderRevision
+import com.dpsmpx.dplauncher.core.WidgetRecoveryPolicy
 import android.os.Build
 import android.util.SizeF
 import org.json.JSONArray
@@ -59,8 +60,8 @@ internal class WidgetBindingState(private val prefs:SharedPreferences){
     }.getOrNull()
     fun records()=read().orEmpty()
     fun recordsReadable()=read()!=null
-    private val pendingKeys=setOf("pending","component","stage","pendingHalf","pendingRequestSequence")
-    private data class Pending(val id:Int,val component:ComponentName,val stage:Int,val half:Boolean,val sequence:Int?)
+    private val pendingKeys=setOf("pending","component","stage","pendingHalf","pendingRequestSequence","pendingReplacement")
+    private data class Pending(val id:Int,val component:ComponentName,val stage:Int,val half:Boolean,val sequence:Int?,val replacement:Int?)
     private fun pendingState():Pending?{
         val snapshot=prefs.all
         val id=snapshot["pending"] as? Int ?: return null
@@ -75,20 +76,32 @@ internal class WidgetBindingState(private val prefs:SharedPreferences){
         if(snapshot.containsKey("pendingRequestSequence")||snapshot.containsKey("widgetRequestCounter")){
             if(sequence==null||counter!=sequence||sequence !in 0 until WidgetRequestCodes.CAPACITY)return null
         }
-        return Pending(id,component,stage,half ?: false,sequence)
+        val replacement=if(snapshot.containsKey("pendingReplacement")){
+            val old=snapshot["pendingReplacement"] as? Int ?: return null
+            if(old<=0||old==id||sequence==null)return null
+            old
+        }else null
+        return Pending(id,component,stage,half ?: false,sequence,replacement)
     }
     fun hasPendingMetadata()=prefs.all.keys.any{it in pendingKeys}
     fun pending()=pendingState()?.id ?: -1
     fun component()=pendingState()?.component
     fun stage()=pendingState()?.stage ?: -1
     fun pendingSequence()=pendingState()?.sequence
+    fun pendingReplacement()=pendingState()?.replacement
     fun requestCode(stage:Int):Int?{
         val pending=pendingState() ?: return null
         if(pending.stage!=stage||cancellablePendingId()==null)return null
         return WidgetRequestCodes.code(pending.sequence,stage)
     }
     fun matchesRequest(code:Int)=requestCode(1)==code||requestCode(2)==code
-    fun pendingRecord()=pendingState()?.let{WidgetRecord(it.id,160,it.half)} ?: WidgetRecord(-1)
+    fun pendingRecord():WidgetRecord{
+        val pending=pendingState() ?: return WidgetRecord(-1)
+        if(pending.replacement==null)return WidgetRecord(pending.id,160,pending.half)
+        val old=read()?.singleOrNull{it.id==pending.replacement} ?: return WidgetRecord(-1)
+        if(providerIdentity(old.id)!=pending.component.flattenToString())return WidgetRecord(-1)
+        return old.copy(id=pending.id)
+    }
     /** A damaged pending record must never authorize deletion of an active binding. */
     fun cancellablePendingId():Int?{
         val records=read() ?: return null
@@ -127,17 +140,22 @@ internal class WidgetBindingState(private val prefs:SharedPreferences){
         removedId?.let{editor.remove(providerKey(it))}
         return editor.commit()
     }
-    fun begin(id:Int,component:ComponentName,half:Boolean=false):Boolean{
+    fun begin(id:Int,component:ComponentName,half:Boolean=false,replacement:Int?=null):Boolean{
         val records=read() ?: return false
         if(id<=0||component.packageName.isBlank()||component.className.isBlank()||
-            records.size>=WidgetRecord.MAX_COUNT||records.any{it.id==id}||hasPendingMetadata())return false
+            records.any{it.id==id}||hasPendingMetadata())return false
+        if(replacement==null){
+            if(records.size>=WidgetRecord.MAX_COUNT)return false
+        }else if(records.none{it.id==replacement}||providerIdentity(replacement)!=component.flattenToString())return false
         val snapshot=prefs.all
         val previous=if(snapshot.containsKey("widgetRequestCounter"))
             snapshot["widgetRequestCounter"] as? Int ?: return false else -1
         val sequence=WidgetRequestCodes.next(previous) ?: return false
         return prefs.edit().putInt("pending",id).putString("component",component.flattenToString())
             .putInt("stage",0).putBoolean("pendingHalf",half).putInt("pendingRequestSequence",sequence)
-            .putInt("widgetRequestCounter",sequence).commit()
+            .putInt("widgetRequestCounter",sequence).apply{
+                replacement?.let{putInt("pendingReplacement",it)}
+            }.commit()
     }
     fun stage(value:Int):Boolean{
         val current=pendingState() ?: return false
@@ -148,9 +166,11 @@ internal class WidgetBindingState(private val prefs:SharedPreferences){
     fun complete():Boolean{
         val records=read() ?: return false
         val pending=pendingState() ?: return false
-        val record=WidgetRecord(pending.id,160,pending.half)
+        val record=pendingRecord()
         if(!record.valid()||records.any{it.id==record.id})return false
-        return save(records+record,true,pin=record.id to pending.component.flattenToString())
+        val old=pending.replacement
+        val next=if(old==null)records+record else WidgetRecoveryPolicy.replacement(records,old,record.id) ?: return false
+        return save(next,true,pin=record.id to pending.component.flattenToString(),removedId=old)
     }
     fun clearPending()=prefs.edit().apply{pendingKeys.forEach{remove(it)}}.commit()
     /** Explicit repair only: never erase active records or authorize a host deletion. */
@@ -211,6 +231,7 @@ internal class WidgetShelf(private val activity:Activity,private val onProviders
     fun restorablePendingId()=if(restoredRequestAllowed)pendingId() else -1
     fun restorablePendingSequence()=if(restoredRequestAllowed)pendingSequence() else null
     fun pendingRecord()=state.pendingRecord()
+    fun pendingReplacement()=state.pendingReplacement()
     fun update(record:WidgetRecord)=state.update(record)
     fun move(id:Int,delta:Int)=state.move(id,delta)
     fun recover(savedPendingId:Int,savedSequence:Int?,restored:Boolean){
@@ -284,12 +305,21 @@ internal class WidgetShelf(private val activity:Activity,private val onProviders
     private fun options()=Bundle().apply{
         putInt(AppWidgetManager.OPTION_APPWIDGET_HOST_CATEGORY,AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN)
     }
-    fun begin(info:AppWidgetProviderInfo,half:Boolean=false){
-        require(recordsReadable()&&!hasPending()&&records().size<WidgetRecord.MAX_COUNT&&info.profile==Process.myUserHandle()&&
-            info.widgetCategory and AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN!=0)
+    fun recoveryProvider(id:Int):AppWidgetProviderInfo?{
+        if(records().none{it.id==id})return null
+        val expected=state.providerIdentity(id) ?: return null
+        val component=ComponentName.unflattenFromString(expected) ?: return null
+        val current=currentProvider(component) ?: return null
+        return current.takeIf{WidgetRecoveryPolicy.eligible(id,ownedIds(),expected,identity(it))}
+    }
+    fun savedProviderName(id:Int):String?=state.providerIdentity(id)?.takeIf{it.isNotBlank()}
+    fun begin(info:AppWidgetProviderInfo,half:Boolean=false,replacement:Int?=null){
+        require(recordsReadable()&&!hasPending()&&identity(info).isNotBlank())
         val current=requireNotNull(currentProvider(info.provider)){"Widget provider unavailable"}
+        if(replacement==null)require(records().size<WidgetRecord.MAX_COUNT)
+        else require(recoveryProvider(replacement)?.provider==current.provider)
         val id=host.allocateAppWidgetId()
-        if(!state.begin(id,current.provider,half)){
+        if(!state.begin(id,current.provider,half,replacement)){
             runCatching{host.deleteAppWidgetId(id)}
             error("Widget state not durable")
         }
@@ -330,7 +360,11 @@ internal class WidgetShelf(private val activity:Activity,private val onProviders
         if(!restoredRequestAllowed)return false
         val info=pendingInfo() ?: return false
         val live=currentProvider(info.provider) ?: return false
-        return WidgetBindingFlow.mayComplete(state.stage(),info.configure!=null,info.configure==live.configure)&&state.complete()
+        val old=state.pendingReplacement()
+        if(old!=null&&!WidgetRecoveryPolicy.eligible(old,ownedIds(),state.providerIdentity(old),identity(live)))return false
+        val ok=WidgetBindingFlow.mayComplete(state.stage(),info.configure!=null,info.configure==live.configure)&&state.complete()
+        if(ok&&old!=null)viewEpoch.forget(old)
+        return ok
     }
     private fun ownedIds():Set<Int>?=runCatching{host.appWidgetIds.toSet()}.getOrNull()
     /** Delete only an owned ID whose current provider agrees with the durable pin.

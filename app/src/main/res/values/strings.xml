@@ -205,6 +205,8 @@
     <string name="icon_pack_system">System icons</string>
     <string name="icon_pack_missing">Icon pack unavailable — choose another</string>
     <string name="widgets">Desktop widget</string>
+    <string name="widget_recover">Restore widget binding</string>
+    <string name="widget_recover_confirm">Restore %1$s using a new Android widget binding? You may need to grant consent and configure the widget again. Its saved position and size will be kept. The old system ID will not be deleted.</string>
     <string name="widget_add">Add a desktop widget</string>
     <string name="widget_none">No compatible widgets in the current profile.</string>
     <string name="widget_pending">A widget assignment is in progress. Cancel it?</string>

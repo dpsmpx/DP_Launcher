@@ -267,6 +267,8 @@ class WidgetGridHostTest{
                 assertNull(afterLoss.getValue(id).revision)
                 assertNull(shelf.view(id))
                 assertEquals(saved,state.records().single())
+                assertEquals(component,shelf.recoveryProvider(id)?.provider)
+                assertEquals(component.flattenToString(),shelf.savedProviderName(id))
             }
         }finally{
             inst.runOnMainSync{activity?.finish()}
