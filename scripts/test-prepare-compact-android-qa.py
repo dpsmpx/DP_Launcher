@@ -33,7 +33,7 @@ class ExportTest(unittest.TestCase):
                 "sha256": "0"*64 if bad_digest else digest, "packages": 3}))
         return apk, digest
 
-    def test_exact_input_and_both_candidates(self):
+    def test_exact_input_and_all_candidates(self):
         with tempfile.TemporaryDirectory() as work:
             root = Path(work)
             apk, digest = self.fixture(root)
@@ -43,7 +43,7 @@ class ExportTest(unittest.TestCase):
             self.assertEqual(report["apk"], prepare.fingerprint(apk))
             self.assertEqual(report["packages"], 3)
             self.assertEqual(json.loads((output / "manifest.json").read_text()), report)
-            self.assertEqual([row["block_size"] for row in report["candidates"]], [128, 512])
+            self.assertEqual([row["block_size"] for row in report["candidates"]], [64, 128, 512])
             for row in report["candidates"]:
                 path = output / row["file"]
                 self.assertEqual(row["sha256"], hashlib.sha256(path.read_bytes()).hexdigest())

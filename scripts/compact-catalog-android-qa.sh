@@ -16,7 +16,7 @@ private=cache/dp-compact-qa
 private_owned=false
 cleanup(){
     if [[ "$private_owned" == true ]]; then
-        adb shell run-as "$pkg" rm -f "$private/manifest.json" "$private/blocks-128.bin" "$private/blocks-512.bin" "$private/source.sqlite" || true
+        adb shell run-as "$pkg" rm -f "$private/manifest.json" "$private/blocks-64.bin" "$private/blocks-128.bin" "$private/blocks-512.bin" "$private/source.sqlite" || true
         adb shell run-as "$pkg" rmdir "$private" || true
     fi
     rm -rf -- "$work"
@@ -30,7 +30,7 @@ adb shell am force-stop "$pkg"
 # Reject a stale directory rather than touching any prior contents.
 adb shell run-as "$pkg" mkdir "$private"
 private_owned=true
-for name in manifest.json blocks-128.bin blocks-512.bin; do
+for name in manifest.json blocks-64.bin blocks-128.bin blocks-512.bin; do
     # Binary stdin, no PTY and no cross-UID reads from shell-owned storage.
     adb shell -T "run-as $pkg sh -c 'cat > $private/$name'" < "$work/$name"
 done

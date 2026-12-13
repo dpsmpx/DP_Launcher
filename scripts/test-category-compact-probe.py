@@ -38,6 +38,24 @@ class CompactProbeTest(unittest.TestCase):
                             expected = db.execute("SELECT category_id,source_id FROM apps WHERE package_name=?", (key,)).fetchone()
                             self.assertEqual(reader.find(key), expected, key)
 
+    def test_64_row_block_boundaries_and_partial_tail(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            source = self.fixture(root)
+            path = root / "dict-64.bin"
+            with closing(compact.page.connect(source)) as db:
+                compact.write_catalog(db, path, 64)
+                with closing(compact.Reader(path)) as reader:
+                    self.assertEqual(reader.block_size, 64)
+                    expected = list(db.execute(compact.APP_SQL))
+                    self.assertEqual(list(reader.rows()), expected)
+                    for index in (0, 62, 63, 64, 65, 127, 128, 1087, 1088, 1103):
+                        key, category, source_id = expected[index]
+                        self.assertEqual(reader.find(key), (category, source_id))
+                    for invalid_size in (32, 63, 65, 1024):
+                        with self.assertRaises(ValueError):
+                            compact.write_catalog(db, root / f"bad-{invalid_size}.bin", invalid_size)
+
     def test_wrong_category_detected_even_with_equal_count(self):
         with tempfile.TemporaryDirectory() as work:
             root = Path(work)
@@ -85,7 +103,8 @@ class CompactProbeTest(unittest.TestCase):
             result = compact.experiment(apk)
             self.assertEqual(result["input_database_sha256"], digest)
             self.assertEqual(result["packages"], 1104)
-            self.assertEqual([x["verified_apps"] for x in result["candidates"]], [1104, 1104])
+            self.assertEqual([x["verified_apps"] for x in result["candidates"]], [1104, 1104, 1104])
+            self.assertEqual([x["block_size"] for x in result["candidates"]], [64, 128, 512])
             self.assertTrue(all(x["verified_metadata"] for x in result["candidates"]))
             self.assertEqual(hashlib.sha256(source.read_bytes()).hexdigest(), digest)
             manifest["sha256"] = "0" * 64

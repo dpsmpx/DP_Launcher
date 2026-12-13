@@ -54,7 +54,7 @@ internal class CompactCategoryReader private constructor(
         val count=header.int
         val indexOffset=header.long
         metadataOffset=header.long
-        valid(blockSize==128||blockSize==512,"Unsupported block size")
+        valid(blockSize==64||blockSize==128||blockSize==512,"Unsupported block size")
         valid(count in 1..MAX_BLOCKS,"Invalid block count")
         valid(indexOffset>HEADER&&metadataOffset>indexOffset&&metadataOffset<length&&
             length-metadataOffset<=MAX_METADATA,"Invalid section boundaries")

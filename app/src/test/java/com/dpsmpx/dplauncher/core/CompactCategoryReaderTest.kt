@@ -106,12 +106,13 @@ class CompactCategoryReaderTest{
     }
     @Test fun pythonWriterFixtureInCi(){
         val dir=System.getenv("DP_COMPACT_READER_FIXTURE") ?: return
-        for(size in listOf(128,512)){
+        for(size in listOf(64,128,512)){
             val file=File(dir,"fixture-$size.bin")
             assertTrue(file.isFile)
             CompactCategoryReader.open(file).use{reader->
                 assertEquals(size,reader.blockSize)
                 assertEquals(1104L,reader.packageCount)
+                assertEquals((1104+size-1)/size,reader.blockCount)
                 assertEquals(1104L,reader.visitRows{row->
                     assertTrue(row.value.categoryId in 1..2)
                     assertEquals(9,row.value.sourceId)
@@ -121,6 +122,9 @@ class CompactCategoryReaderTest{
                 assertNotEquals(tools,games)
                 assertEquals(tools,reader.find("org.example.case"))
                 assertEquals(tools,reader.find("org.example.package1099"))
+                val packageKeys=(0..1099).map{"org.example.package"+it.toString().padStart(4,'0')}
+                for(batch in packageKeys.chunked(128))assertEquals(batch.associateWith{tools},reader.findAll(batch))
+                assertTrue(reader.retainedBlocks()<=4)
                 assertNull(reader.find("org.example.CASE"))
                 assertTrue(reader.metadata().contains("fine_classes"))
             }

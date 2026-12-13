@@ -14,6 +14,7 @@ cat > scripts/prepare-compact-android-qa.py <<'PY'
 import pathlib, sys
 p=pathlib.Path(sys.argv[2])
 (p/"manifest.json").write_bytes(b"{}")
+(p/"blocks-64.bin").write_bytes(bytes(range(256))*2+b"\x00\xff")
 (p/"blocks-128.bin").write_bytes(bytes(range(256))*3)
 (p/"blocks-512.bin").write_bytes(bytes(range(255,-1,-1))*5)
 print("{}")
@@ -29,6 +30,7 @@ shell)
     if [[ "$2" == -T ]]; then
         case "$3" in
           *manifest.json*) name=manifest.json;;
+          *blocks-64.bin*) name=blocks-64.bin;;
           *blocks-128.bin*) name=blocks-128.bin;;
           *blocks-512.bin*) name=blocks-512.bin;;
           *) exit 91;;
@@ -38,7 +40,7 @@ shell)
     elif [[ "$2" == run-as ]]; then
         case "$4" in
         mkdir) mkdir "$DEVICE/private";;
-        rm) rm -f "$DEVICE/private/"{manifest.json,blocks-128.bin,blocks-512.bin,source.sqlite};;
+        rm) rm -f "$DEVICE/private/"{manifest.json,blocks-64.bin,blocks-128.bin,blocks-512.bin,source.sqlite};;
         rmdir) rmdir "$DEVICE/private";;
         *) exit 93;;
         esac
@@ -50,6 +52,7 @@ shell)
 import pathlib,sys
 p=pathlib.Path(sys.argv[1])
 assert (p/"manifest.json").read_bytes()==b"{}"
+assert (p/"blocks-64.bin").read_bytes()==bytes(range(256))*2+b"\x00\xff"
 assert (p/"blocks-128.bin").read_bytes()==bytes(range(256))*3
 assert (p/"blocks-512.bin").read_bytes()==bytes(range(255,-1,-1))*5
 PY
@@ -84,9 +87,12 @@ if run; then exit 1; fi
 rm "$DEVICE/private/unrelated"
 rmdir "$DEVICE/private"
 : > "$TRACE"
-if FAIL_TRANSFER=blocks-512.bin run; then exit 1; fi
-test ! -e "$DEVICE/private"
-if grep -q 'am instrument' "$TRACE"; then exit 1; fi
+for failed_file in blocks-64.bin blocks-128.bin blocks-512.bin; do
+    : > "$TRACE"
+    if FAIL_TRANSFER="$failed_file" run; then exit 1; fi
+    test ! -e "$DEVICE/private"
+    if grep -q 'am instrument' "$TRACE"; then exit 1; fi
+done
 for mode in stale failure exitcode; do
     case "$mode" in
     stale) if STALE_TOKEN=true run; then exit 1; fi;;
