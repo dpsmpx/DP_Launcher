@@ -198,10 +198,10 @@ class CompactCatalogAndroidTest{
                 trials("sqlite_single",expected){keys.mapNotNull{key->sqliteOne(db,key)?.let{key to it}}.toMap()}
                 trials("sqlite_batch",expected){keys.chunked(128).flatMap{sqliteBatch(db,it).entries}.associate{it.key to it.value}}
                 val candidates=manifest.getJSONArray("candidates")
-                assertEquals(2,candidates.length())
+                assertEquals(3,candidates.length())
                 for(i in 0 until candidates.length()){
                     val candidate=candidates.getJSONObject(i)
-                    val blockSize=listOf(128,512)[i]
+                    val blockSize=listOf(64,128,512)[i]
                     assertEquals(blockSize,candidate.getInt("block_size"))
                     assertEquals("blocks-$blockSize.bin",candidate.getString("file"))
                     val file=File(dir,"blocks-$blockSize.bin")
@@ -211,6 +211,7 @@ class CompactCatalogAndroidTest{
                     requireNotNull(opened).use{reader->
                         assertEquals(blockSize,reader.blockSize)
                         assertEquals(count,reader.packageCount)
+                        assertEquals((count+blockSize-1)/blockSize,reader.blockCount.toLong())
                         verifyMetadata(db,reader)
                         report("compact_full_compare size=$blockSize rows=$count",measure{compareAll(db,reader,count)})
                         reader.clearCache()

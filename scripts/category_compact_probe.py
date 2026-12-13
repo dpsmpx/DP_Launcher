@@ -20,7 +20,7 @@ spec.loader.exec_module(page)
 MAGIC = b"DPCAT001"
 HEADER = struct.Struct("<8sIIQQ")
 INDEX = struct.Struct("<QIIH")
-BLOCK_SIZES = (128, 512)
+BLOCK_SIZES = (64, 128, 512)
 MAX_META = 8 * 1024 * 1024
 MAX_BLOCKS = 100000
 APP_SQL = "SELECT package_name,category_id,source_id FROM apps ORDER BY package_name COLLATE BINARY"
