@@ -49,6 +49,7 @@ on:
       - 'scripts/test-gradle-ci.sh'
       - 'scripts/device-qa-run.sh'
       - 'scripts/compact-catalog-android-qa.sh'
+      - 'scripts/test-compact-catalog-android-qa.sh'
       - 'scripts/prepare-compact-android-qa.py'
       - 'scripts/test-prepare-compact-android-qa.py'
       - 'scripts/category_compact_probe.py'
@@ -125,6 +126,7 @@ jobs:
           bash scripts/test-catalog-scale-qa.sh
           bash scripts/test-catalog-fixture.sh
           bash scripts/test-device-qa-run.sh
+          bash scripts/test-compact-catalog-android-qa.sh
           bash scripts/test-gradle-ci.sh
           bash -n scripts/searxng-lab/run.sh
           python3 scripts/test-emulator-benchmark.py

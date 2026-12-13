@@ -24,6 +24,7 @@ jobs:
           bash -n scripts/searxng-lab/operator-android.sh
           bash scripts/searxng-lab/test-operator-android.sh
           bash scripts/test-device-qa-run.sh
+          bash scripts/test-compact-catalog-android-qa.sh
           bash scripts/test-gradle-ci.sh
           bash scripts/test-production-upgrade-qa.sh
       - uses: actions/setup-java@v4

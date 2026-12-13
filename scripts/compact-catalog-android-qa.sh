@@ -6,23 +6,18 @@ set -euo pipefail
 pkg=com.dpsmpx.dplauncher
 apk=app/build/outputs/apk/debug/app-debug.apk
 testapk=app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-test -f "$apk" && test -f "$testapk"
+test -f "$apk"
+test -f "$testapk"
 out=app/build/reports/emulator-benchmark
 mkdir -p "$out"
 rm -f "$out/compact-catalog-android.txt" "$out/compact-catalog-instrumentation.txt" "$out/compact-catalog-input.json"
 work="$(mktemp -d)"
-remote="/data/local/tmp/dp-compact-qa-$$"
 private=cache/dp-compact-qa
-remote_owned=false
 private_owned=false
 cleanup(){
     if [[ "$private_owned" == true ]]; then
         adb shell run-as "$pkg" rm -f "$private/manifest.json" "$private/blocks-128.bin" "$private/blocks-512.bin" "$private/source.sqlite" || true
         adb shell run-as "$pkg" rmdir "$private" || true
-    fi
-    if [[ "$remote_owned" == true ]]; then
-        adb shell rm -f "$remote/manifest.json" "$remote/blocks-128.bin" "$remote/blocks-512.bin" || true
-        adb shell rmdir "$remote" || true
     fi
     rm -rf -- "$work"
 }
@@ -32,15 +27,12 @@ python3 scripts/prepare-compact-android-qa.py "$apk" "$work" | tee "$out/compact
 adb install -r -t "$apk"
 adb install -r -t "$testapk"
 adb shell am force-stop "$pkg"
-adb shell mkdir "$remote"
-remote_owned=true
 # Reject a stale directory rather than touching any prior contents.
 adb shell run-as "$pkg" mkdir "$private"
 private_owned=true
 for name in manifest.json blocks-128.bin blocks-512.bin; do
-    adb push "$work/$name" "$remote/$name"
-    adb shell chmod 644 "$remote/$name"
-    adb shell run-as "$pkg" cp "$remote/$name" "$private/$name"
+    # Binary stdin, no PTY and no cross-UID reads from shell-owned storage.
+    adb shell -T "run-as $pkg sh -c 'cat > $private/$name'" < "$work/$name"
 done
 token="$(python3 -c 'import secrets; print(secrets.token_hex(16))')"
 set +e
@@ -49,5 +41,6 @@ codes=("${PIPESTATUS[@]}")
 set -e
 adb logcat -d -s DPCompactQA:I '*:S' | tee "$out/compact-catalog-android.txt"
 [[ "${codes[0]}" == 0 && "${codes[1]}" == 0 ]]
-grep -Fq 'OK (1 test)' "$out/compact-catalog-instrumentation.txt"
+grep -Eq '^[[:space:]]*OK \(1 test\)[[:space:]]*$' "$out/compact-catalog-instrumentation.txt"
+if grep -Eq 'FAILURES!!!|INSTRUMENTATION_FAILED|INSTRUMENTATION_ABORTED' "$out/compact-catalog-instrumentation.txt"; then exit 1; fi
 grep -Fq "DP_COMPACT_ANDROID_PASS token=$token" "$out/compact-catalog-android.txt"

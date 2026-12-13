@@ -42,7 +42,7 @@
 
 По указанию владельца от 13 декабря 2026 приостановить расширение интеграционных проверок и выполнить оптимизацию исходников, зависимостей и документации без потери функций. Незавершённые работы сохранены в [TODO.md](TODO.md). Активный план и критерии 0.4.0 остаются неизменными. После оптимизации вернуться к стабилизации 0.3.0; не начинать 0.4.0 или RuStore.
 
-Dev.184 `b7b1e45`: CI 49114608784 / QA 49114608787 выполнялись при начале итерации. Dev.185: полноценный отдельный Android QA exact-APK SQLite vs DPCAT001 128/512: verified copy/digest, полная сверка строк keyset pagination и metadata, 512 representative hit/miss single/batch queries, elapsed/thread CPU и process-wide PSS snapshots. Запускается только на disposable API26/35 по workflow input/commit marker; рабочий каталог SQLite не заменён. [Аудит](docs/OPTIMIZATION.md). Результаты нового CI ожидаются.
+Dev.184 `b7b1e45`: CI 49114608784 / QA 49114608787 SUCCESS API26/35. PR #13 `14cb3e93` CI 49115412507 / QA 49115412499 FAILURE до сборки: испорчены строки shell-теста orchestration. Исправление и усиление transport/evidence в той же ветке, повторный CI ожидается. Dev.185: полноценный отдельный Android QA exact-APK SQLite vs DPCAT001 128/512: verified copy/digest, полная сверка строк keyset pagination и metadata, 512 representative hit/miss single/batch queries, elapsed/thread CPU и process-wide PSS snapshots. Запускается только на disposable API26/35 по workflow input/commit marker; рабочий каталог SQLite не заменён. [Аудит](docs/OPTIMIZATION.md). Результаты нового CI ожидаются.
 
 ## История
 

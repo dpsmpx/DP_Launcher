@@ -24,6 +24,7 @@ import java.security.MessageDigest
 @RunWith(AndroidJUnit4::class)
 class CompactCatalogAndroidTest{
     private val tag="DPCompactQA"
+    private var runToken=""
     private data class Sample(val wallNs:Long,val threadCpuMs:Long,val processPssKiB:Long)
     private fun measure(action:()->Unit):Sample{
         val start=SystemClock.elapsedRealtimeNanos()
@@ -35,7 +36,7 @@ class CompactCatalogAndroidTest{
         return Sample(elapsed,usedCpu,Debug.getPss())
     }
     private fun report(label:String,sample:Sample){
-        Log.i(tag,"$label wall_ns=${sample.wallNs} thread_cpu_ms=${sample.threadCpuMs} process_pss_kib=${sample.processPssKiB}")
+        Log.i(tag,"token=$runToken $label wall_ns=${sample.wallNs} thread_cpu_ms=${sample.threadCpuMs} process_pss_kib=${sample.processPssKiB}")
     }
     private fun verifyFile(file:File,manifest:JSONObject){
         assertTrue(file.isFile)
@@ -163,9 +164,11 @@ class CompactCatalogAndroidTest{
             Build.HARDWARE in listOf("ranchu","goldfish")||Build.FINGERPRINT.startsWith("generic"))
         val token=args.getString("dpCompactToken").orEmpty()
         assertTrue("Missing unique QA token",Regex("[0-9a-f]{32}").matches(token))
+        runToken=token
         val context=InstrumentationRegistry.getInstrumentation().targetContext
         val dir=File(context.cacheDir,"dp-compact-qa")
         val manifest=JSONObject(File(dir,"manifest.json").readText())
+        report("installed_apk_verify",measure{verifyFile(File(context.applicationInfo.sourceDir),manifest.getJSONObject("apk"))})
         val source=manifest.getJSONObject("source")
         val count=manifest.getLong("packages")
         assertEquals(1,manifest.getInt("schema"))

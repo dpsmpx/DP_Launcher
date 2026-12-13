@@ -12,6 +12,7 @@ serial="$(adb get-serialno)"
 out=app/build/reports/emulator-benchmark
 mkdir -p "$out"
 # Do not reuse stale optional diagnostics.
+rm -f "$out/compact-catalog-input.json" "$out/compact-catalog-instrumentation.txt" "$out/compact-catalog-android.txt"
 rm -f "$out/category-io-trials.txt" "$out/window-frame-metrics.txt" "$out/widget-recovery.txt" "$out/notification-qa.txt" "$out/usage-qa.txt"
 capture(){
     adb logcat -d -s DPNavigationTest:I DPNavigation:W '*:S' || true

@@ -98,15 +98,14 @@ if DP_SEARXNG_ANDROID=true GRADLE_RC=1 run false false 50; then exit 1; fi
 ! grep -Fq 'searxng-lab android' "$TRACE"
  : > "$TRACE"
 DP_COMPACT_CATALOG_QA=true run false false 50
-grep -q '^compact-catalog-android-qa ' "$TRACE"
-[[ "$(grep -n '^compact-catalog-android-qa ' "$TRACE" | cut -d: -f1)" -lt "$(grep -n '^catalog-fixture cleanup, optional paths and failure propagation (stubbed commands)'
- "$TRACE" | cut -d: -f1)" ]]
+compact_line="$(grep -nFx 'compact-catalog-android-qa ' "$TRACE" | cut -d: -f1)"
+cleanup_line="$(grep -nFx 'catalog-fixture cleanup' "$TRACE" | cut -d: -f1)"
+[[ -n "$compact_line" && -n "$cleanup_line" && "$compact_line" -lt "$cleanup_line" ]]
 : > "$TRACE"
 if DP_COMPACT_CATALOG_QA=true FAIL_STEP=compact-catalog-android-qa run false false 50; then exit 1; fi
-grep -q '^catalog-fixture cleanup, optional paths and failure propagation (stubbed commands)'
- "$TRACE"
-! grep -q '^upgrade-qa' "$TRACE"
+grep -Fxq 'catalog-fixture cleanup' "$TRACE"
+if grep -q '^upgrade-qa' "$TRACE"; then exit 1; fi
 : > "$TRACE"
-run false false 50
-! grep -q '^compact-catalog-android-qa ' "$TRACE"
+DP_COMPACT_CATALOG_QA=false run false false 50
+if grep -q '^compact-catalog-android-qa ' "$TRACE"; then exit 1; fi
 echo 'PASS: device QA orchestration, optional paths and failure propagation (stubbed commands)'
