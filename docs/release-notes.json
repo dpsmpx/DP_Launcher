@@ -1136,5 +1136,15 @@
     "ru": [
       "Восстановление потерянной привязки виджета через согласие Android без удаления раскладки и повторного использования старого системного ID."
     ]
+  },
+  {
+    "code": 166,
+    "version": "0.3.0-dev.166",
+    "en": [
+      "Extend device tests for widget recovery confirmation, cancellation, stale dialogs, real host rendering and restart persistence."
+    ],
+    "ru": [
+      "Расширение проверок восстановления виджетов: подтверждение, отмена, устаревшие диалоги, реальный хост и сохранение после перезапуска."
+    ]
   }
 ]

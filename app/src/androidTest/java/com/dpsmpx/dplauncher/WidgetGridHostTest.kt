@@ -38,6 +38,7 @@ class WidgetGridHostTest{
         val manager=AppWidgetManager.getInstance(ctx)
         val component=ComponentName(ctx.packageName,ctx.packageName+".QaWidgetProvider")
         val host=AppWidgetHost(ctx,0x445057)
+        val baselineIds=host.appWidgetIds.toSet()
         var id=-1
         var activity:HomeActivity?=null
         fun shell(command:String)=inst.uiAutomation.executeShellCommand(command).use{fd->
@@ -255,9 +256,12 @@ class WidgetGridHostTest{
             assertEquals(1999,store.load().get(far)?.portrait)
             assertEquals(component,manager.getAppWidgetInfo(id)?.provider)
             // Real host ID disappearance must not erase the durable placement.
+            val lostId=id
+            val saved=state.records().single()
+            val beforeRecoveryWorkspace=store.load().snapshot()
             inst.runOnMainSync{
                 val shelf=WidgetShelf(scrollHome)
-                val saved=state.records().single()
+                assertNull("A still-owned widget cannot be recovered",shelf.recoveryProvider(id))
                 val beforeLoss=shelf.presentation()
                 host.deleteAppWidgetId(id)
                 assertFalse(id in host.appWidgetIds)
@@ -270,10 +274,78 @@ class WidgetGridHostTest{
                 assertEquals(component,shelf.recoveryProvider(id)?.provider)
                 assertEquals(component.flattenToString(),shelf.savedProviderName(id))
             }
+            // Exercise the real production confirmation buttons, not a second
+            // implementation of the recovery transaction. The debug provider has
+            // no configuration activity; bind permission was granted by this test.
+            inst.runOnMainSync{
+                val cancel=requireNotNull(scrollHome.recoverWidgetDialog(lostId))
+                assertTrue(cancel.isShowing)
+                assertEquals(scrollHome.getString(R.string.widget_recover),
+                    cancel.getButton(android.content.DialogInterface.BUTTON_POSITIVE).text.toString())
+                cancel.getButton(android.content.DialogInterface.BUTTON_NEGATIVE).performClick()
+            }
+            inst.waitForIdleSync()
+            inst.runOnMainSync{
+                assertFalse(state.hasPendingMetadata())
+                assertEquals(saved,state.records().single())
+                assertFalse(lostId in host.appWidgetIds)
+            }
+            // Stale confirmations must not allocate a new binding after a record edit.
+            val changed=saved.copy(landscapeHeight=192)
+            inst.runOnMainSync{
+                val dialog=requireNotNull(scrollHome.recoverWidgetDialog(lostId))
+                assertNotEquals(saved,changed)
+                assertTrue(state.update(changed))
+                dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).performClick()
+            }
+            inst.waitForIdleSync()
+            inst.runOnMainSync{
+                assertEquals(changed,state.records().single())
+                assertFalse(state.hasPendingMetadata())
+                assertEquals(baselineIds,host.appWidgetIds.toSet())
+                assertTrue(state.update(saved))
+            }
+            inst.runOnMainSync{
+                val confirm=requireNotNull(scrollHome.recoverWidgetDialog(lostId))
+                assertTrue(confirm.isShowing)
+                confirm.getButton(android.content.DialogInterface.BUTTON_POSITIVE).performClick()
+            }
+            await("Confirmed recovery must create and commit a real new binding"){
+                val records=state.records()
+                records.size==1&&records.single().id!=lostId&&
+                    records.single().id in host.appWidgetIds&&!state.hasPendingMetadata()
+            }
+            id=state.records().single().id
+            assertEquals(saved.copy(id=id),state.records().single())
+            assertEquals(component,manager.getAppWidgetInfo(id)?.provider)
+            assertFalse(lostId in host.appWidgetIds)
+            assertNull(state.providerIdentity(lostId))
+            assertEquals(component.flattenToString(),state.providerIdentity(id))
+            assertEquals(beforeRecoveryWorkspace,store.load().snapshot())
+            await("Recovered widget must render a real host view"){
+                find(scrollHome.window.decorView)?.let{it.width>0&&it.height>0}==true
+            }
+            inst.runOnMainSync{
+                assertNull(WidgetShelf(scrollHome).recoveryProvider(id))
+                scrollHome.finish()
+            }
+            inst.waitForIdleSync()
+            activity=null
+            val reopened=inst.startActivitySync(Intent(ctx,HomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as HomeActivity
+            activity=reopened
+            await("Recreated HOME must retain the recovered widget"){
+                find(reopened.window.decorView)?.let{it.width>0&&it.height>0}==true
+            }
+            assertEquals(saved.copy(id=id),state.records().single())
+            assertEquals(component,manager.getAppWidgetInfo(id)?.provider)
+            assertFalse(state.hasPendingMetadata())
+            assertEquals(1999,store.load().get(far)?.portrait)
+            android.util.Log.i("DPWidgetRecovery","DP_WIDGET_RECOVERY_PASS old=$lostId new=$id")
         }finally{
             inst.runOnMainSync{activity?.finish()}
             inst.waitForIdleSync()
-            if(id>0)host.deleteAppWidgetId(id)
+            // Clean up any new test ID even when recovery fails before assigning id.
+            for(testId in host.appWidgetIds.toSet()-baselineIds)host.deleteAppWidgetId(testId)
             shell("appwidget revokebind --package "+ctx.packageName+" --user 0")
             fun restore(prefs:android.content.SharedPreferences,old:Map<String,*>){
                 val editor=prefs.edit().clear()

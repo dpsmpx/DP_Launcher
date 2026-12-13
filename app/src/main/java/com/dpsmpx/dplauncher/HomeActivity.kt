@@ -3026,11 +3026,12 @@ class HomeActivity : Activity() {
             .setItems(choices.map{getString(it.first)}.toTypedArray()){_,i->if(!workspace.locked)choices[i].second()}
             .setNegativeButton(android.R.string.cancel,null).show()
     }
-    private fun recoverWidgetDialog(id:Int){
-        if(workspace.locked||widgetShelf.hasPending())return
-        val record=widgetShelf.records().singleOrNull{it.id==id} ?: return
-        val provider=widgetShelf.recoveryProvider(id) ?: run{documentMessage(R.string.widget_provider_changed);return}
-        AlertDialog.Builder(this).setTitle(R.string.widget_recover)
+    /** Returns the actual confirmation dialog; also exercised by disposable device QA. */
+    internal fun recoverWidgetDialog(id:Int):AlertDialog?{
+        if(workspace.locked||widgetShelf.hasPending())return null
+        val record=widgetShelf.records().singleOrNull{it.id==id} ?: return null
+        val provider=widgetShelf.recoveryProvider(id) ?: run{documentMessage(R.string.widget_provider_changed);return null}
+        return AlertDialog.Builder(this).setTitle(R.string.widget_recover)
             .setMessage(getString(R.string.widget_recover_confirm,widgetShelf.label(provider)))
             .setPositiveButton(R.string.widget_recover){_,_->
                 if(workspace.locked||widgetShelf.hasPending())return@setPositiveButton

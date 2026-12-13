@@ -1,5 +1,9 @@
 # DP Launcher changelog
 
+## 0.3.0-dev.166
+
+- Exercise real widget recovery confirmation, cancellation, stale dialogs, new host binding and HOME restart. Refresh 0.3.0 acceptance criteria. New CI pending.
+
 ## 0.3.0-dev.165
 
 - Explicit recovery of lost widget ownership via a new Android binding, preserving placement, size and order; atomically replace the ID only on completion. dev.164 Android CI and Device QA SUCCESS. New CI pending.
