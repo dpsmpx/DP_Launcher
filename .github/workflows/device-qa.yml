@@ -32,6 +32,7 @@ on:
       - 'scripts/production-upgrade-qa.sh'
       - 'scripts/production-upgrade-all.sh'
       - 'scripts/test-production-upgrade-all.sh'
+      - 'scripts/test-production-upgrade-qa.sh'
       - 'scripts/release_evidence.py'
       - 'scripts/test-release-evidence.py'
       - 'scripts/emulator-benchmark.sh'
@@ -119,6 +120,7 @@ jobs:
           python3 scripts/test-emulator-benchmark.py
           python3 scripts/test-release-evidence.py
           bash scripts/test-production-upgrade-all.sh
+          bash scripts/test-production-upgrade-qa.sh
           bash scripts/test-qa-adb-reboot.sh
           bash scripts/test-report-ui-scale.sh
       - name: Enable KVM

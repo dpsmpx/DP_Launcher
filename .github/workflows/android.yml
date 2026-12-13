@@ -25,6 +25,7 @@ jobs:
           bash scripts/searxng-lab/test-operator-android.sh
           bash scripts/test-device-qa-run.sh
           bash scripts/test-gradle-ci.sh
+          bash scripts/test-production-upgrade-qa.sh
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

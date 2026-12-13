@@ -1,6 +1,6 @@
 # План развития DP Launcher
 
-**Состояние на 13 декабря 2026:** стабильный 0.1.5 (125) опубликован, владелец подтвердил успешную установку. Начат этап системной интеграции 0.3.0; dev.172 прошёл Android CI и Device QA; dev.173 Android CI SUCCESS, Device QA выполняется на момент фиксации исследования RuStore. Физическая приёмка 0.2.0 остаётся открытой. Без нового выпуска.
+**Состояние на 13 декабря 2026:** стабильный 0.1.5 (125) опубликован, владелец подтвердил успешную установку. Начат этап системной интеграции 0.3.0; dev.173 прошёл Android CI и Device QA; документационный коммит 038953b прошёл Android CI; dev.174 готовится к CI. Физическая приёмка 0.2.0 остаётся открытой. Без нового выпуска.
 
 ## Что реализовано
 
@@ -20,9 +20,9 @@
 
 Ранее предложенная dev.59 объединена со стабильным 0.1.2 по решению владельца; следующий код должен быть больше 59. Номера дальнейших выпусков — ориентиры, не обещанные сроки. Не расширять ТЗ несогласованными предложениями.
 
-## Отдельное направление: RuStore
+## Отложенный этап: RuStore
 
-Исследование от 13 декабря 2026 и полный перечень R01–R12: [публикация в RuStore и монетизация](docs/research/RUSTORE_PUBLICATION_AND_MONETIZATION.md). После текущей стабилизации подготовить отдельный flavor без самостоятельной установки APK и запрещённой декларации BIND_APPWIDGET, сохранить общие функции и исходники, проверить разрешения, данные, подпись, физическую приёмку и правила магазина. Это направление не означает утверждение цены, Pro-модели, нового applicationId или публикации: эти решения согласовать отдельно. Следующая программная задача — аудит release readiness и проектирование двух каналов.
+Решение владельца от 13 декабря 2026: сначала полностью выполнить общий план проекта до 1.0, включая функциональность и приёмку. Только затем отдельным этапом подготовить адаптацию для RuStore. До этого не вводить ограничения магазина, не создавать отдельные flavor/ветку для RuStore, не разрабатывать два канала параллельно, не удалять встроенные обновления и разрешения ради магазина. [Исследование RuStore и перечень R01–R12](docs/research/RUSTORE_PUBLICATION_AND_MONETIZATION.md) сохраняются как отложенная справка. Цена, Pro-модель, applicationId и публикация не утверждены. Текущий приоритет — полная основная версия и общие критерии готовности.
 
 ## Открытые проверки
 
@@ -525,3 +525,8 @@ PR #10 `203ac35`: Android CI 48962208550 SUCCESS, Device QA 48962208539 SUCCESS 
 ## 0.3.0-dev.173 — restore journal identity and commit verification
 
 `182d644` CI 49087126400 / QA 49087126353 SUCCESS API26/35, previous first-swipe regression passes; all 13 secondary heads integrated, no open PR. Require expected prepared undo before mutation and unchanged journal before clearing; verify clear actually removed pending; do not apply unexpected substituted undo on rollback. Strict UTF-8 for private workspace and restore journal; reject unsupported import settings before writing recovery snapshot; verify portable preference state and local script identity after commit. Five provider-neutral transaction tests and three Android storage regressions (invalid UTF-8, invalid settings, false commit), preserve existing process-kill QA, portable format unchanged. No new dependencies/permissions or release. New CI pending. Physical power-loss/SAF and release-readiness gates remain open.
+
+
+## 0.3.0-dev.174 — main-roadmap release readiness
+
+`d1a4d04` Android CI 49088615638 / Device QA 49088615577 SUCCESS (API26/35), docs-only `038953b` Android CI 49089696509 SUCCESS (Device QA path filter skips docs). All 13 secondary branches integrated; no open PR. Owner explicitly defers RuStore adaptation until complete main project, no parallel development/flavors or store restrictions. General production upgrade gate: QEMU checks before install/uninstall, exact single installed base.apk path and on-device SHA-256 against source artifacts on both versions, stable single PID and resumed launcher/setup foreground, archived historical process log, clean main log buffer before candidate on disposable emulator, unique candidate pre-draw marker, fail-closed proof cleanup, real shell fault-injection suite wired into ordinary CI, existing baseline/signing/publication gates unchanged. Historical baseline foreground is not full readiness; this does not prove user data migration of production binaries beyond existing checks. New CI pending; no signing or release requested. Next: review remaining functional requirements and physical acceptance; do not begin store adaptation.

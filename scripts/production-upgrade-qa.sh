@@ -2,6 +2,9 @@
 # Production APK compatibility gate. Runs only on an isolated CI emulator.
 set -euo pipefail
 [[ "${DP_DISPOSABLE_EMULATOR:-}" == true && "$(adb get-serialno)" == emulator-* ]] || exit 2
+qemu="$(adb shell getprop ro.kernel.qemu | tr -d '\r')"
+if [[ "$qemu" != 1 ]]; then qemu="$(adb shell getprop ro.boot.qemu | tr -d '\r')"; fi
+[[ "$qemu" == 1 ]] || { echo "Not a QEMU device" >&2; exit 2; }
 previous="${1:?previous release directory}"
 candidate="${2:?candidate directory}"
 pkg=com.dpsmpx.dplauncher
@@ -15,6 +18,8 @@ case "${DP_UPGRADE_BASELINE:-stable}" in
     *) echo "Unsupported baseline" >&2; exit 2 ;;
 esac
 mkdir -p "$out"
+# Do not leave a successful proof beside a failed or incomplete re-run.
+rm -f "$out/evidence.json" "$out/summary.txt"
 sdk="${ANDROID_SDK_ROOT:-${ANDROID_HOME:?SDK missing}}"
 tools="$sdk/build-tools/36.0.0"
 for kind in previous candidate; do
@@ -50,33 +55,83 @@ diff -u "$out/previous-digest.txt" "$out/candidate-digest.txt"
 old="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["versionCode"])' "$previous/update.json")"
 new="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["versionCode"])' "$candidate/update.json")"
 (( new > old ))
+# Compare the actual installed base.apk with the artifact, not just versionCode.
+# This project distributes one APK, not a split package. Reject ambiguous paths.
+verify_installed(){
+    local kind="$1" dir="$2" row installed expected digest actual extra
+    row="$(adb shell pm path "$pkg" | tr -d '\r')"
+    [[ "$row" =~ ^package:/data/app/[A-Za-z0-9._~+=/-]+/base\.apk$ ]] || {
+        echo "Unexpected installed APK path ($kind)" >&2; return 1;
+    }
+    installed="${row#package:}"
+    expected="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["sha256"])' "$dir/update.json")"
+    adb shell sha256sum "$installed" | tr -d '\r' > "$out/$kind-installed-sha256.txt"
+    read -r digest actual extra < "$out/$kind-installed-sha256.txt"
+    [[ "$digest" == "$expected" && "$actual" == "$installed" && -z "$extra" ]] || {
+        echo "Installed APK digest mismatch ($kind)" >&2; return 1;
+    }
+    [[ "$(wc -l < "$out/$kind-installed-sha256.txt")" -eq 1 ]]
+}
+single_pid(){
+    local value
+    value="$(adb shell pidof "$pkg" | tr -d '\r')" || return 1
+    [[ "$value" =~ ^[1-9][0-9]*$ ]] || return 1
+    printf '%s\n' "$value"
+}
+# Foreground evidence for historical releases (some predate the pre-draw marker).
+# A first-run SetupActivity is a legitimate foreground screen on a clean install.
+wait_foreground(){
+    local kind="$1" pid="$2" attempt
+    for attempt in {1..15}; do
+        [[ "$(single_pid)" == "$pid" ]] || return 1
+        adb shell dumpsys activity activities > "$out/$kind-foreground.txt"
+        if grep -Eq '(mResumedActivity:|topResumedActivity=).* com\.dpsmpx\.dplauncher/((com\.dpsmpx\.dplauncher)?\.)?(HomeActivity|SetupActivity)([[:space:]}]|$)' "$out/$kind-foreground.txt"; then
+            [[ "$(single_pid)" == "$pid" ]]
+            return
+        fi
+        sleep 1
+    done
+    echo "No resumed launcher activity ($kind)" >&2
+    return 1
+}
 # Never overwrite an existing installation on this emulator; a clean device is required.
 [[ -z "$(adb shell pm path "$pkg" | tr -d '\r')" ]]
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard || true
 adb install "$previous/dp-launcher.apk" | tee "$out/previous-install.txt"
 grep -Fxq Success "$out/previous-install.txt"
+verify_installed previous "$previous"
 adb shell am start -W -n "$pkg/.HomeActivity" | tr -d '\r' | tee "$out/previous-start.txt"
 grep -Eq '^Status: ok' "$out/previous-start.txt"
 adb shell dumpsys package "$pkg" > "$out/previous-package.txt"
 grep -Eq "versionCode=$old([[:space:]]|$)" "$out/previous-package.txt"
+old_pid="$(single_pid)"
+wait_foreground previous "$old_pid"
+printf '%s\n' "$old_pid" > "$out/previous-pid.txt"
 adb shell am force-stop "$pkg"
+# Archive the old process log and clear only the isolated emulator main buffer.
+# A reused PID must not accidentally match a previous startup marker.
+adb logcat -b main -d --pid="$old_pid" -s DPLauncherPerf:I '*:S' > "$out/previous-ready.txt"
+adb logcat -b main -c
 adb install -r "$candidate/dp-launcher.apk" | tee "$out/candidate-install.txt"
 grep -Fxq Success "$out/candidate-install.txt"
+verify_installed candidate "$candidate"
 adb shell dumpsys package "$pkg" > "$out/candidate-package.txt"
 grep -Eq "versionCode=$new([[:space:]]|$)" "$out/candidate-package.txt"
 adb shell am start -W -n "$pkg/.HomeActivity" | tr -d '\r' | tee "$out/candidate-start.txt"
 grep -Eq '^Status: ok' "$out/candidate-start.txt"
-pid="$(adb shell pidof "$pkg" | tr -d '\r' | awk '{print $1}')"
-[[ "$pid" =~ ^[0-9]+$ ]]
+pid="$(single_pid)"
+wait_foreground candidate "$pid"
 for i in {1..15}; do
-    adb logcat -d --pid="$pid" -s DPLauncherPerf:I '*:S' > "$out/candidate-ready.txt"
-    if grep -Eq 'ready_pre_draw_ms=[0-9]+' "$out/candidate-ready.txt"; then break; fi
+    [[ "$(single_pid)" == "$pid" ]]
+    adb logcat -b main -d --pid="$pid" -s DPLauncherPerf:I '*:S' > "$out/candidate-ready.txt"
+    if grep -Eq 'ready_pre_draw_ms=[0-9]+([[:space:]]|$)' "$out/candidate-ready.txt"; then break; fi
     sleep 1
 done
-grep -Eq 'ready_pre_draw_ms=[0-9]+' "$out/candidate-ready.txt"
-[[ "$(adb shell pidof "$pkg" | tr -d '\r' | awk '{print $1}')" == "$pid" ]]
+[[ "$(grep -Ec 'ready_pre_draw_ms=[0-9]+([[:space:]]|$)' "$out/candidate-ready.txt" || true)" == 1 ]]
+wait_foreground candidate "$pid"
+printf '%s\n' "$pid" > "$out/candidate-pid.txt"
 api="$(adb shell getprop ro.build.version.sdk | tr -d '\r')"
 python3 scripts/release_evidence.py record "$previous" "$candidate" "${DP_RELEASE_SHA:?source SHA required}" "${GITHUB_RUN_ID:?workflow run required}" "$api" "$out/evidence.json"
-echo "Production-signed upgrade $old -> $new passed: matching signing certificates, real package replacement and ready HOME" | tee "$out/summary.txt"
+echo "Production-signed upgrade $old -> $new passed: matching signing certificates, exact installed APK bytes, previous/candidate foreground and unique candidate readiness marker" | tee "$out/summary.txt"
 if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then cat "$out/summary.txt" >> "$GITHUB_STEP_SUMMARY"; fi

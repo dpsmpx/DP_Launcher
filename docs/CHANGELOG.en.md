@@ -1,5 +1,9 @@
 # DP Launcher changelog
 
+## 0.3.0-dev.174
+
+- Strengthen production upgrade evidence and disposable emulator safeguards. Main roadmap first; store adaptation deferred. New CI pending.
+
 ## 0.3.0-dev.173
 
 - Verify undo identity and committed settings before acknowledging imports. Reject malformed UTF-8 in private storage. dev.172 Android CI and Device QA SUCCESS. New CI pending.

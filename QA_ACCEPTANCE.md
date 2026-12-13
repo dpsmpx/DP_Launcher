@@ -1,6 +1,6 @@
 # Матрица приёмки DP Launcher
 
-Дата обновления: 13 декабря 2026. Последний опубликованный стабильный APK — 0.1.5 (125); рабочий кандидат — 0.3.0-dev.166 (CI ожидается). Исторические результаты относятся только к своим SHA. Не переносить PASS между APK.
+Дата обновления: 13 декабря 2026. Последний опубликованный стабильный APK — 0.1.5 (125); рабочий кандидат — 0.3.0-dev.174 (CI ожидается); dev.173 прошёл Android CI и Device QA. Исторические результаты относятся только к своим SHA. Не переносить PASS между APK.
 
 ## Подтверждённые результаты dev.58
 
@@ -421,3 +421,6 @@ Dev.171 Android CI 49085209494 SUCCESS; Device QA 49085209477 API26 SUCCESS / AP
 
 
 Dev.172 `182d644` Android CI 49087126400 / Device QA 49087126353 SUCCESS on both APIs, including first post-wake swipe. dev.173 adds undo identity/clear and committed settings verification; tests pending, no physical result claimed.
+
+
+Dev.173 `d1a4d04` CI 49088615638 / QA 49088615577 SUCCESS; docs-only `038953b` CI 49089696509 SUCCESS. dev.174 adds installed APK digest and foreground/PID verification to the common production upgrade gate, fault-injection coverage, and records the owner's explicit deferral of RuStore. New CI pending. No new signed candidate or physical PASS claimed.

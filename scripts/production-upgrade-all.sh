@@ -2,6 +2,9 @@
 # One shell invocation: emulator-runner executes individual script lines in separate shells.
 set -euo pipefail
 [[ "${DP_DISPOSABLE_EMULATOR:-}" == true && "$(adb get-serialno)" == emulator-* ]] || { echo "Disposable emulator required" >&2; exit 2; }
+qemu="$(adb shell getprop ro.kernel.qemu | tr -d '\r')"
+if [[ "$qemu" != 1 ]]; then qemu="$(adb shell getprop ro.boot.qemu | tr -d '\r')"; fi
+[[ "$qemu" == 1 ]] || { echo "Not a QEMU device" >&2; exit 2; }
 [[ "${DP_RELEASE_SHA:-}" =~ ^[a-f0-9]{40}$ && "${GITHUB_RUN_ID:-}" =~ ^[0-9]+$ ]] || { echo "Missing release provenance" >&2; exit 2; }
 previous="${1:?stable directory}"
 candidate="${2:?candidate directory}"
@@ -25,6 +28,10 @@ fi
 DP_UPGRADE_BASELINE=stable bash "$here/production-upgrade-qa.sh" "$previous" "$candidate"
 clean_device(){
     [[ "$(adb get-serialno)" == emulator-* ]] || exit 2
+    local qemu
+    qemu="$(adb shell getprop ro.kernel.qemu | tr -d '\r')"
+    if [[ "$qemu" != 1 ]]; then qemu="$(adb shell getprop ro.boot.qemu | tr -d '\r')"; fi
+    [[ "$qemu" == 1 ]] || exit 2
     adb uninstall "$pkg" | tr -d '\r' | grep -Fx Success
     [[ -z "$(adb shell pm path "$pkg" | tr -d '\r')" ]]
 }

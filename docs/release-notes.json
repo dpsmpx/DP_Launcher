@@ -1216,5 +1216,15 @@
     "ru": [
       "Проверка идентичности журнала до применения и очистки импорта; проверка сохранённых настроек, отклонение повреждённого UTF-8 в рабочем пространстве и журнале восстановления."
     ]
+  },
+  {
+    "code": 174,
+    "version": "0.3.0-dev.174",
+    "en": [
+      "Strengthen production upgrade checks for exact installed APK bytes and real foreground readiness; continue the main roadmap before any store-specific adaptation."
+    ],
+    "ru": [
+      "Усилены проверки обновления подписанного APK: точные установленные байты и готовность интерфейса; основная дорожная карта без адаптации под магазины."
+    ]
   }
 ]

@@ -16,6 +16,7 @@ cat > "$root/bin/adb" <<'SH'
 #!/usr/bin/env bash
 case "$*" in
   get-serialno) echo "${MOCK_SERIAL:-emulator-5554}" ;;
+  'shell getprop ro.kernel.qemu'|'shell getprop ro.boot.qemu') echo "${MOCK_QEMU:-1}" ;;
   'uninstall com.dpsmpx.dplauncher') echo uninstall >> "$TRACE"; echo Success ;;
   'shell pm path com.dpsmpx.dplauncher') echo check-clean >> "$TRACE" ;;
   *) exit 99 ;;
@@ -42,6 +43,7 @@ diff -u "$root/expected" "$TRACE"
 : > "$TRACE"
 if DP_DISPOSABLE_EMULATOR=false run; then exit 1; fi
 if MOCK_SERIAL=physical-device run; then exit 1; fi
+if MOCK_QEMU=0 run; then exit 1; fi
 if DP_RELEASE_SHA=invalid run; then exit 1; fi
 test ! -s "$TRACE"
 rm "$root/extra/tag.txt"

@@ -242,3 +242,8 @@ Use dedicated reusable row layout with separate plain-text title, domain, option
 ## Исследование RuStore (2026-12-13)
 
 [Полный аудит, остаточные задачи, архитектура двух каналов, монетизация и checklist R01–R12](research/RUSTORE_PUBLICATION_AND_MONETIZATION.md). Документационная фиксация без изменений APK, versionCode, CI-конфигурации и зависимостей. Не начинать публикацию или платёжную интеграцию по одному факту наличия исследования; сохранять точный SHA и отдельные доказательства для подписанного RuStore-кандидата.
+
+
+## 0.3.0-dev.174 — main-roadmap release readiness
+
+`d1a4d04` Android CI 49088615638 / Device QA 49088615577 SUCCESS (API26/35), docs-only `038953b` Android CI 49089696509 SUCCESS (Device QA path filter skips docs). All 13 secondary branches integrated; no open PR. Owner explicitly defers RuStore adaptation until complete main project, no parallel development/flavors or store restrictions. General production upgrade gate: QEMU checks before install/uninstall, exact single installed base.apk path and on-device SHA-256 against source artifacts on both versions, stable single PID and resumed launcher/setup foreground, archived historical process log, clean main log buffer before candidate on disposable emulator, unique candidate pre-draw marker, fail-closed proof cleanup, real shell fault-injection suite wired into ordinary CI, existing baseline/signing/publication gates unchanged. Historical baseline foreground is not full readiness; this does not prove user data migration of production binaries beyond existing checks. New CI pending; no signing or release requested. Next: review remaining functional requirements and physical acceptance; do not begin store adaptation.
