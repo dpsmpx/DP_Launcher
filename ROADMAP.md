@@ -1,6 +1,6 @@
 # План развития DP Launcher
 
-**Состояние на 12 декабря 2026:** стабильный 0.1.5 (125) опубликован, владелец подтвердил успешную установку. Начат этап системной интеграции 0.3.0; dev.170 прошёл Android CI и Device QA, dev.171 готовится к CI. Физическая приёмка 0.2.0 остаётся открытой. Без нового выпуска.
+**Состояние на 12 декабря 2026:** стабильный 0.1.5 (125) опубликован, владелец подтвердил успешную установку. Начат этап системной интеграции 0.3.0; dev.171 Android CI SUCCESS; Device QA API26 SUCCESS, API35 FAILURE (post-wake right edge); dev.172 готовится к CI. Физическая приёмка 0.2.0 остаётся открытой. Без нового выпуска.
 
 ## Что реализовано
 
@@ -511,3 +511,8 @@ PR #10 `203ac35`: Android CI 48962208550 SUCCESS, Device QA 48962208539 SUCCESS 
 ## 0.3.0-dev.171 — SAF completion and retention integrity
 
 `a6d7304` Android CI 49082719403 / Device QA 49082719463 SUCCESS API26/35, all 13 secondary branches integrated, no open PR. Frame diagnostics: cache refresh zero draw callbacks with stable observer on both APIs (130.53/131.52 ms observation); no zero-duration frame or physical SLA claimed. [DEV170_EMULATOR.md](docs/benchmarks/DEV170_EMULATOR.md). Independent 0.9.0 data-safety block: re-list exact final ID/name after full byte readback even with no retention, reject surviving temp aliases, verify new copy and actual deletion after each rotation, stop on changed identity/bytes/cancellation, preserve verified copy on later rotation failure. SAF requires current unique folder and persisted grant before each backend operation, rejects returned foreign authority and parent IDs. Strict UTF-8 for portable backup reads/local copies/private undo text; legitimate replacement character remains valid. Seven provider-neutral fault-injection tests plus Android UTF-8 regression, no format change/new permission/dependency. Real external provider grant/revoke and power-loss acceptance remain physical tasks, no claim of cross-provider atomicity. New CI pending, no release. Next: verify CI, review restore journal and release-readiness gates.
+
+
+## 0.3.0-dev.172 — first-swipe overlay lifecycle repair
+
+`67ad9c4` Android CI 49085209494 SUCCESS; Device QA 49085209477 FAILURE, API26 job 150988953304 SUCCESS, API35 job 150988953042 single failure NavigationServiceTest post-wake right-edge BACK. Logged downs=0 cancels=0 generation=16->17 action=RECENTS sequence=9->9, probe focused/resumed. Confirms lost input during window generation change, exact triggering callback not recorded. No SAF assertion failure. Address two concrete churn paths: onInterrupt invalidates current gesture and pending replay without removing healthy windows, and identical generation remains during bounded 500 ms asynchronous attach; genuine geometry/security changes still rebuild/remove immediately. Readiness requires laid-out bounds, bounded retry cleanup, rebuild reason diagnostics (no touch coordinates), JVM ownership/attach policy regressions, real system interrupt regression, single first right swipe still mandatory, additionally verify received DOWN. No retries of failed swipe, no relaxed safety gates. New CI pending, no release. RestoreJournal work deferred until navigation green; next examine recovery journal and release-readiness gates.

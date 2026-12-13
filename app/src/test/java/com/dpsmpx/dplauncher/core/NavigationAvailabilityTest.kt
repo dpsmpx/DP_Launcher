@@ -41,6 +41,13 @@ class NavigationAvailabilityTest{
         for(usable in listOf(false,true))for(capable in listOf(false,true))
             assertEquals(usable&&capable,NavigationScreenPolicy.observeTapWindows(usable,capable))
     }
+    @Test fun identicalWindowsAreKeptDuringBoundedAttachOnly(){
+        for(force in listOf(false,true))for(same in listOf(false,true))
+        for(laidOut in listOf(false,true))for(deadline in listOf(0L,99L,100L,101L)){
+            assertEquals(!force&&same&&(laidOut||deadline>100L),
+                NavigationScreenPolicy.keepWindows(force,same,laidOut,100L,deadline))
+        }
+    }
     @Test fun wakeBeforeKeyguardDismissalIsNotReady(){
         assertFalse(NavigationScreenPolicy.ready(false,false,false,false))
         assertFalse(NavigationScreenPolicy.ready(true,true,false,true))

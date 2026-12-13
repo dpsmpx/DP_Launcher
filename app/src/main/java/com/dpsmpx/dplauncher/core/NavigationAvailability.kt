@@ -30,4 +30,7 @@ internal object NavigationScreenPolicy{
         touchExploration:Boolean=false)=connected&&requested&&hasZones&&screenSignal&&interactive&&!touchExploration
     // Subscribe only to window-state invalidation, only when forwarding is usable.
     fun observeTapWindows(usable:Boolean,capable:Boolean)=usable&&capable
+    /** Do not churn an identical generation while its asynchronous attach is pending. */
+    fun keepWindows(force:Boolean,same:Boolean,laidOut:Boolean,now:Long,deadline:Long)=
+        !force&&same&&(laidOut||deadline>now)
 }

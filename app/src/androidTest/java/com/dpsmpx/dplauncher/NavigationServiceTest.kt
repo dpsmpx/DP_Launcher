@@ -322,6 +322,22 @@ class NavigationServiceTest{
             // Inject actual touch input into each laid-out accessibility window.
             // Back must finish a real foreground activity, not merely return a recognizer enum.
             launchProbe()
+            waitFor("Probe has fully laid-out gesture zones"){
+                NavigationGestureService.currentGeometryReady()&&NavigationProbeActivity.instance?.let{zonesFitDisplay(it)}==true
+            }
+            var interruptBefore=0L
+            inst.runOnMainSync{
+                generation=NavigationGestureService.zoneGeneration
+                interruptBefore=NavigationGestureService.interruptSequence
+                context.getSystemService(AccessibilityManager::class.java).interrupt()
+            }
+            waitFor("System feedback interruption must reach DP without rebuilding healthy windows"){
+                NavigationGestureService.interruptSequence>interruptBefore&&NavigationGestureService.currentGeometryReady()
+            }
+            inst.runOnMainSync{
+                assertEquals("Feedback interruption must preserve input generation",generation,NavigationGestureService.zoneGeneration)
+                assertFalse(NavigationGestureService.replayInProgress())
+            }
             var cancelledSequence=0L
             inst.runOnMainSync{cancelledSequence=NavigationGestureService.actionSequence}
             swipe(NavEdge.LEFT,cancel=true)
@@ -679,7 +695,8 @@ class NavigationServiceTest{
             launchProbe()
             waitFor("Post-wake probe must have focus, hidden IME and valid zones"){
                 NavigationProbeActivity.instance?.let{
-                    NavigationProbeActivity.resumed&&NavigationProbeActivity.focused&&!imeVisible(it)&&zonesFitDisplay(it)
+                    NavigationProbeActivity.resumed&&NavigationProbeActivity.focused&&!imeVisible(it)&&zonesFitDisplay(it)&&
+                        NavigationGestureService.currentGeometryReady()
                 }==true
             }
             var wakeAction=0L
@@ -696,7 +713,8 @@ class NavigationServiceTest{
             try{
                 waitFor("Post-wake right-edge gesture must dispatch accepted BACK"){
                     NavigationGestureService.actionSequence>wakeAction&&
-                        NavigationGestureService.lastAction==NavAction.BACK&&NavigationGestureService.lastActionAccepted
+                        NavigationGestureService.lastAction==NavAction.BACK&&NavigationGestureService.lastActionAccepted&&
+                        NavigationGestureService.touchDownSequence>wakeDown&&NavigationGestureService.lastTouchEdge==NavEdge.RIGHT
                 }
                 waitFor("Back must still work after Quick Settings and screen cycle"){NavigationProbeActivity.instance==null}
             }finally{

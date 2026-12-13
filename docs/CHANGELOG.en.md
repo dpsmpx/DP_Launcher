@@ -1,5 +1,9 @@
 # DP Launcher changelog
 
+## 0.3.0-dev.172
+
+- Preserve healthy input windows on feedback interruption and coalesce identical asynchronous attachments. Require laid-out zone readiness. Strengthen first-swipe regression. New CI pending.
+
 ## 0.3.0-dev.171
 
 - Verify completed backup identity after readback and retention; guard SAF folder/provider identity and reject malformed UTF-8. dev.170 Android CI and Device QA SUCCESS. New CI pending.

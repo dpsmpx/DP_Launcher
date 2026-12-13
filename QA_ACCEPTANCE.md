@@ -415,3 +415,6 @@ Dev.169 `d4a1c44` CI 49080494279 / QA 49080494263 SUCCESS on both APIs. [Measure
 
 
 Dev.170 `a6d7304` CI 49082719403 / QA 49082719463 SUCCESS. Both cache-refresh intervals had stable draw observer and zero draw callbacks; measured evidence in [DEV170_EMULATOR.md](docs/benchmarks/DEV170_EMULATOR.md). dev.171 strengthens SAF transaction verification and malformed UTF-8 rejection; new CI pending, no physical result claimed.
+
+
+Dev.171 Android CI 49085209494 SUCCESS; Device QA 49085209477 API26 SUCCESS / API35 FAILURE (single post-wake right-edge BACK: no DOWN, generation 16→17). dev.172 repairs healthy-window churn, maintains strict single-swipe assertion and adds real interruption regression. Exact callback cause not established in old logs; new CI pending. Physical gates remain open.

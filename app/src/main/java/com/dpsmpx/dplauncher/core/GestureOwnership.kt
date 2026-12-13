@@ -13,6 +13,7 @@ internal class GestureOwnership<T:Any>{
     }
     fun owns(stream:T)=!blocked&&streams.size==1&&stream in streams
     fun invalidate(stream:T){if(stream in streams)blocked=true}
+    fun invalidateAll(){if(streams.isNotEmpty())blocked=true}
     fun end(stream:T){
         streams.remove(stream)
         if(streams.isEmpty())blocked=false

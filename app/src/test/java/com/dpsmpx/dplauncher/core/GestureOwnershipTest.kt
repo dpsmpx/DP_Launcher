@@ -28,6 +28,17 @@ class GestureOwnershipTest{
         assertFalse(g.begin("left"));assertFalse(g.owns("left"))
         g.reset();assertFalse(g.busy);assertTrue(g.begin("left"))
     }
+    @Test fun feedbackInterruptInvalidatesExistingStreamsWithoutBlockingNextGesture(){
+        val g=GestureOwnership<String>()
+        g.invalidateAll()
+        assertTrue(g.begin("left"))
+        g.invalidateAll()
+        assertTrue(g.busy);assertFalse(g.owns("left"))
+        assertFalse(g.begin("right"))
+        g.end("left");assertFalse(g.owns("right"))
+        g.end("right");assertFalse(g.busy)
+        assertTrue(g.begin("bottom"));assertTrue(g.owns("bottom"))
+    }
     @Test fun lateDetachCannotAffectNewWindow(){
         val g=GestureOwnership<Any>()
         val old=Any();val next=Any()

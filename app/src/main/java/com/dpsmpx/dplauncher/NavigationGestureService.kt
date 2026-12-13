@@ -224,6 +224,8 @@ class NavigationGestureService:AccessibilityService(){
         }
     }
     private var applied:Geometry?=null
+    private var attachDeadline=0L
+    private val attachRetry=Runnable{if(ownsService())refresh(reason="attach deadline")}
     private val displayListener=object:DisplayManager.DisplayListener{
         override fun onDisplayAdded(displayId:Int){if(displayId==Display.DEFAULT_DISPLAY&&ownsService())refreshAfterGeometryChange()}
         override fun onDisplayRemoved(displayId:Int){
@@ -233,7 +235,7 @@ class NavigationGestureService:AccessibilityService(){
         }
         override fun onDisplayChanged(displayId:Int){if(displayId==Display.DEFAULT_DISPLAY&&ownsService())refreshAfterGeometryChange()}
     }
-    private val retry=Runnable{if(ownsService()){refresh();NavigationPrefs.refreshTile(this)}}
+    private val retry=Runnable{if(ownsService()){refresh(reason="settled display/screen");NavigationPrefs.refreshTile(this)}}
     private val explorationListener=AccessibilityManager.TouchExplorationStateChangeListener{
         // Never intercept TalkBack exploration or replay touches while it is active.
         if(owner===this&&connected){updateTapEvents();refresh();NavigationPrefs.refreshTile(this)}
@@ -311,12 +313,19 @@ class NavigationGestureService:AccessibilityService(){
         if(ownsService()&&event?.eventType==AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED)windowEpoch++
     }
     override fun onInterrupt(){
-        // Android asks to interrupt feedback, not to permanently disable navigation.
-        if(ownsService())refresh(force=true)
+        if(!ownsService())return
+        // Android interrupts feedback; do not remove healthy input windows.
+        // Cancel the current stream/replay, but retain ownership until its UP/CANCEL.
+        interruptSequence++
+        windowEpoch++
+        touchOwnership.invalidateAll()
+        stopFeedback()
+        if(replaying)finishReplay(replayToken)
+        refresh(reason="feedback interrupt")
     }
     private fun refreshAfterGeometryChange(){
         if(!ownsService())return
-        refresh()
+        refresh(reason="display/configuration")
         handler.removeCallbacks(retry)
         handler.postDelayed(retry,300)
     }
@@ -339,6 +348,7 @@ class NavigationGestureService:AccessibilityService(){
         if(owner===this){owner=null;NavigationPrefs.refreshTile(this)}
     }
     private fun removeStrips(){
+        handler.removeCallbacks(attachRetry);attachDeadline=0L
         replayToken++;replaying=false;replayTimeout?.let{handler.removeCallbacks(it)};replayTimeout=null;touchOwnership.reset()
         stopFeedback()
         val old=strips.values.toList()
@@ -371,7 +381,7 @@ class NavigationGestureService:AccessibilityService(){
     private fun finishReplay(token:Long){
         if(token!=replayToken||!replaying)return
         replaying=false;replayTimeout?.let{handler.removeCallbacks(it)};replayTimeout=null
-        if(!usable()||applied!=geometry()){refresh(force=true);return}
+        if(!usable()||applied!=geometry()){refresh(force=true,reason="replay geometry");return}
         var ok=true
         for(view in strips.values){
             val params=view.layoutParams as? WindowManager.LayoutParams
@@ -379,7 +389,7 @@ class NavigationGestureService:AccessibilityService(){
             params.flags=params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
             if(runCatching{wm.updateViewLayout(view,params)}.isFailure)ok=false
         }
-        if(!ok)refresh(force=true)
+        if(!ok)refresh(force=true,reason="replay flag restore")
     }
     private fun relayTap(source:View,px:Float,py:Float,epoch:Long?){
         if(replaying||!usable()||!tapEnabled()||touchOwnership.busy||source !in strips.values||epoch==null||epoch!=windowEpoch){replayStatus="initial guard";return}
@@ -439,15 +449,23 @@ class NavigationGestureService:AccessibilityService(){
             threshold,NavigationTuning.sideDistance(config.getInt("rightDistance",threshold)),
             area("home"),area("recents"),area("carousel"),NavigationTuning.hold(config.getInt("holdMs",300)),config.getBoolean("carouselEnabled",false),NavigationPrefs.profile(this))
     }
-    private fun refresh(force:Boolean=false){
+    private fun refresh(force:Boolean=false,reason:String="state change"){
         if(!ownsService())return
         lastScreenReady=screenReady()
         updateTapEvents()
         scheduleScreenObservation()
         if(!usable()){removeStrips();return}
         val next=geometry() ?: run{removeStrips();return}
-        // Keep a live gesture when notifications/config callbacks leave geometry unchanged.
-        if(!force&&applied==next&&strips.keys==next.profile.edges()&&strips.values.all{it.isAttachedToWindow})return
+        val same=applied==next&&strips.keys==next.profile.edges()
+        val laidOut=same&&strips.values.all{screenBounds(it)!=null}
+        val now=SystemClock.uptimeMillis()
+        // addView is asynchronous. A duplicate display/screen callback must not
+        // remove an identical generation before WindowManager has attached it.
+        if(NavigationScreenPolicy.keepWindows(force,same,laidOut,now,attachDeadline)){
+            if(laidOut){handler.removeCallbacks(attachRetry);attachDeadline=0L}
+            return
+        }
+        android.util.Log.i("DPNavigation","Rebuild zones reason=$reason force=$force same=$same ready=$laidOut generation=$zoneGeneration")
         removeStrips()
         // Keep side zones away from status/navigation bars; bottom spans available width.
         fun sideHeight(percent:Int)=(next.height*percent/100).coerceIn(1,next.height)
@@ -467,6 +485,8 @@ class NavigationGestureService:AccessibilityService(){
             if(NavEdge.BOTTOM in next.profile.edges())addStrip(NavEdge.BOTTOM,bottomWidth,bottomHeight,Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL,next)
             applied=next
             zoneGeneration++
+            attachDeadline=SystemClock.uptimeMillis()+500L
+            handler.postAtTime(attachRetry,attachDeadline)
             updateAttachedCount()
             NavigationPrefs.refreshTile(this)
         }catch(e:RuntimeException){
@@ -481,6 +501,9 @@ class NavigationGestureService:AccessibilityService(){
         // Screen coordinates describe only our own overlay windows, never other applications.
         zoneBounds=strips.mapNotNull{(edge,view)->screenBounds(view)?.let{edge to it}}.toMap()
         if(previousCount!=attachedZoneCount)NavigationPrefs.refreshTile(this)
+        if(applied!=null&&zoneBounds.keys==applied?.profile?.edges()&&attachedZoneCount==zoneBounds.size){
+            handler.removeCallbacks(attachRetry);attachDeadline=0L
+        }
     }
     private fun addStrip(edge:NavEdge,width:Int,height:Int,gravity:Int,geometry:Geometry){
         val view=FrameLayout(this).apply{
@@ -668,11 +691,12 @@ class NavigationGestureService:AccessibilityService(){
     companion object{
         private var owner:NavigationGestureService?=null
         internal var zoneGeneration=0L;private set
+        internal var interruptSequence=0L;private set
         internal var touchDownSequence=0L;private set
         internal var touchCancelSequence=0L;private set
         internal var lastTouchEdge:NavEdge?=null;private set
         /** Query actual window coordinates, including position-only changes after rotation. Main thread only. */
-        internal fun currentGeometryReady():Boolean=owner?.let{it.applied==it.geometry()&&it.applied!=null}==true
+        internal fun currentGeometryReady():Boolean=owner?.let{active&&it.applied==it.geometry()&&it.applied!=null}==true
         internal fun currentFeedbackText():String?=owner?.feedbackText?.text?.toString()
         internal fun availability():NavigationAvailability=owner?.readiness() ?: NavigationAvailability.DISCONNECTED
         internal fun tapAvailable():Boolean=owner?.let{it.usable()&&it.tapEnabled()}==true
@@ -691,7 +715,9 @@ class NavigationGestureService:AccessibilityService(){
         internal var lastAction:NavAction?=null;private set
         internal var lastActionAccepted=false;private set
         internal var actionSequence=0L;private set
-        val active:Boolean get()=owner?.let{it.usable()&&it.applied?.profile?.edges()?.size?.let{count->count>0&&attachedZoneCount==count}==true}==true
+        val active:Boolean get()=owner?.let{service->service.usable()&&service.applied?.profile?.edges()?.let{edges->
+            edges.isNotEmpty()&&attachedZoneCount==edges.size&&zoneBounds.keys==edges
+        }==true}==true
     }
 }
 
