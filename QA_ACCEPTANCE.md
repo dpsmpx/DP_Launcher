@@ -465,3 +465,5 @@ Dev.185 PR #13 c043018 CI 49117862651 / QA 49117862675 SUCCESS, actual DP_COMPAC
 Dev.186 b7532b9 Android CI 49120008727 SUCCESS; Device QA 49120008794 in progress at start of dev.187. Dev.187 extracts search preferences/filter dialogs and wallpaper name/help/preview UI, four real SharedPreferences/localized label instrumentation cases pending. Existing filter draft/reset/cancel and wallpaper QA still required. No physical or performance claim.
 
 Dev.187 merge 6d82367 CI 49122702525 / QA 49122702508 SUCCESS. PR #15 d2064d6 CI 49122657586 / QA 49122657547 SUCCESS, full 64/128/512 rows and metadata on both APIs. Dev.188 binary index tests and repeated full comparison pending; physical QA and production migration remain open.
+
+Dev.188 379d35d CI 49125574563 / QA 49125574653 SUCCESS, exact full comparison API26/35. Dev.189 four additional JVM batch regressions and first/hot workload diagnostics pending; prior full equality remains mandatory. No physical acceptance inferred.

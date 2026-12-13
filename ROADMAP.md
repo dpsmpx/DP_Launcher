@@ -53,3 +53,5 @@ Dev.185 PR #13 `c043018`: Android CI 49117862651 / Device QA 49117862675 SUCCESS
 Dev.187 (отдельный PR, пока QA dev.186 выполняется): настройки и диалоги фильтров встроенного поиска, UI имени/справки/предпросмотра обоев отделены от HomeActivity. Рабочий SQLite и компактный reader не меняются до результатов dev.186. Android CI dev.186 SUCCESS, Device QA ожидается. Четыре Android-теста настроек. [TODO](TODO.md).
 
 Dev.187 merge 6d82367 CI/QA SUCCESS; PR #15 d2064d6 CI 49122657586 / QA 49122657547 SUCCESS, merge c283d47. Dev.188: primitive binary index, no retained per-block keys/descriptors, byte-to-byte boundary validation, index payload diagnostics. Full comparison pending. [Измерения](docs/COMPACT_CATALOG_EXPERIMENTS.md). Production SQLite unchanged.
+
+Dev.188 379d35d Android CI 49125574563 / Device QA 49125574653 SUCCESS. DPCAT64 index payload 2674554 bytes; open 23.774/54.301 ms API26/35, batch 8.606/11.320 ms vs SQLite 4.613/5.837. Dev.189 reduces batch grouping allocation and adds first-pass/hot workload plus decode diagnostics. [Measurements](docs/COMPACT_CATALOG_EXPERIMENTS.md). No production catalog change; new CI pending.

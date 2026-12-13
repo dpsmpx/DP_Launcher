@@ -149,7 +149,11 @@ class CompactCatalogAndroidTest{
         }
     }
     private fun trials(label:String,expected:Map<String,CompactCategoryReader.Value>,read:()->Map<String,CompactCategoryReader.Value>){
-        assertEquals(expected,read())
+        // First pass follows setup/full verification, not a cold OS page cache.
+        var first:Map<String,CompactCategoryReader.Value>?=null
+        val initial=measure{first=read()}
+        assertEquals(expected,first)
+        report("$label first=1 queries=512",initial)
         repeat(3){pass->
             var result:Map<String,CompactCategoryReader.Value>?=null
             val sample=measure{result=read()}
@@ -197,6 +201,16 @@ class CompactCatalogAndroidTest{
                 assertEquals(256,expected.size)
                 trials("sqlite_single",expected){keys.mapNotNull{key->sqliteOne(db,key)?.let{key to it}}.toMap()}
                 trials("sqlite_batch",expected){keys.chunked(128).flatMap{sqliteBatch(db,it).entries}.associate{it.key to it.value}}
+                // Four distant hit/miss pairs repeated 64 times. This is a
+                // synthetic hot working set, not a device usage trace.
+                val hot=(0 until 4).flatMap{n->keys.subList(n*128,n*128+2)}
+                val repeated=List(64){hot}.flatten()
+                assertEquals(512,repeated.size)
+                assertEquals(8,repeated.toSet().size)
+                val hotExpected=repeated.distinct().mapNotNull{key->sqliteOne(db,key)?.let{key to it}}.toMap()
+                assertEquals(4,hotExpected.size)
+                trials("sqlite_hot_single",hotExpected){repeated.mapNotNull{key->sqliteOne(db,key)?.let{key to it}}.toMap()}
+                trials("sqlite_hot_batch",hotExpected){repeated.chunked(128).flatMap{sqliteBatch(db,it).entries}.associate{it.key to it.value}}
                 val candidates=manifest.getJSONArray("candidates")
                 assertEquals(3,candidates.length())
                 for(i in 0 until candidates.length()){
@@ -221,10 +235,23 @@ class CompactCatalogAndroidTest{
                         }
                         Log.i(tag,"token=$runToken compact_cache size=$blockSize mode=single blocks=${reader.retainedBlocks()} payload_bytes=${reader.retainedPayloadBytes()}")
                         reader.clearCache()
+                        val scatteredBefore=reader.decodedBlocks()
                         trials("compact_batch size=$blockSize",expected){
                             keys.chunked(128).flatMap{reader.findAll(it).entries}.associate{it.key to it.value}
                         }
-                        Log.i(tag,"token=$runToken compact_cache size=$blockSize mode=batch blocks=${reader.retainedBlocks()} payload_bytes=${reader.retainedPayloadBytes()}")
+                        Log.i(tag,"token=$runToken compact_cache size=$blockSize mode=batch blocks=${reader.retainedBlocks()} payload_bytes=${reader.retainedPayloadBytes()} decodes=${reader.decodedBlocks()-scatteredBefore}")
+                        reader.clearCache()
+                        var before=reader.decodedBlocks()
+                        trials("compact_hot_single size=$blockSize",hotExpected){
+                            repeated.mapNotNull{key->reader.find(key)?.let{key to it}}.toMap()
+                        }
+                        Log.i(tag,"token=$runToken compact_hot_cache size=$blockSize mode=single blocks=${reader.retainedBlocks()} payload_bytes=${reader.retainedPayloadBytes()} decodes=${reader.decodedBlocks()-before}")
+                        reader.clearCache()
+                        before=reader.decodedBlocks()
+                        trials("compact_hot_batch size=$blockSize",hotExpected){
+                            repeated.chunked(128).flatMap{reader.findAll(it).entries}.associate{it.key to it.value}
+                        }
+                        Log.i(tag,"token=$runToken compact_hot_cache size=$blockSize mode=batch blocks=${reader.retainedBlocks()} payload_bytes=${reader.retainedPayloadBytes()} decodes=${reader.decodedBlocks()-before}")
                     }
                 }
             }

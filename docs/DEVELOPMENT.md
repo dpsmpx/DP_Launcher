@@ -65,3 +65,5 @@ Dev.185 PR #13 c043018 verified full Android comparison on API26/35; merged ad69
 Dev.187: extracted EmbeddedSearchSettings, EmbeddedFilterDialogs and WallpaperDialogs; HomeActivity retains network request ownership, workspace mutations and render policy. New Android preferences tests; no catalog format change while dev.186 comparison runs. Separate PR avoids cancellation of main QA.
 
 Dev.187 merge 6d82367 CI/QA SUCCESS. PR #15 merged c283d47 after full Android comparison. Experimental compact components core/CompactCategoryIndex.kt, CompactCategoryBlock.kt, CompactCategoryReader.kt; index and block payload diagnostics are not whole-process RAM. See COMPACT_CATALOG_EXPERIMENTS.md.
+
+Dev.189: CompactCategoryReader batch uses a bounded LongArray grouping key and snapshotted input; QA records successful decode deltas, first-pass and repeated synthetic workload. Keep existing full Android equivalence gate. See COMPACT_CATALOG_EXPERIMENTS.md.

@@ -1,5 +1,9 @@
 # DP Launcher changelog
 
+## 0.3.0-dev.189
+
+- Reduce batch grouping allocations and add first-pass/hot workload diagnostics. Production SQLite unchanged.
+
 ## 0.3.0-dev.188
 
 - Compact binary catalog index and validation; production SQLite unchanged. Android comparison pending.

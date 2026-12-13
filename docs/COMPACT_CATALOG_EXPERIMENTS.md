@@ -42,3 +42,20 @@ Actual SQLite ZIP bytes 50160192. Batch CPU medians API26 SQLite/64/128/512: 12/
 ## dev.188 — binary index
 
 CompactCategoryIndex owns original validated index bytes and IntArray entry positions; reads little-endian fields by absolute offset; no per-entry String/ByteArray/Block objects retained. Binary predecessor search compares ASCII directly, boundary checks compare decoded arena to index bytes, no key strings created during decode. Preserves strict count, size, ASCII, order, contiguous offsets, nonfinal full rows, raw/packed bounds, cancellation, zlib and metadata checks. Payload diagnostic = index bytes + 4 per entry, excludes headers/ByteBuffer, cache, scratch and process overhead. Four JVM tests cover predecessor, malformed index, maximum-length key, decoded boundaries; existing full host/Android comparisons stay required. New exact-SHA CI pending. No production change.
+
+## dev.188 — подтверждённые результаты
+
+Commit 379d35d, Android CI 49125574563 / Device QA 49125574653 SUCCESS. Реальные DP_COMPACT_ANDROID_PASS API26 job 151116460236 token 47f9ef469256f499726d7d1b44949eb8, API35 job 151116460420 token 94250e2eb8b09be567d14b795f857e4f. Source SHA e099dcfea6da4774035022dcbda17285001f4f080695ba7798fcb74b688f85fb; полная сверка 3456994 записей и metadata каждого из трёх форматов.
+
+| Format | Index payload bytes | API26 open ms | API26 single ms | API26 batch ms | API35 open ms | API35 single ms | API35 batch ms |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| SQLite | n/a | .360 | 15.119 | 4.613 | 5.050 | 15.014 | 5.837 |
+| DPCAT64 | 2674554 | 23.774 | 7.168 | 8.606 | 54.301 | 12.140 | 11.320 |
+| DPCAT128 | 1338710 | 6.856 | 10.325 | 10.844 | 9.947 | 14.966 | 15.597 |
+| DPCAT512 | 335587 | 1.844 | 44.976 | 44.635 | 2.774 | 52.246 | 55.210 |
+
+Batch CPU medians API26 SQLite/64/128/512: 5/8/11/39 ms; API35 6/11/14/45 ms. Index opening 64 improved from 94.870/149.807 ms in PR #15 to 23.774/54.301 ms, but independent hosted runs are not controlled A/B. Size of catalog unchanged. Payload excludes object headers, scratch buffers and heap overhead. SQLite batch remains faster; no physical claims.
+
+## dev.189 — bounded primitive batch and workload diagnostics
+
+Replace TreeMap and per-block group lists with bounded input snapshot and LongArray (block index high bits, input ordinal low bits), sort only populated prefix; preserve stable group ordering, at most one successful decode per block for each batch, cancellation checkpoints, miss and duplicate semantics. Successful decode counter is lifetime diagnostic; cached reads do not increment; full validation counts separately from per-workload deltas. Four JVM regressions cover order/no-cache decoding, empty/invalid input, max duplicates, snapshot against caller callback mutation. Existing cross-language tests, complete equivalence and digest gates unchanged. Measure first pass after setup/verification (not cold disk/OS cache) plus three warm passes. Additional synthetic repeated working set: four distant hit/miss pairs repeated 64 times, 512 submitted keys, 8 unique keys, 4 expected results; identical inputs for SQLite single/batch and all compact variants. Report successful decode deltas for compact scattered batch and repeated single/batch across first+3 passes, plus cache payload. No claim that this is a representative device trace. No new dependencies or assets. New exact-SHA CI/QA pending. If compact still loses materially on scattered workload, prioritize other production optimization tasks rather than indefinite experimental tuning; retain verified prototype for future comparison.

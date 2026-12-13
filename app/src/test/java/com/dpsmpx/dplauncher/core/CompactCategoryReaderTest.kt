@@ -56,6 +56,43 @@ class CompactCategoryReaderTest{
             assertEquals(0,reader.retainedBlocks())
         }
     }
+    @Test fun batchSortPreservesBlockOrderAndDecodesOnceWithoutCache()=withFile{file->
+        CompactCategoryReader.open(file,0).use{reader->
+            val keys=listOf(key(128),key(3),key(0),key(128),key(2),key(127),key(3),"missing","é")
+            val before=reader.decodedBlocks()
+            val result=reader.findAll(keys)
+            assertEquals(listOf(key(3),key(0),key(2),key(128),key(127)),result.keys.toList())
+            assertEquals(2L,reader.decodedBlocks()-before)
+            assertEquals(0,reader.retainedBlocks())
+            assertEquals(keys.mapNotNull{k->reader.find(k)?.let{k to it}}.toMap(),result)
+        }
+    }
+    @Test fun emptyInvalidAndBeforeFirstKeysDoNotDecode()=withFile{file->
+        CompactCategoryReader.open(file).use{reader->
+            assertTrue(reader.findAll(emptyList()).isEmpty())
+            assertTrue(reader.findAll(listOf("","é","!","x".repeat(256),"\u0000")).isEmpty())
+            assertEquals(0L,reader.decodedBlocks())
+        }
+    }
+    @Test fun maximumDuplicateBatchReusesDecodedBlock()=withFile{file->
+        CompactCategoryReader.open(file,1).use{reader->
+            val batch=List(128){key(128)}
+            repeat(3){assertEquals(mapOf(key(128) to value(3)),reader.findAll(batch))}
+            assertEquals(1L,reader.decodedBlocks())
+            reader.clearCache()
+            assertEquals(mapOf(key(128) to value(3)),reader.findAll(batch))
+            assertEquals(2L,reader.decodedBlocks())
+        }
+    }
+    @Test fun checkpointsCannotChangeSnapshottedKeys()=withFile{file->
+        CompactCategoryReader.open(file).use{reader->
+            val input=mutableListOf(key(128),key(0))
+            var calls=0
+            val actual=reader.findAll(input){if(++calls==1)input.clear()}
+            assertEquals(mapOf(key(0) to value(1),key(128) to value(3)),actual)
+            assertTrue(input.isEmpty())
+        }
+    }
     @Test fun cachedArenaSurvivesScratchReuseAndFullTraversal()=withFile{file->
         CompactCategoryReader.open(file,2).use{reader->
             assertEquals(value(1),reader.find(key(0)))

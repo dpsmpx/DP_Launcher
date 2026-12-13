@@ -29,6 +29,7 @@ internal class CompactCategoryReader private constructor(
     private var metadataOffset=0L
     private var metadataLength=0
     private var closed=false
+    private var successfulDecodes=0L
     var blockSize=0
         private set
     var packageCount=0L
@@ -87,7 +88,7 @@ internal class CompactCategoryReader private constructor(
                 size+=n
             }
             valid(size==raw&&codec.remaining==0,"Invalid compressed block length")
-            return CompactCategoryBlock.decodeIndexed(rawBuffer,raw,table.rows(index),table,index)
+            return CompactCategoryBlock.decodeIndexed(rawBuffer,raw,table.rows(index),table,index).also{successfulDecodes++}
         }catch(e:java.util.zip.DataFormatException){throw IOException("Invalid compressed block",e)}
         finally{codec.reset()}
     }
@@ -107,18 +108,32 @@ internal class CompactCategoryReader private constructor(
     @Synchronized fun findAll(names:List<String>,checkpoint:()->Unit={}):Map<String,Value>{
         ensureOpen();require(names.size<=128)
         fun checkActive(){VerifiedCategoryCopy.checkCancelled();checkpoint()}
+        // Snapshot before invoking caller code, including the first checkpoint.
+        val keys=names.toTypedArray()
+        require(keys.size<=128)
         checkActive()
-        val groups=sortedMapOf<Int,MutableList<String>>()
-        for(key in names){
+        val order=LongArray(keys.size)
+        var used=0
+        for(i in keys.indices){
+            val key=keys[i]
             if(!keyAllowed(key))continue
             val index=blockFor(key)
-            if(index>=0)groups.getOrPut(index){ArrayList()}.add(key)
+            if(index>=0)order[used++]=(index.toLong() shl 32) or i.toLong()
         }
+        // Primitive sort retains ascending block order and original order
+        // within each block, without TreeMap nodes, boxed IDs or group lists.
+        java.util.Arrays.sort(order,0,used)
         val result=LinkedHashMap<String,Value>()
-        for((index,keys) in groups){
+        var cursor=0
+        while(cursor<used){
             checkActive()
+            val index=(order[cursor] ushr 32).toInt()
             val rows=cached(index)
-            for(key in keys)rows.find(key)?.let{result[key]=it}
+            do{
+                val key=keys[order[cursor].toInt()]
+                rows.find(key)?.let{result[key]=it}
+                cursor++
+            }while(cursor<used&&(order[cursor] ushr 32).toInt()==index)
         }
         checkActive()
         return result
@@ -147,6 +162,7 @@ internal class CompactCategoryReader private constructor(
     }
     @Synchronized internal fun retainedBlocks()=cache.size
     @Synchronized internal fun retainedPayloadBytes()=cache.values.sumOf{it.payloadBytes()}
+    @Synchronized internal fun decodedBlocks()=successfulDecodes
     @Synchronized internal fun indexPayloadBytes()=catalogIndex?.payloadBytes() ?: 0
     @Synchronized fun clearCache(){cache.clear()}
     @Synchronized override fun close(){

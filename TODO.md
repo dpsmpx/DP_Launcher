@@ -32,7 +32,9 @@
 - [x] Dev.187 PR #14 и merge 6d82367: CI 49122702525 / QA 49122702508 SUCCESS.
 - [x] PR #15 d2064d6 CI 49122657586 / QA 49122657547 SUCCESS, полная сверка 64/128/512; merge c283d47.
 - [x] Dev.188: выделить компактный индекс, primitive offsets, валидация и byte-to-byte boundary, четыре JVM-теста, index payload report.
-- [ ] Проверить dev.188 exact-SHA CI/QA, open/index payload и batch для всех размеров. SQLite не заменять до доказанной целесообразности.
+- [x] Dev.188 379d35d CI 49125574563 / QA 49125574653 SUCCESS; все три размера проверены, open/index payload и batch зафиксированы в [COMPACT_CATALOG_EXPERIMENTS](docs/COMPACT_CATALOG_EXPERIMENTS.md).
+- [x] Dev.189: primitive batch sort, snapshot keys, decode counter, четыре регрессии, first-pass и synthetic hot workload на exact-APK QA.
+- [ ] Проверить dev.189 CI/QA, сравнить scattered/first/hot; затем ограничить дальнейший эксперимент и вернуться к оптимизации Media3 и HomeActivity, если существенный проигрыш остаётся. Production SQLite сохранять.
 - [ ] Продолжить деление HomeActivity по функциональным границам: виджеты, документы, поиск, диалоги/редакторы обоев; не увеличивать область видимости приватного состояния без необходимости.
 - [ ] Проанализировать измеренный граф: Media3 10 модулей, Guava, AndroidX, Kotlin; измерить отдельный вклад Media3 в APK, сравнить платформенный fallback с основным путём на реальных кодеках/размерах/качестве/времени.
 - [ ] Проверить интеграцию Kotlin-reader с verified extraction/metadata и безопасным fallback, результаты полного Android benchmark 128/512; не заменять SQLite до измерения скорости и подтверждения 3 456 994 классифицированных пакетов и скорости поиска; база занимает 89.7% debug APK dev.180.
