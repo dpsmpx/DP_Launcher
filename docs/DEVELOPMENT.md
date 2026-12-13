@@ -262,3 +262,8 @@ Use dedicated reusable row layout with separate plain-text title, domain, option
 ## 0.3.0-dev.177 — usage ranking regression and consent invalidation
 
 `77c8f45` CI 49094944447 FAILURE (one stale ranking oracle); QA 49094944462 in progress when checked. Keep invalid timestamp exclusion; expand independent ranking oracle and explicit invalid/tie/lazy cases, reject nonpositive system event time, clear retained consent snapshots and epoch on preference changes and observed access loss. New CI pending, no release. Physical Usage Access not verified.
+
+
+## 0.3.0-dev.178 — Usage Access integration
+
+`cc3f6a6` CI 49096072957 / QA 49096072912 SUCCESS API26/35. Main-thread consent state invalidates old generation on HOME return, preserves unchanged snapshots, rejects late publication. Device test only with disposable and catalog fixture flags plus emulator hardware check; one AppOps setting restored in finally and only the test-only catalog package stopped. Real provider event must be newer than the fixture launch start. No shell AppOps commands in production. New CI pending, no release.

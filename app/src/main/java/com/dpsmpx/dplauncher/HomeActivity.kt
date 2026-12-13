@@ -167,9 +167,9 @@ class HomeActivity : Activity() {
     private var callbackRegistered=false
     private var platformBack:OnBackInvokedCallback?=null
     private val systemUsage by lazy { SystemUsage(this) }
-    private var usageSnapshot=emptyMap<String,LaunchStat>()
-    // Capture on the UI thread; toggling off/on cannot publish an earlier consent snapshot.
-    private var usageConsentEpoch=0L
+    private val usageConsent=UsageConsentState()
+    private val usageSnapshot get()=usageConsent.snapshot
+    private var usageResumedOnce=false
     private lateinit var root: LinearLayout
     private lateinit var surface: FrameLayout
     private lateinit var wallpaperLayer: FrameLayout
@@ -614,7 +614,12 @@ class HomeActivity : Activity() {
         }
         if(updatePrefs.getBoolean("auto",false)&&System.currentTimeMillis()-updatePrefs.getLong("lastAttempt",0L)>=86400000L)checkUpdate(false)
         NotificationBadges.refresh()
-        if(!prefs.getBoolean("systemUsage",false)||!systemUsage.allowed()){
+        // A trip to Settings can revoke and regrant AppOps without an observable
+        // denied state. Never show the previous system projection on return.
+        val usageEnabled=prefs.getBoolean("systemUsage",false)
+        val usageReturn=usageResumedOnce&&usageEnabled
+        usageResumedOnce=true
+        if(usageReturn||!usageEnabled||!systemUsage.allowed()){
             val hadUsage=usageSnapshot.isNotEmpty()
             invalidateSystemUsage()
             if(hadUsage&&!settings&&!searching&&dockEnabled()&&dockMode()!=DockMode.MANUAL)render(preserveGrid=true)
@@ -628,7 +633,7 @@ class HomeActivity : Activity() {
                 markCatalogDirty();hideSecondaryUntilScan();refresh()
             }else if(catalogDirty||prefs.getBoolean("systemUsage",false)||
                 SystemClock.elapsedRealtime()-lastCatalogScan>=30000L)refresh()
-        }
+        }else if(usageReturn&&refreshing)refresh()
     } }
     private fun returnHome(){
         val needsRender=!::surface.isInitialized||currentFolder!=Workspace.ROOT||searching||settings||
@@ -702,7 +707,7 @@ class HomeActivity : Activity() {
         val previousIndividualPacks=individualPacks
         val trace=catalogRefreshTraceForTest
         val epoch=catalogEpoch.capture()
-        val usageEpoch=usageConsentEpoch
+        val usageEpoch=usageConsent.capture()
         val allowUsage=prefs.getBoolean("systemUsage",false)
         worker.execute {
             val workerStart=SystemClock.elapsedRealtime()
@@ -851,9 +856,9 @@ class HomeActivity : Activity() {
                     val catalogPresentationChanged=changedIcons.isNotEmpty()
                     catalog=next
                     catalogMetadata=mergedMetadata
-                    val currentUsage=if(usageEpoch==usageConsentEpoch&&usage.isNotEmpty()&&prefs.getBoolean("systemUsage",false)&&systemUsage.allowed())usage else emptyMap()
-                    // Stable snapshots also preserve the merged-statistics cache.
-                    if(currentUsage!=usageSnapshot)usageSnapshot=currentUsage
+                    val currentConsent=prefs.getBoolean("systemUsage",false)&&systemUsage.allowed()
+                    usageConsent.publish(usageEpoch,currentConsent,usage)
+                    if(!currentConsent||usageSnapshot.isEmpty())usageMergeCache.clear()
                     val before=workspace.snapshot(); val wasInitialized=workspace.initialized
                     val observedIds=LinkedHashSet(next.keys)
                     for(e in before)if(e.kind==Kind.APP&&e.id !in next&&!ProfileIdentity.removable(e.id,scanScopes,temporarilyUnavailable))observedIds.add(e.id)
@@ -1485,8 +1490,7 @@ class HomeActivity : Activity() {
         localStatsPreference.get(raw){java.util.Collections.unmodifiableMap(old)}
     }
     private fun invalidateSystemUsage(){
-        usageConsentEpoch++
-        usageSnapshot=emptyMap()
+        usageConsent.invalidate()
         usageMergeCache.clear()
     }
     private fun stats():Map<String,LaunchStat>{

@@ -1,6 +1,6 @@
 # План развития DP Launcher
 
-**Состояние на 13 декабря 2026:** стабильный 0.1.5 (125) опубликован, владелец подтвердил успешную установку. Начат этап системной интеграции 0.3.0; dev.175 прошёл Android CI и Device QA; dev.176 Android CI FAILURE; dev.177 готовится к CI. Физическая приёмка 0.2.0 остаётся открытой. Без нового выпуска.
+**Состояние на 13 декабря 2026:** стабильный 0.1.5 (125) опубликован, владелец подтвердил успешную установку. Начат этап системной интеграции 0.3.0; dev.175 прошёл Android CI и Device QA; dev.177 прошёл Android CI и Device QA; dev.178 готовится к CI. Физическая приёмка 0.2.0 остаётся открытой. Без нового выпуска.
 
 ## Что реализовано
 
@@ -545,3 +545,8 @@ PR #10 `203ac35`: Android CI 48962208550 SUCCESS, Device QA 48962208539 SUCCESS 
 ## 0.3.0-dev.177 — usage ranking regression and consent invalidation
 
 `77c8f45` Android CI 49094944447 FAILURE (440 tests, one failure: BoundedSearchRankingTest.usageTopMatchesOriginalRankingAndStableDuplicates); Device QA 49094944462 in progress when checked. All 13 secondary branches integrated, no open PR. The old full-sort oracle accepted zero timestamps, unlike the new validity rule. Preserve the production rule; compare against an independent valid full sort for both overloads, modes, sizes and limits; add explicit invalid count/time, stable duplicate and lazy zero-limit cases. Reject nonpositive foreground timestamps and invalid system clock. Invalidate retained usage snapshot, merged cache and outstanding consent epoch on preference change/clear and observed access loss, including HOME resume; refresh affected automatic dock. No new dependency/permission, no RuStore adaptation or release. New exact-SHA CI pending. Physical Usage Access and other acceptance gates remain open. Next: verify CI, then targeted integration tests and remaining physical acceptance.
+
+
+## 0.3.0-dev.178 — Usage Access lifecycle and real integration
+
+`cc3f6a6` Android CI 49096072957 / Device QA 49096072912 SUCCESS API26/35; all 13 secondary branches integrated, no open PR. Introduce main-thread consent state with generation, isolated copy, stable unchanged snapshot, permission-loss invalidation and rejection of stale publication without overwriting newer valid data. On subsequent HOME resume, discard previous system usage even if access was revoked/regranted while away, refresh automatic dock/search and request fresh scan (including an in-flight initial scan). Six JVM regressions. Real disposable emulator test changes only app Usage Access AppOps, verifies deny/grant, launches the existing test-only catalog APK, requires a fresh provider event and personal-only projection, revokes and verifies empty reads, restores the original mode. New CI pending; no claim of physical Usage Access, OEM behavior, notification or recommendation UI acceptance. No new dependencies/permissions, store adaptation or release. Next: review exact CI results and remaining acceptance.

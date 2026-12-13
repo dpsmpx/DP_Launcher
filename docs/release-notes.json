@@ -1256,5 +1256,15 @@
     "ru": [
       "Очистка системной статистики при изменении согласия или отзыве доступа; проверка корректности временных меток в ранжировании."
     ]
+  },
+  {
+    "code": 178,
+    "version": "0.3.0-dev.178",
+    "en": [
+      "Refresh system usage consent on HOME return and reject stale publication; exercise real Usage Access on disposable emulators."
+    ],
+    "ru": [
+      "Повторная проверка согласия на системную статистику при возврате в HOME; интеграционный тест Usage Access на эмуляторах."
+    ]
   }
 ]

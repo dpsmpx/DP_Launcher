@@ -1,5 +1,9 @@
 # DP Launcher changelog
 
+## 0.3.0-dev.178
+
+- Refresh system usage on HOME return, reject stale consent publications and add a real disposable Usage Access integration test. New CI pending.
+
 ## 0.3.0-dev.177
 
 - Invalidate system usage on consent changes and observed access loss; strengthen valid timestamp and stable ranking regressions. New CI pending.
