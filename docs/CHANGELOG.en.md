@@ -1,5 +1,9 @@
 # DP Launcher changelog
 
+## 0.3.0-dev.188
+
+- Compact binary catalog index and validation; production SQLite unchanged. Android comparison pending.
+
 ## 0.3.0-dev.187
 
 - Extract embedded search settings/filter dialogs and wallpaper name/help/preview UI. Add preferences regressions; CI pending.

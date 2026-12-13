@@ -63,3 +63,5 @@ PR #13 initial CI failed before Android build due to corrupted orchestration she
 Dev.185 PR #13 c043018 verified full Android comparison on API26/35; merged ad69204. Dev.186 core/CompactCategoryBlock.kt owns primitive decoded arenas, CompactCategoryReader owns reusable bounded buffers and Inflater lifecycle. Retained cache payload diagnostic excludes process overhead. Existing full benchmark is requested on this revision; production SQLite remains. See OPTIMIZATION.md for exact baselines.
 
 Dev.187: extracted EmbeddedSearchSettings, EmbeddedFilterDialogs and WallpaperDialogs; HomeActivity retains network request ownership, workspace mutations and render policy. New Android preferences tests; no catalog format change while dev.186 comparison runs. Separate PR avoids cancellation of main QA.
+
+Dev.187 merge 6d82367 CI/QA SUCCESS. PR #15 merged c283d47 after full Android comparison. Experimental compact components core/CompactCategoryIndex.kt, CompactCategoryBlock.kt, CompactCategoryReader.kt; index and block payload diagnostics are not whole-process RAM. See COMPACT_CATALOG_EXPERIMENTS.md.

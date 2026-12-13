@@ -18,9 +18,8 @@ internal class CompactCategoryReader private constructor(
 ):Closeable{
     data class Value(val categoryId:Int,val sourceId:Int)
     internal data class Row(val key:String,val value:Value)
-    private data class Block(val offset:Long,val packed:Int,val raw:Int,val rows:Int)
-    private val keys=ArrayList<String>()
-    private val blocks=ArrayList<Block>()
+    private var catalogIndex:CompactCategoryIndex?=null
+    private fun index()=checkNotNull(catalogIndex)
     private val cache=object:LinkedHashMap<Int,CompactCategoryBlock>(8,0.75f,true){
         override fun removeEldestEntry(eldest:MutableMap.MutableEntry<Int,CompactCategoryBlock>?)=size>cacheBlocks
     }
@@ -34,16 +33,12 @@ internal class CompactCategoryReader private constructor(
         private set
     var packageCount=0L
         private set
-    internal val blockCount:Int get()=blocks.size
+    internal val blockCount:Int get()=catalogIndex?.size ?: 0
 
     private fun valid(condition:Boolean,message:String){
         if(!condition)throw IOException(message)
     }
     private fun readBytes(count:Int):ByteArray=ByteArray(count).also{file.readFully(it)}
-    private fun ascii(bytes:ByteArray):String{
-        valid(bytes.isNotEmpty()&&bytes.all{it.toInt() in 1..127},"Invalid ASCII key")
-        return String(bytes,Charsets.US_ASCII)
-    }
     private fun initIndex(){
         val length=file.length()
         valid(length>=HEADER,"Truncated header")
@@ -62,46 +57,28 @@ internal class CompactCategoryReader private constructor(
         valid(indexLength in count*20L..count*274L,"Invalid index length")
         metadataLength=(length-metadataOffset).toInt()
         file.seek(indexOffset)
-        val index=ByteBuffer.wrap(readBytes(indexLength.toInt())).order(ByteOrder.LITTLE_ENDIAN)
-        var next=HEADER.toLong()
-        repeat(count){i->
-            VerifiedCategoryCopy.checkCancelled()
-            valid(index.remaining()>=1,"Truncated index")
-            val keyLength=index.get().toInt() and 255
-            valid(keyLength>0&&index.remaining()>=keyLength+18,"Truncated index entry")
-            val key=ascii(ByteArray(keyLength).also{index.get(it)})
-            val offset=index.long
-            val packed=index.int
-            val raw=index.int
-            val rows=index.short.toInt() and 65535
-            valid((keys.isEmpty()||key>keys.last())&&offset==next&&rows in 1..blockSize&&
-                (i==count-1||rows==blockSize)&&raw in rows*5..rows*259&&packed in 1..raw+1024&&
-                offset<=indexOffset-packed,"Invalid index entry")
-            keys.add(key);blocks.add(Block(offset,packed,raw,rows))
-            next=offset+packed
-            packageCount+=rows
-        }
-        valid(!index.hasRemaining()&&next==indexOffset,"Invalid index boundaries")
+        val parsed=CompactCategoryIndex.parse(readBytes(indexLength.toInt()),count,blockSize,HEADER.toLong(),indexOffset)
+        catalogIndex=parsed
+        packageCount=parsed.packageCount
     }
     private fun ensureOpen(){check(!closed){"Catalog reader is closed"}}
     private fun keyAllowed(key:String)=key.length in 1..255&&key.all{it.code in 1..127}
-    private fun blockFor(key:String):Int{
-        val index=keys.binarySearch(key)
-        return if(index>=0)index else -index-2
-    }
+    private fun blockFor(key:String)=index().blockFor(key)
     private fun decode(index:Int):CompactCategoryBlock{
         VerifiedCategoryCopy.checkCancelled()
-        val block=blocks[index]
-        if(packedBuffer.size<block.packed)packedBuffer=ByteArray(block.packed)
-        if(rawBuffer.size<block.raw+1)rawBuffer=ByteArray(block.raw+1)
-        file.seek(block.offset)
-        file.readFully(packedBuffer,0,block.packed)
+        val table=index()
+        val packed=table.packed(index)
+        val raw=table.raw(index)
+        if(packedBuffer.size<packed)packedBuffer=ByteArray(packed)
+        if(rawBuffer.size<raw+1)rawBuffer=ByteArray(raw+1)
+        file.seek(table.offset(index))
+        file.readFully(packedBuffer,0,packed)
         val codec=inflater ?: Inflater().also{inflater=it}
         codec.reset()
         try{
-            codec.setInput(packedBuffer,0,block.packed)
+            codec.setInput(packedBuffer,0,packed)
             var size=0
-            val capacity=block.raw+1
+            val capacity=raw+1
             while(!codec.finished()){
                 VerifiedCategoryCopy.checkCancelled()
                 valid(size<capacity,"Inflated block exceeds declared length")
@@ -109,8 +86,8 @@ internal class CompactCategoryReader private constructor(
                 valid(n>0||codec.finished(),"Incomplete or dictionary-dependent zlib block")
                 size+=n
             }
-            valid(size==block.raw&&codec.remaining==0,"Invalid compressed block length")
-            return CompactCategoryBlock.decode(rawBuffer,block.raw,block.rows,keys[index],keys.getOrNull(index+1))
+            valid(size==raw&&codec.remaining==0,"Invalid compressed block length")
+            return CompactCategoryBlock.decodeIndexed(rawBuffer,raw,table.rows(index),table,index)
         }catch(e:java.util.zip.DataFormatException){throw IOException("Invalid compressed block",e)}
         finally{codec.reset()}
     }
@@ -160,7 +137,7 @@ internal class CompactCategoryReader private constructor(
     @Synchronized fun visitRows(visitor:(Row)->Unit):Long{
         ensureOpen()
         var count=0L
-        for(i in blocks.indices){
+        for(i in 0 until blockCount){
             VerifiedCategoryCopy.checkCancelled()
             val block=decode(i)
             for(j in 0 until block.size){visitor(block.row(j));count++}
@@ -170,10 +147,11 @@ internal class CompactCategoryReader private constructor(
     }
     @Synchronized internal fun retainedBlocks()=cache.size
     @Synchronized internal fun retainedPayloadBytes()=cache.values.sumOf{it.payloadBytes()}
+    @Synchronized internal fun indexPayloadBytes()=catalogIndex?.payloadBytes() ?: 0
     @Synchronized fun clearCache(){cache.clear()}
     @Synchronized override fun close(){
         if(closed)return
-        closed=true;cache.clear();keys.clear();blocks.clear()
+        closed=true;cache.clear();catalogIndex=null
         packedBuffer=ByteArray(0);rawBuffer=ByteArray(0)
         try{inflater?.end()}finally{inflater=null;file.close()}
     }

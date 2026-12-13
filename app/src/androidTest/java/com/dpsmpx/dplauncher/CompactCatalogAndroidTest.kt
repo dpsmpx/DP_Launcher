@@ -210,6 +210,7 @@ class CompactCatalogAndroidTest{
                     report("compact_open size=$blockSize",measure{opened=CompactCategoryReader.open(file)})
                     requireNotNull(opened).use{reader->
                         assertEquals(blockSize,reader.blockSize)
+                        Log.i(tag,"token=$runToken compact_index size=$blockSize blocks=${reader.blockCount} payload_bytes=${reader.indexPayloadBytes()}")
                         assertEquals(count,reader.packageCount)
                         assertEquals((count+blockSize-1)/blockSize,reader.blockCount.toLong())
                         verifyMetadata(db,reader)

@@ -463,3 +463,5 @@ Dev.184 b7b1e45 CI 49114608784 / QA 49114608787 SUCCESS. Initial dev.185 PR #13 
 Dev.185 PR #13 c043018 CI 49117862651 / QA 49117862675 SUCCESS, actual DP_COMPACT_ANDROID_PASS API26/35, full row and metadata equality. Batch compact slower; production SQLite unchanged. Dev.186 primitive decoded blocks, reusable inflater/buffers and five JVM regressions pending exact-SHA CI and full Android evidence. No physical acceptance inferred.
 
 Dev.186 b7532b9 Android CI 49120008727 SUCCESS; Device QA 49120008794 in progress at start of dev.187. Dev.187 extracts search preferences/filter dialogs and wallpaper name/help/preview UI, four real SharedPreferences/localized label instrumentation cases pending. Existing filter draft/reset/cancel and wallpaper QA still required. No physical or performance claim.
+
+Dev.187 merge 6d82367 CI 49122702525 / QA 49122702508 SUCCESS. PR #15 d2064d6 CI 49122657586 / QA 49122657547 SUCCESS, full 64/128/512 rows and metadata on both APIs. Dev.188 binary index tests and repeated full comparison pending; physical QA and production migration remain open.

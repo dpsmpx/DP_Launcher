@@ -46,6 +46,19 @@ internal class CompactCategoryBlock private constructor(
     companion object{
         private fun valid(condition:Boolean,message:String){if(!condition)throw IOException(message)}
         fun decode(raw:ByteArray,rawSize:Int,count:Int,first:String,next:String?):CompactCategoryBlock{
+            val decoded=decodeRows(raw,rawSize,count)
+            valid(decoded.compare(0,first)==0&&(next==null||decoded.compare(count-1,next)<0),"Invalid block boundary")
+            return decoded
+        }
+        fun decodeIndexed(raw:ByteArray,rawSize:Int,count:Int,index:CompactCategoryIndex,entry:Int):CompactCategoryBlock{
+            val decoded=decodeRows(raw,rawSize,count)
+            val offsets=decoded.offsets
+            val arena=decoded.arena
+            valid(index.compareKey(arena,0,offsets[1],entry)==0&&
+                (entry==index.size-1||index.compareKey(arena,offsets[count-1],offsets[count]-offsets[count-1],entry+1)<0),"Invalid block boundary")
+            return decoded
+        }
+        private fun decodeRows(raw:ByteArray,rawSize:Int,count:Int):CompactCategoryBlock{
             valid(count in 1..512&&rawSize in count*5..count*259&&rawSize<=raw.size,"Invalid block length")
             val limit=count*255
             var arena=ByteArray(minOf(limit,maxOf(rawSize,256)))
@@ -89,9 +102,7 @@ internal class CompactCategoryBlock private constructor(
             }
             offsets[count]=used
             valid(pos==rawSize,"Invalid block boundary")
-            val decoded=CompactCategoryBlock(if(used==arena.size)arena else arena.copyOf(used),offsets,ids)
-            valid(decoded.compare(0,first)==0&&(next==null||decoded.compare(count-1,next)<0),"Invalid block boundary")
-            return decoded
+            return CompactCategoryBlock(if(used==arena.size)arena else arena.copyOf(used),offsets,ids)
         }
     }
 }
