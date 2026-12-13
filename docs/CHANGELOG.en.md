@@ -1,5 +1,9 @@
 # DP Launcher changelog
 
+## 0.3.0-dev.170
+
+- Independently observe draw callbacks without forced invalidation; distinguish no observed draws from missing frame timing. Record measured dev.169 baseline. New CI pending.
+
 ## 0.3.0-dev.169
 
 - Independent host monotonic timing for emulator launch/return commands; preserve raw output, errors and inconsistent Android timers. Record measured dev.167 baseline. New CI pending.

@@ -134,15 +134,37 @@ def window_intervals(text):
     return {k:v for k,v in result.items() if k not in duplicates and v>0}
 
 
-def catalog_frame_coverage(records, intervals):
+def window_draw_records(text):
+    pattern = re.compile(r"DP_WINDOW_DRAW scenario=(\w+) callbacks=(\d+) stable=(true|false)(?:\s|$)")
+    result = {}
+    duplicates = set()
+    for scenario, count, stable in pattern.findall(text):
+        if scenario in result:
+            duplicates.add(scenario)
+        result[scenario] = (int(count), stable == "true")
+    return {k:v for k,v in result.items() if k not in duplicates}
+
+
+def catalog_frame_coverage(records, intervals, draws=None):
     # A missing/empty/undrained phase is not a zero-latency result.
+    draws = draws or {}
     states = {}
     for phase in CATALOG_FRAME_PHASES:
         matches = [r for r in records if r[0] == phase]
         if len(matches) != 1 or phase not in intervals:
             states[phase] = "missing/ambiguous"
         elif not matches[0][6] or not matches[0][7]:
-            states[phase] = "no valid drained samples"
+            record = matches[0]
+            draw = draws.get(phase)
+            if record[6] and draw is not None and draw[1]:
+                if draw[0] == 0 and not any(record[i] for i in (1,2,3,4)):
+                    states[phase] = "no draw callbacks observed"
+                elif draw[0] > 0:
+                    states[phase] = "draw observed; no valid frame samples"
+                else:
+                    states[phase] = "no valid drained samples"
+            else:
+                states[phase] = "no valid drained samples"
         elif any(matches[0][i] for i in (2,3,4)):
             states[phase] = "partial (dropped/invalid/overflow)"
         else:
@@ -329,6 +351,7 @@ def summarize(directory):
     frame_text = frame_file.read_text() if frame_file.exists() else ""
     window_frames = window_frame_metrics(frame_text)
     intervals = window_intervals(frame_text)
+    draws = window_draw_records(frame_text)
     memory = (directory / "meminfo.txt").read_text()
     pss = total_pss(memory)
     phases_file = directory / "startup-phases.txt"
@@ -396,13 +419,17 @@ def summarize(directory):
     if frame_file.exists() and not window_frames:
         result.append("- Window FrameMetrics: no valid diagnostic record.")
     if any(r[0] in CATALOG_FRAME_PHASES for r in window_frames) or any(p in intervals for p in CATALOG_FRAME_PHASES):
-        coverage = catalog_frame_coverage(window_frames, intervals)
+        coverage = catalog_frame_coverage(window_frames, intervals, draws)
         result.append(f"- Paced catalog phases observed: {sum(v == 'observed' for v in coverage.values())}/{len(coverage)}.")
         for phase, state in coverage.items():
             elapsed = intervals.get(phase)
             duration = f"; observation interval {elapsed/1e6:.2f} ms" if elapsed is not None else ""
-            result.append(f"- {phase}: {state}{duration}.")
+            draw = draws.get(phase)
+            detail = f"; draw callbacks {draw[0]}, observer stable={str(draw[1]).lower()}" if draw is not None else ""
+            result.append(f"- {phase}: {state}{duration}{detail}.")
         result.append("- Phase callbacks include asynchronous rendering during the observation interval; not per-action presentation latency.")
+        if draws:
+            result.append("- Draw callbacks are independent ViewTreeObserver observations, not presented frames. Stable means attached/visible/hardware-accelerated at endpoints, same live observer and no attach transition observed; zero callbacks is not a zero-duration frame.")
     result.extend([
         stats("Cold launch WaitTime", timings(valid_cold, "wait_time_ms")),
         stats("Cold launch ThisTime", timings(valid_cold, "this_time_ms")),

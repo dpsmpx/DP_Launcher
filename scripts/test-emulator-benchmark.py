@@ -63,6 +63,26 @@ FrameCompleted,Flags,IntendedVsync,
         self.assertEqual([("folder_video",0,0,0,0,0,True,[])],
                          benchmark.window_frame_metrics("DP_WINDOW_FRAMES scenario=folder_video received=0 dropped=0 invalid=0 overflow=0 first_draw=0 drained=true samples_ns="))
 
+    def test_draw_observation_distinguishes_no_draw_from_missing_metrics(self):
+        phases = benchmark.CATALOG_FRAME_PHASES
+        phase = phases[3]
+        prefix = f"DP_WINDOW_DRAW scenario={phase} callbacks="
+        self.assertEqual({phase:(0,True)},benchmark.window_draw_records(prefix+"0 stable=true"))
+        self.assertEqual({},benchmark.window_draw_records(prefix+"0 stable=true\n"+prefix+"1 stable=true"))
+        self.assertEqual({},benchmark.window_draw_records(prefix+"-1 stable=true"))
+        self.assertEqual({phase:(2,False)},benchmark.window_draw_records(prefix+"2 stable=false"))
+        intervals = {phase:100000000}
+        empty = (phase,0,0,0,0,0,True,[])
+        def state(record, draw):
+            return benchmark.catalog_frame_coverage([record],intervals,draw)[phase]
+        self.assertEqual("no draw callbacks observed",state(empty,{phase:(0,True)}))
+        self.assertEqual("draw observed; no valid frame samples",state(empty,{phase:(2,True)}))
+        self.assertEqual("no valid drained samples",state(empty,{phase:(0,False)}))
+        self.assertEqual("no valid drained samples",state(empty,{}))
+        self.assertEqual("no valid drained samples",state((phase,0,1,0,0,0,True,[]),{phase:(0,True)}))
+        self.assertEqual("no valid drained samples",state((phase,0,0,0,0,0,False,[]),{phase:(0,True)}))
+        self.assertEqual("observed",state((phase,1,0,0,0,0,True,[12.0]),{phase:(0,True)}))
+
     def test_paced_phase_coverage_requires_unique_interval_and_drained_samples(self):
         phases = benchmark.CATALOG_FRAME_PHASES
         records = [(p,1,0,0,0,0,True,[16.0]) for p in phases]

@@ -1,6 +1,6 @@
 # План развития DP Launcher
 
-**Состояние на 12 декабря 2026:** стабильный 0.1.5 (125) опубликован, владелец подтвердил успешную установку. Начат этап системной интеграции 0.3.0; dev.167 прошёл обе проверки, dev.168 Android CI SUCCESS и Device QA проверяется, dev.169 готовится к CI. Физическая приёмка 0.2.0 остаётся открытой. Без нового выпуска.
+**Состояние на 12 декабря 2026:** стабильный 0.1.5 (125) опубликован, владелец подтвердил успешную установку. Начат этап системной интеграции 0.3.0; dev.168 и dev.169 прошли Android CI и Device QA, dev.170 готовится к CI. Физическая приёмка 0.2.0 остаётся открытой. Без нового выпуска.
 
 ## Что реализовано
 
@@ -501,3 +501,8 @@ PR #10 `203ac35`: Android CI 48962208550 SUCCESS, Device QA 48962208539 SUCCESS 
 ## 0.3.0-dev.169 — measured baseline and independent timing
 
 `89e706d` CI 49079293259 SUCCESS, QA 49079293258 in progress at start (API26 job SUCCESS). All 13 secondary heads integrated, no open PR at start. Actual dev.167 evidence in [DEV167_EMULATOR.md](docs/benchmarks/DEV167_EMULATOR.md): stable-PID readiness/return 5/5 both APIs, real 50 additional installed APK, widget recovery markers on both, API26 inconsistent TotalTime 79479 ms / WaitTime 501 ms retained, API35 no unflagged gfxinfo samples. Add independent host monotonic command timing with raw stdout/stderr and status; record ns in CSV, report ADB-inclusive elapsed separately, flag disagreement with device TotalTime without filtering it, clear stale raw launch evidence, Python regressions. Historical CSV remains readable. No physical SLA or optimization claim. New CI pending, no dependency or release. Next: review new timing evidence and frame coverage; close physical acceptance before stable release.
+
+
+## 0.3.0-dev.170 — distinguish draw observation and timing coverage
+
+`d4a1c44` Android CI 49080494279 / Device QA 49080494263 SUCCESS API26/35; all 13 secondary heads integrated, no open PR. Actual [DEV169_EMULATOR.md](docs/benchmarks/DEV169_EMULATOR.md): 5/5 host-clock samples both APIs, API26 anomalous 82204 ms TotalTime vs 512.88 ms host command wall, cache-refresh phase no valid frame samples both APIs, not evidence of jank. Test-only independent decor OnDraw listener counts callbacks without invalidation; endpoint visibility/hardware acceleration, observer identity/liveness, attach transition and cleanup guards; report raw count/stability, classify stable empty observation separately from missing timing after draw; retain original frame metrics coverage and historical compatibility, reject ambiguous draw records, Python regression. No new dependencies, no performance improvement claim or release. New CI pending. Next: close this measurement block after checking evidence, then complete backup/SAF and release-readiness software gates while physical acceptance remains open.

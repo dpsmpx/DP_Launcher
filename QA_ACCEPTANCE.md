@@ -409,3 +409,6 @@ Dev.167 `6ac89cd` CI 49075779353 / QA 49075779291 SUCCESS. Owner confirms bottom
 
 
 Dev.169: [measured dev.167 evidence](docs/benchmarks/DEV167_EMULATOR.md), exact SHA `6ac89cd` and API26/35 logs. The inconsistent device timer is retained; new host-clock measurement is diagnostic only. dev.168 Android CI SUCCESS, Device QA pending at start. No physical gate marked PASS from emulator evidence.
+
+
+Dev.169 `d4a1c44` CI 49080494279 / QA 49080494263 SUCCESS on both APIs. [Measured host-clock baseline](docs/benchmarks/DEV169_EMULATOR.md). dev.170 adds independent draw observation, no physical result claimed. New CI pending.
