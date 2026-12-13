@@ -5,7 +5,24 @@ import math
 import pathlib
 import re
 import statistics
+import subprocess
 import sys
+import time
+
+
+def capture_command(path, command):
+    """Measure host elapsed time around a command, including ADB transport.
+    Preserve output/error and exit status; not a device rendering latency.
+    """
+    wall = path.with_suffix(".wall-ns")
+    error = path.with_suffix(".stderr.txt")
+    wall.unlink(missing_ok=True)
+    start = time.monotonic_ns()
+    with path.open("wb") as stdout, error.open("wb") as stderr:
+        completed = subprocess.run(command, stdout=stdout, stderr=stderr, check=False)
+    elapsed = time.monotonic_ns() - start
+    wall.write_text(str(elapsed) + "\n")
+    return completed.returncode
 
 
 def nearest_rank(values, percentile):
@@ -257,13 +274,22 @@ def timings(rows, field):
     return [v for row in rows if (v := positive(row, field)) is not None]
 
 
+def host_timings(rows):
+    return [v / 1e6 for v in timings(rows, "host_wall_ns")]
+
+
 def timing_warnings(rows, label):
     result = []
     for row in rows:
         total, wait = positive(row, "total_time_ms"), positive(row, "wait_time_ms")
         # A diagnostic flag, not an outlier rejection criterion or latency SLA.
         if total is not None and wait is not None and total > 2 * wait and total - wait > 1000:
-            result.append(f"- {label} run {row['run']}: TotalTime {total} ms vs WaitTime {wait} ms; retained, inconsistent timing fields.")
+            result.append(f"- {label} run {row.get('run','?')}: TotalTime {total} ms vs WaitTime {wait} ms; retained, inconsistent timing fields.")
+        wall = positive(row, "host_wall_ns")
+        if wall is not None and total is not None:
+            wall_ms = wall / 1e6
+            if total > 2 * wall_ms and total - wall_ms > 1000:
+                result.append(f"- {label} run {row.get('run','?')}: TotalTime {total} ms vs host command wall {wall_ms:.2f} ms; retained, inconsistent timing fields.")
     return result
 
 
@@ -390,6 +416,12 @@ def summarize(directory):
                 result.append(f"- Cold readiness run {row.get('run','?')}: missing/ambiguous marker, failed start or changed PID.")
     if any("pid_background" in row for row in returns):
         result.append(f"- Foreground return with three matching PID observations: {len(valid_returns)}/{len(returns)}.")
+    if any("host_wall_ns" in row for row in cold):
+        result.append(stats(f"Cold launch host command wall (ADB inclusive; {len(host_timings(valid_cold))}/{len(cold)})",
+                            host_timings(valid_cold)))
+    if any("host_wall_ns" in row for row in returns):
+        result.append(stats(f"Retained-process return host command wall (ADB inclusive; {len(host_timings(valid_returns))}/{len(returns)})",
+                            host_timings(valid_returns)))
     result.extend(timing_warnings(valid_cold, "Cold"))
     result.extend(timing_warnings(valid_returns, "Return"))
     result.extend(lifecycle_memory(directory))
@@ -443,4 +475,8 @@ def summarize(directory):
 
 
 if __name__ == "__main__":
+    if len(sys.argv) >= 4 and sys.argv[1] == "--capture-command":
+        raise SystemExit(capture_command(pathlib.Path(sys.argv[2]), sys.argv[3:]))
+    if len(sys.argv) != 2:
+        raise SystemExit("usage: summarize-emulator-benchmark.py REPORT_DIR")
     print(summarize(pathlib.Path(sys.argv[1])))

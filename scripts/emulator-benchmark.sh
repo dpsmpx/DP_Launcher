@@ -11,7 +11,7 @@ pkg=com.dpsmpx.dplauncher
 out=app/build/reports/emulator-benchmark
 mkdir -p "$out"
 # Do not leave a previous successful summary beside an incomplete run.
-rm -f "$out/summary.txt" "$out/launch.csv" "$out/return.csv" "$out/lifecycle.csv" "$out/startup-phases.txt" "$out/benchmark-complete.txt" "$out"/startup-log-*.txt
+rm -f "$out/summary.txt" "$out/launch.csv" "$out/return.csv" "$out/lifecycle.csv" "$out/startup-phases.txt" "$out/benchmark-complete.txt" "$out"/startup-log-*.txt "$out"/start-*.wall-ns "$out"/return-*.wall-ns "$out"/start-*.stderr.txt "$out"/return-*.stderr.txt "$out"/start-[1-5].txt "$out"/return-[1-5].txt
 adb install -r app/build/outputs/apk/debug/app-debug.apk > "$out/install.txt"
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard || true
@@ -21,6 +21,16 @@ adb shell getprop ro.build.fingerprint > "$out/fingerprint.txt"
 adb shell dumpsys package "$pkg" > "$out/package.txt"
 sha256sum app/build/outputs/apk/debug/app-debug.apk > "$out/apk-sha256.txt"
 printf '%s\n' "$(git rev-parse HEAD)" > "$out/commit.txt"
+# Measure the same ADB invocation with a separate monotonic host clock.
+# Capture stderr and raw stdout even if am fails; preserve the command exit status.
+capture_am(){
+    local file="$1" rc=0
+    shift
+    python3 scripts/summarize-emulator-benchmark.py --capture-command "$file" adb shell am start -W "$@" || rc=$?
+    if [[ -f "$file" ]]; then tr -d '\r' < "$file"; fi
+    if [[ -s "${file%.txt}.stderr.txt" ]]; then cat "${file%.txt}.stderr.txt" >&2; fi
+    return "$rc"
+}
 # Preserve the independent am timing fields, including inconsistent values.
 field(){ awk -v key="$1:" '$1==key {print $2;exit}' "$2"; }
 pid_of(){
@@ -30,11 +40,12 @@ pid_of(){
     raw="$(printf '%s' "$raw" | tr -d '\r')"
     [[ "$raw" =~ ^[1-9][0-9]*$ ]] && printf '%s\n' "$raw" || true
 }
-printf 'run,total_time_ms,ready_pre_draw_ms,wait_time_ms,this_time_ms,status,pid_before,pid_after,ready_records\n' > "$out/launch.csv"
+printf 'run,total_time_ms,ready_pre_draw_ms,wait_time_ms,this_time_ms,status,pid_before,pid_after,ready_records,host_wall_ns\n' > "$out/launch.csv"
 : > "$out/startup-phases.txt"
 for i in 1 2 3 4 5; do
     adb shell am force-stop "$pkg"
-    adb shell am start -W -n "$pkg/.HomeActivity" | tr -d '\r' | tee "$out/start-$i.txt"
+    capture_am "$out/start-$i.txt" -n "$pkg/.HomeActivity"
+    wall="$(cat "$out/start-$i.wall-ns")"
     ms="$(field TotalTime "$out/start-$i.txt")"
     wait_ms="$(field WaitTime "$out/start-$i.txt")"
     this_ms="$(field ThisTime "$out/start-$i.txt")"
@@ -61,19 +72,20 @@ for i in 1 2 3 4 5; do
             grep -E 'startup_storage_ms=|catalog_pack_ms=|category_lookup_ms=' "$raw" >> "$out/startup-phases.txt" || true
         fi
     fi
-    printf '%s,%s,%s,%s,%s,%s,%s,%s,%s\n' "$i" "$ms" "$ready" "$wait_ms" "$this_ms" "$status" "$pid" "$after" "$records" >> "$out/launch.csv"
+    printf '%s,%s,%s,%s,%s,%s,%s,%s,%s,%s\n' "$i" "$ms" "$ready" "$wait_ms" "$this_ms" "$status" "$pid" "$after" "$records" "$wall" >> "$out/launch.csv"
     sleep 2
 done
 # Measure foreground return separately, retaining the existing process.
 # Settings provides a different foreground activity even if DP is default HOME.
 adb shell dumpsys gfxinfo "$pkg" reset > "$out/gfx-reset.txt"
-printf 'run,total_time_ms,process_retained,status,wait_time_ms,this_time_ms,background_status,pid_before,pid_background,pid_after\n' > "$out/return.csv"
+printf 'run,total_time_ms,process_retained,status,wait_time_ms,this_time_ms,background_status,pid_before,pid_background,pid_after,host_wall_ns\n' > "$out/return.csv"
 for i in 1 2 3 4 5; do
     before="$(pid_of)"
     adb shell am start -W -a android.settings.SETTINGS > "$out/background-$i.txt"
     sleep 1
     background_pid="$(pid_of)"
-    adb shell am start -W -n "$pkg/.HomeActivity" | tr -d '\r' | tee "$out/return-$i.txt"
+    capture_am "$out/return-$i.txt" -n "$pkg/.HomeActivity"
+    wall="$(cat "$out/return-$i.wall-ns")"
     after="$(pid_of)"
     ms="$(field TotalTime "$out/return-$i.txt")"
     status="$(field Status "$out/return-$i.txt")"
@@ -82,7 +94,7 @@ for i in 1 2 3 4 5; do
     background_status="$(field Status "$out/background-$i.txt")"
     retained=false
     if [[ "$before" =~ ^[1-9][0-9]*$ && "$before" == "$background_pid" && "$before" == "$after" ]]; then retained=true; fi
-    printf '%s,%s,%s,%s,%s,%s,%s,%s,%s,%s\n' "$i" "$ms" "$retained" "$status" "$wait_ms" "$this_ms" "$background_status" "$before" "$background_pid" "$after" >> "$out/return.csv"
+    printf '%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s\n' "$i" "$ms" "$retained" "$status" "$wait_ms" "$this_ms" "$background_status" "$before" "$background_pid" "$after" "$wall" >> "$out/return.csv"
     sleep 1
 done
 adb shell dumpsys meminfo "$pkg" > "$out/meminfo.txt"

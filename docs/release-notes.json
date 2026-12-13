@@ -1166,5 +1166,15 @@
     "ru": [
       "Короткие нажатия в активных зонах DP передаются автоматически; отдельный переключатель удалён, системное разрешение и защитные ограничения сохранены."
     ]
+  },
+  {
+    "code": 169,
+    "version": "0.3.0-dev.169",
+    "en": [
+      "Record an independent monotonic host timer for emulator startup and return measurements; preserve inconsistent Android timing fields."
+    ],
+    "ru": [
+      "Независимый монотонный таймер стенда для измерений запуска и возврата; сохранение противоречивых системных показателей Android."
+    ]
   }
 ]

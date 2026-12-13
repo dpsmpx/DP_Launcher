@@ -406,3 +406,6 @@ Dev.165 and dev.166 Android CI / Device QA SUCCESS (49069821102/49069821101, 490
 
 
 Dev.167 `6ac89cd` CI 49075779353 / QA 49075779291 SUCCESS. Owner confirms bottom-zone short taps work; no exact APK/device evidence supplied. dev.168 removes separate toggle, adds automatic eligible replay and regression tests; new CI pending, remaining physical gates unchanged.
+
+
+Dev.169: [measured dev.167 evidence](docs/benchmarks/DEV167_EMULATOR.md), exact SHA `6ac89cd` and API26/35 logs. The inconsistent device timer is retained; new host-clock measurement is diagnostic only. dev.168 Android CI SUCCESS, Device QA pending at start. No physical gate marked PASS from emulator evidence.

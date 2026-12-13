@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -10,6 +11,30 @@ spec.loader.exec_module(benchmark)
 
 
 class BenchmarkSummaryTest(unittest.TestCase):
+    def test_command_capture_preserves_output_status_and_independent_wall(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "start-1.txt"
+            command = [sys.executable, "-c", "import sys; print('Status: ok'); print('diagnostic', file=sys.stderr); sys.exit(7)"]
+            self.assertEqual(7, benchmark.capture_command(path, command))
+            self.assertEqual("Status: ok\n", path.read_text())
+            self.assertEqual("diagnostic\n", path.with_suffix(".stderr.txt").read_text())
+            self.assertGreater(int(path.with_suffix(".wall-ns").read_text()), 0)
+            self.assertEqual(0, benchmark.capture_command(path, [sys.executable, "-c", "print('new')"]))
+            self.assertEqual("new\n", path.read_text())
+            self.assertEqual("", path.with_suffix(".stderr.txt").read_text())
+
+    def test_host_wall_is_independent_and_flags_inconsistent_device_timer(self):
+        rows = [{"run":"1","total_time_ms":"79479","wait_time_ms":"501","host_wall_ns":"700000000","status":"ok"},
+                {"run":"2","total_time_ms":"400","wait_time_ms":"430","host_wall_ns":"500000000","status":"ok"},
+                {"run":"3","host_wall_ns":None,"status":"error"}]
+        self.assertEqual([700.0,500.0],benchmark.host_timings(rows))
+        self.assertEqual([79479,400],benchmark.timings(rows,"total_time_ms"))
+        warnings = benchmark.timing_warnings(rows,"Cold")
+        self.assertEqual(2,len(warnings))
+        self.assertIn("host command wall 700.00 ms",warnings[1])
+        self.assertIn("retained",warnings[1])
+        self.assertEqual([],benchmark.timing_warnings(rows[1:],"Cold"))
+
     def test_frames_multiple_headers_and_invalid_rows(self):
         text = """---PROFILEDATA---
 Flags,IntendedVsync,FrameCompleted,

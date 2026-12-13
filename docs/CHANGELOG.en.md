@@ -1,5 +1,9 @@
 # DP Launcher changelog
 
+## 0.3.0-dev.169
+
+- Independent host monotonic timing for emulator launch/return commands; preserve raw output, errors and inconsistent Android timers. Record measured dev.167 baseline. New CI pending.
+
 ## 0.3.0-dev.168
 
 - Make short-tap replay standard in active DP gesture zones, remove the separate switch, retain Android permission and safety guards. dev.167 Android CI and Device QA SUCCESS. New CI pending.
