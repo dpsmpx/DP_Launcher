@@ -1,6 +1,6 @@
 # План развития DP Launcher
 
-**Состояние на 12 декабря 2026:** стабильный 0.1.5 (125) опубликован, владелец подтвердил успешную установку. Начат этап системной интеграции 0.3.0; dev.161 и dev.162 прошли Android CI и Device QA, dev.163 готовится к CI. Физическая приёмка 0.2.0 остаётся открытой. Без нового выпуска.
+**Состояние на 12 декабря 2026:** стабильный 0.1.5 (125) опубликован, владелец подтвердил успешную установку. Начат этап системной интеграции 0.3.0; dev.163 прошёл Android CI и Device QA, dev.164 готовится к CI. Физическая приёмка 0.2.0 остаётся открытой. Без нового выпуска.
 
 ## Что реализовано
 
@@ -471,3 +471,8 @@ PR #10 `203ac35`: Android CI 48962208550 SUCCESS, Device QA 48962208539 SUCCESS 
 ## 0.3.0-dev.163 — widget binding lifecycle
 
 `d6e3291` Android CI 49004598780 and Device QA 49004598769 SUCCESS; PR #11 `5144ef7` Android CI 49005027037 and Device QA 49005027091 SUCCESS on API26/35. All secondary work integrated in the next main update by ancestry, no release markers. Save pending request sequence alongside ID; reject stale restored callbacks without deleting the current transaction, leave explicit cancellation/repair available. Fresh startup retains orphan cancellation. Revalidate exact unique local HOME provider without sorting/label loading; verify successful unbound platform query before consent, legal one-time external stages and current configuration component before configure/complete. Preserve legacy state and existing host ownership checks. JVM stage matrix and durable preference regression added; new CI pending; actual third-party configuration/physical acceptance remains open. Next: widget provider lifecycle and physical QA.
+
+
+## 0.3.0-dev.164 — widget provider lifecycle
+
+`40555e1` Android CI 49006970227 and Device QA 49006970179 SUCCESS. All 12 secondary heads integrated, no open PR at start. Observe AppWidgetHost provider callbacks and recheck on resume; coalesce on main handler, skip non-root/non-visible/unchanged screens and defer through the existing gesture refresh path while editing. Root layout and comparison baseline share one binding snapshot. Track health and layout metadata (identity, configuration, min/resize/target/max dimensions, resize mode, layout and category). Reject size delivery from stale views if metadata changes. Preserve all durable placements, no rebinding or deletion on provider change. Add JVM revision comparison and real disposable host ID disappearance assertions. New CI pending; third-party physical provider update/configuration and work-profile/TalkBack acceptance remain open. No release. Next: physical QA checklist and accessible recovery flow, not speculative feature expansion.

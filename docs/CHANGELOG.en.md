@@ -1,5 +1,9 @@
 # DP Launcher changelog
 
+## 0.3.0-dev.164
+
+- React to AppWidgetHost provider updates and resume, compare binding and layout metadata, guard size delivery against stale provider revisions. dev.163 Android CI and Device QA SUCCESS. New CI pending.
+
 ## 0.3.0-dev.163
 
 - Guard widget recovery using ID and durable transaction sequence; revalidate provider and external consent/configuration stages. dev.161/162 Android CI and Device QA SUCCESS. New CI pending.

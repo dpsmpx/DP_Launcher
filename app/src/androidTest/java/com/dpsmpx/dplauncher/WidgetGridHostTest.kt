@@ -101,6 +101,10 @@ class WidgetGridHostTest{
                 assertEquals(id,binding.record.id)
                 assertEquals(WidgetBindingHealth.READY,binding.health)
                 assertEquals(component,binding.info?.provider)
+                val snapshot=shelf.presentation(listOf(binding))
+                assertEquals(snapshot,shelf.presentation())
+                assertEquals(WidgetBindingHealth.READY,snapshot.getValue(id).health)
+                assertEquals(component.flattenToString(),snapshot.getValue(id).revision?.component)
                 assertNull(shelf.info(-1))
             }
             await("Real bound widget appears in shelf"){
@@ -250,6 +254,20 @@ class WidgetGridHostTest{
             assertEquals(1,state.records().single().portraitSlot)
             assertEquals(1999,store.load().get(far)?.portrait)
             assertEquals(component,manager.getAppWidgetInfo(id)?.provider)
+            // Real host ID disappearance must not erase the durable placement.
+            inst.runOnMainSync{
+                val shelf=WidgetShelf(scrollHome)
+                val saved=state.records().single()
+                val beforeLoss=shelf.presentation()
+                host.deleteAppWidgetId(id)
+                assertFalse(id in host.appWidgetIds)
+                val afterLoss=shelf.presentation()
+                assertNotEquals(beforeLoss,afterLoss)
+                assertEquals(WidgetBindingHealth.NOT_OWNED,afterLoss.getValue(id).health)
+                assertNull(afterLoss.getValue(id).revision)
+                assertNull(shelf.view(id))
+                assertEquals(saved,state.records().single())
+            }
         }finally{
             inst.runOnMainSync{activity?.finish()}
             inst.waitForIdleSync()

@@ -5,6 +5,19 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class WidgetHostPolicyTest{
+    @Test fun providerPresentationDetectsChangesWithoutChangingWidgetId(){
+        val revision=WidgetProviderRevision("pkg/pkg.Widget",null,120,80,40,40,3,2,1,0,0,17,1)
+        val ready=WidgetPresentation(WidgetBindingHealth.READY,revision)
+        val before=mapOf(7 to ready,8 to ready)
+        assertEquals(before,mapOf(7 to ready.copy(revision=revision.copy()),8 to ready))
+        for(changed in listOf(revision.copy(minimumWidth=240),revision.copy(resizeMode=0),
+            revision.copy(targetHeight=2),revision.copy(initialLayout=18),revision.copy(configuration="pkg/pkg.Configure"),
+            revision.copy(maximumHeight=400),revision.copy(resizeHeight=60))){
+            assertNotEquals(before,mapOf(7 to ready.copy(revision=changed),8 to ready))
+        }
+        assertNotEquals(before,mapOf(7 to WidgetPresentation(WidgetBindingHealth.NOT_OWNED,null),8 to ready))
+        assertNotEquals(before,mapOf(8 to ready))
+    }
     @Test fun restoredRequestMustMatchIdAndDurableSequence(){
         assertTrue(WidgetBindingFlow.sameRestoredRequest(7,0,7,0))
         assertTrue(WidgetBindingFlow.sameRestoredRequest(7,null,7,null))

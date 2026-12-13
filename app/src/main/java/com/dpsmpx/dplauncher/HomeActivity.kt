@@ -210,7 +210,22 @@ class HomeActivity : Activity() {
     private var createdCells=0L
     private var reusedCells=0L
     private var dockView:View?=null
-    private val widgetShelf by lazy{WidgetShelf(this)}
+    private val widgetShelf by lazy{WidgetShelf(this,::scheduleWidgetProviderRefresh)}
+    private var renderedWidgets:Map<Int,com.dpsmpx.dplauncher.core.WidgetPresentation> = emptyMap()
+    private val widgetProviderRefresh=Runnable{
+        if(!activityStarted||isDestroyed||isFinishing||loadFailed||!ready||setupPending||
+            searching||settings||currentFolder!=Workspace.ROOT)return@Runnable
+        val live=widgetShelf.presentation()
+        if(live==renderedWidgets)return@Runnable
+        if(tracking||drag!=null||quickFolder!=null||inlineEditLayer!=null){
+            // Preserve a live editor/gesture; its existing deferred refresh will render.
+            markCatalogDirty();refreshAfterGesture=true
+        }else render(preserveGrid=true)
+    }
+    private fun scheduleWidgetProviderRefresh(){
+        handler.removeCallbacks(widgetProviderRefresh)
+        handler.post(widgetProviderRefresh)
+    }
     private var widgetView:View?=null
     private val inlineWidgetViews=mutableListOf<View>()
     private val folderPanelViews=linkedMapOf<String,FolderPanelView>()
@@ -578,10 +593,11 @@ class HomeActivity : Activity() {
         if(firstSetup&&state?.getBoolean("setupPending")!=true)openSetup()
     }
     override fun onStart(){super.onStart();activityStarted=true;if(!loadFailed&&widgetShelf.hasWork())widgetShelf.start()}
-    override fun onStop(){activityStarted=false;widgetShelf.stop();super.onStop()}
+    override fun onStop(){activityStarted=false;handler.removeCallbacks(widgetProviderRefresh);widgetShelf.stop();super.onStop()}
     override fun onResume(){ super.onResume();updateResumed=true; pinnedIconCache.evictAll(); if(!loadFailed && ::workspace.isInitialized){
         if(setupPending)return
         if(activityStarted&&widgetShelf.hasWork()&&!widgetShelf.isListening())widgetShelf.start()
+        if(widgetShelf.hasWork()||renderedWidgets.isNotEmpty())scheduleWidgetProviderRefresh()
         pendingInstall?.let{candidate->
             pendingInstall=null
             if(packageManager.canRequestPackageInstalls())installUpdate(candidate)
@@ -1102,8 +1118,14 @@ class HomeActivity : Activity() {
         val (areaWidth,areaHeight)=workspaceArea(cellDp())
         // Folders have no desktop widget shelf/grid: skip provider lookups and root planning.
         val atRoot=currentFolder==Workspace.ROOT
-        val widgetLayout=if(atRoot)widgetDesktop(areaWidth,areaHeight,cellDp())
-            else WidgetDesktopLayout(emptyList(),emptyList(),WorkspaceGeometry.measure(areaWidth,areaHeight,dp(cellDp())))
+        val widgetLayout=if(atRoot){
+            // One binding snapshot supplies both the layout and the comparison baseline.
+            val bindings=widgetShelf.bindings()
+            renderedWidgets=widgetShelf.presentation(bindings)
+            widgetDesktop(areaWidth,areaHeight,cellDp(),bindings.mapNotNull{binding->
+                binding.info?.let{widgetTile(binding.record,it,cellDp())}
+            })
+        }else WidgetDesktopLayout(emptyList(),emptyList(),WorkspaceGeometry.measure(areaWidth,areaHeight,dp(cellDp())))
         val panels=if(atRoot)panelPlan(widgetLayout).expanded else emptyList()
         val widgetRowsForRender=widgetLayout.shelf
         val metrics=widgetLayout.metrics

@@ -20,6 +20,8 @@ import com.dpsmpx.dplauncher.core.WidgetProviderIdentity
 import com.dpsmpx.dplauncher.core.WidgetViewEpoch
 import com.dpsmpx.dplauncher.core.WidgetRequestCodes
 import com.dpsmpx.dplauncher.core.WidgetBindingFlow
+import com.dpsmpx.dplauncher.core.WidgetPresentation
+import com.dpsmpx.dplauncher.core.WidgetProviderRevision
 import android.os.Build
 import android.util.SizeF
 import org.json.JSONArray
@@ -178,14 +180,23 @@ internal class WidgetBindingState(private val prefs:SharedPreferences){
 }
 
 /** Device-local bounded widget shelf. Never rebind imported IDs or other profiles. */
-internal class WidgetShelf(private val activity:Activity){
+internal class WidgetShelf(private val activity:Activity,private val onProvidersChanged:()->Unit={}){
     companion object{
         fun isWidgetRequest(code:Int)=WidgetRequestCodes.reserved(code)
         private const val HOST_ID=0x445057
     }
     private val state=WidgetBindingState(activity.getSharedPreferences("widget_host",Context.MODE_PRIVATE))
     private val manager by lazy{AppWidgetManager.getInstance(activity)}
-    private val host by lazy{AppWidgetHost(activity,HOST_ID)}
+    private val host by lazy{object:AppWidgetHost(activity,HOST_ID){
+        override fun onProvidersChanged(){
+            super.onProvidersChanged()
+            this@WidgetShelf.onProvidersChanged.invoke()
+        }
+        override fun onProviderChanged(appWidgetId:Int,appWidget:AppWidgetProviderInfo){
+            super.onProviderChanged(appWidgetId,appWidget)
+            this@WidgetShelf.onProvidersChanged.invoke()
+        }
+    }}
     private var listening=false
     private var restoredRequestAllowed=true
     private val viewEpoch=WidgetViewEpoch()
@@ -240,7 +251,17 @@ internal class WidgetShelf(private val activity:Activity){
     }
     private fun matchesIdentity(id:Int,info:AppWidgetProviderInfo)=
         WidgetProviderIdentity.matches(state.providerIdentity(id),identity(info))
+    private fun revision(info:AppWidgetProviderInfo)=WidgetProviderRevision(
+        identity(info),info.configure?.flattenToString(),info.minWidth,info.minHeight,
+        info.minResizeWidth,info.minResizeHeight,info.resizeMode,
+        if(Build.VERSION.SDK_INT>=31)info.targetCellWidth else 0,
+        if(Build.VERSION.SDK_INT>=31)info.targetCellHeight else 0,
+        if(Build.VERSION.SDK_INT>=31)info.maxResizeWidth else 0,
+        if(Build.VERSION.SDK_INT>=31)info.maxResizeHeight else 0,
+        info.initialLayout,info.widgetCategory)
     data class Binding(val record:WidgetRecord,val health:WidgetBindingHealth,val info:AppWidgetProviderInfo?)
+    fun presentation(bindings:List<Binding> = bindings()):Map<Int,WidgetPresentation> =
+        bindings.associate{it.record.id to WidgetPresentation(it.health,it.info?.let(::revision))}
     fun bindings():List<Binding>{
         val records=records()
         if(records.isEmpty())return emptyList()
@@ -348,13 +369,15 @@ internal class WidgetShelf(private val activity:Activity){
         return runCatching{
             val view=host.createView(activity,id,info)
             val token=viewEpoch.activate(id)
+            val initialRevision=revision(info)
             val delivery=WidgetSizeDelivery()
             fun publishSize(w:Int,h:Int){
                 if(!view.isAttachedToWindow||!viewEpoch.isCurrent(id,token))return
                 val size=WidgetSizeDp.fromPixels(w,h,view.resources.displayMetrics.density) ?: return
                 if(!delivery.needs(size))return
                 // A provider can disappear or change between creation and layout.
-                if(this@WidgetShelf.info(id)?.provider!=info.provider)return
+                val live=this@WidgetShelf.info(id)
+                if(live==null||revision(live)!=initialRevision)return
                 val modern=Build.VERSION.SDK_INT>=31&&runCatching{
                     view.updateAppWidgetSize(options(),listOf(SizeF(size.width.toFloat(),size.height.toFloat())))
                 }.isSuccess

@@ -78,3 +78,11 @@ internal object WidgetBindingFlow{
     fun mayComplete(stage:Int,hasConfiguration:Boolean,configurationMatches:Boolean)=
         configurationMatches&&if(hasConfiguration)stage==2 else stage in 0..1
 }
+
+/** Value snapshot of layout-affecting provider metadata, not a RemoteViews cache. */
+internal data class WidgetProviderRevision(
+    val component:String,val configuration:String?,val minimumWidth:Int,val minimumHeight:Int,
+    val resizeWidth:Int,val resizeHeight:Int,val resizeMode:Int,val targetWidth:Int,val targetHeight:Int,
+    val maximumWidth:Int,val maximumHeight:Int,val initialLayout:Int,val category:Int
+)
+internal data class WidgetPresentation(val health:WidgetBindingHealth,val revision:WidgetProviderRevision?)
