@@ -13,6 +13,8 @@ import android.media.MediaFormat
 import android.os.Build
 import android.os.SystemClock
 import com.dpsmpx.dplauncher.core.ShortVideoPolicy
+import com.dpsmpx.dplauncher.core.SdrYuvRgb
+import com.dpsmpx.dplauncher.core.Yuv420FrameSampler
 import java.io.Closeable
 import java.io.File
 import kotlin.math.*
@@ -31,6 +33,8 @@ internal class SequentialVideoFrames(source:File,firstUs:Long,private val deadli
     private var rotation=0
     private var standard=0
     private var full=false
+    private var colorTable:SdrYuvRgb?=null
+    private var framePixels=IntArray(0)
     private val info=MediaCodec.BufferInfo()
     init{
         try{
@@ -77,24 +81,13 @@ internal class SequentialVideoFrames(source:File,firstUs:Long,private val deadli
         // Keep the intermediate bitmap no larger than the CPU output pixel budget.
         val factor=min(1.0,sqrt(ShortVideoPolicy.MAX_PIXELS.toDouble()/(w.toDouble()*h)))
         val outW=(w*factor).toInt().coerceAtLeast(1);val outH=(h*factor).toInt().coerceAtLeast(1)
-        val pixels=IntArray(outW*outH)
+        if(framePixels.size!=outW*outH)framePixels=IntArray(outW*outH)
+        val pixels=framePixels
+        val colors=colorTable?.takeIf{it.standard==standard&&it.full==full}
+            ?: SdrYuvRgb(standard,full).also{colorTable=it}
         val planes=image.planes
-        val buffers=planes.map{it.buffer}
-        val positions=buffers.map{it.position()}
-        val rows=planes.map{it.rowStride};val strides=planes.map{it.pixelStride}
-        fun sample(plane:Int,x:Int,y:Int):Int{
-            val index=positions[plane]+y*rows[plane]+x*strides[plane]
-            require(index in positions[plane] until buffers[plane].limit())
-            return buffers[plane].get(index).toInt() and 255
-        }
-        for(y in 0 until outH){
-            checkBudget()
-            val sy=rect.top+(y.toLong()*h/outH).toInt()
-            for(x in 0 until outW){
-                val sx=rect.left+(x.toLong()*w/outW).toInt()
-                pixels[y*outW+x]=ShortVideoPolicy.yuvToRgb(sample(0,sx,sy),sample(1,sx/2,sy/2),sample(2,sx/2,sy/2),standard,full)
-            }
-        }
+        fun plane(i:Int)=planes[i].let{Yuv420FrameSampler.Plane(it.buffer,it.rowStride,it.pixelStride)}
+        Yuv420FrameSampler.render(plane(0),plane(1),plane(2),rect.left,rect.top,w,h,outW,outH,pixels,colors,::checkBudget)
         val raw=Bitmap.createBitmap(pixels,outW,outH,Bitmap.Config.ARGB_8888)
         if(rotation==0)return raw
         return try{
@@ -149,6 +142,7 @@ internal class SequentialVideoFrames(source:File,firstUs:Long,private val deadli
     }
     override fun close(){
         val c=codec;codec=null
+        colorTable=null;framePixels=IntArray(0)
         if(started)runCatching{c?.stop()}
         started=false
         runCatching{c?.release()};runCatching{extractor.release()}

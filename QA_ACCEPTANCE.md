@@ -467,3 +467,5 @@ Dev.186 b7532b9 Android CI 49120008727 SUCCESS; Device QA 49120008794 in progres
 Dev.187 merge 6d82367 CI 49122702525 / QA 49122702508 SUCCESS. PR #15 d2064d6 CI 49122657586 / QA 49122657547 SUCCESS, full 64/128/512 rows and metadata on both APIs. Dev.188 binary index tests and repeated full comparison pending; physical QA and production migration remain open.
 
 Dev.188 379d35d CI 49125574563 / QA 49125574653 SUCCESS, exact full comparison API26/35. Dev.189 four additional JVM batch regressions and first/hot workload diagnostics pending; prior full equality remains mandatory. No physical acceptance inferred.
+
+Dev.189 a585bde CI 49130927495 / QA 49130927580 SUCCESS, complete 64/128/512 comparison API26/35. Dev.190 five SDR conversion/sampler JVM tests and three DEX host tests pending exact-SHA CI. Physical codec/HDR/quality/performance parity remains open; Media3 not removed.

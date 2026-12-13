@@ -59,3 +59,16 @@ Batch CPU medians API26 SQLite/64/128/512: 5/8/11/39 ms; API35 6/11/14/45 ms. In
 ## dev.189 — bounded primitive batch and workload diagnostics
 
 Replace TreeMap and per-block group lists with bounded input snapshot and LongArray (block index high bits, input ordinal low bits), sort only populated prefix; preserve stable group ordering, at most one successful decode per block for each batch, cancellation checkpoints, miss and duplicate semantics. Successful decode counter is lifetime diagnostic; cached reads do not increment; full validation counts separately from per-workload deltas. Four JVM regressions cover order/no-cache decoding, empty/invalid input, max duplicates, snapshot against caller callback mutation. Existing cross-language tests, complete equivalence and digest gates unchanged. Measure first pass after setup/verification (not cold disk/OS cache) plus three warm passes. Additional synthetic repeated working set: four distant hit/miss pairs repeated 64 times, 512 submitted keys, 8 unique keys, 4 expected results; identical inputs for SQLite single/batch and all compact variants. Report successful decode deltas for compact scattered batch and repeated single/batch across first+3 passes, plus cache payload. No claim that this is a representative device trace. No new dependencies or assets. New exact-SHA CI/QA pending. If compact still loses materially on scattered workload, prioritize other production optimization tasks rather than indefinite experimental tuning; retain verified prototype for future comparison.
+
+## dev.189 — подтверждённое завершение активного эксперимента
+
+Commit a585bde, Android CI 49130927495 / Device QA 49130927580 SUCCESS. Actual DP_COMPACT_ANDROID_PASS API26 job 151133585910 token a70ddc848aa286bb5b877d54726aab37, API35 job 151133585716 token e78c0b1f8695be6f64afc7c0836ee966. Same source SHA e099dcfea6da4774035022dcbda17285001f4f080695ba7798fcb74b688f85fb, all 3456994 rows and metadata for all three variants.
+
+| Format | API26 single ms | API26 batch ms | API26 hot batch ms | API35 single ms | API35 batch ms | API35 hot batch ms |
+|---|---:|---:|---:|---:|---:|---:|
+| SQLite | 15.113 | 4.510 | .803 | 15.023 | 5.423 | 2.709 |
+| DPCAT64 | 7.408 | 7.002 | .817 | 12.268 | 9.679 | .931 |
+| DPCAT128 | 10.110 | 10.227 | .813 | 14.962 | 14.480 | .916 |
+| DPCAT512 | 43.938 | 44.062 | .783 | 49.290 | 48.114 | .904 |
+
+First scattered batch API26 SQLite/64/128/512: 5.983/7.993/17.263/44.164 ms; API35 9.174/9.778/13.288/48.939 ms. First pass after verification, not cold OS cache. All sizes had 1024 successful decodes across scattered first+3 passes, only 4 on each synthetic repeated workload. DPCAT64 raw 40941132 bytes vs SQLite 123985920; estimated DEFLATE6 39474710 vs 46244576; actual bundled SQLite ZIP 50160192. Keep SQLite because production classification already batches/caches and scattered workload is slower with compact (1.55x/1.78x). No physical device or integrated end-to-end migration evidence. Retain all experimental code/tests, defer further format tuning pending new requirements or measured benefit, move to media and modularity. No database rows removed.

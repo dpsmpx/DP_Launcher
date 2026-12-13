@@ -1,5 +1,9 @@
 # DP Launcher changelog
 
+## 0.3.0-dev.190
+
+- Optimize platform SDR frame sampling and add DEX namespace diagnostics. Retain Media3 and production SQLite.
+
 ## 0.3.0-dev.189
 
 - Reduce batch grouping allocations and add first-pass/hot workload diagnostics. Production SQLite unchanged.

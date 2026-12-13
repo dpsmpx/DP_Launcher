@@ -34,10 +34,12 @@
 - [x] Dev.188: выделить компактный индекс, primitive offsets, валидация и byte-to-byte boundary, четыре JVM-теста, index payload report.
 - [x] Dev.188 379d35d CI 49125574563 / QA 49125574653 SUCCESS; все три размера проверены, open/index payload и batch зафиксированы в [COMPACT_CATALOG_EXPERIMENTS](docs/COMPACT_CATALOG_EXPERIMENTS.md).
 - [x] Dev.189: primitive batch sort, snapshot keys, decode counter, четыре регрессии, first-pass и synthetic hot workload на exact-APK QA.
-- [ ] Проверить dev.189 CI/QA, сравнить scattered/first/hot; затем ограничить дальнейший эксперимент и вернуться к оптимизации Media3 и HomeActivity, если существенный проигрыш остаётся. Production SQLite сохранять.
+- [x] Dev.189 a585bde CI 49130927495 / QA 49130927580 SUCCESS, full 64/128/512 equality, scattered/first/hot evidence documented. SQLite retained; compact research paused.
+- [x] Dev.190: SDR color tables, bounded YUV crop sampler, reuse sequential pixel buffer, five JVM regressions; namespace DEX diagnostics and three host tests.
+- [ ] Проверить dev.190 CI/QA, DEX report and physical/codec parity; измерить реальное время platform-only conversion before replacing Media3.
 - [ ] Продолжить деление HomeActivity по функциональным границам: виджеты, документы, поиск, диалоги/редакторы обоев; не увеличивать область видимости приватного состояния без необходимости.
 - [ ] Проанализировать измеренный граф: Media3 10 модулей, Guava, AndroidX, Kotlin; измерить отдельный вклад Media3 в APK, сравнить платформенный fallback с основным путём на реальных кодеках/размерах/качестве/времени.
-- [ ] Проверить интеграцию Kotlin-reader с verified extraction/metadata и безопасным fallback, результаты полного Android benchmark 128/512; не заменять SQLite до измерения скорости и подтверждения 3 456 994 классифицированных пакетов и скорости поиска; база занимает 89.7% debug APK dev.180.
+- [ ] Отложено до нового доказанного выигрыша: интеграция Kotlin compact reader с verified extraction/metadata/fallback. Full equivalence confirmed, scattered batch still slower than SQLite; production migration not approved.
 - [ ] Сравнить производительность, CPU/RAM, кадры, старт, размер APK на сопоставимом стенде; проверить отсутствие деградации.
 - [ ] Сократить повторяющиеся записи QA и пользовательских документов без удаления доказательств, проверить ссылки и обновить карту модулей.
 

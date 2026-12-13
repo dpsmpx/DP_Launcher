@@ -1376,5 +1376,15 @@
     "ru": [
       "Оптимизация выделений памяти пакетного поиска компактного каталога и расширение диагностических измерений."
     ]
+  },
+  {
+    "code": 190,
+    "version": "0.3.0-dev.190",
+    "en": [
+      "Optimize the platform SDR video fallback and add DEX diagnostics; retain Media3 and SQLite."
+    ],
+    "ru": [
+      "Оптимизация платформенного SDR-видеоконвертера и диагностика DEX; Media3 и SQLite сохранены."
+    ]
   }
 ]

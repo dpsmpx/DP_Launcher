@@ -24,7 +24,7 @@ gradle :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArgumen
 | Виджеты, иконки, badges | core/DesktopWidgetPlanner.kt, WidgetShelf.kt, IconPack.kt, IconOverride.kt, NotificationBadges.kt |
 | Копии и восстановление | BackupDialogs.kt, AutoBackup.kt, BackupDocuments.kt, SafBackupTarget.kt, RestoreJournal.kt, core/BackupCrypto.kt |
 | Обои | WallpaperDialogs.kt, DpWallpaper.kt, DpWallpaperRenderer.kt, DpWallpaperSettings.kt, WallpaperSignals.kt, DpWallpaperService.kt, MatrixRain.kt, core/WallpaperDsl.kt, core/SceneExpression.kt, core/SceneTextStyle.kt |
-| Медиа | GifWallpaper.kt, VideoWallpaper.kt, VideoTranscode.kt, ShortVideoTranscode.kt, SequentialVideoFrames.kt, WallpaperMediaArchive.kt |
+| Медиа | GifWallpaper.kt, VideoWallpaper.kt, VideoTranscode.kt, ShortVideoTranscode.kt, SequentialVideoFrames.kt, core/SdrYuvRgb.kt, core/Yuv420FrameSampler.kt, WallpaperMediaArchive.kt |
 | Обновления | LauncherUpdateController.kt, ReleaseUpdates.kt, PlatformPackage.kt, UpdateProvider.kt, core/UpdatePolicy.kt |
 
 Все Kotlin-файлы находятся в app/src/main/java/com/dpsmpx/dplauncher. JVM-тесты — app/src/test; Android-тесты — app/src/androidTest. Media3 1.8.1 используется для локальной видеоконвертации.
@@ -67,3 +67,5 @@ Dev.187: extracted EmbeddedSearchSettings, EmbeddedFilterDialogs and WallpaperDi
 Dev.187 merge 6d82367 CI/QA SUCCESS. PR #15 merged c283d47 after full Android comparison. Experimental compact components core/CompactCategoryIndex.kt, CompactCategoryBlock.kt, CompactCategoryReader.kt; index and block payload diagnostics are not whole-process RAM. See COMPACT_CATALOG_EXPERIMENTS.md.
 
 Dev.189: CompactCategoryReader batch uses a bounded LongArray grouping key and snapshotted input; QA records successful decode deltas, first-pass and repeated synthetic workload. Keep existing full Android equivalence gate. See COMPACT_CATALOG_EXPERIMENTS.md.
+
+Dev.190: platform sequential decoder reuses SDR color tables and frame pixels, bounded pure Kotlin YUV crop sampler with JVM parity tests. Android CI adds DEX namespace instruction accounting (not library marginal APK size), no dependency changes. Compact catalog experiment paused after dev.189 full equality; SQLite retained.
