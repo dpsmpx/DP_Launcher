@@ -65,3 +65,5 @@ Dev.191 5445bc6 Android CI 49139078312 / Device QA 49139078358 SUCCESS. Real Med
 Independent backup UI PR while dev.192 QA runs: BackupPreview read-only summaries, BackupDialogs copy and confirmation UI. Restore lifecycle, SAF and journal remain in HomeActivity. Four JVM regressions, no version bump pending integration. [TODO](TODO.md).
 
 Dev.192 exact-SHA CI/QA SUCCESS. PR #16 backup UI and #17 I420 preparation both exact-SHA green, merged 8e4f1f2 / 98bcc02; no overlapping files. Dev.193 retains measured bulk YUV/UV transfer, restores faster two-pass RGB conversion, extracts ShortVideoSource and AvcBufferEncoder. [Measured evidence](docs/MEDIA_ENCODING_OPTIMIZATION.md). Combined exact-SHA CI pending.
+
+Dev.193 06412d5 CI 49147610154 / QA 49147610063 SUCCESS; exact SDR/I420 comparison both APIs; bulk UV retained. Dev.194 separates wallpaper media dialogs and localized menu labels, preserves activation checks, restructures QA documentation into active gate and history. New CI pending.

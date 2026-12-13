@@ -1,5 +1,9 @@
 # DP Launcher changelog
 
+## 0.3.0-dev.194
+
+- Separate wallpaper media dialogs and localized menu labels; split current QA gate from historical evidence.
+
 ## 0.3.0-dev.193
 
 - Integrate backup and I420 modules, retain measured faster two-pass RGB conversion and bulk UV packing, separate source timeline and AVC buffer encoder.

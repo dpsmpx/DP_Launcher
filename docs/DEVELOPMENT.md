@@ -23,7 +23,7 @@ gradle :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArgumen
 | Поиск и размещение | EmbeddedSearchSettings.kt, EmbeddedFilterDialogs.kt, LauncherSearchStore.kt, LauncherUsageStore.kt, core/SearchMatcher.kt, core/SearchSources.kt, core/DropPlan.kt, core/WorkspaceGeometry.kt, core/FolderAccess.kt |
 | Виджеты, иконки, badges | core/DesktopWidgetPlanner.kt, WidgetShelf.kt, IconPack.kt, IconOverride.kt, NotificationBadges.kt |
 | Копии и восстановление | BackupDialogs.kt, core/BackupPreview.kt, AutoBackup.kt, BackupDocuments.kt, SafBackupTarget.kt, RestoreJournal.kt, core/BackupCrypto.kt |
-| Обои | WallpaperDialogs.kt, DpWallpaper.kt, DpWallpaperRenderer.kt, DpWallpaperSettings.kt, WallpaperSignals.kt, DpWallpaperService.kt, MatrixRain.kt, core/WallpaperDsl.kt, core/SceneExpression.kt, core/SceneTextStyle.kt |
+| Обои | WallpaperDialogs.kt, WallpaperMediaDialogs.kt, WallpaperMenuLabels.kt, DpWallpaper.kt, DpWallpaperRenderer.kt, DpWallpaperSettings.kt, WallpaperSignals.kt, DpWallpaperService.kt, MatrixRain.kt, core/WallpaperDsl.kt, core/SceneExpression.kt, core/SceneTextStyle.kt |
 | Медиа | GifWallpaper.kt, VideoWallpaper.kt, VideoTranscode.kt, VideoOutputVerifier.kt, VideoConversionSettings.kt, ShortVideoTranscode.kt, ShortVideoSource.kt, AvcBufferEncoder.kt, SequentialVideoFrames.kt, core/SdrI420.kt, core/I420InputWriter.kt, core/SdrYuvRgb.kt, core/Yuv420FrameSampler.kt, WallpaperMediaArchive.kt |
 | Обновления | LauncherUpdateController.kt, ReleaseUpdates.kt, PlatformPackage.kt, UpdateProvider.kt, core/UpdatePolicy.kt |
 
@@ -77,3 +77,5 @@ Dev.192: Yuv420FrameSampler bounded bulk row access and direct fallback; VideoCo
 Backup UI follow-up: BackupDialogs renders read-only auto status, copy lists, inventory summary and restore confirmation; BackupPreview calculates counts and bounded missing previews. HomeActivity owns all document I/O, lock checks, SAF tree rechecks, restore journal and workspace commit. Separate PR while dev.192 Device QA runs.
 
 Dev.193 integrates backup UI and I420 modules after both PRs passed CI/QA; restores measured faster two-pass RGB conversion. ShortVideoSource scans real timestamps, AvcBufferEncoder selects/configures codec and queues frames; exporter owns codec/muxer lifecycle. [Media measurements](MEDIA_ENCODING_OPTIMIZATION.md).
+
+Dev.194: HomeActivity delegates media preview/tint/system wallpaper and localized DPW menu labels. Conversion/session, GIF storage and HOME rendering remain with activity. QA_ACCEPTANCE.md is current gate; historical entries moved to docs/history/QA_DEV58_125.md and QA_DEV126_193.md.

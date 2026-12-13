@@ -3639,29 +3639,10 @@ class HomeActivity : Activity() {
         libraryDialog.show()
     }
     private val wallpaperDialogs by lazy{WallpaperDialogs(this,{workspace.locked},::dp,::documentMessage)}
+    private val wallpaperMediaDialogs by lazy{WallpaperMediaDialogs(this,prefs,{workspace.locked},::dp,::documentMessage){if(!settings&&!searching)render()}}
     private fun wallpaperLibraryName(initial:String,save:(String)->Unit)=wallpaperDialogs.wallpaperLibraryName(initial,save)
-    private fun chooseVideoTint(){
-        val values=intArrayOf(0,10,20,30,50,70,100)
-        AlertDialog.Builder(this).setTitle(R.string.wallpaper_video_tint)
-            .setSingleChoiceItems(values.map{"$it%"}.toTypedArray(),values.indexOf(prefs.getInt("dpWallpaperVideoTint",0))){dialog,i->
-                if(!workspace.locked){prefs.edit().putInt("dpWallpaperVideoTint",values[i]).apply();if(!settings&&!searching)render()}
-                dialog.dismiss()
-            }.setNegativeButton(android.R.string.cancel,null).show()
-    }
-    private fun systemVideoWallpaper(){
-        val id=VideoWallpaperStore.selected(this)
-        if(id==null||!VideoWallpaperStore.file(this,id).isFile){
-            documentMessage(R.string.wallpaper_video_choose);return
-        }
-        AlertDialog.Builder(this).setTitle(R.string.wallpaper_video_system)
-            .setMessage(R.string.wallpaper_video_system_notice)
-            .setNegativeButton(android.R.string.cancel,null).setPositiveButton(android.R.string.ok){_,_->
-                if(workspace.locked){documentMessage(R.string.backup_locked);return@setPositiveButton}
-                val intent=Intent(WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER)
-                    .putExtra(WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT,android.content.ComponentName(this,DpVideoWallpaperService::class.java))
-                runCatching{startActivity(intent)}.onFailure{documentMessage(R.string.wallpaper_unavailable)}
-            }.show()
-    }
+    private fun chooseVideoTint()=wallpaperMediaDialogs.chooseVideoTint()
+    private fun systemVideoWallpaper()=wallpaperMediaDialogs.systemVideoWallpaper()
     private fun prepareVideo(uri:Uri){
         if(documentBusy||workspace.locked)return
         documentBusy=true
@@ -3676,56 +3657,7 @@ class HomeActivity : Activity() {
         videoConversion=session
         session.start(uri)
     }
-    private fun previewConvertedVideo(id:String){
-        var playable=false
-        val dialog=AlertDialog.Builder(this).setTitle(R.string.wallpaper_video_preview)
-            .setNegativeButton(android.R.string.cancel,null).setPositiveButton(R.string.wallpaper_video_apply,null).create()
-        val preview=VideoWallpaperView(this,VideoWallpaperStore.file(this,id),true){ok->
-            playable=ok
-            if(dialog.isShowing)dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.isEnabled=ok
-        }
-        val box=FrameLayout(this).apply{
-            setBackgroundColor(Color.BLACK)
-            addView(preview,FrameLayout.LayoutParams(-1,dp(300)))
-            addView(View(this@HomeActivity).apply{
-                setBackgroundColor(DpWallpaperSettings.videoTint(this@HomeActivity))
-                importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            },FrameLayout.LayoutParams(-1,dp(300)))
-            addView(DpWallpaperView(this@HomeActivity,videoOverlay=true),FrameLayout.LayoutParams(-1,dp(300)))
-        }
-        dialog.setView(box)
-         dialog.setOnShowListener{
-            val button=dialog.getButton(AlertDialog.BUTTON_POSITIVE)
-            button.isEnabled=playable
-            button.setOnClickListener{
-                if(workspace.locked){documentMessage(R.string.backup_locked);return@setOnClickListener}
-                if(!playable)return@setOnClickListener
-                // A failed archive activation may still own both old and candidate files.
-                val pending=runCatching{WallpaperImportJournal(this).pending()!=null}.getOrDefault(true)
-                if(pending){
-                    documentMessage(R.string.backup_failed)
-                    return@setOnClickListener
-                }
-                val oldGif=GifWallpaperStore.selected(this)
-                when(VideoSelection.apply(prefs,id)){
-                    VideoSelection.Result.APPLIED->{
-                        dialog.dismiss()
-                        oldGif?.let{GifWallpaperStore.delete(this,it)}
-                        if(!settings&&!searching)render()
-                    }
-                    VideoSelection.Result.ROLLED_BACK->{
-                        // Both prepared videos remain in the library.
-                        documentMessage(R.string.wallpaper_video_invalid);dialog.dismiss()
-                    }
-                    VideoSelection.Result.UNCERTAIN->{
-                        // Keep both media files until the persistent selection can be inspected.
-                        documentMessage(R.string.wallpaper_video_invalid);dialog.dismiss()
-                    }
-                }
-            }
-        }
-        dialog.show()
-    }
+    private fun previewConvertedVideo(id:String)=wallpaperMediaDialogs.previewConvertedVideo(id)
     private fun gifWallpaperMenu(){
         AlertDialog.Builder(this).setTitle(R.string.wallpaper_gif)
             .setItems(arrayOf(getString(R.string.wallpaper_gif_choose),getString(R.string.wallpaper_gif_remove))){_,i->
@@ -3750,22 +3682,7 @@ class HomeActivity : Activity() {
                 documentBusy=false
                 if(isDestroyed||isFinishing)return@runOnUiThread
                 result.onFailure{documentMessage(R.string.wallpaper_gif_invalid)}.onSuccess{(bytes,frame)->
-                    val preview=object:View(this){
-                        override fun onDraw(canvas:android.graphics.Canvas){
-                            super.onDraw(canvas)
-                            val config=DpWallpaperSettings.read(this@HomeActivity).copy(solidColor=null)
-                            val power=getSystemService(android.os.PowerManager::class.java)
-                            val animate=frame.animated&&WallpaperPolicy.animate(config,isShown&&windowVisibility==VISIBLE,isAttachedToWindow,power.isInteractive,power.isPowerSaveMode)
-                            frame.draw(canvas,config,if(animate)SystemClock.elapsedRealtime() else 0L)
-                            if(animate)postInvalidateDelayed(WallpaperPolicy.frameDelay(config))
-                        }
-                    }
-                    val box=FrameLayout(this).apply{addView(preview,FrameLayout.LayoutParams(-1,dp(300)))}
-                    AlertDialog.Builder(this).setTitle(R.string.wallpaper_preview).setView(box)
-                        .setNegativeButton(android.R.string.cancel,null).setPositiveButton(R.string.wallpaper_dsl_apply){_,_->
-                            if(workspace.locked){documentMessage(R.string.backup_locked)}
-                            else saveGif(bytes)
-                        }.show()
+                    wallpaperMediaDialogs.previewGif(frame){saveGif(bytes)}
                 }
             }
         }
@@ -3811,27 +3728,7 @@ class HomeActivity : Activity() {
     }
     private fun dpWallpaperMenu(){
         val config=DpWallpaperSettings.read(this)
-        val options=arrayOf(
-            getString(R.string.wallpaper_internal)+": "+getString(if(prefs.getBoolean("dpWallpaperInside",false))R.string.wallpaper_on else R.string.wallpaper_off),
-            getString(R.string.wallpaper_system_live),
-            getString(R.string.wallpaper_preview),
-            getString(R.string.wallpaper_preset)+": "+getString(wallpaperPresetLabel(config.preset)),
-            getString(R.string.wallpaper_palette)+": "+getString(wallpaperPaletteLabel(config.palette)),
-            getString(R.string.wallpaper_fps)+": "+config.fps,
-            getString(R.string.wallpaper_speed)+": "+config.speed+"%",
-            getString(R.string.wallpaper_intensity)+": "+config.intensity+"%",
-            getString(R.string.wallpaper_static)+": "+getString(if(config.still)R.string.wallpaper_on else R.string.wallpaper_off),
-            getString(R.string.wallpaper_dsl)+": "+getString(if(DpWallpaperSettings.scene(this)!=null)R.string.wallpaper_on else R.string.wallpaper_off),
-            getString(R.string.wallpaper_dsl_reset),
-            getString(R.string.wallpaper_solid),
-            getString(R.string.wallpaper_gif),
-            getString(R.string.wallpaper_video),
-            getString(R.string.wallpaper_dsl_images),
-            getString(R.string.wallpaper_data_sources),
-            getString(R.string.wallpaper_dsl_help),
-            getString(R.string.wallpaper_library_scripts),
-            getString(R.string.wallpaper_library_manager)
-        )
+        val options=WallpaperMenuLabels.options(this,config,prefs.getBoolean("dpWallpaperInside",false),DpWallpaperSettings.scene(this)!=null)
         AlertDialog.Builder(this).setTitle(R.string.wallpaper_dp).setItems(options){_,i->
             when(i){
                 0->{if(workspace.locked){documentMessage(R.string.backup_locked);return@setItems}
@@ -3849,7 +3746,7 @@ class HomeActivity : Activity() {
                 }
                 3->{
                     val values=WallpaperPreset.values()
-                    AlertDialog.Builder(this).setSingleChoiceItems(values.map{getString(wallpaperPresetLabel(it))}.toTypedArray(),config.preset.ordinal){d,n->
+                    AlertDialog.Builder(this).setSingleChoiceItems(values.map{getString(WallpaperMenuLabels.wallpaperPresetLabel(it))}.toTypedArray(),config.preset.ordinal){d,n->
                         if(workspace.locked){d.dismiss();return@setSingleChoiceItems}
                         if(runCatching{WallpaperLibrary(this).captureActiveScript()}.isFailure){documentMessage(R.string.backup_failed);return@setSingleChoiceItems}
                         val editor=prefs.edit().putString("dpWallpaperPreset",values[n].name).putBoolean("dpWallpaperInside",true).remove(GifWallpaperStore.KEY).remove("dpWallpaperSolid").remove("dpWallpaperDsl").remove(WallpaperLibrary.ACTIVE_SCRIPT)
@@ -3863,7 +3760,7 @@ class HomeActivity : Activity() {
                 }
                 4->{
                     val values=WallpaperPalette.values()
-                    AlertDialog.Builder(this).setSingleChoiceItems(values.map{getString(wallpaperPaletteLabel(it))}.toTypedArray(),config.palette.ordinal){d,n->
+                    AlertDialog.Builder(this).setSingleChoiceItems(values.map{getString(WallpaperMenuLabels.wallpaperPaletteLabel(it))}.toTypedArray(),config.palette.ordinal){d,n->
                         prefs.edit().putString("dpWallpaperPalette",values[n].name).apply();d.dismiss();dpWallpaperMenu()
                     }.show()
                 }
@@ -4151,19 +4048,7 @@ class HomeActivity : Activity() {
             prefs.edit().putInt(key,values[n]).apply();d.dismiss();dpWallpaperMenu()
         }.show()
     }
-    private fun wallpaperPresetLabel(preset:WallpaperPreset)=when(preset){
-        WallpaperPreset.MATRIX->R.string.wallpaper_matrix
-        WallpaperPreset.MATRIX_DATA->R.string.wallpaper_matrix_data
-        WallpaperPreset.AURORA->R.string.wallpaper_aurora
-        WallpaperPreset.ORBITS->R.string.wallpaper_orbits
-        WallpaperPreset.WAVES->R.string.wallpaper_waves
-    }
-    private fun wallpaperPaletteLabel(palette:WallpaperPalette)=when(palette){
-        WallpaperPalette.OCEAN->R.string.wallpaper_ocean
-        WallpaperPalette.FOREST->R.string.wallpaper_forest
-        WallpaperPalette.DUSK->R.string.wallpaper_dusk
-        WallpaperPalette.MONO->R.string.wallpaper_mono
-    }
+
     private fun nameDialog(initial:String="",action:(String)->Unit){
         val edit=EditText(this).apply{setText(initial)}
         AlertDialog.Builder(this).setTitle(R.string.folder_name).setView(edit).setPositiveButton(android.R.string.ok){_,_->action(edit.text.toString())}.setNegativeButton(android.R.string.cancel,null).show()

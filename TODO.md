@@ -45,7 +45,9 @@
 - [x] PR #16 114b79b CI 49142514035 / QA 49142514040 SUCCESS, merge 8e4f1f2.
 - [x] PR #17 d1e0640 CI 49143606906 / QA 49143606882 SUCCESS, merge 98bcc02; exact I420/UV bytes. Bulk UV faster; fused RGB conversion slower. [Evidence](docs/MEDIA_ENCODING_OPTIMIZATION.md).
 - [x] Dev.193: restore two-pass RGB conversion in SdrI420, keep fused variant test-only, extract ShortVideoSource and AvcBufferEncoder, three Android regressions, update module map and version.
-- [ ] Verify dev.193 exact-SHA combined CI/QA, actual reference/production/fused-experiment and packed UV metrics; continue HomeActivity decomposition. Physical media parity remains open.
+- [x] Dev.193 06412d5 CI 49147610154 / QA 49147610063 SUCCESS, actual repeated exact SDR/I420 parity and bulk UV benefit; fused ranking varies, keep two-pass. [Evidence](docs/MEDIA_ENCODING_OPTIMIZATION.md).
+- [x] Dev.194: extract WallpaperMediaDialogs (video tint/system/preview, GIF preview), WallpaperMenuLabels; three Android RU/EN/order/status tests; separate current QA gate from historical evidence and update module map.
+- [ ] Verify dev.194 exact-SHA CI/QA; continue HomeActivity decomposition. Color microbench tuning deferred; physical media parity remains open.
 - [ ] Продолжить деление HomeActivity по функциональным границам: виджеты, документы, поиск, диалоги/редакторы обоев; не увеличивать область видимости приватного состояния без необходимости.
 - [ ] Проанализировать измеренный граф: Media3 10 модулей, Guava, AndroidX, Kotlin; измерить отдельный вклад Media3 в APK, сравнить платформенный fallback с основным путём на реальных кодеках/размерах/качестве/времени.
 - [ ] Отложено до нового доказанного выигрыша: интеграция Kotlin compact reader с verified extraction/metadata/fallback. Full equivalence confirmed, scattered batch still slower than SQLite; production migration not approved.
