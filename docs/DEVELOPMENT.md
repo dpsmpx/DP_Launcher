@@ -237,3 +237,8 @@ Use dedicated reusable row layout with separate plain-text title, domain, option
 ## 0.3.0-dev.173 — restore journal identity and commit verification
 
 `182d644` CI 49087126400 / QA 49087126353 SUCCESS API26/35, previous first-swipe regression passes; all 13 secondary heads integrated, no open PR. Require expected prepared undo before mutation and unchanged journal before clearing; verify clear actually removed pending; do not apply unexpected substituted undo on rollback. Strict UTF-8 for private workspace and restore journal; reject unsupported import settings before writing recovery snapshot; verify portable preference state and local script identity after commit. Five provider-neutral transaction tests and three Android storage regressions (invalid UTF-8, invalid settings, false commit), preserve existing process-kill QA, portable format unchanged. No new dependencies/permissions or release. New CI pending. Physical power-loss/SAF and release-readiness gates remain open.
+
+
+## Исследование RuStore (2026-12-13)
+
+[Полный аудит, остаточные задачи, архитектура двух каналов, монетизация и checklist R01–R12](research/RUSTORE_PUBLICATION_AND_MONETIZATION.md). Документационная фиксация без изменений APK, versionCode, CI-конфигурации и зависимостей. Не начинать публикацию или платёжную интеграцию по одному факту наличия исследования; сохранять точный SHA и отдельные доказательства для подписанного RuStore-кандидата.

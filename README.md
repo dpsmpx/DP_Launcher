@@ -23,5 +23,6 @@
 - [Данные и приватность](docs/DATA_AND_PRIVACY.md) · [Обновления](docs/UPDATES.md)
 - [Изменения версий](docs/CHANGELOG.md) · [Разработка и выпуск](docs/DEVELOPMENT.md)
 - [ROADMAP](ROADMAP.md) · [QA](QA_ACCEPTANCE.md) · [Физическая приёмка](docs/PHYSICAL_QA.md)
+- [Исследование публикации в RuStore и монетизации](docs/research/RUSTORE_PUBLICATION_AND_MONETIZATION.md)
 
 [Лицензия GPL-3.0-only](LICENSE).
