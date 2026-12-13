@@ -347,8 +347,8 @@
     <string name="nav_distance">Swipe distance (sensitivity)</string>
     <string name="nav_indicator">Show decorative bottom handle</string>
     <string name="nav_haptic">Haptic feedback</string>
-    <string name="nav_pause_hint">Add the DP navigation tile to Quick Settings to pause gestures. You can also switch them off here or revoke the Android accessibility service. Edge taps starting within the gesture zones are intercepted; use narrower zones if needed. Avoid enabling DP gestures if native gestures already work.</string>
-    <string name="nav_service_description">DP edge navigation with optional replay of the user’s short taps. No access to window content.</string>
+    <string name="nav_pause_hint">Add the DP navigation tile to Quick Settings to pause gestures. You can also switch them off here or revoke the Android accessibility service. Short taps in active zones are replayed when possible; use narrower zones if needed. Avoid enabling DP gestures if native gestures already work.</string>
+    <string name="nav_service_description">DP edge navigation with replay of the user’s short taps while gestures are active. No access to window content.</string>
     <string name="video_use_original">Use original H.264 without conversion</string>
     <string name="video_original_notice">Use the complete original video without applying trim, resolution or FPS settings. Only supported local AVC/MP4 files within wallpaper limits can be used. Playback is muted; verify the preview before applying.</string>
     <string name="video_original_failed">Original video is not a supported H.264 MP4 or exceeds wallpaper limits. Try conversion.</string>
@@ -461,9 +461,7 @@
     <string name="search_undo_hide">Undo hide</string>
     <string name="search_record_history">Record search history</string>
     <string name="search_clear_history_confirm">Clear search history?</string>
-    <string name="nav_tap_through">Pass short taps through gesture zones (experimental)</string>
-    <string name="nav_tap_consent">Android must allow gesture dispatch. DP may replay your own short tap once at the same screen position after release. It does not read app content, store touches, or perform automatic taps. A screen transition or another touch may interrupt delivery. This is not native touch forwarding.</string>
-    <string name="nav_tap_help">Optional; enable explicitly. Only brief stationary taps are relayed; long presses, drags and cancelled gestures are not. Disabled during touch exploration. If unavailable, reconnect the accessibility service or reduce zone sizes.</string>
+    <string name="nav_tap_help">Short stationary taps in active gesture zones are replayed once after release when Android allows it. DP does not read window content or save touches. Long presses, drags and cancelled gestures are not replayed. Touch exploration, lock and pause disable replay. This is not native touch forwarding; if delivery fails, reduce zone sizes or pause DP gestures.</string>
     <string name="app_language">App language</string>
     <string name="language_system">System language</string>
     <string name="update_changelog">Full changelog</string>
@@ -482,7 +480,6 @@
     <string name="nav_preview_dimensions">Left: %1$d dp · Right: %2$d dp · Bottom: %3$d dp</string>
     <string name="nav_reset_tuning">Reset zone sizes and sensitivity</string>
     <string name="nav_reset_tuning_confirm">Restore default sizes, distances and hold time? Assigned actions, permissions and other switches will stay unchanged.</string>
-    <string name="nav_tap_status_off">Tap replay: off</string>
     <string name="nav_tap_status_disconnected">Tap replay: accessibility service is disconnected</string>
     <string name="nav_tap_status_paused">Tap replay: navigation is paused or no active zones</string>
     <string name="nav_tap_status_ready">Tap replay: available (delivery depends on Android)</string>

@@ -403,3 +403,6 @@ Debug fixture с заранее выданным bind permission не подтв
 
 
 Dev.165 and dev.166 Android CI / Device QA SUCCESS (49069821102/49069821101, 49070933791/49070933818; API26/35). Physical results unchanged. dev.167 strengthens emulator timing evidence and records widget recovery logcat; new CI pending. Existing 2000 installed minimal APK tests are historical, not physical measurements.
+
+
+Dev.167 `6ac89cd` CI 49075779353 / QA 49075779291 SUCCESS. Owner confirms bottom-zone short taps work; no exact APK/device evidence supplied. dev.168 removes separate toggle, adds automatic eligible replay and regression tests; new CI pending, remaining physical gates unchanged.

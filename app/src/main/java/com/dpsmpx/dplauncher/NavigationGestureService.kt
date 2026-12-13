@@ -73,7 +73,7 @@ internal object NavigationPrefs {
 }
 
 /** Receives only touches starting in three small, explicit navigation strips.
- * No window content or keyboard events. Optional user-tap replay only; window-state
+ * No window content or keyboard events. User-tap replay while DP gestures are active; window-state
  * events invalidate pending replay without inspecting their content.
  */
 class NavigationGestureService:AccessibilityService(){
@@ -242,8 +242,6 @@ class NavigationGestureService:AccessibilityService(){
         if(!ownsService())return@OnSharedPreferenceChangeListener
         // Haptic and unrelated preferences must not cancel an ongoing swipe.
         if(key==null||key in setOf("enabled","leftAction","rightAction","bottomMode","edgeDp","rightEdgeDp","leftHeight","rightHeight","thresholdDp","rightDistance","homeHeight","homeDistance","recentsHeight","recentsDistance","carouselHeight","carouselDistance","holdMs","carouselEnabled"))refresh()
-        if(key=="tapThrough"&&replaying)finishReplay(replayToken)
-        if(key==null||key=="tapThrough")updateTapEvents()
         if(key==null||key=="indicator")updateIndicator()
         if(key=="feedback"&&!config.getBoolean("feedback",true))hideHint()
         if(key==null||key in setOf("enabled","leftAction","rightAction","bottomMode"))NavigationPrefs.refreshTile(this)
@@ -295,7 +293,7 @@ class NavigationGestureService:AccessibilityService(){
         NavigationPrefs.refreshTile(this)
     }
     private fun updateTapEvents(){
-        val wanted=NavigationScreenPolicy.observeTapWindows(usable(),config.getBoolean("tapThrough",false),canDispatchTap())
+        val wanted=NavigationScreenPolicy.observeTapWindows(usable(),canDispatchTap())
         val previous=tapEventsReady
         tapEventsReady=runCatching{
             val info=serviceInfo ?: return@runCatching false
@@ -363,8 +361,7 @@ class NavigationGestureService:AccessibilityService(){
     private fun canDispatchTap()=runCatching{
         (serviceInfo?.capabilities?.and(android.accessibilityservice.AccessibilityServiceInfo.CAPABILITY_CAN_PERFORM_GESTURES) ?: 0)!=0
     }.getOrDefault(false)
-    private fun tapEnabled()=tapEventsReady&&config.getBoolean("tapThrough",false)&&
-        !accessibility.isTouchExplorationEnabled&&canDispatchTap()
+    private fun tapEnabled()=tapEventsReady&&usable()&&canDispatchTap()
     private fun replayBounds():Map<NavEdge,Rect>?{
         if(strips.isEmpty())return null
         val result=linkedMapOf<NavEdge,Rect>()

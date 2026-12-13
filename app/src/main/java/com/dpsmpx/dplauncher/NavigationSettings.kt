@@ -206,20 +206,6 @@ internal object NavigationSettings{
             if(actualBounds.text.toString()!=value)actualBounds.text=value
         }
         refreshSections()
-        val tapThrough=Switch(activity).apply{
-            setText(R.string.nav_tap_through);isChecked=prefs.getBoolean("tapThrough",false)
-        }
-        var syncTap=false
-        tapThrough.setOnCheckedChangeListener{_,checked->
-            if(!syncTap){
-                if(!checked)prefs.edit().putBoolean("tapThrough",false).apply()
-                else AlertDialog.Builder(activity).setTitle(R.string.nav_tap_through).setMessage(R.string.nav_tap_consent)
-                    .setPositiveButton(android.R.string.ok){_,_->prefs.edit().putBoolean("tapThrough",true).apply()}
-                    .setNegativeButton(android.R.string.cancel){_,_->syncTap=true;tapThrough.isChecked=false;syncTap=false}
-                    .setOnCancelListener{syncTap=true;tapThrough.isChecked=false;syncTap=false}.show()
-            }
-        }
-        panel.addView(tapThrough)
         text(R.string.nav_tap_help)
         toggle(R.string.nav_indicator,"indicator",true)
         toggle(R.string.nav_visual_feedback,"feedback",true)
@@ -231,7 +217,7 @@ internal object NavigationSettings{
                     tuningRefresh.forEach{it()};updateMock()
                 }.setNegativeButton(android.R.string.cancel,null).show()
         }
-        val replayAvailability=text(R.string.nav_tap_status_off)
+        val replayAvailability=text(R.string.nav_tap_status_disconnected)
         val lastAction=text(R.string.nav_action_not_observed)
         text(R.string.nav_pause_hint)
         val dialog=AlertDialog.Builder(activity).setTitle(R.string.nav_title).setView(ScrollView(activity).apply{addView(panel)})
@@ -249,7 +235,6 @@ internal object NavigationSettings{
                 tuningRefresh.forEach{it()}
                 refreshSections()
                 val availability=when{
-                    !prefs.getBoolean("tapThrough",false)->R.string.nav_tap_status_off
                     !NavigationGestureService.connected->R.string.nav_tap_status_disconnected
                     NavigationGestureService.availability()==com.dpsmpx.dplauncher.core.NavigationAvailability.TOUCH_EXPLORATION->R.string.nav_tap_status_exploration
                     !NavigationGestureService.active->R.string.nav_tap_status_paused

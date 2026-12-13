@@ -1156,5 +1156,15 @@
     "ru": [
       "Улучшение достоверности измерений запуска, возврата из фона и памяти процесса; сохранение журнала восстановления виджетов."
     ]
+  },
+  {
+    "code": 168,
+    "version": "0.3.0-dev.168",
+    "en": [
+      "Short taps in active DP gesture zones are replayed automatically; removed the separate switch while preserving Android permission and safety guards."
+    ],
+    "ru": [
+      "Короткие нажатия в активных зонах DP передаются автоматически; отдельный переключатель удалён, системное разрешение и защитные ограничения сохранены."
+    ]
   }
 ]

@@ -291,8 +291,9 @@ class NavigationServiceTest{
             write("enabled_accessibility_services",(existing+component).distinct().joinToString(":"))
             // Android may already set this itself when enabling a component.
             if(read("accessibility_enabled")!="1")write("accessibility_enabled","1")
-            waitFor("Android must connect the service without active overlays"){
-                NavigationGestureService.availability()==NavigationAvailability.PAUSED&&NavigationGestureService.connected&&!NavigationGestureService.active&&NavigationGestureService.attachedZoneCount==0
+            waitFor("Android must connect the service without active overlays or tap subscription"){
+                NavigationGestureService.availability()==NavigationAvailability.PAUSED&&NavigationGestureService.connected&&!NavigationGestureService.active&&NavigationGestureService.attachedZoneCount==0&&
+                    !NavigationGestureService.tapAvailable()&&!NavigationGestureService.tapWindowEventsSubscribed()
             }
             setEnabled(true)
             waitFor("All three real overlay windows must attach"){
@@ -323,25 +324,23 @@ class NavigationServiceTest{
             launchProbe()
             var cancelledSequence=0L
             inst.runOnMainSync{cancelledSequence=NavigationGestureService.actionSequence}
-            swipe(NavEdge.LEFT,tap=true)
             swipe(NavEdge.LEFT,cancel=true)
             SystemClock.sleep(200)
             inst.runOnMainSync{
-                assertTrue("An edge tap or cancelled swipe must not navigate",NavigationProbeActivity.resumed)
+                assertTrue("A cancelled swipe must not navigate",NavigationProbeActivity.resumed)
                 assertEquals(cancelledSequence,NavigationGestureService.actionSequence)
-            }
-            // Tap forwarding must hit a real clickable view under every edge,
-            // not merely report a successful dispatchGesture callback.
-            inst.runOnMainSync{
                 assertEquals(0,requireNotNull(NavigationProbeActivity.instance).clickCount)
-                prefs.edit().putBoolean("tapThrough",true).apply()
             }
-            waitFor("Enabled forwarding must subscribe to window-state invalidation"){
+            // A legacy false setting must not suppress the standard tap behavior.
+            waitFor("Active gestures automatically subscribe to window-state invalidation"){
                 NavigationGestureService.tapAvailable()&&NavigationGestureService.tapWindowEventsSubscribed()
             }
             SystemClock.sleep(300)
-            for((index,edge) in listOf(NavEdge.LEFT,NavEdge.RIGHT,NavEdge.BOTTOM).withIndex()){
-                swipe(edge,tap=true)
+            val tapCases=listOf(NavEdge.LEFT to 0.5f,NavEdge.RIGHT to 0.5f,
+                NavEdge.BOTTOM to 0.1f,NavEdge.BOTTOM to 0.5f,NavEdge.BOTTOM to 0.9f)
+            for((index,target) in tapCases.withIndex()){
+                val (edge,fraction)=target
+                swipe(edge,tap=true,bottomFraction=fraction)
                 try{waitFor("Exactly one tap reaches probe under "+edge){
                     NavigationProbeActivity.instance?.clickCount==index+1&&!NavigationGestureService.replayInProgress()
                 }}catch(e:AssertionError){
@@ -356,12 +355,17 @@ class NavigationServiceTest{
             swipe(NavEdge.LEFT,sideVerticalDp=-180f,returnToEdge=true)
             SystemClock.sleep(350)
             inst.runOnMainSync{
-                assertEquals("Cancelled gestures and long presses must not replay",3,requireNotNull(NavigationProbeActivity.instance).clickCount)
+                assertEquals("Cancelled gestures and long presses must not replay",tapCases.size,requireNotNull(NavigationProbeActivity.instance).clickCount)
                 assertEquals(cancelledSequence,NavigationGestureService.actionSequence)
-                prefs.edit().putBoolean("tapThrough",false).apply()
+                generation=NavigationGestureService.zoneGeneration
+                prefs.edit().remove("tapThrough").apply()
+                assertEquals("Removing legacy preference must not rebuild zones",generation,NavigationGestureService.zoneGeneration)
+                assertTrue(NavigationGestureService.tapAvailable())
+                assertTrue(NavigationGestureService.tapWindowEventsSubscribed())
             }
-            waitFor("Disabled forwarding must unsubscribe"){
-                !NavigationGestureService.tapAvailable()&&!NavigationGestureService.tapWindowEventsSubscribed()
+            swipe(NavEdge.BOTTOM,tap=true)
+            waitFor("Default without legacy setting relays exactly one bottom tap"){
+                NavigationProbeActivity.instance?.clickCount==tapCases.size+1&&!NavigationGestureService.replayInProgress()
             }
             // The first Back with a visible software keyboard must dismiss only the IME.
             waitFor("Probe keyboard starts hidden"){
@@ -632,7 +636,6 @@ class NavigationServiceTest{
             }
             // Verify actual screen power transition, including no active touch strips
             // while non-interactive. Never set or remove a device credential.
-            inst.runOnMainSync{prefs.edit().putBoolean("tapThrough",true).apply()}
             waitFor("Forwarding observes window changes before sleep"){
                 NavigationGestureService.tapAvailable()&&NavigationGestureService.tapWindowEventsSubscribed()
             }
@@ -673,7 +676,6 @@ class NavigationServiceTest{
                 NavigationGestureService.active&&NavigationGestureService.currentZoneBounds().size==3&&
                     NavigationGestureService.tapAvailable()&&NavigationGestureService.tapWindowEventsSubscribed()
             }
-            inst.runOnMainSync{prefs.edit().putBoolean("tapThrough",false).apply()}
             launchProbe()
             waitFor("Post-wake probe must have focus, hidden IME and valid zones"){
                 NavigationProbeActivity.instance?.let{

@@ -29,5 +29,5 @@ internal object NavigationScreenPolicy{
     fun observe(connected:Boolean,requested:Boolean,hasZones:Boolean,screenSignal:Boolean,interactive:Boolean,
         touchExploration:Boolean=false)=connected&&requested&&hasZones&&screenSignal&&interactive&&!touchExploration
     // Subscribe only to window-state invalidation, only when forwarding is usable.
-    fun observeTapWindows(usable:Boolean,requested:Boolean,capable:Boolean)=usable&&requested&&capable
+    fun observeTapWindows(usable:Boolean,capable:Boolean)=usable&&capable
 }

@@ -38,8 +38,8 @@ class NavigationAvailabilityTest{
             assertEquals(connected&&requested&&zones&&signal&&interactive&&!exploration,
                 NavigationScreenPolicy.observe(connected,requested,zones,signal,interactive,exploration))
         }
-        for(usable in listOf(false,true))for(requested in listOf(false,true))for(capable in listOf(false,true))
-            assertEquals(usable&&requested&&capable,NavigationScreenPolicy.observeTapWindows(usable,requested,capable))
+        for(usable in listOf(false,true))for(capable in listOf(false,true))
+            assertEquals(usable&&capable,NavigationScreenPolicy.observeTapWindows(usable,capable))
     }
     @Test fun wakeBeforeKeyguardDismissalIsNotReady(){
         assertFalse(NavigationScreenPolicy.ready(false,false,false,false))

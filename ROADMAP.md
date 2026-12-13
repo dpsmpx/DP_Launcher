@@ -1,6 +1,6 @@
 # План развития DP Launcher
 
-**Состояние на 12 декабря 2026:** стабильный 0.1.5 (125) опубликован, владелец подтвердил успешную установку. Начат этап системной интеграции 0.3.0; dev.165 и dev.166 прошли Android CI и Device QA, dev.167 готовится к CI. Физическая приёмка 0.2.0 остаётся открытой. Без нового выпуска.
+**Состояние на 12 декабря 2026:** стабильный 0.1.5 (125) опубликован, владелец подтвердил успешную установку. Начат этап системной интеграции 0.3.0; dev.167 прошёл Android CI и Device QA, dev.168 готовится к CI. Физическая приёмка 0.2.0 остаётся открытой. Без нового выпуска.
 
 ## Что реализовано
 
@@ -491,3 +491,8 @@ PR #10 `203ac35`: Android CI 48962208550 SUCCESS, Device QA 48962208539 SUCCESS 
 ## 0.3.0-dev.167 — benchmark evidence quality (independent 0.9.0 work)
 
 `1c404d4` CI 49069821102 / QA 49069821101 SUCCESS; PR #12 `ea3974c` CI 49070933791 / QA 49070933818 SUCCESS API26/35. Integrate exact tested ancestor in one fast-forward main update. No other branch changes. Prior real fixture scale 50/200/500/2000 already measured (DEV128–133); no claim of current physical energy measurement. Benchmark now requires QEMU; rejects ambiguous/missing PIDs, captures per-launch raw log, accepts one readiness marker with stable PID and successful start, records foreground/background/return PID observations, rejects duplicate or missing lifecycle phases, removes stale completion summary and records completed SHA, preserves widget recovery logcat. Legacy CSVs remain readable. New Python and shell regressions; no extra Gradle dependency/download. New CI pending. Physical gates remain open. Next: collect current benchmark results and compare only compatible workloads; physical battery and OEM acceptance still required.
+
+
+## 0.3.0-dev.168 — standard short-tap replay
+
+`6ac89cd` dev.167 Android CI 49075779353 / Device QA 49075779291 SUCCESS. All 13 secondary heads integrated, no open PR. Owner confirmed taps through invisible bottom zone work and requested removal of separate switch. Remove toggle and extra dialog, ignore obsolete tapThrough setting (no preference clearing or global enabling), retain main voluntary DP enable and Android accessibility permission, show explanatory RU/EN text and live availability. Automatically subscribe only while usable and capable; retain existing window epoch, slop, long-press/cancel, geometry, timeout, touch exploration, lock and pause guards. Device QA covers legacy false and absent pref, actual one-click replay in both side zones and three bottom positions, cancelled/long gestures and pause/wake; updated pure policy test. No new dependencies/permissions or release. Physical owner observation is limited to the reported bottom-zone behavior, new CI pending. Next: review current benchmark results and remaining physical acceptance.
