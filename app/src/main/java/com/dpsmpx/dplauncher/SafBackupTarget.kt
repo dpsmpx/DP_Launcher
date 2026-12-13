@@ -14,8 +14,15 @@ class SafBackupTarget(private val context:Context,private val tree:Uri){
     private val resolver=context.contentResolver
     private data class Child(val id:String,val name:String,val mime:String)
     private fun document(id:String)=DocumentsContract.buildDocumentUriUsingTree(tree,id)
-    private fun children(id:String):List<Child>{
-        val uri=DocumentsContract.buildChildDocumentsUriUsingTree(tree,id)
+    private fun returnedId(uri:Uri,vararg forbidden:String):String{
+        // Never reinterpret another provider's document ID inside this tree.
+        require(uri.scheme=="content"&&uri.authority==tree.authority){"Unexpected document provider"}
+        return DocumentsContract.getDocumentId(uri).also{
+            require(it.isNotBlank()&&it !in forbidden){"Invalid returned document ID"}
+        }
+    }
+    private fun children(parentId:String):List<Child>{
+        val uri=DocumentsContract.buildChildDocumentsUriUsingTree(tree,parentId)
         val columns=arrayOf(Document.COLUMN_DOCUMENT_ID,Document.COLUMN_DISPLAY_NAME,Document.COLUMN_MIME_TYPE)
         val cursor=resolver.query(uri,columns,null,null,null) ?: error("Cannot list backup folder")
         return cursor.use{c->
@@ -23,7 +30,8 @@ class SafBackupTarget(private val context:Context,private val tree:Uri){
             while(c.moveToNext()){
                 require(result.size<10000){"Too many documents in backup folder"}
                 val id=c.getString(0);val name=c.getString(1);val mime=c.getString(2)
-                require(!id.isNullOrBlank()&&name!=null&&mime!=null){"Invalid document metadata"}
+                require(!id.isNullOrBlank()&&id!=DocumentsContract.getTreeDocumentId(tree)&&
+                    id!=parentId&&name!=null&&mime!=null){"Invalid document metadata"}
                 result.add(Child(id,name,mime))
             }
             result
@@ -42,7 +50,7 @@ class SafBackupTarget(private val context:Context,private val tree:Uri){
         if(!create)return null
         val made=DocumentsContract.createDocument(resolver,document(root),Document.MIME_TYPE_DIR,"DP Launcher Backups")
             ?: error("Cannot create backup folder")
-        val id=DocumentsContract.getDocumentId(made)
+        val id=returnedId(made,root)
         check(id!=root&&before.none{it.id==id}){"Provider reused folder ID"}
         check(children(root).filter{it.name=="DP Launcher Backups"||it.id==id}.singleOrNull()?.let{it.id==id&&it.name=="DP Launcher Backups"&&it.mime==Document.MIME_TYPE_DIR}==true)
         return id
@@ -74,29 +82,39 @@ class SafBackupTarget(private val context:Context,private val tree:Uri){
         if(!encrypted)BackupDocuments(context,WorkspaceStore(context)).decode(data)
         check(!stopped())
         val folderId=checkNotNull(folder(true))
+        val rootId=DocumentsContract.getTreeDocumentId(tree)
+        fun requireFolder(write:Boolean){
+            requireGrant(write)
+            // Do not continue writing or rotating after the selected child folder
+            // was replaced, renamed, aliased or became inaccessible.
+            check(folder(false)==folderId){"Backup folder changed"}
+        }
         val backend=object:BackupTreeWriter.Backend{
-            override fun list()=children(folderId).map{BackupTreeWriter.Item(it.id,it.name,it.mime!=Document.MIME_TYPE_DIR)}
+            override fun list():List<BackupTreeWriter.Item>{
+                requireFolder(false)
+                return children(folderId).map{BackupTreeWriter.Item(it.id,it.name,it.mime!=Document.MIME_TYPE_DIR)}
+            }
             override fun create(name:String):String{
-                requireGrant(true)
+                requireFolder(true)
                 val uri=DocumentsContract.createDocument(resolver,document(folderId),"application/octet-stream",name)
                     ?: error("Cannot create document")
-                return DocumentsContract.getDocumentId(uri)
+                return returnedId(uri,rootId,folderId)
             }
             override fun output(id:String):java.io.OutputStream{
-                requireGrant(true)
+                requireFolder(true)
                 return resolver.openOutputStream(document(id),"wt") ?: error("Cannot write document")
             }
             override fun input(id:String):java.io.InputStream{
-                requireGrant(false)
+                requireFolder(false)
                 return resolver.openInputStream(document(id)) ?: error("Cannot verify document")
             }
             override fun rename(id:String,name:String):String{
-                requireGrant(true)
+                requireFolder(true)
                 val renamed=checkNotNull(DocumentsContract.renameDocument(resolver,document(id),name))
-                return DocumentsContract.getDocumentId(renamed)
+                return returnedId(renamed,rootId,folderId)
             }
             override fun delete(id:String):Boolean{
-                requireGrant(true)
+                requireFolder(true)
                 return DocumentsContract.deleteDocument(resolver,document(id))
             }
         }

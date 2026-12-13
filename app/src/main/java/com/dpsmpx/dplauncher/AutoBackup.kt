@@ -116,7 +116,7 @@ object AutoBackup {
         ?.sortedByDescending{it.name} ?: emptyList()
     fun readCopy(context:Context,copy:File):String=synchronized(lock){
         require(copies(context).any{it==copy}){"Backup no longer available"}
-        val raw=copy.inputStream().use{String(PrivateStorage.readBounded(it,12*1024*1024),Charsets.UTF_8)}
+        val raw=copy.inputStream().use{BackupDocuments.decodeUtf8(PrivateStorage.readBounded(it,12*1024*1024))}
         require(BackupCrypto.encrypted(raw)==(copy.extension=="dpb")){"Backup format mismatch"}
         if(copy.extension=="json")BackupDocuments(context,WorkspaceStore(context)).decode(raw)
         raw

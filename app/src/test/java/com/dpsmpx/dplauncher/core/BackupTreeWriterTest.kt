@@ -25,6 +25,9 @@ class BackupTreeWriterTest{
         var corruptFinalOnRetention=false
         var concurrentName:String?=null
         var conflictingNameAfterWrite:String?=null
+        var keepTemporaryOnRename=false
+        var falseDeleteSuccess=false
+        var onDelete:((String)->Unit)?=null
         var writtenBytes=0
         var onInput:((String)->Unit)?=null
         val directories=mutableSetOf<String>()
@@ -61,7 +64,8 @@ class BackupTreeWriterTest{
         override fun rename(id:String,name:String):String{
             check(!failRename)
             reusedRename?.let{return it}
-            val doc=docs.remove(id)!!
+            val original=docs.getValue(id)
+            val doc=if(keepTemporaryOnRename)original.copy(bytes=original.bytes.copyOf()) else docs.remove(id)!!
             val next="id"+(++seq)
             doc.name=name
             if(corruptRename)doc.bytes=byteArrayOf(99)
@@ -71,7 +75,13 @@ class BackupTreeWriterTest{
             concurrentName?.let{add(it,"concurrent")}
             return next
         }
-        override fun delete(id:String):Boolean{deleted.add(id);return docs.remove(id)!=null}
+        override fun delete(id:String):Boolean{
+            deleted.add(id)
+            if(falseDeleteSuccess)return true
+            val removed=docs.remove(id)!=null
+            onDelete?.invoke(id)
+            return removed
+        }
         fun add(name:String,data:String):String=create(name).also{docs.getValue(it).bytes=data.toByteArray()}
     }
     private val uuid=UUID.fromString("12345678-1234-1234-1234-123456789abc")
@@ -206,6 +216,60 @@ class BackupTreeWriterTest{
         assertEquals("foreign.json",tree.docs.getValue(old).name)
         assertEquals("old",String(tree.docs.getValue(old).bytes))
         assertTrue(tree.deleted.isEmpty())
+    }
+    @Test fun finalIdentityChangedDuringReadbackFailsEvenWithoutRotation(){
+        val tree=Tree();val old=tree.add(name(1699999999999L),"old")
+        tree.onInput={id->if(tree.renamed)tree.docs.getValue(id).name="changed.json"}
+        assertTrue(runCatching{write(tree,keep=30)}.isFailure)
+        assertEquals("old",String(tree.docs.getValue(old).bytes))
+        assertTrue(tree.deleted.isEmpty())
+    }
+    @Test fun finalAliasDuringReadbackFailsWithoutDeletingAmbiguousDocuments(){
+        val tree=Tree();val old=tree.add(name(1699999999999L),"old")
+        tree.onInput={id->if(tree.renamed)tree.extraItems.add(BackupTreeWriter.Item(id,"foreign",false))}
+        assertTrue(runCatching{write(tree,keep=30)}.isFailure)
+        assertEquals("old",String(tree.docs.getValue(old).bytes))
+        assertTrue(tree.deleted.isEmpty())
+    }
+    @Test fun finalDisappearanceAtReadbackFailsWithoutRotation(){
+        val tree=Tree();val old=tree.add(name(1699999999999L),"old")
+        tree.loseFinalOnList=true
+        assertTrue(runCatching{write(tree,keep=30)}.isFailure)
+        assertEquals(setOf(old),tree.docs.keys)
+        assertTrue(tree.deleted.isEmpty())
+    }
+    @Test fun renameThatLeavesTemporaryCannotAcknowledgeCompletion(){
+        val tree=Tree();val old=tree.add(name(1699999999999L),"old")
+        tree.keepTemporaryOnRename=true
+        assertTrue(runCatching{write(tree,keep=30)}.isFailure)
+        assertEquals("old",String(tree.docs.getValue(old).bytes))
+        assertTrue(tree.docs.values.any{it.name.startsWith("dp-launcher-incomplete-")})
+        assertFalse(old in tree.deleted)
+    }
+    @Test fun falseDeleteSuccessStopsRotationAndPreservesVerifiedCopy(){
+        val tree=Tree();val a=tree.add(name(1699999999999L),"old-a")
+        val b=tree.add(name(1699999999998L),"old-b")
+        tree.falseDeleteSuccess=true
+        assertTrue(runCatching{write(tree)}.isFailure)
+        assertEquals(listOf(a),tree.deleted)
+        assertTrue(a in tree.docs&&b in tree.docs)
+        assertEquals("new",String(tree.docs.values.single{it.name==name(1700000000000L)}.bytes))
+    }
+    @Test fun corruptionDuringDeleteStopsFurtherRotation(){
+        val tree=Tree();val a=tree.add(name(1699999999999L),"old-a")
+        val b=tree.add(name(1699999999998L),"old-b")
+        tree.onDelete={id->if(id==a)tree.docs.values.single{it.name==name(1700000000000L)}.bytes=byteArrayOf(99)}
+        assertTrue(runCatching{write(tree)}.isFailure)
+        assertEquals(listOf(a),tree.deleted)
+        assertEquals("old-b",String(tree.docs.getValue(b).bytes))
+    }
+    @Test fun cancellationDuringDeletePreservesOtherCopies(){
+        val tree=Tree();val a=tree.add(name(1699999999999L),"old-a")
+        val b=tree.add(name(1699999999998L),"old-b")
+        assertTrue(runCatching{write(tree,stopped={tree.deleted.isNotEmpty()})}.isFailure)
+        assertEquals(listOf(a),tree.deleted)
+        assertTrue(b in tree.docs)
+        assertEquals("new",String(tree.docs.values.single{it.name==name(1700000000000L)}.bytes))
     }
     @Test fun emptyPayloadNeverCreatesDocument(){
         val tree=Tree()

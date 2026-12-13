@@ -298,6 +298,15 @@ class AndroidBackupIntegrationTest{
             assertFalse(prefs.contains(WallpaperLibrary.ACTIVE_SCRIPT))
         }finally{ctx.deleteSharedPreferences(name)}
     }
+    @Test fun backupUtf8RejectsDamagedBytesInsteadOfChangingUserText(){
+        val text="Русский English \uD83D\uDE80"
+        assertEquals(text,BackupDocuments.decodeUtf8(text.toByteArray(Charsets.UTF_8)))
+        assertEquals("\uFFFD",BackupDocuments.decodeUtf8("\uFFFD".toByteArray(Charsets.UTF_8)))
+        for(bytes in listOf(byteArrayOf(0xc3.toByte(),0x28),byteArrayOf(0xe2.toByte(),0x82.toByte()),
+            byteArrayOf(0xc0.toByte(),0xaf.toByte()),byteArrayOf(0xed.toByte(),0xa0.toByte(),0x80.toByte()))){
+            assertTrue(runCatching{BackupDocuments.decodeUtf8(bytes)}.isFailure)
+        }
+    }
     @Test fun safWithoutPersistedGrantFailsClosed(){
         val ctx=InstrumentationRegistry.getInstrumentation().targetContext
         val tree=Uri.parse("content://com.dpsmpx.invalid.qa/tree/no-permission")

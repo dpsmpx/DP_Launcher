@@ -75,9 +75,14 @@ object BackupTreeWriter{
             val finalId=backend.rename(temp,name)
             renamedId=finalId
             check(finalId.isNotBlank()&&finalId !in existingIds){"Provider reused existing document ID on rename"}
-            val saved=backend.list()
-            check(unique(saved,finalId,name))
+            fun completed(items:List<Item>)=unique(items,finalId,name)&&
+                items.none{it.name==temporary||(temp!=finalId&&it.id==temp)}
+            check(completed(backend.list())&&!stopped())
             check(matches(backend,finalId,bytes,stopped)&&!stopped())
+            // Even when retention will delete nothing, reject a rename/alias/
+            // disappearance during final readback before acknowledging success.
+            val saved=backend.list()
+            check(completed(saved)&&!stopped())
             verified=true
             val expired=BackupNames.expiredKeeping(ownedFiles(saved).map{it.name},keep,name).toSet()
             // Never rotate a document which appeared concurrently after our initial snapshot.
@@ -87,15 +92,23 @@ object BackupTreeWriter{
                     // Revalidate before deletion; never delete ambiguous names or changed IDs.
                     val current=backend.list()
                     // If the new copy disappeared or became ambiguous, do not rotate old copies.
-                    check(unique(current,finalId,name)&&matches(backend,finalId,bytes,stopped)&&!stopped())
+                    check(completed(current)&&matches(backend,finalId,bytes,stopped)&&!stopped())
                     // Re-list after reading bytes: the provider may change its
                     // document identities during the verification stream.
                     val confirmed=backend.list()
-                    check(unique(confirmed,finalId,name)&&!stopped())
-                    if(unique(current,child.id,child.name)&&unique(confirmed,child.id,child.name))
+                    check(completed(confirmed)&&!stopped())
+                    if(unique(current,child.id,child.name)&&unique(confirmed,child.id,child.name)){
                         check(backend.delete(child.id))
+                        // A provider can report success without removing the old ID,
+                        // or change the new copy during deletion. Stop immediately.
+                        val afterDelete=backend.list()
+                        check(completed(afterDelete)&&afterDelete.none{it.id==child.id}&&!stopped())
+                        check(matches(backend,finalId,bytes,stopped)&&!stopped())
+                        check(completed(backend.list())&&!stopped())
+                    }
                 }
             }
+            check(!stopped())
         }finally{
             // After a rename, delete only a uniquely identified unverified document;
             // otherwise preserve it for inspection. Never touch old copies here.

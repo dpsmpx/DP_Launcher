@@ -12,6 +12,11 @@ import java.io.File
 class BackupDocuments(private val context:Context,private val store:WorkspaceStore) {
     companion object {
         const val MAX_BYTES=8*1024*1024
+        // Never silently substitute U+FFFD for damaged external backup bytes.
+        internal fun decodeUtf8(bytes:ByteArray):String=Charsets.UTF_8.newDecoder()
+            .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+            .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
+            .decode(java.nio.ByteBuffer.wrap(bytes)).toString()
         // Permission-dependent settings and search/usage history are deliberately excluded.
         private val boolKeys=setOf("autoCategories","quickEnabled","flatFolder","quickRow","fixedDesktop","independentLayout","extendedSearch","recommendUnused","edgeAuto","hideStatus","dockEnabled","dpWallpaperInside","dpWallpaperStill")
         private val intKeys=mapOf("cellDp" to 40..72,"iconDp" to 20..40,"unusedDays" to 1..365,"edgeLeft" to 0..48,"edgeRight" to 0..48,"wallpaperDim" to 0..100,"dpWallpaperVideoTint" to 0..100,"dpWallpaperFps" to 5..30,"dpWallpaperSpeed" to 0..200,"dpWallpaperIntensity" to 0..100)
@@ -118,7 +123,7 @@ class BackupDocuments(private val context:Context,private val store:WorkspaceSto
     }
     fun read(uri:Uri):String{
         val input=context.contentResolver.openInputStream(uri) ?: error("Cannot open document")
-        return input.use{String(PrivateStorage.readBounded(it,12*1024*1024),Charsets.UTF_8)}
+        return input.use{decodeUtf8(PrivateStorage.readBounded(it,12*1024*1024))}
     }
     fun write(uri:Uri,raw:String){
         val bytes=raw.toByteArray(Charsets.UTF_8);require(bytes.size<=12*1024*1024)
@@ -129,5 +134,5 @@ class BackupDocuments(private val context:Context,private val store:WorkspaceSto
         val file=AtomicFile(File(context.filesDir,"before-import.json"))
         PrivateStorage.write(file,raw.toByteArray(Charsets.UTF_8),MAX_BYTES)
     }
-    fun recoveryText():String=String(PrivateStorage.read(AtomicFile(File(context.filesDir,"before-import.json")),MAX_BYTES),Charsets.UTF_8)
+    fun recoveryText():String=decodeUtf8(PrivateStorage.read(AtomicFile(File(context.filesDir,"before-import.json")),MAX_BYTES))
 }

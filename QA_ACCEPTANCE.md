@@ -412,3 +412,6 @@ Dev.169: [measured dev.167 evidence](docs/benchmarks/DEV167_EMULATOR.md), exact 
 
 
 Dev.169 `d4a1c44` CI 49080494279 / QA 49080494263 SUCCESS on both APIs. [Measured host-clock baseline](docs/benchmarks/DEV169_EMULATOR.md). dev.170 adds independent draw observation, no physical result claimed. New CI pending.
+
+
+Dev.170 `a6d7304` CI 49082719403 / QA 49082719463 SUCCESS. Both cache-refresh intervals had stable draw observer and zero draw callbacks; measured evidence in [DEV170_EMULATOR.md](docs/benchmarks/DEV170_EMULATOR.md). dev.171 strengthens SAF transaction verification and malformed UTF-8 rejection; new CI pending, no physical result claimed.

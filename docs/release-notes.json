@@ -1186,5 +1186,15 @@
     "ru": [
       "Разделение наблюдаемых перерисовок и отсутствующих измерений кадров на эмуляторе; фиксация проверенных результатов dev.169."
     ]
+  },
+  {
+    "code": 171,
+    "version": "0.3.0-dev.171",
+    "en": [
+      "Verify external backup identity after readback and retention, stop on changed folder/provider, reject malformed UTF-8 rather than silently altering backup text."
+    ],
+    "ru": [
+      "Повторная проверка внешней копии после чтения и ротации, остановка при подмене каталога/провайдера, отказ от повреждённого UTF-8 без скрытого изменения текста."
+    ]
   }
 ]

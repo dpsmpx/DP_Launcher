@@ -1,5 +1,9 @@
 # DP Launcher changelog
 
+## 0.3.0-dev.171
+
+- Verify completed backup identity after readback and retention; guard SAF folder/provider identity and reject malformed UTF-8. dev.170 Android CI and Device QA SUCCESS. New CI pending.
+
 ## 0.3.0-dev.170
 
 - Independently observe draw callbacks without forced invalidation; distinguish no observed draws from missing frame timing. Record measured dev.169 baseline. New CI pending.
