@@ -228,7 +228,7 @@ internal class VideoConversion(
                         transformer=null;main.removeCallbacks(poll)
                         worker.execute{
                             val result=runCatching{
-                                VideoTranscode.verify(output,size,clip,options)
+                                VideoOutputVerifier.verify(output,size,clip,options)
                                 output.inputStream().use{VideoWallpaperStore.stage(activity.applicationContext,it).first}
                             }
                             main.post{
@@ -286,7 +286,7 @@ internal class VideoConversion(
                 ShortVideoTranscode.export(source,output,actualOptions,actualSize,clip){value->
                     if(!closed)main.post{if(!closed)progressView?.progress=value}
                 }
-                VideoTranscode.verify(output,actualSize,clip,actualOptions)
+                VideoOutputVerifier.verify(output,actualSize,clip,actualOptions)
                 output.inputStream().use{VideoWallpaperStore.stage(activity.applicationContext,it).first}
             }
             main.post{

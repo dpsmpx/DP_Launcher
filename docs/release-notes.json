@@ -1386,5 +1386,15 @@
     "ru": [
       "Оптимизация платформенного SDR-видеоконвертера и диагностика DEX; Media3 и SQLite сохранены."
     ]
+  },
+  {
+    "code": 191,
+    "version": "0.3.0-dev.191",
+    "en": [
+      "Separate platform video verification and add measured exporter and SDR sampling diagnostics."
+    ],
+    "ru": [
+      "Выделена платформенная проверка видео и добавлены измерения экспортёров и SDR-кадров."
+    ]
   }
 ]

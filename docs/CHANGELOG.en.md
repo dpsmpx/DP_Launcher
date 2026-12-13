@@ -1,5 +1,9 @@
 # DP Launcher changelog
 
+## 0.3.0-dev.191
+
+- Separate platform output verification and instrument real export and SDR sampling diagnostics.
+
 ## 0.3.0-dev.190
 
 - Optimize platform SDR frame sampling and add DEX namespace diagnostics. Retain Media3 and production SQLite.

@@ -123,3 +123,22 @@ Dev.188 exact-SHA CI/QA SUCCESS; binary index results in COMPACT_CATALOG_EXPERIM
 Dev.189 a585bde exact-SHA Android CI/QA SUCCESS; [compact research results](COMPACT_CATALOG_EXPERIMENTS.md). Retain SQLite; experiment paused. SequentialVideoFrames previously calculated YUV coefficients and horizontal scaled coordinates for every pixel, allocated an IntArray per frame. SdrYuvRgb precomputes the same double operations for five 256-element tables, retains original subtraction order and rounding; reused per active color standard/range. Yuv420FrameSampler preserves nearest-neighbor crop mapping, absolute plane positions, chroma subsampling and per-row cancellation; validates sampled maximum indices before reading, supports padded/interleaved buffers and odd dimensions. SequentialVideoFrames reuses bounded output pixels (Bitmap.createBitmap copies), clears on close, preserves rotation and codec ownership. Five JVM tests compare original converter on edge grid and seeded samples, cropped/padded/strided planes, odd dimensions, overflow/truncation and cancellation. No HDR or codec capability expansion; Media3 unchanged. No actual conversion speed gain claimed yet.
 
 New scripts/dex-attribution.py reads the built debug APK DEX class definitions, encoded method lists and instruction code units, groups by namespace (Media3, launcher, AndroidX, Kotlin, Guava namespace, other). Counts method-associated instruction bytes, not exclusive library size, compressed bytes, marginal removal savings or heap. DEX strings, data tables, resources, shared code and dependencies are not assigned to a specific library. Actual APK SHA and multidex list reported. Three structural host tests; CI uploads dex-attribution.json alongside composition and runtime graph. No extra Gradle resolution or Maven download. Next: verify report and actual Android conversion benchmarks, including primary vs fallback; retain Media3 until parity established.
+
+## dev.190 — подтверждённый DEX и QA
+
+Commit f8de11a; Android CI 49134385136 (job 151144670333), Device QA 49134385240 (API26 job 151144670374 / API35 job 151144670621) SUCCESS. Exact debug APK 55934664 bytes, SHA 703cc00f90f7bb312384ca27b9b622656330b58a9a896e91cae446507682e335; four DEX files.
+
+| Namespace | Classes | Defined methods | Code methods | Instruction bytes |
+|---|---:|---:|---:|---:|
+| Media3 | 2954 | 18964 | 17807 | 1102244 |
+| Launcher | 1376 | 8254 | 8248 | 617188 |
+| Kotlin | 1050 | 10413 | 10143 | 564564 |
+| Guava namespace | 2137 | 16096 | 15249 | 502416 |
+| AndroidX other | 1005 | 6254 | 5898 | 278516 |
+| Other | 49 | 95 | 70 | 2250 |
+
+Media3 ~35.9% of 3067178 method-associated instruction bytes. This is neither compressed size nor the amount saved if removed. Dev.190 full emulator QA passed, but no video throughput measurement on that revision; no physical equivalence claim.
+
+## dev.191 — separate validation and instrumented measurements
+
+Move exact existing VideoTranscode.verify implementation into platform-only VideoOutputVerifier, both VideoConversion paths and existing tests use it directly. No change to size/rotation/audio/duration/sample validation. Add regression: genuine AVC fixture accepted, wrong geometry, odd dimensions and damaged container rejected. Existing actual output quality, source preservation, minute conversion and sequential B-frame checks retained. Instrument existing exports: primary Media3 completion/error/timeout distinct from platform retry, native fit and minute export; wall time, process CPU delta, output bytes, PSS snapshot, separate verified sample/duration record. Exported means encoder returned, not verified or equivalent. Primary timeout still fails existing test. Real end-to-end trials have different profiles and are not directly speed-comparable if primary falls back. Add same-process synthetic 1280x720 SDR comparison: original conversion formula vs current sampler, direct padded Y/UV buffers, identical 921600 pixels checked after warm-up and each of three alternating timed passes; wall/thread CPU measurements exclude equality checking. No timing threshold or claims of gain before CI. Device logcat report media-qa.txt, stale report removed at start; orchestration test covers capture. No physical battery data; Media3 and SQLite retained.

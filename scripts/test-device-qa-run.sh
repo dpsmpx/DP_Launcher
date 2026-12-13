@@ -37,6 +37,8 @@ grep -q 'DPWidgetRecovery' "$TRACE"
 test -f app/build/reports/emulator-benchmark/widget-recovery.txt
 grep -q 'DPNotificationQA' "$TRACE"
 grep -q 'DPUsageQA' "$TRACE"
+grep -q 'DPMediaQA' "$TRACE"
+test -f app/build/reports/emulator-benchmark/media-qa.txt
 test -f app/build/reports/emulator-benchmark/notification-qa.txt
 test -f app/build/reports/emulator-benchmark/usage-qa.txt
 grep -q '^catalog-fixture setup$' "$TRACE"

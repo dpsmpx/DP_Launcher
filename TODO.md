@@ -36,7 +36,9 @@
 - [x] Dev.189: primitive batch sort, snapshot keys, decode counter, четыре регрессии, first-pass и synthetic hot workload на exact-APK QA.
 - [x] Dev.189 a585bde CI 49130927495 / QA 49130927580 SUCCESS, full 64/128/512 equality, scattered/first/hot evidence documented. SQLite retained; compact research paused.
 - [x] Dev.190: SDR color tables, bounded YUV crop sampler, reuse sequential pixel buffer, five JVM regressions; namespace DEX diagnostics and three host tests.
-- [ ] Проверить dev.190 CI/QA, DEX report and physical/codec parity; измерить реальное время platform-only conversion before replacing Media3.
+- [x] Dev.190 f8de11a CI 49134385136 / QA 49134385240 SUCCESS; DEX report verified, namespace metrics documented.
+- [x] Dev.191: separate platform output verifier, migrate primary and fallback callers; add verifier regression, real export timing/status for trim/fit/minute and same-process 720p SDR comparison, capture device report.
+- [ ] Проверить dev.191 CI/QA и actual DPMediaQA evidence; compare SDR and real export status/timing; physical codec/HDR/quality/performance parity before replacing Media3.
 - [ ] Продолжить деление HomeActivity по функциональным границам: виджеты, документы, поиск, диалоги/редакторы обоев; не увеличивать область видимости приватного состояния без необходимости.
 - [ ] Проанализировать измеренный граф: Media3 10 модулей, Guava, AndroidX, Kotlin; измерить отдельный вклад Media3 в APK, сравнить платформенный fallback с основным путём на реальных кодеках/размерах/качестве/времени.
 - [ ] Отложено до нового доказанного выигрыша: интеграция Kotlin compact reader с verified extraction/metadata/fallback. Full equivalence confirmed, scattered batch still slower than SQLite; production migration not approved.

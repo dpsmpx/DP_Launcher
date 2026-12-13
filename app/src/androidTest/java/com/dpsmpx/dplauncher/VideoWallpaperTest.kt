@@ -14,6 +14,20 @@ import org.junit.Test
 import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class VideoWallpaperTest{
+    private val metricsTag="DPMediaQA"
+    private fun reportExport(path:String,status:String,started:Long,cpuStarted:Long,output:java.io.File){
+        val elapsed=android.os.SystemClock.elapsedRealtimeNanos()-started
+        val cpu=android.os.Process.getElapsedCpuTime()-cpuStarted
+        android.util.Log.i(metricsTag,"DP_VIDEO_EXPORT path=$path status=$status wall_ns=$elapsed process_cpu_ms=$cpu bytes=${output.length()} pss_kib=${android.os.Debug.getPss()}")
+    }
+    private fun measuredFallback(label:String,source:java.io.File,output:java.io.File,options:VideoConversionOptions,size:Pair<Int,Int>,clip:VideoClip){
+        val started=android.os.SystemClock.elapsedRealtimeNanos()
+        val cpu=android.os.Process.getElapsedCpuTime()
+        try{ShortVideoTranscode.export(source,output,options,size,clip)}catch(e:Throwable){
+            reportExport(label,"error",started,cpu,output);throw e
+        }
+        reportExport(label,"exported",started,cpu,output)
+    }
     internal fun fixture():ByteArray{
         // Original synthetic red 64x64, 10 fps, 0.5s, no audio.
         return android.util.Base64.decode("AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAN1bW9vdgAAAGxtdmhkAAAAAAAAAAAAAAAAAAAD6AAAAfQAAQAAAQAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAqB0cmFrAAAAXHRraGQAAAADAAAAAAAAAAAAAAABAAAAAAAAAfQAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAEAAAABAAAAAAAAkZWR0cwAAABxlbHN0AAAAAAAAAAEAAAH0AAAIAAABAAAAAAIYbWRpYQAAACBtZGhkAAAAAAAAAAAAAAAAAAAoAAAAFABVxAAAAAAALWhkbHIAAAAAAAAAAHZpZGUAAAAAAAAAAAAAAABWaWRlb0hhbmRsZXIAAAABw21pbmYAAAAUdm1oZAAAAAEAAAAAAAAAAAAAACRkaW5mAAAAHGRyZWYAAAAAAAAAAQAAAAx1cmwgAAAAAQAAAYNzdGJsAAAAv3N0c2QAAAAAAAAAAQAAAK9hdmMxAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAEAAQABIAAAASAAAAAAAAAABFUxhdmM2MS4xOS4xMDEgbGlieDI2NAAAAAAAAAAAAAAAGP//AAAANWF2Y0MBZAAK/+EAGGdkAAqs2UQmwEQAAAMABAAAAwBQPEiWWAEABmjr48siwP34+AAAAAAQcGFzcAAAAAEAAAABAAAAFGJ0cnQAAAAAAAAw8AAABdAAAAAYc3R0cwAAAAAAAAABAAAABQAABAAAAAAUc3RzcwAAAAAAAAABAAAAAQAAADhjdHRzAAAAAAAAAAUAAAABAAAIAAAAAAEAABQAAAAAAQAACAAAAAABAAAAAAAAAAEAAAQAAAAAHHN0c2MAAAAAAAAAAQAAAAEAAAAFAAAAAQAAAChzdHN6AAAAAAAAAAAAAAAFAAAAKwAAAA4AAAAMAAAADAAAAAwAAAAUc3RjbwAAAAAAAAABAAADpQAAAGF1ZHRhAAAAWW1ldGEAAAAAAAAAIWhkbHIAAAAAAAAAAG1kaXJhcHBsAAAAAAAAAAAAAAAALGlsc3QAAAAkqXRvbwAAABxkYXRhAAAAAQAAAABMYXZmNjEuNy4xMDMAAAAIZnJlZQAAAGVtZGF0AAAAJ2WIhAAQ//7mwPmWVQ1Xf/1pPSv4zSLlJeKSOrCiJeV3ezaG+F4beQAAAApBmiRsQ3/+p4+IAAAACEGeQniHfwW9AAAACAGeYXRDfwd8AAAACAGeY2pDfwd9",android.util.Base64.DEFAULT)
@@ -177,6 +191,8 @@ class VideoWallpaperTest{
         var staged:String?=null
         try{
             androidx.media3.effect.DebugTraceUtil.enableTracing=true
+            val primaryStarted=android.os.SystemClock.elapsedRealtimeNanos()
+            val primaryCpu=android.os.Process.getElapsedCpuTime()
             instrumentation.runOnMainSync{
                 try{
                     transformer=VideoTranscode.create(context,options,object:Transformer.Listener{
@@ -188,14 +204,17 @@ class VideoWallpaperTest{
                     transformer!!.start(VideoTranscode.item(source,options,size,clip),output.absolutePath)
                 }catch(e:Exception){failure.set(e);done.countDown()}
             }
-            assertTrue("Media3 export timeout",done.await(60,java.util.concurrent.TimeUnit.SECONDS))
+            val completed=done.await(60,java.util.concurrent.TimeUnit.SECONDS)
+            reportExport("media3_trim",if(!completed)"timeout" else if(failure.get()!=null)"error" else "exported",primaryStarted,primaryCpu,output)
+            assertTrue("Media3 export timeout",completed)
             failure.get()?.let{
                 // The user-visible contract is successful conversion through either production path.
                 android.util.Log.w("DPLauncher","Surface export failed, exercising real CPU fallback",it)
                 instrumentation.runOnMainSync{transformer?.cancel();transformer=null}
-                ShortVideoTranscode.export(source,output,options,size,clip)
+                measuredFallback("platform_trim_retry",source,output,options,size,clip)
             }
-            val info=VideoTranscode.verify(output,size,clip,options)
+            val info=VideoOutputVerifier.verify(output,size,clip,options)
+            android.util.Log.i(metricsTag,"DP_VIDEO_VERIFIED scenario=trim path=${if(failure.get()==null)"media3" else "platform"} samples=${info.samples} duration_us=${info.durationUs}")
             assertTrue("Trim did not shorten video",info.durationUs<500_000L)
             assertTrue(info.samples in 1..5)
             val media=android.media.MediaMetadataRetriever()
@@ -229,8 +248,9 @@ class VideoWallpaperTest{
             val options=VideoConversionOptions(fps=10,bitrateKbps=500,crop=false)
             val clip=VideoClip(100,400)
             val size=128 to 192
-            ShortVideoTranscode.export(source,output,options,size,clip)
-            val info=VideoTranscode.verify(output,size,clip,options)
+            measuredFallback("platform_fit",source,output,options,size,clip)
+            val info=VideoOutputVerifier.verify(output,size,clip,options)
+            android.util.Log.i(metricsTag,"DP_VIDEO_VERIFIED scenario=fit path=platform samples=${info.samples} duration_us=${info.durationUs}")
             assertTrue(info.samples in 2..3)
             assertTrue(info.durationUs in 200_000L..400_000L)
             val meta=android.media.MediaMetadataRetriever()
@@ -291,8 +311,9 @@ class VideoWallpaperTest{
             val options=VideoConversionOptions(fps=10,bitrateKbps=500)
             val clip=VideoClip(0,60_000)
             val size=64 to 64
-            ShortVideoTranscode.export(source,output,options,size,clip)
-            val converted=VideoTranscode.verify(output,size,clip,options)
+            measuredFallback("platform_minute",source,output,options,size,clip)
+            val converted=VideoOutputVerifier.verify(output,size,clip,options)
+            android.util.Log.i(metricsTag,"DP_VIDEO_VERIFIED scenario=minute path=platform samples=${converted.samples} duration_us=${converted.durationUs}")
             assertEquals(600,converted.samples)
             assertTrue(converted.durationUs in 59_750_000L..60_250_000L)
             assertArrayEquals(before,source.readBytes())
@@ -344,6 +365,24 @@ class VideoWallpaperTest{
                 }
             }
             assertArrayEquals(fixture(),source.readBytes())
+        }finally{source.delete()}
+    }
+    @Test fun sharedVerifierRejectsWrongGeometryAndBrokenContainer(){
+        val context=InstrumentationRegistry.getInstrumentation().targetContext
+        val source=java.io.File.createTempFile("video-verify-",".mp4",context.cacheDir)
+        try{
+            source.writeBytes(fixture())
+            val options=VideoConversionOptions(fps=10,bitrateKbps=500)
+            val clip=VideoClip(0,500)
+            assertEquals(5,VideoOutputVerifier.verify(source,64 to 64,clip,options).samples)
+            assertThrows(IllegalArgumentException::class.java){
+                VideoOutputVerifier.verify(source,64 to 128,clip,options)
+            }
+            assertThrows(IllegalArgumentException::class.java){
+                VideoOutputVerifier.verify(source,63 to 64,clip,options)
+            }
+            source.writeBytes(ByteArray(32))
+            assertTrue(runCatching{VideoOutputVerifier.verify(source,64 to 64,clip,options)}.isFailure)
         }finally{source.delete()}
     }
     @Test fun nativeExtractorValidatesLocalAvc(){

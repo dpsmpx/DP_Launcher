@@ -69,3 +69,5 @@ Dev.187 merge 6d82367 CI/QA SUCCESS. PR #15 merged c283d47 after full Android co
 Dev.189: CompactCategoryReader batch uses a bounded LongArray grouping key and snapshotted input; QA records successful decode deltas, first-pass and repeated synthetic workload. Keep existing full Android equivalence gate. See COMPACT_CATALOG_EXPERIMENTS.md.
 
 Dev.190: platform sequential decoder reuses SDR color tables and frame pixels, bounded pure Kotlin YUV crop sampler with JVM parity tests. Android CI adds DEX namespace instruction accounting (not library marginal APK size), no dependency changes. Compact catalog experiment paused after dev.189 full equality; SQLite retained.
+
+Dev.190 f8de11a CI/QA SUCCESS; DEX namespace report confirmed. Dev.191 VideoOutputVerifier is independent of Media3 and shared by both exporters. VideoWallpaperTest logs actual encoder outcomes and verified output; SdrSamplingBenchmarkTest compares reference and optimized 720p sampler with exact pixel parity. Device reports include media-qa.txt. No runtime dependency changes.
