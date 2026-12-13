@@ -10,6 +10,28 @@ import org.junit.Test
 import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class WallpaperRendererTest{
+    @Test fun resumeWithoutNotificationListenerClearsBothProjections(){
+        val inst=InstrumentationRegistry.getInstrumentation()
+        org.junit.Assume.assumeTrue("Disposable emulator only",
+            InstrumentationRegistry.getArguments().getString("dpDisposable")=="true")
+        val context=inst.targetContext
+        // The ordinary QA emulator has no notification listener grant.
+        assertFalse(NotificationBadges.allowed(context))
+        inst.runOnMainSync{
+            try{
+                NotificationBadges.replace(mapOf("app:qa.fixture" to 4))
+                WallpaperNotificationData.replace(WallpaperNotificationData.Snapshot(4,listOf("QA fixture")))
+                assertEquals(4,NotificationBadges.count("app:qa.fixture"))
+                assertNotNull(WallpaperNotificationData.snapshot)
+                NotificationBadges.refresh()
+                assertEquals(0,NotificationBadges.count("app:qa.fixture"))
+                assertNull(WallpaperNotificationData.snapshot)
+            }finally{
+                NotificationBadges.replace(emptyMap())
+                WallpaperNotificationData.replace(null)
+            }
+        }
+    }
     @Test fun rendererReleasesInactiveModesAndRebuildsIdenticalFrames(){
         val renderer=DpWallpaperRenderer()
         val first=Bitmap.createBitmap(120,200,Bitmap.Config.ARGB_8888)

@@ -17,6 +17,34 @@ class NotificationProjectionTest{
             assertEquals(if(wallpaper)visible.sortedByDescending{it.time}.take(8) else emptyList<Item>(),result.recent)
         }
     }
+    @Test fun bothNotificationSourcesRequireCurrentConnectionAndGrant(){
+        for(connected in listOf(false,true))for(granted in listOf(false,true))
+        for(mode in listOf(null,"OFF","DOT","COUNT","invalid","count"))for(wallpaper in listOf(false,true)){
+            val options=NotificationReadOptions.resolve(connected,granted,mode,wallpaper)
+            assertEquals(connected&&granted&&(mode=="DOT"||mode=="COUNT"),options.badges)
+            assertEquals(connected&&granted&&wallpaper,options.wallpaper)
+            assertEquals(options.badges||options.wallpaper,options.active)
+        }
+    }
+    @Test fun lateCallbacksCannotClearOrOwnReplacementConnection(){
+        val sessions=NotificationSession<Any>()
+        val first=Any();val next=Any()
+        assertNull(sessions.owner);assertFalse(sessions.disconnect(first))
+        sessions.connect(first);assertTrue(sessions.owns(first))
+        sessions.connect(next);assertFalse(sessions.owns(first))
+        assertFalse(sessions.disconnect(first));assertSame(next,sessions.owner)
+        assertTrue(sessions.disconnect(next));assertNull(sessions.owner)
+        assertFalse(sessions.disconnect(next))
+        sessions.connect(first);assertTrue(sessions.owns(first))
+    }
+    @Test fun sessionUsesIdentityNotValueEquality(){
+        data class Listener(val id:Int)
+        val a=Listener(1);val b=Listener(1)
+        val sessions=NotificationSession<Listener>()
+        sessions.connect(a)
+        assertEquals(a,b);assertFalse(sessions.owns(b));assertFalse(sessions.disconnect(b))
+        assertSame(a,sessions.owner)
+    }
     @Test fun disabledAndExcludedFieldsAreNeverRead(){
         val excluded=Item(1,"secret",1,false,true)
         val hidden=Item(2,"hidden",2,true,false)

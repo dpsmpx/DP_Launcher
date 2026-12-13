@@ -608,7 +608,7 @@ class HomeActivity : Activity() {
             if(packageManager.canRequestPackageInstalls())installUpdate(candidate)
         }
         if(updatePrefs.getBoolean("auto",false)&&System.currentTimeMillis()-updatePrefs.getLong("lastAttempt",0L)>=86400000L)checkUpdate(false)
-        if(!NotificationBadges.allowed(this)||badgeMode()==BadgeMode.OFF)NotificationBadges.replace(emptyMap())
+        NotificationBadges.refresh()
         if(::surface.isInitialized)invalidateIcons(surface)
         if(systemVideoWasActive!=systemVideoActive()&&!settings&&!searching)render()
         if(startedExternal){startedExternal=false;returnHome()}

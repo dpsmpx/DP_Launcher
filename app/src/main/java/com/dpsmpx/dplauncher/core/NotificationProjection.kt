@@ -27,3 +27,28 @@ internal data class NotificationProjection<T:Any>(val counts:Map<String,Int>,val
         }
     }
 }
+
+/** Only the connected, explicitly opted-in listener may read active notifications. */
+internal data class NotificationReadOptions(val badges:Boolean=false,val wallpaper:Boolean=false){
+    val active get()=badges||wallpaper
+    companion object{
+        fun resolve(connected:Boolean,granted:Boolean,badgeMode:String?,wallpaper:Boolean)=
+            if(connected&&granted)NotificationReadOptions(
+                badgeMode==BadgeMode.DOT.name||badgeMode==BadgeMode.COUNT.name,wallpaper)
+            else NotificationReadOptions()
+    }
+}
+
+/** Main-thread ownership: a late disconnect of a replaced service must not
+ * clear the current service's data or authorize a stale callback. */
+internal class NotificationSession<T:Any>{
+    var owner:T?=null
+        private set
+    fun connect(value:T){owner=value}
+    fun owns(value:T)=owner===value
+    fun disconnect(value:T):Boolean{
+        if(!owns(value))return false
+        owner=null
+        return true
+    }
+}

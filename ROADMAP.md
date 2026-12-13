@@ -1,6 +1,6 @@
 # План развития DP Launcher
 
-**Состояние на 13 декабря 2026:** стабильный 0.1.5 (125) опубликован, владелец подтвердил успешную установку. Начат этап системной интеграции 0.3.0; dev.173 прошёл Android CI и Device QA; документационный коммит 038953b прошёл Android CI; dev.174 готовится к CI. Физическая приёмка 0.2.0 остаётся открытой. Без нового выпуска.
+**Состояние на 13 декабря 2026:** стабильный 0.1.5 (125) опубликован, владелец подтвердил успешную установку. Начат этап системной интеграции 0.3.0; dev.174 прошёл Android CI и Device QA; dev.175 готовится к CI. Физическая приёмка 0.2.0 остаётся открытой. Без нового выпуска.
 
 ## Что реализовано
 
@@ -530,3 +530,8 @@ PR #10 `203ac35`: Android CI 48962208550 SUCCESS, Device QA 48962208539 SUCCESS 
 ## 0.3.0-dev.174 — main-roadmap release readiness
 
 `d1a4d04` Android CI 49088615638 / Device QA 49088615577 SUCCESS (API26/35), docs-only `038953b` Android CI 49089696509 SUCCESS (Device QA path filter skips docs). All 13 secondary branches integrated; no open PR. Owner explicitly defers RuStore adaptation until complete main project, no parallel development/flavors or store restrictions. General production upgrade gate: QEMU checks before install/uninstall, exact single installed base.apk path and on-device SHA-256 against source artifacts on both versions, stable single PID and resumed launcher/setup foreground, archived historical process log, clean main log buffer before candidate on disposable emulator, unique candidate pre-draw marker, fail-closed proof cleanup, real shell fault-injection suite wired into ordinary CI, existing baseline/signing/publication gates unchanged. Historical baseline foreground is not full readiness; this does not prove user data migration of production binaries beyond existing checks. New CI pending; no signing or release requested. Next: review remaining functional requirements and physical acceptance; do not begin store adaptation.
+
+
+## 0.3.0-dev.175 — notification lifecycle and independent consent (U28/U31)
+
+`f9c723f` Android CI 49091356790 / Device QA 49091356765 SUCCESS API26/35, all 13 secondary branches integrated, no open PR. Production upgrade shell fault-injection passed ordinary CI; real production-signed upgrade remains untested for new gate. Main functional block: refresh badges and DPW projections on HOME resume, clear both with absent listener, scope listener publication/cleanup to current instance, reset on new connection, handle preference clear and invalid badge mode, keep opt-ins independent, distinguish unavailable provider snapshot from actual empty list, reject revoked/changed permission before publication, clear on provider/metadata failure. Three JVM regressions and Android no-listener resume regression; real notification grant/revoke and actual external notification contents remain physical acceptance. No new dependency/permission, no RuStore adaptation, no release. Next: review U14/U28 usage statistics and remaining functional acceptance, then signed candidate only when authorized.

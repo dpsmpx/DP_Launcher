@@ -11,6 +11,8 @@ import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import java.util.concurrent.CopyOnWriteArraySet
 import com.dpsmpx.dplauncher.core.NotificationProjection
+import com.dpsmpx.dplauncher.core.NotificationReadOptions
+import com.dpsmpx.dplauncher.core.NotificationSession
 import com.dpsmpx.dplauncher.core.WallpaperDataPolicy
 
 /** Ephemeral package counts only. No notification text, history, networking or disk storage. */
@@ -23,6 +25,9 @@ object NotificationBadges {
         else android.provider.Settings.Secure.getString(c.contentResolver,"enabled_notification_listeners")
             ?.split(':')?.any{ComponentName.unflattenFromString(it)==component}==true
     }.getOrDefault(false)
+    /** Refresh both projections after returning from Android permission settings.
+     * Called on the main thread; never starts/binds the service or requests access. */
+    fun refresh(){LauncherNotificationListener.refreshConnected()}
     fun count(id:String):Int=counts[id] ?: 0
     fun observe(callback:()->Unit){callbacks.add(callback)}
     fun unobserve(callback:()->Unit){callbacks.remove(callback)}
@@ -33,50 +38,80 @@ object NotificationBadges {
     }
 }
 class LauncherNotificationListener:NotificationListenerService(){
+    companion object{
+        private val session=NotificationSession<LauncherNotificationListener>()
+        private fun clearProjections(){
+            NotificationBadges.replace(emptyMap())
+            WallpaperNotificationData.replace(null)
+        }
+        internal fun refreshConnected(){
+            val current=session.owner
+            if(current==null)clearProjections() else current.refreshCounts()
+        }
+    }
     private val prefs by lazy{getSharedPreferences("ui",MODE_PRIVATE)}
-    private var connected=false
     private val preferenceListener=SharedPreferences.OnSharedPreferenceChangeListener{_,key->
-        if(key=="badgeMode"||key==WallpaperNotificationData.KEY)refreshCounts()
+        if(key==null||key=="badgeMode"||key==WallpaperNotificationData.KEY)refreshCounts()
     }
     override fun onCreate(){super.onCreate();prefs.registerOnSharedPreferenceChangeListener(preferenceListener)}
-    override fun onListenerConnected(){super.onListenerConnected();connected=true;refreshCounts()}
-    override fun onListenerDisconnected(){connected=false;NotificationBadges.replace(emptyMap());WallpaperNotificationData.replace(null);super.onListenerDisconnected()}
+    override fun onListenerConnected(){
+        super.onListenerConnected()
+        session.connect(this)
+        clearProjections()
+        refreshCounts()
+    }
+    override fun onListenerDisconnected(){
+        if(session.disconnect(this))clearProjections()
+        super.onListenerDisconnected()
+    }
     override fun onNotificationPosted(sbn:StatusBarNotification?){refreshCounts()}
     override fun onNotificationRemoved(sbn:StatusBarNotification?){refreshCounts()}
+    // Unknown or malformed preferences cannot enable a private source.
+    private fun options():NotificationReadOptions{
+        if(!session.owns(this)||!NotificationBadges.allowed(this))return NotificationReadOptions()
+        val badges=runCatching{prefs.getString("badgeMode","OFF")}.getOrNull()
+        val wallpaper=runCatching{prefs.getBoolean(WallpaperNotificationData.KEY,false)}.getOrDefault(false)
+        return NotificationReadOptions.resolve(true,true,badges,wallpaper)
+    }
+    private data class Snapshot(val counts:Map<String,Int>,val wallpaper:WallpaperNotificationData.Snapshot?)
     private fun refreshCounts(){
-        val badges=prefs.getString("badgeMode","OFF")!="OFF"
-        val wallpaper=prefs.getBoolean(WallpaperNotificationData.KEY,false)
-        if(!connected||(!badges&&!wallpaper)||!NotificationBadges.allowed(this)){
-            NotificationBadges.replace(emptyMap());WallpaperNotificationData.replace(null);return
-        }
-        val own=Process.myUserHandle()
-        val ownPackage=packageName
-        val active=runCatching{activeNotifications.orEmpty()}.getOrNull()
-        if(active==null){
-            NotificationBadges.replace(emptyMap());WallpaperNotificationData.replace(null);return
-        }
-        val projection=NotificationProjection.collect(active.asSequence(),badges,wallpaper,
-            eligible={it.user==own&&it.packageName!=ownPackage&&it.notification.flags and Notification.FLAG_GROUP_SUMMARY==0},
-            packageName={it.packageName},visible={it.notification.visibility!=Notification.VISIBILITY_SECRET},timestamp={it.postTime})
-        NotificationBadges.replace(projection.counts)
-        if(wallpaper){
-            // Cache public application labels only within this refresh; never
-            // retain titles or StatusBarNotification objects across refreshes.
-            val labels=HashMap<String,String>()
-            val pm=packageManager
-            val lines=projection.recent.map{
-                val app=labels.getOrPut(it.packageName){
-                    WallpaperDataPolicy.safeText(runCatching{pm.getApplicationLabel(pm.getApplicationInfo(it.packageName,0)).toString()}
-                        .getOrDefault(it.packageName),32)
+        if(!session.owns(this))return
+        val requested=options()
+        if(!requested.active){clearProjections();return}
+        val snapshot=runCatching{
+            // A failed/null provider snapshot is unavailable, not "zero notifications".
+            val active=activeNotifications ?: return@runCatching null
+            val own=Process.myUserHandle()
+            val ownPackage=packageName
+            val projection=NotificationProjection.collect(active.asSequence(),requested.badges,requested.wallpaper,
+                eligible={it.user==own&&it.packageName!=ownPackage&&it.packageName.isNotBlank()&&it.notification.flags and Notification.FLAG_GROUP_SUMMARY==0},
+                packageName={it.packageName},visible={it.notification.visibility!=Notification.VISIBILITY_SECRET},timestamp={it.postTime})
+            val wallpaper=if(requested.wallpaper){
+                // Cache public application labels only within this refresh; never
+                // retain titles or StatusBarNotification objects across refreshes.
+                val labels=HashMap<String,String>()
+                val pm=packageManager
+                val lines=projection.recent.map{
+                    val app=labels.getOrPut(it.packageName){
+                        WallpaperDataPolicy.safeText(runCatching{pm.getApplicationLabel(pm.getApplicationInfo(it.packageName,0)).toString()}
+                            .getOrDefault(it.packageName),32)
+                    }
+                    val title=it.notification.extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
+                    WallpaperDataPolicy.safeText(app+(if(title.isBlank())"" else ": "+WallpaperDataPolicy.safeText(title,64)))
                 }
-                val title=it.notification.extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
-                WallpaperDataPolicy.safeText(app+(if(title.isBlank())"" else ": "+WallpaperDataPolicy.safeText(title,64)))
-            }
-            WallpaperNotificationData.replace(WallpaperNotificationData.Snapshot(projection.visibleCount,lines))
-        }else WallpaperNotificationData.replace(null)
+                WallpaperNotificationData.Snapshot(projection.visibleCount,lines)
+            }else null
+            Snapshot(projection.counts,wallpaper)
+        }.getOrNull()
+        // Re-check the exact consent and owner after reading the provider.
+        if(!session.owns(this))return
+        if(snapshot==null||options()!=requested){clearProjections();return}
+        NotificationBadges.replace(snapshot.counts)
+        WallpaperNotificationData.replace(snapshot.wallpaper)
     }
     override fun onDestroy(){
-        connected=false;prefs.unregisterOnSharedPreferenceChangeListener(preferenceListener)
-        NotificationBadges.replace(emptyMap());WallpaperNotificationData.replace(null);super.onDestroy()
+        prefs.unregisterOnSharedPreferenceChangeListener(preferenceListener)
+        if(session.disconnect(this))clearProjections()
+        super.onDestroy()
     }
 }

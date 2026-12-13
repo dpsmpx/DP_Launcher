@@ -1226,5 +1226,15 @@
     "ru": [
       "Усилены проверки обновления подписанного APK: точные установленные байты и готовность интерфейса; основная дорожная карта без адаптации под магазины."
     ]
+  },
+  {
+    "code": 175,
+    "version": "0.3.0-dev.175",
+    "en": [
+      "Refresh notification badges and wallpaper data when returning to the launcher; reject stale service callbacks and unavailable or revoked notification data."
+    ],
+    "ru": [
+      "Обновление индикаторов уведомлений и данных обоев при возврате в лаунчер; защита от устаревших событий службы и недоступных данных уведомлений."
+    ]
   }
 ]
