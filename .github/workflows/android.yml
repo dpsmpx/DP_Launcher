@@ -57,6 +57,7 @@ jobs:
           python3 scripts/test-folder-symbols.py
           python3 scripts/test-apk-composition.py
           python3 scripts/test-category-page-probe.py
+          python3 scripts/test-category-compact-probe.py
       - name: Prepare Android SDK 36
         shell: bash
         run: |
@@ -116,6 +117,11 @@ jobs:
         run: |
           set -euo pipefail
           python3 scripts/category-page-probe.py app/build/outputs/apk/debug/app-debug.apk | tee app/build/reports/category-page-probe.json
+      - name: Lossless compact catalog experiment
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/category_compact_probe.py app/build/outputs/apk/debug/app-debug.apk | tee app/build/reports/category-compact-probe.json
       - name: Prepare shared dependency seed after successful build
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.dependency_seed.outputs.cache-hit != 'true'
         run: bash scripts/gradle-ci.sh seed "$GRADLE_USER_HOME" "$RUNNER_TEMP/dp-gradle-ro"
@@ -134,6 +140,7 @@ jobs:
             app/build/reports/apk-size.txt
             app/build/reports/apk-composition.json
             app/build/reports/category-page-probe.json
+            app/build/reports/category-compact-probe.json
             app/build/reports/release-runtime-dependencies.txt
             app/build/reports/lint-results-debug.*
             app/build/intermediates/lint_intermediate_text_report/debug/lintReportDebug/lint-results-debug.txt

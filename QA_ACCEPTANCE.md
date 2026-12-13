@@ -1,6 +1,6 @@
 # Матрица приёмки DP Launcher
 
-Дата обновления: 13 декабря 2026. Последний опубликованный стабильный APK — 0.1.5 (125); рабочий кандидат — 0.3.0-dev.182 (CI ожидается); dev.181 Android CI и Device QA SUCCESS. Исторические результаты относятся только к своим SHA. Не переносить PASS между APK.
+Дата обновления: 13 декабря 2026. Последний опубликованный стабильный APK — 0.1.5 (125); рабочий кандидат — 0.3.0-dev.183 (CI ожидается); dev.182 Android CI и Device QA SUCCESS. Исторические результаты относятся только к своим SHA. Не переносить PASS между APK.
 
 ## Подтверждённые результаты dev.58
 
@@ -451,3 +451,5 @@ Dev.180 optimization: separate local preference stores and DPW classes with unch
 Dev.180 `7f6fea4` CI 49106341498 / QA 49106341510 SUCCESS API26/35; both jobs confirmed DP_NOTIFICATION_FIXTURE_PASS and DP_USAGE_ACCESS_FIXTURE_PASS. Dev.181 update UI controller extraction and APK/dependency diagnostics pending. Physical installer, real user update and signed production upgrade remain separate gates.
 
 Dev.181 `2935e78` CI 49108761801 / QA 49108761514 SUCCESS API26/35; APK composition and offline runtime graph verified. Dev.182 pure widget placement and catalog cache separation plus lossless host SQLite page probe pending. Existing Android QA remains required; no physical or candidate performance claim.
+
+Dev.182 `afca6c5` CI 49110872075 / QA 49110872136 SUCCESS API26/35. Page experiment equivalent, 4 KiB retained. Dev.183 lossless indexed block prototype and BackupDialogs extraction pending; no Android reader or format migration, existing tests remain required.

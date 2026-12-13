@@ -3464,20 +3464,8 @@ class HomeActivity : Activity() {
             }
         }
     }
-    private fun passwordDialog(confirm:Boolean,action:(CharArray)->Unit){
-        val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(16),dp(8),dp(16),dp(8))}
-        fun field()=EditText(this).apply{hint=getString(R.string.backup_password);inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD;isSaveEnabled=false;isSingleLine=true}
-        val first=field();box.addView(first)
-        val second=if(confirm)field().also{box.addView(it)}else null
-        val d=AlertDialog.Builder(this).setTitle(R.string.backup_password).setView(box).setPositiveButton(android.R.string.ok,null).setNegativeButton(android.R.string.cancel,null).create()
-        d.setOnShowListener{d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
-            if(first.text.isEmpty()||first.text.length>1024||(second!=null&&!first.text.toString().contentEquals(second.text))){
-                first.error=getString(R.string.backup_password_error);return@setOnClickListener
-            }
-            val pass=CharArray(first.text.length){first.text[it]};first.text.clear();second?.text?.clear();d.dismiss()
-            action(pass)
-        }};d.show()
-    }
+    private val backupDialogs by lazy{BackupDialogs(this,::documentMessage)}
+    private fun passwordDialog(confirm:Boolean,action:(CharArray)->Unit)=backupDialogs.password(confirm,action)
     private fun readBackup(raw:String){
         if(BackupCrypto.encrypted(raw))passwordDialog(false){pass->
             documentTask({try{documents.decode(BackupCrypto.decrypt(raw,pass))}finally{pass.fill(0.toChar())}}){previewBackup(it)}
@@ -3492,14 +3480,7 @@ class HomeActivity : Activity() {
             }
         }.show()
     }
-    private fun shareUri(uri:Uri,encrypted:Boolean){
-        val intent=Intent(Intent.ACTION_SEND).apply{
-            type=if(encrypted)"application/octet-stream" else "application/json"
-            putExtra(Intent.EXTRA_STREAM,uri);clipData=android.content.ClipData.newRawUri("Backup",uri)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-        runCatching{startActivity(Intent.createChooser(intent,getString(R.string.backup_share)))}.onFailure{documentMessage(R.string.backup_failed)}
-    }
+    private fun shareUri(uri:Uri,encrypted:Boolean)=backupDialogs.share(uri,encrypted)
     private fun autoBackupMenu(){
         val p=autoPrefs
         val last=p.getLong("lastSuccess",0L)

@@ -22,7 +22,7 @@ gradle :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArgumen
 | Каталог и данные | OfflineCategories.kt, OfflineCategoryCache.kt, ProfileCatalog.kt, WorkspaceStore.kt, core/Workspace.kt, core/Inventory.kt |
 | Поиск и размещение | LauncherSearchStore.kt, LauncherUsageStore.kt, core/SearchMatcher.kt, core/SearchSources.kt, core/DropPlan.kt, core/WorkspaceGeometry.kt, core/FolderAccess.kt |
 | Виджеты, иконки, badges | core/DesktopWidgetPlanner.kt, WidgetShelf.kt, IconPack.kt, IconOverride.kt, NotificationBadges.kt |
-| Копии и восстановление | AutoBackup.kt, BackupDocuments.kt, SafBackupTarget.kt, RestoreJournal.kt, core/BackupCrypto.kt |
+| Копии и восстановление | BackupDialogs.kt, AutoBackup.kt, BackupDocuments.kt, SafBackupTarget.kt, RestoreJournal.kt, core/BackupCrypto.kt |
 | Обои | DpWallpaper.kt, DpWallpaperRenderer.kt, DpWallpaperSettings.kt, WallpaperSignals.kt, DpWallpaperService.kt, MatrixRain.kt, core/WallpaperDsl.kt, core/SceneExpression.kt, core/SceneTextStyle.kt |
 | Медиа | GifWallpaper.kt, VideoWallpaper.kt, VideoTranscode.kt, ShortVideoTranscode.kt, SequentialVideoFrames.kt, WallpaperMediaArchive.kt |
 | Обновления | LauncherUpdateController.kt, ReleaseUpdates.kt, PlatformPackage.kt, UpdateProvider.kt, core/UpdatePolicy.kt |
@@ -54,4 +54,4 @@ gradle :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArgumen
 - [Архив истории dev.122–179](history/DEVELOPMENT_DEV122_179.md) и [дорожная карта dev.60–179](history/ROADMAP_DEV60_179.md).
 - [ТЗ 0.4.0](ROADMAP_0_4_0.md) — не начинать до стабилизации 0.3.0.
 
-Dev.181 `2935e78`: CI 49108761801 / QA 49108761514 SUCCESS API26/35, runtime graph and APK report verified. Dev.182: pure DesktopWidgetPlanner plus separate OfflineCategoryCache; category-page-probe.json compares existing full APK catalog with 8/16 KiB SQLite pages, full logical row equality and host warm queries. Probe only: no production database replacement or source downloads. New CI pending. [Optimization](OPTIMIZATION.md).
+Dev.182 `afca6c5`: CI 49110872075 / QA 49110872136 SUCCESS API26/35. SQLite page probe retains 4 KiB. Dev.183: category-compact-probe.json compares indexed front-coded blocks with source SQLite (all app rows, schema and ancillary tables); standard Python only, no production reader or extra downloads. BackupDialogs owns password and share UI; fields cleared at dismiss. New CI pending. [Optimization](OPTIMIZATION.md).

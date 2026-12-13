@@ -1,5 +1,9 @@
 # DP Launcher changelog
 
+## 0.3.0-dev.183
+
+- Lossless block dictionary experiment and backup dialog extraction; clear password fields on dismissal. dev.182 CI/QA SUCCESS, new CI pending.
+
 ## 0.3.0-dev.182
 
 - Extract widget planner and category cache; add lossless SQLite page-size experiment. dev.181 CI/QA SUCCESS, new CI pending.

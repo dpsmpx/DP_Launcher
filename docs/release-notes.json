@@ -1306,5 +1306,15 @@
     "ru": [
       "Выделение планировщика виджетов и кеша категорий; сравнение вариантов SQLite без потери данных."
     ]
+  },
+  {
+    "code": 183,
+    "version": "0.3.0-dev.183",
+    "en": [
+      "Extract backup dialogs, clear password fields on dismissal and compare a lossless compact category dictionary."
+    ],
+    "ru": [
+      "Выделение диалогов резервного копирования, очистка полей пароля и эксперимент компактного каталога без потери данных."
+    ]
   }
 ]
