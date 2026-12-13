@@ -7,10 +7,6 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import android.media.MediaCodec
-import android.media.MediaCodecInfo
-import android.media.MediaCodecList
-import android.media.MediaExtractor
-import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
 import android.media.MediaMuxer
 import android.os.SystemClock
@@ -24,72 +20,13 @@ import kotlin.math.*
  * Supports bounded SDR loops up to one minute. No invented frames or changed output settings.
  */
 internal object ShortVideoTranscode{
-    private const val MIME="video/avc"
-    private const val PLANAR=MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Planar
-    private const val FLEXIBLE=MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible
-    private const val SEMI=MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420SemiPlanar
-    private data class Encoder(val name:String,val color:Int)
-    private fun encoder(w:Int,h:Int,fps:Int):Encoder{
-        val candidates=MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.filter{it.isEncoder&&(android.os.Build.VERSION.SDK_INT<29||!it.isAlias)}
-            .sortedBy{if(android.os.Build.VERSION.SDK_INT>=29)!it.isSoftwareOnly else !it.name.startsWith("OMX.google.",ignoreCase=true)}
-        for(info in candidates){
-            val caps=runCatching{info.getCapabilitiesForType(MIME)}.getOrNull() ?: continue
-            if(caps.videoCapabilities?.areSizeAndRateSupported(w,h,fps.toDouble())!=true)continue
-            val color=listOf(PLANAR,SEMI,FLEXIBLE).firstOrNull{it in caps.colorFormats} ?: continue
-            return Encoder(info.name,color)
-        }
-        error("No compatible buffer-input AVC encoder")
-    }
-    private fun timestamps(source:File,clip:VideoClip,fps:Int):List<Long>{
-        val extractor=MediaExtractor()
-        try{
-            extractor.setDataSource(source.absolutePath)
-            val index=(0 until extractor.trackCount).firstOrNull{
-                extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("video/")==true
-            } ?: error("No source video")
-            val format=extractor.getTrackFormat(index)
-            val w=format.getInteger(MediaFormat.KEY_WIDTH);val h=format.getInteger(MediaFormat.KEY_HEIGHT)
-            require(w>0&&h>0&&w.toLong()*h<=ShortVideoPolicy.MAX_INPUT_PIXELS)
-            if(format.containsKey(MediaFormat.KEY_COLOR_TRANSFER)){
-                val transfer=format.getInteger(MediaFormat.KEY_COLOR_TRANSFER)
-                require(transfer!=MediaFormat.COLOR_TRANSFER_ST2084&&transfer!=MediaFormat.COLOR_TRANSFER_HLG){"HDR requires primary converter"}
-            }
-            extractor.selectTrack(index)
-            extractor.seekTo(clip.startMs*1000,MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
-            val list=ArrayList<Long>()
-            // Decode order may differ from presentation order: retain a bounded lookahead.
-            val end=clip.endMs*1000
-            var past=0
-            while(extractor.sampleTrackIndex>=0){
-                check(!Thread.currentThread().isInterrupted)
-                val pts=extractor.sampleTime
-                if(pts>=end){if(++past>32)break}else past=0
-                list.add(pts);require(list.size<=ShortVideoPolicy.MAX_SOURCE_SAMPLES)
-                if(!extractor.advance())break
-            }
-            return ShortVideoPolicy.select(list,clip,fps)
-        }finally{extractor.release()}
-    }
-    private fun queueFrame(codec:MediaCodec,index:Int,color:Int,bytes:ByteArray,w:Int,h:Int,pts:Long,inputWriter:I420InputWriter){
-        if(color==FLEXIBLE){
-            val image=codec.getInputImage(index) ?: error("Encoder has no YUV input image")
-            require(image.planes.size==3&&image.width==w&&image.height==h)
-            fun plane(i:Int)=image.planes[i].let{I420InputWriter.Plane(it.buffer,it.rowStride,it.pixelStride)}
-            inputWriter.flexible(bytes,plane(0),plane(1),plane(2))
-        }else{
-            val buffer=codec.getInputBuffer(index) ?: error("No encoder buffer")
-            buffer.clear()
-            inputWriter.packed(bytes,buffer,planar=color==PLANAR)
-        }
-        codec.queueInputBuffer(index,0,bytes.size,pts,0)
-    }
     fun export(source:File,output:File,options:VideoConversionOptions,size:Pair<Int,Int>,clip:VideoClip,progress:(Int)->Unit={}){
         require(ShortVideoPolicy.eligible(size,clip,options.fps))
         require(source.isFile&&source.canonicalFile!=output.canonicalFile)
         if(output.exists())check(output.delete())
         val (w,h)=size
-        val times=timestamps(source,clip,options.fps)
-        val selected=encoder(w,h,options.fps)
+        val times=ShortVideoSource.timestamps(source,clip,options.fps)
+        val selected=AvcBufferEncoder.select(w,h,options.fps)
         val retriever=MediaMetadataRetriever()
         var sequential:SequentialVideoFrames?=null
         var bitmap:Bitmap?=null
@@ -106,15 +43,7 @@ internal object ShortVideoTranscode{
             val canvas=Canvas(target);val paint=Paint(Paint.FILTER_BITMAP_FLAG)
             val pixels=IntArray(w*h);val yuv=ByteArray(w*h*3/2)
             val inputWriter=I420InputWriter(w,h)
-            val format=MediaFormat.createVideoFormat(MIME,w,h).apply{
-                setInteger(MediaFormat.KEY_COLOR_FORMAT,selected.color)
-                setInteger(MediaFormat.KEY_BIT_RATE,options.bitrateKbps*1000)
-                setInteger(MediaFormat.KEY_FRAME_RATE,options.fps)
-                setInteger(MediaFormat.KEY_I_FRAME_INTERVAL,1)
-                setInteger(MediaFormat.KEY_COLOR_STANDARD,MediaFormat.COLOR_STANDARD_BT601_NTSC)
-                setInteger(MediaFormat.KEY_COLOR_RANGE,MediaFormat.COLOR_RANGE_LIMITED)
-                setInteger(MediaFormat.KEY_COLOR_TRANSFER,MediaFormat.COLOR_TRANSFER_SDR_VIDEO)
-            }
+            val format=AvcBufferEncoder.format(w,h,options,selected)
             val enc=MediaCodec.createByCodecName(selected.name);codec=enc
             enc.configure(format,null,null,MediaCodec.CONFIGURE_FLAG_ENCODE)
             enc.start();started=true
@@ -168,7 +97,7 @@ internal object ShortVideoTranscode{
                             }finally{frame.recycle()}
                             target.getPixels(pixels,0,w,0,0,w,h)
                             ShortVideoPolicy.rgbToI420(pixels,w,h,yuv)
-                            queueFrame(enc,input,selected.color,yuv,w,h,times[next]-times.first(),inputWriter)
+                            AvcBufferEncoder.queueFrame(enc,input,selected.color,yuv,w,h,times[next]-times.first(),inputWriter)
                             next++;progress(next*99/times.size)
                         }
                     }

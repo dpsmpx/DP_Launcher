@@ -475,3 +475,5 @@ Dev.190 f8de11a CI 49134385136 / QA 49134385240 SUCCESS API26/35. Dev.191 adds p
 Dev.191 5445bc6 CI 49139078312 / QA 49139078358 SUCCESS; both actual Media3 trim attempts failed, validated platform fallback and minute export; exact SDR parity without consistent CPU gain. Dev.192 bulk/direct/reference sampling and settings restore regressions pending CI. No physical acceptance inferred.
 
 Dev.192 6160c82 Android CI 49141210015 SUCCESS; Device QA 49141210039 was in progress at start of independent backup UI PR. New backup projections and four JVM regressions, original restore/SAF checks retained; exact-SHA checks pending. Physical SAF and restore acceptance remain open.
+
+Dev.192 6160c82 CI 49141210015 / QA 49141210039 SUCCESS. PR #16 114b79b CI 49142514035 / QA 49142514040 SUCCESS; PR #17 d1e0640 CI 49143606906 / QA 49143606882 SUCCESS, DP_I420_PREP_PASS both APIs. Dev.193 restores faster RGB conversion, preserves bulk writes, adds three platform source/encoder regressions. Combined exact-SHA CI pending. Physical acceptance remains open.

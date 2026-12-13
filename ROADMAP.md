@@ -63,3 +63,5 @@ Dev.190 f8de11a Android CI 49134385136 / Device QA 49134385240 SUCCESS; debug DE
 Dev.191 5445bc6 Android CI 49139078312 / Device QA 49139078358 SUCCESS. Real Media3 trim errors on both emulators, platform trim/fit/minute validated; SDR exact but no consistent CPU gain. Dev.192 bounded bulk row reads and chroma reuse, three-way parity benchmark, separated VideoConversionSettings and typed restore. New exact-SHA CI pending; no dependency removal.
 
 Independent backup UI PR while dev.192 QA runs: BackupPreview read-only summaries, BackupDialogs copy and confirmation UI. Restore lifecycle, SAF and journal remain in HomeActivity. Four JVM regressions, no version bump pending integration. [TODO](TODO.md).
+
+Dev.192 exact-SHA CI/QA SUCCESS. PR #16 backup UI and #17 I420 preparation both exact-SHA green, merged 8e4f1f2 / 98bcc02; no overlapping files. Dev.193 retains measured bulk YUV/UV transfer, restores faster two-pass RGB conversion, extracts ShortVideoSource and AvcBufferEncoder. [Measured evidence](docs/MEDIA_ENCODING_OPTIMIZATION.md). Combined exact-SHA CI pending.

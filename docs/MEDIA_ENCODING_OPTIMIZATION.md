@@ -1,6 +1,6 @@
 # Оптимизация подготовки кадров для AVC
 
-Продолжение [OPTIMIZATION.md](OPTIMIZATION.md) и [TODO](../TODO.md). Независимый пакет на базе dev.192, чтобы не отменять Device QA PR #16 (backup UI). Номер версии обновить после интеграции; общий TODO/ROADMAP дополнить после объединения веток.
+Продолжение [OPTIMIZATION.md](OPTIMIZATION.md) и [TODO](../TODO.md). PR #16 и #17 интегрированы; версия dev.193, общий TODO и карта модулей обновлены.
 
 ## Подтверждённый dev.192
 
@@ -22,7 +22,24 @@ Bulk vs reference wall reduction 5.3%/21.2%, median thread CPU reduction 5.1%/21
 - [x] Bulk contiguous plane rows, unchanged packed planar transfer, 4096-byte reusable semiplanar scratch per export; no full-frame second buffer in production.
 - [x] Six JVM regressions: seeded full-frame/edge dimensions, exact alpha semantics, planar and semiplanar chunk order, overlapping chroma and padding, preflight failure, packed capacity and read-only rejection.
 - [x] Same-process Android 720p preparation comparison: former two-pass integer conversion vs fused; former per-byte UV packing vs bounded bulk; three alternating passes, exact bytes each pass, DPMediaQA report. Existing real exports continue as mandatory QA.
-- [ ] Verify exact-SHA Android CI and Device QA. Confirm DP_I420_PREP_PASS and compare medians wall/thread CPU; no measured gain claimed yet.
-- [ ] Integrate after PR #16 and reconcile version/docs. Continue production media/backup modularity. Physical codec/HDR/quality/performance acceptance remains required before changing default backend.
+- [x] PR #17 exact-SHA Android CI and Device QA SUCCESS; DP_I420_PREP_PASS both APIs, metrics below.
+- [x] Integrated after PR #16. Version/docs reconciled in dev.193. Physical codec/HDR/quality/performance acceptance remains required before changing default backend.
 
 No changes to output codec, bitrate, dimensions, clip/timestamps, frame count, cancellation, validation, dependencies or permissions. No release.
+
+## PR #17 — confirmed measurement and decision
+
+Head d1e0640, [Android CI 49143606906](https://github.com/dpsmpx/DP_Launcher/actions/runs/49143606906) and [Device QA 49143606882](https://github.com/dpsmpx/DP_Launcher/actions/runs/49143606882) SUCCESS. Actual DPMediaQA API26 job 151173990480, API35 job 151173990150: DP_I420_PREP_PASS, 921600 pixels, three passes exact bytes. PR #16 head 114b79b CI 49142514035 / QA 49142514040 SUCCESS. Merges 8e4f1f2 and 98bcc02.
+
+| Mode | API26 median wall / thread CPU ms | API35 median wall / thread CPU ms |
+|---|---:|---:|
+| Reference RGB→I420 | 6.014 / 6 | 9.888 / 10 |
+| Fused RGB→I420 | 6.589 / 7 | 12.407 / 13 |
+| Direct UV packing | 2.579 / 2 | 7.621 / 8 |
+| Bulk UV packing | .530 / 1 | .997 / 1 |
+
+Bulk packing ~4.87x/7.64x faster by median wall. Fused conversion slower by 9.6%/25.5%; restore original two-pass arithmetic in SdrI420, retain losing comparator only in androidTest. No production runtime switch or duplicate conversion implementation. Actual platform minute 2471.496/1830.036 ms, 600 frames, 60000000 us both; Media3 trim error both (~25.03 s), not a successful speed comparison. No full-size physical throughput/battery claim.
+
+## dev.193 — combined verification and module split
+
+Keep original RGB conversion, existing I420InputWriter and bounds. Benchmark reference/production/fused_experiment plus direct/bulk packing, exact equality for every pass. Extract ShortVideoSource bounded SDR timeline and AvcBufferEncoder capability selection/format/input handoff; same software preference, AVC profile, bitrate, color format, timestamp selection, muxer and codec lifecycle. Reject invalid clip/fps and interrupted scan before extractor setup. Three Android tests: real B-frame fixture timeline/trim/source equality, malformed input/budget rejection, actual available encoder format. Existing export tests retained. New combined exact-SHA CI pending; no dependency or default exporter change.

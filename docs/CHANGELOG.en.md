@@ -1,5 +1,9 @@
 # DP Launcher changelog
 
+## 0.3.0-dev.193
+
+- Integrate backup and I420 modules, retain measured faster two-pass RGB conversion and bulk UV packing, separate source timeline and AVC buffer encoder.
+
 ## 0.3.0-dev.192
 
 - Bounded bulk YUV row sampling and independent video settings module; extend parity tests.

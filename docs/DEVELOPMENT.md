@@ -24,7 +24,7 @@ gradle :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArgumen
 | Виджеты, иконки, badges | core/DesktopWidgetPlanner.kt, WidgetShelf.kt, IconPack.kt, IconOverride.kt, NotificationBadges.kt |
 | Копии и восстановление | BackupDialogs.kt, core/BackupPreview.kt, AutoBackup.kt, BackupDocuments.kt, SafBackupTarget.kt, RestoreJournal.kt, core/BackupCrypto.kt |
 | Обои | WallpaperDialogs.kt, DpWallpaper.kt, DpWallpaperRenderer.kt, DpWallpaperSettings.kt, WallpaperSignals.kt, DpWallpaperService.kt, MatrixRain.kt, core/WallpaperDsl.kt, core/SceneExpression.kt, core/SceneTextStyle.kt |
-| Медиа | GifWallpaper.kt, VideoWallpaper.kt, VideoTranscode.kt, ShortVideoTranscode.kt, SequentialVideoFrames.kt, core/SdrYuvRgb.kt, core/Yuv420FrameSampler.kt, WallpaperMediaArchive.kt |
+| Медиа | GifWallpaper.kt, VideoWallpaper.kt, VideoTranscode.kt, VideoOutputVerifier.kt, VideoConversionSettings.kt, ShortVideoTranscode.kt, ShortVideoSource.kt, AvcBufferEncoder.kt, SequentialVideoFrames.kt, core/SdrI420.kt, core/I420InputWriter.kt, core/SdrYuvRgb.kt, core/Yuv420FrameSampler.kt, WallpaperMediaArchive.kt |
 | Обновления | LauncherUpdateController.kt, ReleaseUpdates.kt, PlatformPackage.kt, UpdateProvider.kt, core/UpdatePolicy.kt |
 
 Все Kotlin-файлы находятся в app/src/main/java/com/dpsmpx/dplauncher. JVM-тесты — app/src/test; Android-тесты — app/src/androidTest. Media3 1.8.1 используется для локальной видеоконвертации.
@@ -75,3 +75,5 @@ Dev.190 f8de11a CI/QA SUCCESS; DEX namespace report confirmed. Dev.191 VideoOutp
 Dev.192: Yuv420FrameSampler bounded bulk row access and direct fallback; VideoConversionSettings owns options dialog and preferences, VideoConversion owns export lifecycle. HomeActivity uses settings module. New parity/restore regressions and three-way SDR measurements.
 
 Backup UI follow-up: BackupDialogs renders read-only auto status, copy lists, inventory summary and restore confirmation; BackupPreview calculates counts and bounded missing previews. HomeActivity owns all document I/O, lock checks, SAF tree rechecks, restore journal and workspace commit. Separate PR while dev.192 Device QA runs.
+
+Dev.193 integrates backup UI and I420 modules after both PRs passed CI/QA; restores measured faster two-pass RGB conversion. ShortVideoSource scans real timestamps, AvcBufferEncoder selects/configures codec and queues frames; exporter owns codec/muxer lifecycle. [Media measurements](MEDIA_ENCODING_OPTIMIZATION.md).

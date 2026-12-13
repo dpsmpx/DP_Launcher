@@ -40,9 +40,12 @@
 - [x] Dev.191: separate platform output verifier, migrate primary and fallback callers; add verifier regression, real export timing/status for trim/fit/minute and same-process 720p SDR comparison, capture device report.
 - [x] Dev.191 5445bc6 CI 49139078312 / QA 49139078358 SUCCESS. Actual SDR exact pixels; no consistent CPU gain; Media3 trim errors both emulators, platform trim/fit/minute verified. Results documented.
 - [x] Dev.192: bounded row bulk reads, chroma row reuse, exceptional stride fallback; three sampler regressions and 3-way benchmark. Extract VideoConversionSettings from exporter, typed preference restore and three regressions.
-- [ ] Dev.192 6160c82 Android CI 49141210015 SUCCESS, Device QA 49141210039 running at start of backup UI PR; verify complete three-way SDR results. Media3 retained.
+- [x] Dev.192 6160c82 CI 49141210015 / QA 49141210039 SUCCESS; bulk YUV improves same-process wall/CPU on both APIs, exact pixels. Media3 retained.
 - [x] Independent backup UI PR: read-only BackupPreview projections, bounded missing-item preview, extract auto status/local and SAF copy dialogs/restore confirmation, retain original restore journal and I/O in HomeActivity; four JVM regressions.
-- [ ] Verify backup UI PR exact-SHA CI/QA and integrate after dev.192; update version after merge to avoid cancellation/conflicts.
+- [x] PR #16 114b79b CI 49142514035 / QA 49142514040 SUCCESS, merge 8e4f1f2.
+- [x] PR #17 d1e0640 CI 49143606906 / QA 49143606882 SUCCESS, merge 98bcc02; exact I420/UV bytes. Bulk UV faster; fused RGB conversion slower. [Evidence](docs/MEDIA_ENCODING_OPTIMIZATION.md).
+- [x] Dev.193: restore two-pass RGB conversion in SdrI420, keep fused variant test-only, extract ShortVideoSource and AvcBufferEncoder, three Android regressions, update module map and version.
+- [ ] Verify dev.193 exact-SHA combined CI/QA, actual reference/production/fused-experiment and packed UV metrics; continue HomeActivity decomposition. Physical media parity remains open.
 - [ ] Продолжить деление HomeActivity по функциональным границам: виджеты, документы, поиск, диалоги/редакторы обоев; не увеличивать область видимости приватного состояния без необходимости.
 - [ ] Проанализировать измеренный граф: Media3 10 модулей, Guava, AndroidX, Kotlin; измерить отдельный вклад Media3 в APK, сравнить платформенный fallback с основным путём на реальных кодеках/размерах/качестве/времени.
 - [ ] Отложено до нового доказанного выигрыша: интеграция Kotlin compact reader с verified extraction/metadata/fallback. Full equivalence confirmed, scattered batch still slower than SQLite; production migration not approved.

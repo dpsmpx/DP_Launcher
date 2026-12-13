@@ -25,7 +25,7 @@ private fun referenceI420(pixels:IntArray,w:Int,h:Int,target:ByteArray){
 }
 
 class I420InputWriterTest{
-    @Test fun fusedConversionMatchesFormerFormula(){
+    @Test fun productionConversionMatchesFormerFormula(){
         val random=java.util.Random(192)
         for((w,h) in listOf(2 to 2,8 to 4,18 to 32,1280 to 720,720 to 1280)){
             val pixels=IntArray(w*h){random.nextInt()}
