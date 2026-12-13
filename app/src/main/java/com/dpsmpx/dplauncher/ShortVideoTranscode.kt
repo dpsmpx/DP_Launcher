@@ -70,28 +70,16 @@ internal object ShortVideoTranscode{
             return ShortVideoPolicy.select(list,clip,fps)
         }finally{extractor.release()}
     }
-    private fun fillPlane(buffer:ByteBuffer,rowStride:Int,pixelStride:Int,bytes:ByteArray,offset:Int,w:Int,h:Int){
-        val base=buffer.position()
-        require(rowStride>=w&&pixelStride>=1)
-        for(y in 0 until h)for(x in 0 until w)buffer.put(base+y*rowStride+x*pixelStride,bytes[offset+y*w+x])
-    }
-    private fun queueFrame(codec:MediaCodec,index:Int,color:Int,bytes:ByteArray,w:Int,h:Int,pts:Long){
-        val area=w*h
+    private fun queueFrame(codec:MediaCodec,index:Int,color:Int,bytes:ByteArray,w:Int,h:Int,pts:Long,inputWriter:I420InputWriter){
         if(color==FLEXIBLE){
             val image=codec.getInputImage(index) ?: error("Encoder has no YUV input image")
             require(image.planes.size==3&&image.width==w&&image.height==h)
-            for(i in 0..2){
-                val plane=image.planes[i]
-                fillPlane(plane.buffer,plane.rowStride,plane.pixelStride,bytes,
-                    if(i==0)0 else area+(i-1)*area/4,if(i==0)w else w/2,if(i==0)h else h/2)
-            }
+            fun plane(i:Int)=image.planes[i].let{I420InputWriter.Plane(it.buffer,it.rowStride,it.pixelStride)}
+            inputWriter.flexible(bytes,plane(0),plane(1),plane(2))
         }else{
             val buffer=codec.getInputBuffer(index) ?: error("No encoder buffer")
-            buffer.clear();require(buffer.remaining()>=bytes.size)
-            if(color==PLANAR)buffer.put(bytes) else {
-                buffer.put(bytes,0,area)
-                for(i in 0 until area/4){buffer.put(bytes[area+i]);buffer.put(bytes[area+area/4+i])}
-            }
+            buffer.clear()
+            inputWriter.packed(bytes,buffer,planar=color==PLANAR)
         }
         codec.queueInputBuffer(index,0,bytes.size,pts,0)
     }
@@ -117,6 +105,7 @@ internal object ShortVideoTranscode{
             val target=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);bitmap=target
             val canvas=Canvas(target);val paint=Paint(Paint.FILTER_BITMAP_FLAG)
             val pixels=IntArray(w*h);val yuv=ByteArray(w*h*3/2)
+            val inputWriter=I420InputWriter(w,h)
             val format=MediaFormat.createVideoFormat(MIME,w,h).apply{
                 setInteger(MediaFormat.KEY_COLOR_FORMAT,selected.color)
                 setInteger(MediaFormat.KEY_BIT_RATE,options.bitrateKbps*1000)
@@ -179,7 +168,7 @@ internal object ShortVideoTranscode{
                             }finally{frame.recycle()}
                             target.getPixels(pixels,0,w,0,0,w,h)
                             ShortVideoPolicy.rgbToI420(pixels,w,h,yuv)
-                            queueFrame(enc,input,selected.color,yuv,w,h,times[next]-times.first())
+                            queueFrame(enc,input,selected.color,yuv,w,h,times[next]-times.first(),inputWriter)
                             next++;progress(next*99/times.size)
                         }
                     }
