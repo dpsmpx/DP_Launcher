@@ -77,31 +77,13 @@ class HomeActivity : Activity() {
         interruptEmbeddedWeb()
         searchCancelWeb?.invoke()
     }
-    private fun embeddedEndpoint()=EmbeddedSearchPolicy.endpoint(contactPrefs.getString("embeddedWebEndpoint","").orEmpty())
-    private fun embeddedOptions()=EmbeddedSearchOptions(
-        EmbeddedPeriod.fromStored(contactPrefs.all["embeddedWebPeriod"] as? String),
-        EmbeddedSafeSearch.fromStored(contactPrefs.all["embeddedWebSafeSearch"] as? String),
-        EmbeddedCategory.fromStored(contactPrefs.all["embeddedWebCategory"] as? String))
-    private fun embeddedPeriodLabel(period:EmbeddedPeriod)=getString(when(period){
-        EmbeddedPeriod.ANY->R.string.search_embedded_period_any
-        EmbeddedPeriod.DAY->R.string.search_embedded_period_day
-        EmbeddedPeriod.MONTH->R.string.search_embedded_period_month
-        EmbeddedPeriod.YEAR->R.string.search_embedded_period_year
-    })
-    private fun embeddedSafeLabel(safe:EmbeddedSafeSearch)=getString(when(safe){
-        EmbeddedSafeSearch.OFF->R.string.search_embedded_safe_off
-        EmbeddedSafeSearch.MODERATE->R.string.search_embedded_safe_moderate
-        EmbeddedSafeSearch.STRICT->R.string.search_embedded_safe_strict
-    })
-    private fun embeddedCategoryLabel(category:EmbeddedCategory)=getString(when(category){
-        EmbeddedCategory.GENERAL->R.string.search_embedded_category_general
-        EmbeddedCategory.NEWS->R.string.search_embedded_category_news
-        EmbeddedCategory.IMAGES->R.string.search_embedded_category_images
-        EmbeddedCategory.VIDEOS->R.string.search_embedded_category_videos
-        EmbeddedCategory.MUSIC->R.string.search_embedded_category_music
-        EmbeddedCategory.SCIENCE->R.string.search_embedded_category_science
-        EmbeddedCategory.IT->R.string.search_embedded_category_it
-    })
+    private val embeddedSettings by lazy{EmbeddedSearchSettings(this,contactPrefs)}
+    private val embeddedDialogs by lazy{EmbeddedFilterDialogs(this,embeddedSettings,::text,::dp)}
+    private fun embeddedEndpoint()=embeddedSettings.embeddedEndpoint()
+    private fun embeddedOptions()=embeddedSettings.embeddedOptions()
+    private fun embeddedPeriodLabel(period:EmbeddedPeriod)=embeddedSettings.embeddedPeriodLabel(period)
+    private fun embeddedSafeLabel(safe:EmbeddedSafeSearch)=embeddedSettings.embeddedSafeLabel(safe)
+    private fun embeddedCategoryLabel(category:EmbeddedCategory)=embeddedSettings.embeddedCategoryLabel(category)
     private val hiddenSearchDelegate=lazy{SearchHidden(this)}
     private val hiddenSearch by hiddenSearchDelegate
     private val contactPrefs by lazy{getSharedPreferences("contact_search",MODE_PRIVATE)}
@@ -1580,67 +1562,8 @@ class HomeActivity : Activity() {
         EmbeddedSearchSession.State.INVALID_RESPONSE->R.string.search_embedded_invalid_response
         else->R.string.search_embedded_error
     })
-    private fun storeEmbeddedOptions(editor:android.content.SharedPreferences.Editor,options:EmbeddedSearchOptions)=editor
-        .putString("embeddedWebPeriod",options.period.name)
-        .putString("embeddedWebSafeSearch",options.safeSearch.name)
-        .putString("embeddedWebCategory",options.category.name)
-
-    private class EmbeddedFilterControls(val category:Spinner,val period:Spinner,val safe:Spinner){
-        fun selected()=EmbeddedSearchOptions(
-            EmbeddedPeriod.entries.getOrNull(period.selectedItemPosition)?:EmbeddedPeriod.ANY,
-            EmbeddedSafeSearch.entries.getOrNull(safe.selectedItemPosition)?:EmbeddedSafeSearch.MODERATE,
-            EmbeddedCategory.entries.getOrNull(category.selectedItemPosition)?:EmbeddedCategory.GENERAL)
-        fun select(options:EmbeddedSearchOptions){
-            category.setSelection(options.category.ordinal)
-            period.setSelection(options.period.ordinal)
-            safe.setSelection(options.safeSearch.ordinal)
-        }
-    }
-    private fun addEmbeddedFilterControls(panel:LinearLayout,initial:EmbeddedSearchOptions):EmbeddedFilterControls{
-        fun choices(title:Int,labels:List<String>,selected:Int):Spinner{
-            panel.addView(text(getString(title)))
-            return Spinner(this).apply{
-                adapter=ArrayAdapter(this@HomeActivity,android.R.layout.simple_spinner_item,labels).apply{
-                    setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
-                }
-                contentDescription=getString(title)
-                minimumHeight=dp(48)
-                setSelection(selected)
-                panel.addView(this)
-            }
-        }
-        return EmbeddedFilterControls(
-            choices(R.string.search_embedded_category,EmbeddedCategory.entries.map(::embeddedCategoryLabel),initial.category.ordinal),
-            choices(R.string.search_embedded_period,EmbeddedPeriod.entries.map(::embeddedPeriodLabel),initial.period.ordinal),
-            choices(R.string.search_embedded_safe,EmbeddedSafeSearch.entries.map(::embeddedSafeLabel),initial.safeSearch.ordinal))
-    }
-    /** The dialog edits a draft. Reset also edits only the draft; network
-     * submission remains a separate explicit action in the search list. */
-    internal fun showEmbeddedFilters(onChanged:()->Unit,onSetup:()->Unit):AlertDialog{
-        val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(16),dp(8),dp(16),dp(8))}
-        val controls=addEmbeddedFilterControls(panel,embeddedOptions())
-        panel.addView(text(getString(R.string.search_embedded_filter_notice)))
-        val setup=Button(this).apply{setText(R.string.search_embedded_settings);isAllCaps=false;minHeight=dp(48)}
-        panel.addView(setup)
-        val dialog=AlertDialog.Builder(this).setTitle(R.string.search_embedded_filters)
-            .setView(ScrollView(this).apply{addView(panel)})
-            .setPositiveButton(android.R.string.ok){_,_->
-                val options=controls.selected()
-                if(options!=embeddedOptions()){
-                    storeEmbeddedOptions(contactPrefs.edit(),options).apply()
-                    onChanged()
-                }
-            }.setNegativeButton(android.R.string.cancel,null)
-            .setNeutralButton(R.string.search_embedded_filter_reset,null).create()
-        setup.setOnClickListener{dialog.dismiss();onSetup()}
-        dialog.setOnShowListener{
-            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener{
-                controls.select(EmbeddedSearchOptions.DEFAULT)
-            }
-        }
-        dialog.show()
-        return dialog
-    }
+    internal fun showEmbeddedFilters(onChanged:()->Unit,onSetup:()->Unit):AlertDialog=
+        embeddedDialogs.showEmbeddedFilters(onChanged,onSetup)
     private fun configureEmbeddedWeb(onChanged:()->Unit){
         val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(16),dp(8),dp(16),dp(8))}
         panel.addView(text(getString(R.string.search_embedded_notice)))
@@ -1650,7 +1573,7 @@ class HomeActivity : Activity() {
             hint="https://search.example.org";setText(embeddedEndpoint().orEmpty())
         }
         panel.addView(endpoint)
-        val controls=addEmbeddedFilterControls(panel,embeddedOptions())
+        val controls=embeddedDialogs.addEmbeddedFilterControls(panel,embeddedOptions())
         panel.addView(text(getString(R.string.search_embedded_filter_notice)))
         val status=text(getString(R.string.search_embedded_probe_notice))
         val test=Button(this).apply{setText(R.string.search_embedded_test);isAllCaps=false;minHeight=dp(48)}
@@ -1731,7 +1654,7 @@ class HomeActivity : Activity() {
                 val valid=EmbeddedSearchPolicy.endpoint(endpoint.text.toString())
                 if(valid==null){endpoint.error=getString(R.string.search_embedded_invalid);return@setOnClickListener}
                 cancelEmbeddedWeb()
-                storeEmbeddedOptions(contactPrefs.edit().putString("embeddedWebEndpoint",valid),controls.selected()).apply()
+                embeddedSettings.storeEmbeddedOptions(contactPrefs.edit().putString("embeddedWebEndpoint",valid),controls.selected()).apply()
                 changed=true
                 dialog.dismiss()
             }
@@ -3757,18 +3680,8 @@ class HomeActivity : Activity() {
         libraryDialog.setOnDismissListener{thumbnails.close()}
         libraryDialog.show()
     }
-    private fun wallpaperLibraryName(initial:String,save:(String)->Unit){
-        val input=EditText(this).apply{setSingleLine(true);filters=arrayOf(android.text.InputFilter.LengthFilter(120));setText(initial)}
-        val dialog=AlertDialog.Builder(this).setTitle(R.string.wallpaper_library_name).setView(input)
-            .setNegativeButton(android.R.string.cancel,null).setPositiveButton(android.R.string.ok,null).create()
-        dialog.setOnShowListener{dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
-            if(workspace.locked)return@setOnClickListener
-            val name=input.text.toString().trim()
-            if(name.isEmpty()){input.error=getString(R.string.wallpaper_library_name);return@setOnClickListener}
-            runCatching{save(name)}.onSuccess{dialog.dismiss()}.onFailure{documentMessage(R.string.backup_failed)}
-        }}
-        dialog.show()
-    }
+    private val wallpaperDialogs by lazy{WallpaperDialogs(this,{workspace.locked},::dp,::documentMessage)}
+    private fun wallpaperLibraryName(initial:String,save:(String)->Unit)=wallpaperDialogs.wallpaperLibraryName(initial,save)
     private fun chooseVideoTint(){
         val values=intArrayOf(0,10,20,30,50,70,100)
         AlertDialog.Builder(this).setTitle(R.string.wallpaper_video_tint)
@@ -4114,35 +4027,10 @@ class HomeActivity : Activity() {
                 if(!settings&&!searching)render()
             }.show()
     }
-    private fun wallpaperDslGuide():String=assets.open("wallpaper_dsl_help.txt").bufferedReader(Charsets.UTF_8).use{it.readText()}
-    private fun copyWallpaperDslHelp(){
-        val guide=runCatching{wallpaperDslGuide()}.getOrElse{documentMessage(R.string.wallpaper_dsl_invalid);return}
-        val clipboard=getSystemService(android.content.ClipboardManager::class.java)
-        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("DPW 1 specification",guide))
-        Toast.makeText(this,R.string.wallpaper_dsl_copied,Toast.LENGTH_SHORT).show()
-    }
-    private fun wallpaperDslHelp(){
-        val guide=runCatching{wallpaperDslGuide()}.getOrElse{documentMessage(R.string.wallpaper_dsl_invalid);return}
-        val text=TextView(this).apply{this.text=guide;setTextIsSelectable(true);setPadding(dp(16),dp(12),dp(16),dp(12))}
-        val scroll=ScrollView(this).apply{addView(text)}
-        AlertDialog.Builder(this).setTitle(R.string.wallpaper_dsl_help).setView(scroll)
-            .setPositiveButton(R.string.wallpaper_dsl_copy){_,_->copyWallpaperDslHelp()}
-            .setNegativeButton(android.R.string.cancel,null).show()
-    }
-    private fun wallpaperPreview(scene:WallpaperScene?=null,scriptId:String?=null):FrameLayout{
-        val video=VideoWallpaperStore.selected(this)?.takeIf{scene!=null||DpWallpaperSettings.solid(this)==null}
-        return FrameLayout(this).apply{
-            if(video!=null){
-                setBackgroundColor(Color.BLACK)
-                addView(VideoWallpaperView(this@HomeActivity,VideoWallpaperStore.file(this@HomeActivity,video),true),FrameLayout.LayoutParams(-1,dp(300)))
-                addView(View(this@HomeActivity).apply{
-                    setBackgroundColor(DpWallpaperSettings.videoTint(this@HomeActivity))
-                    importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                },FrameLayout.LayoutParams(-1,dp(300)))
-            }
-            addView(DpWallpaperView(this@HomeActivity,scene,videoOverlay=video!=null,previewScriptId=scriptId),FrameLayout.LayoutParams(-1,dp(300)))
-        }
-    }
+    private fun copyWallpaperDslHelp()=wallpaperDialogs.copyWallpaperDslHelp()
+    private fun wallpaperDslHelp()=wallpaperDialogs.wallpaperDslHelp()
+    private fun wallpaperPreview(scene:WallpaperScene?=null,scriptId:String?=null):FrameLayout=
+        wallpaperDialogs.wallpaperPreview(scene,scriptId)
     private fun wallpaperLibraryManager(){
         if(workspace.locked||documentBusy)return
         val library=WallpaperLibrary(this)

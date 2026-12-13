@@ -49,3 +49,5 @@ Dev.185 PR #13 `c043018`: Android CI 49117862651 / Device QA 49117862675 SUCCESS
 - [Записи dev.60–179](docs/history/ROADMAP_DEV60_179.md) — все перенесённые записи, решения владельца и ссылки на фактические CI.
 - [Ранняя история до dev.58](docs/history/ROADMAP_THROUGH_DEV58.md).
 - [История разработки dev.122–179](docs/history/DEVELOPMENT_DEV122_179.md).
+
+Dev.187 (отдельный PR, пока QA dev.186 выполняется): настройки и диалоги фильтров встроенного поиска, UI имени/справки/предпросмотра обоев отделены от HomeActivity. Рабочий SQLite и компактный reader не меняются до результатов dev.186. Android CI dev.186 SUCCESS, Device QA ожидается. Четыре Android-теста настроек. [TODO](TODO.md).

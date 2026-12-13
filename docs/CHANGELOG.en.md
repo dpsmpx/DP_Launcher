@@ -1,5 +1,9 @@
 # DP Launcher changelog
 
+## 0.3.0-dev.187
+
+- Extract embedded search settings/filter dialogs and wallpaper name/help/preview UI. Add preferences regressions; CI pending.
+
 ## 0.3.0-dev.186
 
 - Optimize compact catalog decoding and cache allocations, keep production SQLite. Android comparison pending.
