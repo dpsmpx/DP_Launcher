@@ -473,3 +473,5 @@ Dev.189 a585bde CI 49130927495 / QA 49130927580 SUCCESS, complete 64/128/512 com
 Dev.190 f8de11a CI 49134385136 / QA 49134385240 SUCCESS API26/35. Dev.191 adds platform verifier regression and same-process SDR sampling benchmark, actual export outcome/timing and media-qa.txt. Exact-SHA results pending; no physical or cross-codec parity inferred.
 
 Dev.191 5445bc6 CI 49139078312 / QA 49139078358 SUCCESS; both actual Media3 trim attempts failed, validated platform fallback and minute export; exact SDR parity without consistent CPU gain. Dev.192 bulk/direct/reference sampling and settings restore regressions pending CI. No physical acceptance inferred.
+
+Dev.192 6160c82 Android CI 49141210015 SUCCESS; Device QA 49141210039 was in progress at start of independent backup UI PR. New backup projections and four JVM regressions, original restore/SAF checks retained; exact-SHA checks pending. Physical SAF and restore acceptance remain open.
