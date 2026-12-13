@@ -321,46 +321,5 @@ internal class VideoConversion(
             val pattern=Regex("video-conversion-[0-9a-f-]{36}")
             context.cacheDir.listFiles()?.filter{it.isDirectory&&pattern.matches(it.name)}?.forEach{it.deleteRecursively()}
         }
-        fun choose(activity:Activity,selected:(VideoConversionOptions,Pair<Int,Int>)->Unit){
-            val screen=PlatformWindow.maximumBounds(activity)
-            val pref=activity.getSharedPreferences("videoConversion",Activity.MODE_PRIVATE)
-            val content=LinearLayout(activity).apply{orientation=LinearLayout.VERTICAL;setPadding(24,12,24,12)}
-            fun chooser(title:Int,items:List<String>,index:Int):Spinner{
-                content.addView(TextView(activity).apply{setText(title)})
-                return Spinner(activity).apply{
-                    adapter=ArrayAdapter(activity,android.R.layout.simple_spinner_dropdown_item,items)
-                    setSelection(index.coerceIn(0,items.lastIndex));content.addView(this)
-                }
-            }
-            val scales=listOf(100,75,50)
-            val fps=listOf(10,15,20,24,25,30,50,60)
-            val rates=listOf(500,1000,2000,4000,8000,12000)
-            val resolution=chooser(R.string.video_conversion_resolution,scales.map{scale->
-                val (w,h)=VideoConversionOptions(scale=scale).dimensions(screen.width(),screen.height())
-                "$scale% — ${w} × $h"
-            },pref.getInt("scaleIndex",0))
-            val frames=chooser(R.string.video_conversion_fps,fps.map{"$it FPS"},pref.getInt("fpsIndex",5))
-            val bitrate=chooser(R.string.video_conversion_bitrate,rates.map{"$it kbps"},pref.getInt("rateIndex",3))
-            val fit=chooser(R.string.video_conversion_fit,listOf(activity.getString(R.string.video_conversion_crop),activity.getString(R.string.video_conversion_letterbox)),pref.getInt("fitIndex",0))
-            AlertDialog.Builder(activity).setTitle(R.string.video_conversion_settings).setView(content)
-                .setNegativeButton(android.R.string.cancel,null).setPositiveButton(R.string.wallpaper_video_choose){_,_->
-                    val opt=VideoConversionOptions(scales[resolution.selectedItemPosition],fps[frames.selectedItemPosition],rates[bitrate.selectedItemPosition],fit.selectedItemPosition==0)
-                    val dims=opt.dimensions(screen.width(),screen.height())
-                    pref.edit().putInt("scaleIndex",resolution.selectedItemPosition).putInt("fpsIndex",frames.selectedItemPosition)
-                        .putInt("rateIndex",bitrate.selectedItemPosition).putInt("fitIndex",fit.selectedItemPosition)
-                        .putInt("width",dims.first).putInt("height",dims.second).apply()
-                    selected(opt,dims)
-                }.show()
-        }
-        fun saved(activity:Activity):Pair<VideoConversionOptions,Pair<Int,Int>>{
-            val p=activity.getSharedPreferences("videoConversion",Activity.MODE_PRIVATE)
-            val bounds=PlatformWindow.maximumBounds(activity)
-            val opt=VideoConversionOptions(listOf(100,75,50)[p.getInt("scaleIndex",0).coerceIn(0,2)],
-                listOf(10,15,20,24,25,30,50,60)[p.getInt("fpsIndex",5).coerceIn(0,7)],
-                listOf(500,1000,2000,4000,8000,12000)[p.getInt("rateIndex",3).coerceIn(0,5)],p.getInt("fitIndex",0)==0)
-            val stored=p.getInt("width",0) to p.getInt("height",0)
-            // Honor the dimensions explicitly shown before SAF, even if the device rotates there.
-            return opt to if(VideoConversionOptions.validDimensions(stored))stored else opt.dimensions(bounds.width(),bounds.height())
-        }
     }
 }

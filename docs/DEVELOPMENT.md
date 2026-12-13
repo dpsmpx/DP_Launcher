@@ -71,3 +71,5 @@ Dev.189: CompactCategoryReader batch uses a bounded LongArray grouping key and s
 Dev.190: platform sequential decoder reuses SDR color tables and frame pixels, bounded pure Kotlin YUV crop sampler with JVM parity tests. Android CI adds DEX namespace instruction accounting (not library marginal APK size), no dependency changes. Compact catalog experiment paused after dev.189 full equality; SQLite retained.
 
 Dev.190 f8de11a CI/QA SUCCESS; DEX namespace report confirmed. Dev.191 VideoOutputVerifier is independent of Media3 and shared by both exporters. VideoWallpaperTest logs actual encoder outcomes and verified output; SdrSamplingBenchmarkTest compares reference and optimized 720p sampler with exact pixel parity. Device reports include media-qa.txt. No runtime dependency changes.
+
+Dev.192: Yuv420FrameSampler bounded bulk row access and direct fallback; VideoConversionSettings owns options dialog and preferences, VideoConversion owns export lifecycle. HomeActivity uses settings module. New parity/restore regressions and three-way SDR measurements.

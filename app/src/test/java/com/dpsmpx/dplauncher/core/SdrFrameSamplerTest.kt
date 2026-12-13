@@ -60,6 +60,47 @@ class SdrFrameSamplerTest{
             Yuv420FrameSampler.render(plane,plane,plane,Int.MAX_VALUE,0,2,2,2,2,result,SdrYuvRgb(2,false)){}
         }
     }
+    @Test fun bulkAndDirectMatchOnReadOnlyDirectSlices(){
+        val y=ByteBuffer.allocateDirect(100).apply{
+            for(i in 0 until capacity())put(i,(i*17).toByte())
+            position(7);limit(97)
+        }.slice().asReadOnlyBuffer().apply{position(3)}
+        val u=ByteBuffer.allocateDirect(60).apply{
+            for(i in 0 until capacity())put(i,(i*31).toByte())
+            position(5);limit(59)
+        }.slice().asReadOnlyBuffer().apply{position(2)}
+        val v=u.duplicate().apply{position(3)}
+        val yp=Yuv420FrameSampler.Plane(y,12,1)
+        val up=Yuv420FrameSampler.Plane(u,12,2)
+        val vp=Yuv420FrameSampler.Plane(v,12,2)
+        val expected=IntArray(12);val actual=IntArray(12)
+        val colors=SdrYuvRgb(6,true)
+        Yuv420FrameSampler.render(yp,up,vp,1,1,7,5,4,3,expected,colors,bulkRows=false){}
+        Yuv420FrameSampler.render(yp,up,vp,1,1,7,5,4,3,actual,colors){}
+        assertArrayEquals(expected,actual)
+        assertEquals(3,y.position());assertEquals(2,u.position());assertEquals(3,v.position())
+    }
+    @Test fun extraordinaryStrideUsesBoundedAbsoluteReads(){
+        val y=ByteBuffer.allocate(20001).apply{put(0,16);put(20000,235.toByte())}
+        val u=ByteBuffer.wrap(byteArrayOf(128.toByte()))
+        val v=ByteBuffer.wrap(byteArrayOf(128.toByte()))
+        val output=IntArray(2)
+        Yuv420FrameSampler.render(Yuv420FrameSampler.Plane(y,20001,20000),Yuv420FrameSampler.Plane(u,1,1),
+            Yuv420FrameSampler.Plane(v,1,1),0,0,2,1,2,1,output,SdrYuvRgb(2,false)){}
+        assertArrayEquals(intArrayOf(0xff000000.toInt(),0xffffffff.toInt()),output)
+    }
+    @Test fun repeatedChromaRowsAndDifferentStridesMatchReference(){
+        val y=buffer(80,1,80);val u=buffer(40,2,40);val v=buffer(40,3,40)
+        val colors=SdrYuvRgb(2,false)
+        val output=IntArray(20)
+        Yuv420FrameSampler.render(Yuv420FrameSampler.Plane(y,9,1),Yuv420FrameSampler.Plane(u,5,1),
+            Yuv420FrameSampler.Plane(v,9,2),1,0,5,4,5,4,output,colors){}
+        for(row in 0 until 4)for(col in 0 until 5){
+            val sx=col+1
+            assertEquals(ShortVideoPolicy.yuvToRgb(y.get(1+row*9+sx).toInt() and 255,
+                u.get(2+row/2*5+sx/2).toInt() and 255,v.get(3+row/2*9+sx/2*2).toInt() and 255,2,false),output[row*5+col])
+        }
+    }
     @Test fun checksCancellationPerRow(){
         val y=Yuv420FrameSampler.Plane(ByteBuffer.allocate(16),4,1)
         val uv=Yuv420FrameSampler.Plane(ByteBuffer.allocate(4),2,1)

@@ -1,5 +1,9 @@
 # DP Launcher changelog
 
+## 0.3.0-dev.192
+
+- Bounded bulk YUV row sampling and independent video settings module; extend parity tests.
+
 ## 0.3.0-dev.191
 
 - Separate platform output verification and instrument real export and SDR sampling diagnostics.

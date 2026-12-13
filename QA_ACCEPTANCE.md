@@ -471,3 +471,5 @@ Dev.188 379d35d CI 49125574563 / QA 49125574653 SUCCESS, exact full comparison A
 Dev.189 a585bde CI 49130927495 / QA 49130927580 SUCCESS, complete 64/128/512 comparison API26/35. Dev.190 five SDR conversion/sampler JVM tests and three DEX host tests pending exact-SHA CI. Physical codec/HDR/quality/performance parity remains open; Media3 not removed.
 
 Dev.190 f8de11a CI 49134385136 / QA 49134385240 SUCCESS API26/35. Dev.191 adds platform verifier regression and same-process SDR sampling benchmark, actual export outcome/timing and media-qa.txt. Exact-SHA results pending; no physical or cross-codec parity inferred.
+
+Dev.191 5445bc6 CI 49139078312 / QA 49139078358 SUCCESS; both actual Media3 trim attempts failed, validated platform fallback and minute export; exact SDR parity without consistent CPU gain. Dev.192 bulk/direct/reference sampling and settings restore regressions pending CI. No physical acceptance inferred.

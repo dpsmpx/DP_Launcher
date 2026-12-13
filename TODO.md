@@ -38,7 +38,9 @@
 - [x] Dev.190: SDR color tables, bounded YUV crop sampler, reuse sequential pixel buffer, five JVM regressions; namespace DEX diagnostics and three host tests.
 - [x] Dev.190 f8de11a CI 49134385136 / QA 49134385240 SUCCESS; DEX report verified, namespace metrics documented.
 - [x] Dev.191: separate platform output verifier, migrate primary and fallback callers; add verifier regression, real export timing/status for trim/fit/minute and same-process 720p SDR comparison, capture device report.
-- [ ] Проверить dev.191 CI/QA и actual DPMediaQA evidence; compare SDR and real export status/timing; physical codec/HDR/quality/performance parity before replacing Media3.
+- [x] Dev.191 5445bc6 CI 49139078312 / QA 49139078358 SUCCESS. Actual SDR exact pixels; no consistent CPU gain; Media3 trim errors both emulators, platform trim/fit/minute verified. Results documented.
+- [x] Dev.192: bounded row bulk reads, chroma row reuse, exceptional stride fallback; three sampler regressions and 3-way benchmark. Extract VideoConversionSettings from exporter, typed preference restore and three regressions.
+- [ ] Проверить dev.192 exact-SHA CI/QA and three-way SDR benchmark; retain Media3 until physical codec/HDR/quality/performance parity. Continue HomeActivity decomposition.
 - [ ] Продолжить деление HomeActivity по функциональным границам: виджеты, документы, поиск, диалоги/редакторы обоев; не увеличивать область видимости приватного состояния без необходимости.
 - [ ] Проанализировать измеренный граф: Media3 10 модулей, Guava, AndroidX, Kotlin; измерить отдельный вклад Media3 в APK, сравнить платформенный fallback с основным путём на реальных кодеках/размерах/качестве/времени.
 - [ ] Отложено до нового доказанного выигрыша: интеграция Kotlin compact reader с verified extraction/metadata/fallback. Full equivalence confirmed, scattered batch still slower than SQLite; production migration not approved.

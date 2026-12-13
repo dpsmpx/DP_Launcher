@@ -87,7 +87,7 @@ internal class SequentialVideoFrames(source:File,firstUs:Long,private val deadli
             ?: SdrYuvRgb(standard,full).also{colorTable=it}
         val planes=image.planes
         fun plane(i:Int)=planes[i].let{Yuv420FrameSampler.Plane(it.buffer,it.rowStride,it.pixelStride)}
-        Yuv420FrameSampler.render(plane(0),plane(1),plane(2),rect.left,rect.top,w,h,outW,outH,pixels,colors,::checkBudget)
+        Yuv420FrameSampler.render(plane(0),plane(1),plane(2),rect.left,rect.top,w,h,outW,outH,pixels,colors,checkpoint=::checkBudget)
         val raw=Bitmap.createBitmap(pixels,outW,outH,Bitmap.Config.ARGB_8888)
         if(rotation==0)return raw
         return try{

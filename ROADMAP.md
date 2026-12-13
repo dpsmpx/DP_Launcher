@@ -59,3 +59,5 @@ Dev.188 379d35d Android CI 49125574563 / Device QA 49125574653 SUCCESS. DPCAT64 
 Dev.189 a585bde CI 49130927495 / QA 49130927580 SUCCESS. Compact research paused: full equality, DPCAT64 scattered batch 7.002/9.679 ms versus SQLite 4.510/5.423 ms; hot synthetic 0.817/0.931 ms. Dev.190 optimizes platform SDR decoding (lookup tables, crop sampler, reusable pixels) and adds actual DEX namespace instruction accounting. Production Media3 and SQLite retained; new CI pending.
 
 Dev.190 f8de11a Android CI 49134385136 / Device QA 49134385240 SUCCESS; debug DEX Media3 1102244 instruction bytes (not removable size). Dev.191 separates platform output verifier, adds same-process 720p pixel parity and timed real video QA with independent backend status. Device evidence pending; no dependency removal.
+
+Dev.191 5445bc6 Android CI 49139078312 / Device QA 49139078358 SUCCESS. Real Media3 trim errors on both emulators, platform trim/fit/minute validated; SDR exact but no consistent CPU gain. Dev.192 bounded bulk row reads and chroma reuse, three-way parity benchmark, separated VideoConversionSettings and typed restore. New exact-SHA CI pending; no dependency removal.

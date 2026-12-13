@@ -142,3 +142,22 @@ Media3 ~35.9% of 3067178 method-associated instruction bytes. This is neither co
 ## dev.191 — separate validation and instrumented measurements
 
 Move exact existing VideoTranscode.verify implementation into platform-only VideoOutputVerifier, both VideoConversion paths and existing tests use it directly. No change to size/rotation/audio/duration/sample validation. Add regression: genuine AVC fixture accepted, wrong geometry, odd dimensions and damaged container rejected. Existing actual output quality, source preservation, minute conversion and sequential B-frame checks retained. Instrument existing exports: primary Media3 completion/error/timeout distinct from platform retry, native fit and minute export; wall time, process CPU delta, output bytes, PSS snapshot, separate verified sample/duration record. Exported means encoder returned, not verified or equivalent. Primary timeout still fails existing test. Real end-to-end trials have different profiles and are not directly speed-comparable if primary falls back. Add same-process synthetic 1280x720 SDR comparison: original conversion formula vs current sampler, direct padded Y/UV buffers, identical 921600 pixels checked after warm-up and each of three alternating timed passes; wall/thread CPU measurements exclude equality checking. No timing threshold or claims of gain before CI. Device logcat report media-qa.txt, stale report removed at start; orchestration test covers capture. No physical battery data; Media3 and SQLite retained.
+
+## dev.191 — подтверждённые медиаизмерения
+
+Commit 5445bc6, Android CI 49139078312 / Device QA 49139078358 SUCCESS. Actual DPMediaQA logcat API26 job 151159550055, API35 job 151159549812. 921600 exact pixels after warmup and three passes on both. Median wall/thread CPU (ms): API26 reference 211.554/205, optimized 213.970/209; API35 reference 264.367/248, optimized 255.987/253. No consistent CPU gain; different wall/CPU medians are not paired samples.
+
+| Actual export | API26 wall ms / process CPU ms | API35 wall ms / process CPU ms |
+|---|---:|---:|
+| Media3 trim | 25034.338 / 707 (error, 0 bytes) | 25026.064 / 710 (error, 0 bytes) |
+| Platform trim retry | 138.288 / 68 | 195.711 / 42 |
+| Platform fit | 129.236 / 52 | 146.053 / 19 |
+| Platform minute | 3114.939 / 2920 | 2098.110 / 1820 |
+
+Trim verified 2 frames/200000 us API26, 3/300000 us API35; minute 600 frames/60000000 us both, 64x64 synthetic red AVC sync samples. Fit output separately verified. Actual export bytes trim 3540/3557, minute 13368/16889, fit 3500/3517. Media3 failure is not a successful speed benchmark. PSS whole-process snapshot, process CPU excludes system codec process CPU; neither battery nor physical device parity. Retain Media3 for broader supported input and output profiles.
+
+## dev.192 — bulk YUV row sampling and media settings modularity
+
+Yuv420FrameSampler uses a private duplicate per plane, reads only the contiguous span between first and last sampled columns into a bounded byte array (max 16384 per plane), reuses the loaded chroma row when output rows share it. Original absolute-read fallback for exceptional strides; no codec buffer position changes, no frame-size copy of source planes; validation precedes reads and cancellation remains per output row. Three JVM regressions cover direct/read-only sliced buffers, oversized stride fallback, repeated chroma rows and different plane strides. Same-process benchmark now compares reference formula, direct sampler and bulk sampler (three alternating order passes with exact parity). Direct mode now shares row-access wrapper; not exactly the old dev.191 binary. No new measured speed claim yet.
+
+VideoConversionSettings extracts chooser and saved settings from VideoConversion, retains preference keys, screen sizing and SAF rotation contract; reads one typed snapshot, clamps invalid indices and falls back on malformed types. HomeActivity calls new settings module. Three JVM regressions cover defaults, corrupted types, clamping, explicit dimensions and invalid geometry. Existing media export behavior and UI resources retained. New CI pending.

@@ -34,6 +34,7 @@ class SdrSamplingBenchmarkTest{
         val color=SdrYuvRgb(1,false)
         val reference=IntArray(w*h)
         val current=IntArray(w*h)
+        val direct=IntArray(w*h)
         fun baseline(){
             for(row in 0 until h){
                 val sy=(row.toLong()*sourceH/h).toInt()
@@ -44,6 +45,9 @@ class SdrSamplingBenchmarkTest{
                 }
             }
         }
+        fun previous(){
+            Yuv420FrameSampler.render(yp,up,vp,0,0,sourceW,sourceH,w,h,direct,color,bulkRows=false){}
+        }
         fun optimized(){
             Yuv420FrameSampler.render(yp,up,vp,0,0,sourceW,sourceH,w,h,current,color){}
         }
@@ -53,16 +57,18 @@ class SdrSamplingBenchmarkTest{
             block()
             Log.i("DPMediaQA","DP_SDR_SAMPLE mode=$label pass=$pass pixels=${w*h} wall_ns=${SystemClock.elapsedRealtimeNanos()-start} thread_cpu_ms=${SystemClock.currentThreadTimeMillis()-cpu}")
         }
-        baseline();optimized();assertArrayEquals(reference,current)
+        baseline();previous();optimized()
+        assertArrayEquals(reference,direct);assertArrayEquals(reference,current)
+        val modes=listOf("reference" to ::baseline,"direct" to ::previous,"bulk" to ::optimized)
         repeat(3){pass->
-            if(pass%2==0){
-                measure("reference",pass,::baseline);measure("optimized",pass,::optimized)
-            }else{
-                measure("optimized",pass,::optimized);measure("reference",pass,::baseline)
+            for(i in modes.indices){
+                val (label,block)=modes[(pass+i)%modes.size]
+                measure(label,pass,block)
             }
-            assertArrayEquals("Pass $pass",reference,current)
+            assertArrayEquals("Direct pass $pass",reference,direct)
+            assertArrayEquals("Bulk pass $pass",reference,current)
         }
         assertEquals(0,y.position());assertEquals(0,u.position());assertEquals(0,v.position())
-        Log.i("DPMediaQA","DP_SDR_SAMPLE_PASS pixels=${w*h} passes=3 exact=true")
+        Log.i("DPMediaQA","DP_SDR_SAMPLE_PASS pixels=${w*h} passes=3 exact=true modes=reference,direct,bulk")
     }
 }

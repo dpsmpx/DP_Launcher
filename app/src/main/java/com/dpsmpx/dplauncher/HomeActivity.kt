@@ -3610,7 +3610,7 @@ class HomeActivity : Activity() {
         AlertDialog.Builder(this).setTitle(R.string.wallpaper_video)
             .setItems(arrayOf(getString(R.string.wallpaper_video_choose),getString(R.string.wallpaper_video_system),getString(R.string.wallpaper_library_disable),getString(R.string.wallpaper_video_tint),getString(R.string.wallpaper_library_videos))){_,i->
                 if(workspace.locked){documentMessage(R.string.backup_locked);return@setItems}
-                if(i==0){if(!documentBusy)VideoConversion.choose(this){_,_->pickDocument(false,817,"video/*","")}}
+                if(i==0){if(!documentBusy)VideoConversionSettings.choose(this){_,_->pickDocument(false,817,"video/*","")}}
                 else if(i==1)systemVideoWallpaper()
                 else if(i==3)chooseVideoTint()
                 else if(i==4)savedVideoMenu()
@@ -3642,7 +3642,7 @@ class HomeActivity : Activity() {
                         1->wallpaperLibraryName(library.videoName(id)){name->
                             check(library.renameVideo(id,name));savedVideoMenu()
                         }
-                        2->VideoConversion.choose(this){_,_->
+                        2->VideoConversionSettings.choose(this){_,_->
                             if(!workspace.locked&&!documentBusy)prepareVideo(Uri.fromFile(VideoWallpaperStore.file(this,id)))
                         }
                         3->AlertDialog.Builder(this).setTitle(R.string.wallpaper_library_delete)
@@ -3675,7 +3675,7 @@ class HomeActivity : Activity() {
                     }.setNegativeButton(android.R.string.cancel,null).show()
             }
             .setPositiveButton(R.string.wallpaper_video_choose){_,_->
-                if(!workspace.locked&&!documentBusy)VideoConversion.choose(this){_,_->pickDocument(false,817,"video/*","")}
+                if(!workspace.locked&&!documentBusy)VideoConversionSettings.choose(this){_,_->pickDocument(false,817,"video/*","")}
             }.create()
         libraryDialog.setOnDismissListener{thumbnails.close()}
         libraryDialog.show()
@@ -3707,7 +3707,7 @@ class HomeActivity : Activity() {
     private fun prepareVideo(uri:Uri){
         if(documentBusy||workspace.locked)return
         documentBusy=true
-        val (options,size)=VideoConversion.saved(this)
+        val (options,size)=VideoConversionSettings.saved(this)
         val session=VideoConversion(this,options,size){id->
             videoConversion=null;documentBusy=false
             if(id!=null){
