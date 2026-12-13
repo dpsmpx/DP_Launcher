@@ -25,7 +25,7 @@ gradle :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArgumen
 | Копии и восстановление | AutoBackup.kt, BackupDocuments.kt, SafBackupTarget.kt, RestoreJournal.kt, core/BackupCrypto.kt |
 | Обои | DpWallpaper.kt, DpWallpaperRenderer.kt, DpWallpaperSettings.kt, WallpaperSignals.kt, DpWallpaperService.kt, MatrixRain.kt, core/WallpaperDsl.kt, core/SceneExpression.kt, core/SceneTextStyle.kt |
 | Медиа | GifWallpaper.kt, VideoWallpaper.kt, VideoTranscode.kt, ShortVideoTranscode.kt, SequentialVideoFrames.kt, WallpaperMediaArchive.kt |
-| Обновления | ReleaseUpdates.kt, PlatformPackage.kt, UpdateProvider.kt, core/UpdatePolicy.kt |
+| Обновления | LauncherUpdateController.kt, ReleaseUpdates.kt, PlatformPackage.kt, UpdateProvider.kt, core/UpdatePolicy.kt |
 
 Все Kotlin-файлы находятся в app/src/main/java/com/dpsmpx/dplauncher. JVM-тесты — app/src/test; Android-тесты — app/src/androidTest. Media3 1.8.1 используется для локальной видеоконвертации.
 
@@ -54,4 +54,4 @@ gradle :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArgumen
 - [Архив истории dev.122–179](history/DEVELOPMENT_DEV122_179.md) и [дорожная карта dev.60–179](history/ROADMAP_DEV60_179.md).
 - [ТЗ 0.4.0](ROADMAP_0_4_0.md) — не начинать до стабилизации 0.3.0.
 
-Dev.180: отделены хранилища SharedPreferences и классы DPW; пакет проверяется одним CI-циклом. Нет изменений схемы данных, разрешений, зависимостей, релизного процесса. Измерение производительности и размера APK после прохождения CI.
+Dev.180 `7f6fea4`: CI 49106341498 / QA 49106341510 SUCCESS API26/35. Dev.181: LauncherUpdateController owns update UI, pending installer candidate and serial worker; activity provides resumed state and message callback. CI uploads release-runtime-dependencies.txt (offline Gradle resolution) and apk-composition.json (ZIP sizes, SHA-256). Existing gates unchanged; no release or dependency removal. See [optimization](OPTIMIZATION.md).

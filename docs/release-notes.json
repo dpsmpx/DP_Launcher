@@ -1286,5 +1286,15 @@
     "ru": [
       "Разделение хранилищ поиска и статистики, компонентов обоев; форматы данных и поведение сохранены."
     ]
+  },
+  {
+    "code": 181,
+    "version": "0.3.0-dev.181",
+    "en": [
+      "Extract update UI controller and add APK composition and runtime dependency reports."
+    ],
+    "ru": [
+      "Выделение контроллера обновлений, отчёты состава APK и runtime-зависимостей."
+    ]
   }
 ]
