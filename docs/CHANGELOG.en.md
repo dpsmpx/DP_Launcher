@@ -1,5 +1,9 @@
 # DP Launcher changelog
 
+## 0.3.0-dev.186
+
+- Optimize compact catalog decoding and cache allocations, keep production SQLite. Android comparison pending.
+
 ## 0.3.0-dev.185
 
 - Full Android comparison of SQLite and DPCAT001 with equivalence checks and timing diagnostics. Production SQLite unchanged. New CI pending.

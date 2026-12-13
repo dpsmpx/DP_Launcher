@@ -217,10 +217,12 @@ class CompactCatalogAndroidTest{
                         trials("compact_single size=$blockSize",expected){
                             keys.mapNotNull{key->reader.find(key)?.let{key to it}}.toMap()
                         }
+                        Log.i(tag,"token=$runToken compact_cache size=$blockSize mode=single blocks=${reader.retainedBlocks()} payload_bytes=${reader.retainedPayloadBytes()}")
                         reader.clearCache()
                         trials("compact_batch size=$blockSize",expected){
                             keys.chunked(128).flatMap{reader.findAll(it).entries}.associate{it.key to it.value}
                         }
+                        Log.i(tag,"token=$runToken compact_cache size=$blockSize mode=batch blocks=${reader.retainedBlocks()} payload_bytes=${reader.retainedPayloadBytes()}")
                     }
                 }
             }

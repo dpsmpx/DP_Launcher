@@ -1336,5 +1336,15 @@
     "ru": [
       "Полная сравнительная Android-проверка SQLite и компактного каталога без смены рабочего формата."
     ]
+  },
+  {
+    "code": 186,
+    "version": "0.3.0-dev.186",
+    "en": [
+      "Optimize compact catalog decoding with primitive arrays and reusable inflate buffers."
+    ],
+    "ru": [
+      "Оптимизация декодирования компактного каталога: примитивные массивы и повторное использование буферов."
+    ]
   }
 ]

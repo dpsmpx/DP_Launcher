@@ -56,6 +56,22 @@ class CompactCategoryReaderTest{
             assertEquals(0,reader.retainedBlocks())
         }
     }
+    @Test fun cachedArenaSurvivesScratchReuseAndFullTraversal()=withFile{file->
+        CompactCategoryReader.open(file,2).use{reader->
+            assertEquals(value(1),reader.find(key(0)))
+            val first=reader.retainedPayloadBytes()
+            assertTrue(first>0)
+            assertEquals(value(3),reader.find(key(128)))
+            val both=reader.retainedPayloadBytes()
+            assertTrue(both>first)
+            assertEquals(131L,reader.visitRows{})
+            assertEquals(both,reader.retainedPayloadBytes())
+            assertEquals(value(1),reader.find(key(0)))
+            assertEquals(value(3),reader.find(key(128)))
+            reader.clearCache()
+            assertEquals(0,reader.retainedPayloadBytes())
+        }
+    }
     @Test fun cancellationDoesNotReturnPartialResults()=withFile{file->
         CompactCategoryReader.open(file).use{reader->
             var calls=0

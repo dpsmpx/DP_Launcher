@@ -23,9 +23,11 @@
 - [x] Dev.183 Android CI 49112442640 / Device QA 49112442633 SUCCESS API26/35; все 3 456 994 строки и вспомогательные таблицы сохранены в DPCAT001.
 - [x] Реализовать независимый Kotlin-reader: bounded index/zlib, lookup, группировка batch, LRU, cancellation, metadata, traversal, cross-language tests; dev.184 CI/QA SUCCESS.
 - [x] Dev.184 `b7b1e45`: Android CI 49114608784 / Device QA 49114608787 SUCCESS API26/35.
-- [x] PR #13 `14cb3e93` CI 49115412507 / QA 49115412499 FAILURE: shell-тест orchestration повреждён подстановкой; исправлены точные grep и assertions, бинарный stdin transport, installed APK SHA, дополнительные ADB stub tests; повторный CI ожидается.
-- [x] Добавить полный Android QA SQLite vs DPCAT001 128/512: точные APK и SHA, все строки и metadata, single/batch, elapsed/thread CPU/PSS, отдельный disposable-run, уникальный токен и отчёты; два host exporter tests (dev.185 результат ожидается).
-- [ ] Проверить dev.185 CI/QA в отдельном PR, затем интегрировать после проверки dev.184; DP_COMPACT_ANDROID_PASS на обоих API; сравнить результаты, затем выбрать вариант или оптимизировать reader.
+- [x] PR #13 `14cb3e93` CI 49115412507 / QA 49115412499 FAILURE: shell-тест orchestration повреждён подстановкой; исправлены точные grep и assertions, бинарный stdin transport, installed APK SHA, дополнительные ADB stub tests; повторный CI SUCCESS.
+- [x] Добавить полный Android QA SQLite vs DPCAT001 128/512: точные APK и SHA, все строки и metadata, single/batch, elapsed/thread CPU/PSS, отдельный disposable-run, уникальный токен и отчёты; два host exporter tests (dev.185 подтверждено).
+- [x] PR #13 `c043018`: Android CI 49117862651 / Device QA 49117862675 SUCCESS; реальные DP_COMPACT_ANDROID_PASS API26/35, все строки и metadata; слит merge ad69204.
+- [x] Dev.186: primitive arena/offsets/packed IDs, reusable bounded inflate buffers and Inflater, проверка регрессий, cache payload diagnostics.
+- [ ] Проверить dev.186 exact-SHA CI/QA с полным benchmark; сравнить с dev.185, не включать compact в production при существенной деградации.
 - [ ] Продолжить деление HomeActivity по функциональным границам: виджеты, документы, поиск, диалоги/редакторы обоев; не увеличивать область видимости приватного состояния без необходимости.
 - [ ] Проанализировать измеренный граф: Media3 10 модулей, Guava, AndroidX, Kotlin; измерить отдельный вклад Media3 в APK, сравнить платформенный fallback с основным путём на реальных кодеках/размерах/качестве/времени.
 - [ ] Проверить интеграцию Kotlin-reader с verified extraction/metadata и безопасным fallback, результаты полного Android benchmark 128/512; не заменять SQLite до измерения скорости и подтверждения 3 456 994 классифицированных пакетов и скорости поиска; база занимает 89.7% debug APK dev.180.

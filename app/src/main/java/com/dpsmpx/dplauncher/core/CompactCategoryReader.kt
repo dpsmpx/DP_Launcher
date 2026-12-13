@@ -21,9 +21,12 @@ internal class CompactCategoryReader private constructor(
     private data class Block(val offset:Long,val packed:Int,val raw:Int,val rows:Int)
     private val keys=ArrayList<String>()
     private val blocks=ArrayList<Block>()
-    private val cache=object:LinkedHashMap<Int,List<Row>>(8,0.75f,true){
-        override fun removeEldestEntry(eldest:MutableMap.MutableEntry<Int,List<Row>>?)=size>cacheBlocks
+    private val cache=object:LinkedHashMap<Int,CompactCategoryBlock>(8,0.75f,true){
+        override fun removeEldestEntry(eldest:MutableMap.MutableEntry<Int,CompactCategoryBlock>?)=size>cacheBlocks
     }
+    private var packedBuffer=ByteArray(0)
+    private var rawBuffer=ByteArray(0)
+    private var inflater:Inflater?=null
     private var metadataOffset=0L
     private var metadataLength=0
     private var closed=false
@@ -86,60 +89,40 @@ internal class CompactCategoryReader private constructor(
         val index=keys.binarySearch(key)
         return if(index>=0)index else -index-2
     }
-    private fun decode(index:Int):List<Row>{
+    private fun decode(index:Int):CompactCategoryBlock{
         VerifiedCategoryCopy.checkCancelled()
         val block=blocks[index]
+        if(packedBuffer.size<block.packed)packedBuffer=ByteArray(block.packed)
+        if(rawBuffer.size<block.raw+1)rawBuffer=ByteArray(block.raw+1)
         file.seek(block.offset)
-        val packed=readBytes(block.packed)
-        val raw=ByteArray(block.raw+1)
-        val inflater=Inflater()
+        file.readFully(packedBuffer,0,block.packed)
+        val codec=inflater ?: Inflater().also{inflater=it}
+        codec.reset()
         try{
-            inflater.setInput(packed)
+            codec.setInput(packedBuffer,0,block.packed)
             var size=0
-            while(!inflater.finished()){
+            val capacity=block.raw+1
+            while(!codec.finished()){
                 VerifiedCategoryCopy.checkCancelled()
-                valid(size<raw.size,"Inflated block exceeds declared length")
-                val n=inflater.inflate(raw,size,raw.size-size)
-                valid(n>0||inflater.finished(),"Incomplete or dictionary-dependent zlib block")
+                valid(size<capacity,"Inflated block exceeds declared length")
+                val n=codec.inflate(rawBuffer,size,capacity-size)
+                valid(n>0||codec.finished(),"Incomplete or dictionary-dependent zlib block")
                 size+=n
             }
-            valid(size==block.raw&&inflater.remaining==0,"Invalid compressed block length")
+            valid(size==block.raw&&codec.remaining==0,"Invalid compressed block length")
+            return CompactCategoryBlock.decode(rawBuffer,block.raw,block.rows,keys[index],keys.getOrNull(index+1))
         }catch(e:java.util.zip.DataFormatException){throw IOException("Invalid compressed block",e)}
-        finally{inflater.end()}
-        val rows=ArrayList<Row>(block.rows)
-        var pos=0
-        var previous=""
-        repeat(block.rows){
-            valid(pos+4<=block.raw,"Truncated app row")
-            val prefix=raw[pos++].toInt() and 255
-            val suffix=raw[pos++].toInt() and 255
-            val category=raw[pos++].toInt() and 255
-            val source=raw[pos++].toInt() and 255
-            valid(prefix<=previous.length&&suffix>0&&prefix+suffix<=255&&pos+suffix<=block.raw&&
-                category>0&&source>0,"Invalid app row")
-            val key=previous.substring(0,prefix)+ascii(raw.copyOfRange(pos,pos+suffix))
-            pos+=suffix
-            valid(key>previous,"Invalid row order")
-            rows.add(Row(key,Value(category,source)))
-            previous=key
-        }
-        valid(pos==block.raw&&rows.first().key==keys[index]&&
-            (index==keys.lastIndex||previous<keys[index+1]),"Invalid block boundary")
-        return rows
+        finally{codec.reset()}
     }
-    private fun cached(index:Int):List<Row>{
+    private fun cached(index:Int):CompactCategoryBlock{
         cache[index]?.let{return it}
         return decode(index).also{if(cacheBlocks>0)cache[index]=it}
-    }
-    private fun lookup(rows:List<Row>,key:String):Value?{
-        val i=rows.binarySearchBy(key){it.key}
-        return if(i>=0)rows[i].value else null
     }
     @Synchronized fun find(key:String):Value?{
         ensureOpen();VerifiedCategoryCopy.checkCancelled()
         if(!keyAllowed(key))return null
         val index=blockFor(key)
-        return if(index<0)null else lookup(cached(index),key)
+        return if(index<0)null else cached(index).find(key)
     }
     /** Bounded batch: group queries by block, decode each at most once.
      * Exceptions/cancellation escape, never publish an incomplete result.
@@ -158,7 +141,7 @@ internal class CompactCategoryReader private constructor(
         for((index,keys) in groups){
             checkActive()
             val rows=cached(index)
-            for(key in keys)lookup(rows,key)?.let{result[key]=it}
+            for(key in keys)rows.find(key)?.let{result[key]=it}
         }
         checkActive()
         return result
@@ -179,16 +162,20 @@ internal class CompactCategoryReader private constructor(
         var count=0L
         for(i in blocks.indices){
             VerifiedCategoryCopy.checkCancelled()
-            for(row in decode(i)){visitor(row);count++}
+            val block=decode(i)
+            for(j in 0 until block.size){visitor(block.row(j));count++}
         }
         valid(count==packageCount,"Catalog row count mismatch")
         return count
     }
     @Synchronized internal fun retainedBlocks()=cache.size
+    @Synchronized internal fun retainedPayloadBytes()=cache.values.sumOf{it.payloadBytes()}
     @Synchronized fun clearCache(){cache.clear()}
     @Synchronized override fun close(){
         if(closed)return
-        closed=true;cache.clear();keys.clear();blocks.clear();file.close()
+        closed=true;cache.clear();keys.clear();blocks.clear()
+        packedBuffer=ByteArray(0);rawBuffer=ByteArray(0)
+        try{inflater?.end()}finally{inflater=null;file.close()}
     }
     companion object{
         private const val HEADER=32

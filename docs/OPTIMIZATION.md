@@ -93,3 +93,19 @@ Dev.184 CI 49114608784 / QA 49114608787 выполнялись при начал
 ## dev.185 — исправление CI PR #13
 
 Dev.184 `b7b1e45` CI 49114608784 / QA 49114608787 SUCCESS API26/35. Первые runs PR #13 `14cb3e93`: CI 49115412507 / QA 49115412499 FAILURE на предварительном shell orchestration тесте (jobs 151084463786, 151084463666, 151084463891). Испорчена строка grep подстановкой JS replacement `$'`, Bash пытался исполнить TRACE (Permission denied). Android сравнение не запускалось. Исправлены строки и проверка порядка, отказов и optional paths. Дополнительно прямой binary stdin через adb shell -T run-as вместо cross-UID /data/local/tmp, проверяется точный установленный APK SHA, уникальный token каждого измерения, явные ошибки instrumentation, очистка устаревших reports. Новый stubbed ADB тест проверяет точные бинарные данные, физический guard, чужой каталог, частичный transfer, старый marker, ошибки runner/exit и cleanup. Эти тесты не являются измерением Android. Повторный CI ожидается, PR не сливать до зелёных результатов и полного сравнения.
+
+## dev.185 — подтверждённое сравнение на Android
+
+PR #13 `c043018`: [Android CI 49117862651](https://github.com/dpsmpx/DP_Launcher/actions/runs/49117862651) и [Device QA 49117862675](https://github.com/dpsmpx/DP_Launcher/actions/runs/49117862675) SUCCESS. Реальные DPCompactQA logcat, jobs API26 151092171330 / API35 151092171523; токены de3f9fea914a8eb9524023d15220065d / f87bec816d7471f7ac6eeb3a00115731, источник SHA e099dcfea6da4774035022dcbda17285001f4f080695ba7798fcb74b688f85fb. SHA установленного APK, оба файла, полное соответствие 3 456 994 apps и всех metadata подтверждены на обоих API. PR слит ad69204.
+
+| Format | API26 single ms | API26 batch ms | API35 single ms | API35 batch ms |
+|---|---:|---:|---:|---:|
+| SQLite | 98.947 | 15.804 | 16.663 | 5.500 |
+| DPCAT128 | 70.568 | 74.518 | 98.983 | 95.846 |
+| DPCAT512 | 241.422 | 242.813 | 350.318 | 305.963 |
+
+512 hit/miss queries, median 3 warm runs. Batch thread CPU medians API26 SQLite/128/512: 15/70/229 ms; API35: 6/90/288 ms. Open time API26 SQLite/128/512: 0.447/101.018/8.312 ms; API35 5.815/79.675/11.756 ms. SQLite copy+SHA+fsync 1206.996/812.720 ms; compact verify only (already copied) is not equivalent to copy time. PSS process snapshots include baseline app, SQLite and transient allocations; no isolated reader RAM or physical battery claim. Batch is the important current catalog path; keep production SQLite and prioritize 128 for speed, retain 512 comparison. No performance threshold weakened.
+
+## dev.186 — primitive decoded block and bounded reusable inflate
+
+CompactCategoryBlock stores one exact-length ASCII arena, IntArray offsets and ShortArray category/source (unsigned packed IDs), binary search compares bytes with input characters, Value created only on hit; sequential validation materializes one Row at a time. Decoder validates ASCII, prefix/suffix, sorted order and block boundaries including non-maximal prefixes, checks cancellation. No per-row String/Row/Value allocations in lookup decoding. Reader owns reusable compressed/raw buffers and one resettable Inflater, caps reads/inflate at validated block sizes, resets even on error, closes native inflater and releases buffers. Cached arenas independent from scratch; LRU unchanged. Diagnostic payload bytes excludes object headers/index/scratch/PSS. Four block unit tests plus one reader regression, all existing tests retained. Re-run full Android comparison same 512 queries, record cache payload. No format/asset/dependency change; optimization not yet measured. Next: if batch remains slow, evaluate smaller blocks or indexed uncompressed/front-coded variants with same full equality and no regression, or keep SQLite and optimize packaging independently.

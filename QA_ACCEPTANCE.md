@@ -459,3 +459,5 @@ Dev.183 `968ec21` CI 49112442640 / QA 49112442633 SUCCESS API26/35; full host co
 Dev.185 full Android compact comparison: exact installed APK source SHA, two candidate SHA, full rows and auxiliary metadata, representative single/batch equivalence and diagnostics. Gate marker DP_COMPACT_ANDROID_PASS with matching run token required on each API; no claim before successful jobs. Production catalog stays SQLite.
 
 Dev.184 b7b1e45 CI 49114608784 / QA 49114608787 SUCCESS. Initial dev.185 PR #13 14cb3e93 CI 49115412507 / QA 49115412499 FAILURE before Android tests (shell assertion corruption). Corrected assertions; additional stub transfer/evidence regression, installed APK SHA, token-scoped samples and explicit failure rejection. Full Android compact evidence still pending.
+
+Dev.185 PR #13 c043018 CI 49117862651 / QA 49117862675 SUCCESS, actual DP_COMPACT_ANDROID_PASS API26/35, full row and metadata equality. Batch compact slower; production SQLite unchanged. Dev.186 primitive decoded blocks, reusable inflater/buffers and five JVM regressions pending exact-SHA CI and full Android evidence. No physical acceptance inferred.
