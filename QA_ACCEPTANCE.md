@@ -436,3 +436,8 @@ Dev.176 `77c8f45` CI 49094944447 FAILURE (one stale ranking oracle); QA 49094944
 
 
 Dev.177 `cc3f6a6` CI 49096072957 / QA 49096072912 SUCCESS API26/35. Dev.178 adds six consent state JVM cases and a disposable real UsageStatsManager/AppOps fixture integration (deny/grant/fresh foreground event/personal IDs/revoke/restore). New CI pending. No physical acceptance or recommendation UI PASS inferred.
+
+
+## Будущая приёмка 0.4.0 (после стабилизации 0.3.0)
+
+Критерии R40-01–R40-20 и сценарии перечислены в [ТЗ 0.4.0](docs/ROADMAP_0_4_0.md). Все новые проверки пока NOT RUN; не переносить результаты текущей карусели на новый интерфейс. Отдельно проверять фактическое закрытие задач, завершение процессов, независимость фоновых служб, ограничения доступа, закрепление/отмену и Material 3 всего приложения. Полноценная проверка не заменяется приблизительным списком UsageStats или имитацией управления.

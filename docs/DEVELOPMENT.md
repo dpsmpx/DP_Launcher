@@ -267,3 +267,8 @@ Use dedicated reusable row layout with separate plain-text title, domain, option
 ## 0.3.0-dev.178 — Usage Access integration
 
 `cc3f6a6` CI 49096072957 / QA 49096072912 SUCCESS API26/35. Main-thread consent state invalidates old generation on HOME return, preserves unchanged snapshots, rejects late publication. Device test only with disposable and catalog fixture flags plus emulator hardware check; one AppOps setting restored in finally and only the test-only catalog package stopped. Real provider event must be newer than the fixture launch start. No shell AppOps commands in production. New CI pending, no release.
+
+
+## Следующий этап 0.4.0 — зафиксирован, не начат
+
+После стабилизации 0.3.0 выполнить [R40-01–R40-20](ROADMAP_0_4_0.md). Сначала проверить доступность достоверных системных задач и подтверждаемых действий управления на целевых API; не выдавать UsageStats за полный Recents. Новый вертикальный список, режим закрепления, закрытие задач/процессов, менеджер задач и полный Material 3 входят в один этап. Не начинать их в текущем dev.178, не добавлять зависимости/разрешения заранее и не ослаблять release/QA gates.
