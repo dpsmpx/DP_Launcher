@@ -2,6 +2,10 @@ name: Android device QA
 on:
   workflow_dispatch:
     inputs:
+      compact_catalog_qa:
+        description: Compare full compact catalog against bundled SQLite on device
+        type: boolean
+        default: false
       category_io_trials:
         description: Compare 32/128/512 KiB buffers on the bundled database (six extra writes per API)
         type: boolean
@@ -44,6 +48,12 @@ on:
       - 'scripts/gradle-ci.sh'
       - 'scripts/test-gradle-ci.sh'
       - 'scripts/device-qa-run.sh'
+      - 'scripts/compact-catalog-android-qa.sh'
+      - 'scripts/test-compact-catalog-android-qa.sh'
+      - 'scripts/prepare-compact-android-qa.py'
+      - 'scripts/test-prepare-compact-android-qa.py'
+      - 'scripts/category_compact_probe.py'
+      - 'scripts/category-page-probe.py'
       - 'scripts/test-device-qa-run.sh'
       - 'scripts/summarize-emulator-benchmark.py'
       - 'scripts/test-emulator-benchmark.py'
@@ -112,9 +122,11 @@ jobs:
         run: |
           for script in scripts/catalog-fixture.sh scripts/test-catalog-fixture.sh scripts/device-qa-run.sh scripts/test-device-qa-run.sh scripts/emulator-benchmark.sh scripts/report-ui-scale.sh scripts/test-report-ui-scale.sh scripts/crash-restore-qa.sh scripts/backup-reboot-qa.sh scripts/qa-adb-reboot.sh scripts/test-qa-adb-reboot.sh scripts/backup-execution-qa.sh scripts/upgrade-qa.sh scripts/production-upgrade-qa.sh scripts/production-upgrade-all.sh scripts/test-production-upgrade-all.sh; do bash -n "$script"; done
           for script in scripts/catalog-scale-qa.sh scripts/test-catalog-scale-qa.sh; do bash -n "$script"; done
+          bash -n scripts/compact-catalog-android-qa.sh
           bash scripts/test-catalog-scale-qa.sh
           bash scripts/test-catalog-fixture.sh
           bash scripts/test-device-qa-run.sh
+          bash scripts/test-compact-catalog-android-qa.sh
           bash scripts/test-gradle-ci.sh
           bash -n scripts/searxng-lab/run.sh
           python3 scripts/test-emulator-benchmark.py
@@ -130,6 +142,7 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       - name: Instrumentation on disposable API ${{ matrix.api }}
         env:
+          DP_COMPACT_CATALOG_QA: ${{ (inputs.compact_catalog_qa == true || contains(github.event.head_commit.message, '[compact-catalog-qa]') || contains(github.event.pull_request.title, '[compact-catalog-qa]')) && 'true' || 'false' }}
           DP_SEARXNG_ANDROID: ${{ matrix.api == 35 && 'true' || 'false' }}
         uses: reactivecircus/android-emulator-runner@v2
         with:

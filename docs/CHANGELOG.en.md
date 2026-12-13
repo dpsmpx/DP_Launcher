@@ -1,5 +1,9 @@
 # DP Launcher changelog
 
+## 0.3.0-dev.185
+
+- Full Android comparison of SQLite and DPCAT001 with equivalence checks and timing diagnostics. Production SQLite unchanged. New CI pending.
+
 ## 0.3.0-dev.184
 
 - Independent Kotlin compact catalog reader with validation, batched lookups and bounded cache. Production SQLite unchanged. New CI pending.

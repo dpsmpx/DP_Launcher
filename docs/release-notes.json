@@ -1326,5 +1326,15 @@
     "ru": [
       "Независимый Kotlin-reader компактного каталога с ограниченным кешем, проверками формата и межъязыковыми тестами."
     ]
+  },
+  {
+    "code": 185,
+    "version": "0.3.0-dev.185",
+    "en": [
+      "Add full Android QA comparison of SQLite and compact catalog without changing production storage."
+    ],
+    "ru": [
+      "Полная сравнительная Android-проверка SQLite и компактного каталога без смены рабочего формата."
+    ]
   }
 ]

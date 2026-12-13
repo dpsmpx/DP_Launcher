@@ -21,11 +21,14 @@
 - [x] Реализовать экспериментальный блочный словарь и сверку всех строк, добавить CI-отчёт; dev.183 CI SUCCESS.
 - [x] Выделить BackupDialogs; очищать поля пароля при закрытии диалога.
 - [x] Dev.183 Android CI 49112442640 / Device QA 49112442633 SUCCESS API26/35; все 3 456 994 строки и вспомогательные таблицы сохранены в DPCAT001.
-- [x] Реализовать независимый Kotlin-reader: bounded index/zlib, lookup, группировка batch, LRU, cancellation, metadata, traversal, cross-language tests; dev.184 CI ожидается.
-- [ ] Проверить dev.184 CI/QA и Kotlin tests; далее полный Android benchmark SQLite vs DPCAT001 на одном APK/каталоге.
+- [x] Реализовать независимый Kotlin-reader: bounded index/zlib, lookup, группировка batch, LRU, cancellation, metadata, traversal, cross-language tests; dev.184 CI/QA SUCCESS.
+- [x] Dev.184 `b7b1e45`: Android CI 49114608784 / Device QA 49114608787 SUCCESS API26/35.
+- [x] PR #13 `14cb3e93` CI 49115412507 / QA 49115412499 FAILURE: shell-тест orchestration повреждён подстановкой; исправлены точные grep и assertions, бинарный stdin transport, installed APK SHA, дополнительные ADB stub tests; повторный CI ожидается.
+- [x] Добавить полный Android QA SQLite vs DPCAT001 128/512: точные APK и SHA, все строки и metadata, single/batch, elapsed/thread CPU/PSS, отдельный disposable-run, уникальный токен и отчёты; два host exporter tests (dev.185 результат ожидается).
+- [ ] Проверить dev.185 CI/QA в отдельном PR, затем интегрировать после проверки dev.184; DP_COMPACT_ANDROID_PASS на обоих API; сравнить результаты, затем выбрать вариант или оптимизировать reader.
 - [ ] Продолжить деление HomeActivity по функциональным границам: виджеты, документы, поиск, диалоги/редакторы обоев; не увеличивать область видимости приватного состояния без необходимости.
 - [ ] Проанализировать измеренный граф: Media3 10 модулей, Guava, AndroidX, Kotlin; измерить отдельный вклад Media3 в APK, сравнить платформенный fallback с основным путём на реальных кодеках/размерах/качестве/времени.
-- [ ] Проверить интеграцию Kotlin-reader с verified extraction/metadata и безопасным fallback, полный Android benchmark 128/512; не заменять SQLite до измерения скорости и подтверждения 3 456 994 классифицированных пакетов и скорости поиска; база занимает 89.7% debug APK dev.180.
+- [ ] Проверить интеграцию Kotlin-reader с verified extraction/metadata и безопасным fallback, результаты полного Android benchmark 128/512; не заменять SQLite до измерения скорости и подтверждения 3 456 994 классифицированных пакетов и скорости поиска; база занимает 89.7% debug APK dev.180.
 - [ ] Сравнить производительность, CPU/RAM, кадры, старт, размер APK на сопоставимом стенде; проверить отсутствие деградации.
 - [ ] Сократить повторяющиеся записи QA и пользовательских документов без удаления доказательств, проверить ссылки и обновить карту модулей.
 

@@ -20,7 +20,7 @@ echo "gradle $*" >> "$TRACE"
 exit "${GRADLE_RC:-0}"
 EOF
 chmod +x bin/*
-for name in catalog-fixture report-ui-scale crash-restore-qa backup-reboot-qa backup-execution-qa emulator-benchmark readme-screenshots catalog-scale-qa upgrade-qa; do
+for name in compact-catalog-android-qa catalog-fixture report-ui-scale crash-restore-qa backup-reboot-qa backup-execution-qa emulator-benchmark readme-screenshots catalog-scale-qa upgrade-qa; do
     printf '#!/bin/bash\necho "%s $*" >> "$TRACE"\n[[ "${FAIL_STEP:-}" != "%s" ]]\n' "$name" "$name" > "scripts/$name.sh"
 done
 cat > scripts/searxng-lab/run.sh <<'EOF'
@@ -96,4 +96,16 @@ grep -Fxq 'searxng-lab android' "$TRACE"
 : > "$TRACE"
 if DP_SEARXNG_ANDROID=true GRADLE_RC=1 run false false 50; then exit 1; fi
 ! grep -Fq 'searxng-lab android' "$TRACE"
+ : > "$TRACE"
+DP_COMPACT_CATALOG_QA=true run false false 50
+compact_line="$(grep -nFx 'compact-catalog-android-qa ' "$TRACE" | cut -d: -f1)"
+cleanup_line="$(grep -nFx 'catalog-fixture cleanup' "$TRACE" | cut -d: -f1)"
+[[ -n "$compact_line" && -n "$cleanup_line" && "$compact_line" -lt "$cleanup_line" ]]
+: > "$TRACE"
+if DP_COMPACT_CATALOG_QA=true FAIL_STEP=compact-catalog-android-qa run false false 50; then exit 1; fi
+grep -Fxq 'catalog-fixture cleanup' "$TRACE"
+if grep -q '^upgrade-qa' "$TRACE"; then exit 1; fi
+: > "$TRACE"
+DP_COMPACT_CATALOG_QA=false run false false 50
+if grep -q '^compact-catalog-android-qa ' "$TRACE"; then exit 1; fi
 echo 'PASS: device QA orchestration, optional paths and failure propagation (stubbed commands)'

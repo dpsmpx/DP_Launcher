@@ -24,6 +24,7 @@ jobs:
           bash -n scripts/searxng-lab/operator-android.sh
           bash scripts/searxng-lab/test-operator-android.sh
           bash scripts/test-device-qa-run.sh
+          bash scripts/test-compact-catalog-android-qa.sh
           bash scripts/test-gradle-ci.sh
           bash scripts/test-production-upgrade-qa.sh
       - uses: actions/setup-java@v4
@@ -58,6 +59,7 @@ jobs:
           python3 scripts/test-apk-composition.py
           python3 scripts/test-category-page-probe.py
           python3 scripts/test-category-compact-probe.py
+          python3 scripts/test-prepare-compact-android-qa.py
       - name: Generate cross-language compact catalog fixture
         shell: bash
         run: |
