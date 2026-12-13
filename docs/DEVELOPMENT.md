@@ -20,10 +20,10 @@ gradle :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArgumen
 |---|---|
 | HOME, жесты, настройки | HomeActivity.kt, PlatformWindow.kt, WindowHitBounds.kt |
 | Каталог и данные | OfflineCategories.kt, OfflineCategoryCache.kt, ProfileCatalog.kt, WorkspaceStore.kt, core/Workspace.kt, core/Inventory.kt |
-| Поиск и размещение | LauncherSearchStore.kt, LauncherUsageStore.kt, core/SearchMatcher.kt, core/SearchSources.kt, core/DropPlan.kt, core/WorkspaceGeometry.kt, core/FolderAccess.kt |
+| Поиск и размещение | EmbeddedSearchSettings.kt, EmbeddedFilterDialogs.kt, LauncherSearchStore.kt, LauncherUsageStore.kt, core/SearchMatcher.kt, core/SearchSources.kt, core/DropPlan.kt, core/WorkspaceGeometry.kt, core/FolderAccess.kt |
 | Виджеты, иконки, badges | core/DesktopWidgetPlanner.kt, WidgetShelf.kt, IconPack.kt, IconOverride.kt, NotificationBadges.kt |
 | Копии и восстановление | BackupDialogs.kt, AutoBackup.kt, BackupDocuments.kt, SafBackupTarget.kt, RestoreJournal.kt, core/BackupCrypto.kt |
-| Обои | DpWallpaper.kt, DpWallpaperRenderer.kt, DpWallpaperSettings.kt, WallpaperSignals.kt, DpWallpaperService.kt, MatrixRain.kt, core/WallpaperDsl.kt, core/SceneExpression.kt, core/SceneTextStyle.kt |
+| Обои | WallpaperDialogs.kt, DpWallpaper.kt, DpWallpaperRenderer.kt, DpWallpaperSettings.kt, WallpaperSignals.kt, DpWallpaperService.kt, MatrixRain.kt, core/WallpaperDsl.kt, core/SceneExpression.kt, core/SceneTextStyle.kt |
 | Медиа | GifWallpaper.kt, VideoWallpaper.kt, VideoTranscode.kt, ShortVideoTranscode.kt, SequentialVideoFrames.kt, WallpaperMediaArchive.kt |
 | Обновления | LauncherUpdateController.kt, ReleaseUpdates.kt, PlatformPackage.kt, UpdateProvider.kt, core/UpdatePolicy.kt |
 
@@ -61,3 +61,5 @@ Dev.185: optional full compact catalog comparison via [compact-catalog-android-q
 PR #13 initial CI failed before Android build due to corrupted orchestration shell assertion. Fixed test and added binary transfer/evidence regression with stubbed adb; exact installed APK SHA verification added. dev.184 CI/QA SUCCESS; new PR CI pending.
 
 Dev.185 PR #13 c043018 verified full Android comparison on API26/35; merged ad69204. Dev.186 core/CompactCategoryBlock.kt owns primitive decoded arenas, CompactCategoryReader owns reusable bounded buffers and Inflater lifecycle. Retained cache payload diagnostic excludes process overhead. Existing full benchmark is requested on this revision; production SQLite remains. See OPTIMIZATION.md for exact baselines.
+
+Dev.187: extracted EmbeddedSearchSettings, EmbeddedFilterDialogs and WallpaperDialogs; HomeActivity retains network request ownership, workspace mutations and render policy. New Android preferences tests; no catalog format change while dev.186 comparison runs. Separate PR avoids cancellation of main QA.

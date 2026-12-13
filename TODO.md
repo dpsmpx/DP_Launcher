@@ -27,7 +27,9 @@
 - [x] Добавить полный Android QA SQLite vs DPCAT001 128/512: точные APK и SHA, все строки и metadata, single/batch, elapsed/thread CPU/PSS, отдельный disposable-run, уникальный токен и отчёты; два host exporter tests (dev.185 подтверждено).
 - [x] PR #13 `c043018`: Android CI 49117862651 / Device QA 49117862675 SUCCESS; реальные DP_COMPACT_ANDROID_PASS API26/35, все строки и metadata; слит merge ad69204.
 - [x] Dev.186: primitive arena/offsets/packed IDs, reusable bounded inflate buffers and Inflater, проверка регрессий, cache payload diagnostics.
-- [ ] Проверить dev.186 exact-SHA CI/QA с полным benchmark; сравнить с dev.185, не включать compact в production при существенной деградации.
+- [ ] Dev.186 b7532b9 Android CI 49120008727 SUCCESS; Device QA 49120008794 выполнялся при начале dev.187. Проверить реальные полные benchmark и сравнить с dev.185; не включать compact в production при деградации.
+- [x] Dev.187: EmbeddedSearchSettings, EmbeddedFilterDialogs, WallpaperDialogs; сохранены ключи prefs, draft/reset/commit, сетевой lifecycle в Activity; четыре теста SharedPreferences и labels.
+- [ ] Проверить dev.187 exact-SHA CI/QA, интегрировать отдельный PR после проверок dev.186.
 - [ ] Продолжить деление HomeActivity по функциональным границам: виджеты, документы, поиск, диалоги/редакторы обоев; не увеличивать область видимости приватного состояния без необходимости.
 - [ ] Проанализировать измеренный граф: Media3 10 модулей, Guava, AndroidX, Kotlin; измерить отдельный вклад Media3 в APK, сравнить платформенный fallback с основным путём на реальных кодеках/размерах/качестве/времени.
 - [ ] Проверить интеграцию Kotlin-reader с verified extraction/metadata и безопасным fallback, результаты полного Android benchmark 128/512; не заменять SQLite до измерения скорости и подтверждения 3 456 994 классифицированных пакетов и скорости поиска; база занимает 89.7% debug APK dev.180.
