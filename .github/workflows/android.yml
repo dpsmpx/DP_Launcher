@@ -58,6 +58,7 @@ jobs:
           python3 scripts/test-apk-composition.py
           python3 scripts/test-category-page-probe.py
           python3 scripts/test-category-compact-probe.py
+          python3 scripts/test-prepare-compact-android-qa.py
       - name: Generate cross-language compact catalog fixture
         shell: bash
         run: |

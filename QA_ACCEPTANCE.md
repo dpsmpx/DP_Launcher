@@ -455,3 +455,5 @@ Dev.181 `2935e78` CI 49108761801 / QA 49108761514 SUCCESS API26/35; APK composit
 Dev.182 `afca6c5` CI 49110872075 / QA 49110872136 SUCCESS API26/35. Page experiment equivalent, 4 KiB retained. Dev.183 lossless indexed block prototype and BackupDialogs extraction pending; no Android reader or format migration, existing tests remain required.
 
 Dev.183 `968ec21` CI 49112442640 / QA 49112442633 SUCCESS API26/35; full host compact equivalence verified. Dev.184 independent Kotlin DPCAT001 reader with JVM cross-language fixture and bounds/cancellation checks pending. Production SQLite stays unchanged; no Android runtime or size claim.
+
+Dev.185 full Android compact comparison: exact installed APK source SHA, two candidate SHA, full rows and auxiliary metadata, representative single/batch equivalence and diagnostics. Gate marker DP_COMPACT_ANDROID_PASS with matching run token required on each API; no claim before successful jobs. Production catalog stays SQLite.

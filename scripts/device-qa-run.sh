@@ -35,6 +35,9 @@ bash scripts/gradle-ci.sh run --no-daemon :app:connectedDebugAndroidTest -Pandro
 }
 capture
 bash scripts/report-ui-scale.sh
+if [[ "${DP_COMPACT_CATALOG_QA:-false}" == true ]]; then
+    bash scripts/compact-catalog-android-qa.sh
+fi
 bash scripts/catalog-fixture.sh cleanup
 trap - EXIT
 if [[ "${DP_SEARXNG_ANDROID:-false}" == true ]]; then
