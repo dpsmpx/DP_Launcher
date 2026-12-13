@@ -430,8 +430,7 @@ class HomeActivity : Activity() {
     private val backupSettingsListener=android.content.SharedPreferences.OnSharedPreferenceChangeListener{_,key->
         if(BackupDocuments.isPortableSetting(key))runCatching{AutoBackup.changed(this)}
         if(key==null||key=="systemUsage"){
-            usageConsentEpoch++
-            usageMergeCache.clear()
+            invalidateSystemUsage()
         }
     }
     private fun dp(v:Int)=(v*resources.displayMetrics.density+.5f).toInt()
@@ -615,6 +614,11 @@ class HomeActivity : Activity() {
         }
         if(updatePrefs.getBoolean("auto",false)&&System.currentTimeMillis()-updatePrefs.getLong("lastAttempt",0L)>=86400000L)checkUpdate(false)
         NotificationBadges.refresh()
+        if(!prefs.getBoolean("systemUsage",false)||!systemUsage.allowed()){
+            val hadUsage=usageSnapshot.isNotEmpty()
+            invalidateSystemUsage()
+            if(hadUsage&&!settings&&!searching&&dockEnabled()&&dockMode()!=DockMode.MANUAL)render(preserveGrid=true)
+        }
         if(::surface.isInitialized)invalidateIcons(surface)
         if(systemVideoWasActive!=systemVideoActive()&&!settings&&!searching)render()
         if(startedExternal){startedExternal=false;returnHome()}
@@ -1480,10 +1484,16 @@ class HomeActivity : Activity() {
         prefs.edit().putString("launchStats",raw).apply()
         localStatsPreference.get(raw){java.util.Collections.unmodifiableMap(old)}
     }
+    private fun invalidateSystemUsage(){
+        usageConsentEpoch++
+        usageSnapshot=emptyMap()
+        usageMergeCache.clear()
+    }
     private fun stats():Map<String,LaunchStat>{
         val local=localStats()
-        if(usageSnapshot.isEmpty()||!prefs.getBoolean("systemUsage",false)||!systemUsage.allowed()){
-            usageMergeCache.clear();return local
+        if(usageSnapshot.isEmpty()){usageMergeCache.clear();return local}
+        if(!prefs.getBoolean("systemUsage",false)||!systemUsage.allowed()){
+            invalidateSystemUsage();return local
         }
         return usageMergeCache.get(local,usageSnapshot)
     }
@@ -2558,7 +2568,6 @@ class HomeActivity : Activity() {
                 toggle(R.string.system_usage,prefs.getBoolean("systemUsage",false)){v->
                     prefs.edit().putBoolean("systemUsage",v).apply()
                     if(v&&!systemUsage.allowed())runCatching{startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))}
-                    if(!v){usageSnapshot=emptyMap();usageMergeCache.clear()}
                     refresh()
                 }
                 toggle(R.string.recommend_unused,prefs.getBoolean("recommendUnused",false)){prefs.edit().putBoolean("recommendUnused",it).apply()}

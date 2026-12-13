@@ -1,6 +1,6 @@
 # Матрица приёмки DP Launcher
 
-Дата обновления: 13 декабря 2026. Последний опубликованный стабильный APK — 0.1.5 (125); рабочий кандидат — 0.3.0-dev.176 (CI ожидается); dev.175 прошёл Android CI и Device QA. Исторические результаты относятся только к своим SHA. Не переносить PASS между APK.
+Дата обновления: 13 декабря 2026. Последний опубликованный стабильный APK — 0.1.5 (125); рабочий кандидат — 0.3.0-dev.177 (CI ожидается); dev.176 Android CI FAILURE, Device QA проверяется; dev.175 прошёл Android CI и Device QA. Исторические результаты относятся только к своим SHA. Не переносить PASS между APK.
 
 ## Подтверждённые результаты dev.58
 
@@ -430,3 +430,6 @@ Dev.174 `f9c723f` CI 49091356790 / QA 49091356765 SUCCESS API26/35. dev.175 noti
 
 
 Dev.175 `2c4227e` CI 49092778707 / QA 49092778703 SUCCESS API26/35. Dev.176 bounded usage and stale recommendation regression tests pending; no claim of physical Usage Access acceptance.
+
+
+Dev.176 `77c8f45` CI 49094944447 FAILURE (one stale ranking oracle); QA 49094944462 in progress when checked. Dev.177 retains invalid timestamp rejection and strengthens independent full-sort/invalid input/stable tie tests; invalidates usage state on observed permission or consent loss. New CI pending; no physical acceptance claim.

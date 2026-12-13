@@ -18,7 +18,7 @@ internal class UsageEventAccumulator(
         if(!valid||rows>=maxEvents){valid=false;return false}
         rows++
         if(!foreground)return true
-        if(pkg.isNullOrBlank()||time !in from..to||time<previousTime){
+        if(pkg.isNullOrBlank()||time<=0||time !in from..to||time<previousTime){
             valid=false;return false
         }
         val id=ProfileIdentity.PERSONAL+pkg

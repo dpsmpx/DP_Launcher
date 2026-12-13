@@ -23,6 +23,7 @@ class SystemUsage(private val context:Context) {
         val personal=ids.filterTo(hashSetOf()){it.startsWith("app:")&&it.length>4}
         if(personal.isEmpty())return emptyMap()
         val end=System.currentTimeMillis()
+        if(end<=0)return emptyMap()
         val from=end-days.coerceIn(1,90)*UnusedPolicy.DAY_MS
         val service=context.getSystemService(UsageStatsManager::class.java)
         val events=service.queryEvents(from,end) ?: return emptyMap()

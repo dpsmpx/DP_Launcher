@@ -31,6 +31,13 @@ class UsageEventAccumulatorTest{
             assertNull(scan.complete())
         }
     }
+    @Test fun nonpositiveForegroundTimeNeverProducesValidStats(){
+        for(time in listOf(-1L,0L)){
+            val scan=UsageEventAccumulator(setOf("app:a"),-10,100)
+            assertFalse(scan.accept("a",time,true))
+            assertNull(scan.complete())
+        }
+    }
     @Test fun noPersonalMatchProducesEmptyProjection(){
         val scan=UsageEventAccumulator(setOf("profile:x:a"),0,100)
         assertTrue(scan.accept("a",50,true))

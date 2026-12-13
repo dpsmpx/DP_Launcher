@@ -1,5 +1,9 @@
 # DP Launcher changelog
 
+## 0.3.0-dev.177
+
+- Invalidate system usage on consent changes and observed access loss; strengthen valid timestamp and stable ranking regressions. New CI pending.
+
 ## 0.3.0-dev.176
 
 - Bound system usage scans, reject partial results and stale consent, revalidate manual archive selections. New CI pending.

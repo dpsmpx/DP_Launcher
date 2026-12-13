@@ -1,6 +1,6 @@
 # План развития DP Launcher
 
-**Состояние на 13 декабря 2026:** стабильный 0.1.5 (125) опубликован, владелец подтвердил успешную установку. Начат этап системной интеграции 0.3.0; dev.175 прошёл Android CI и Device QA; dev.176 готовится к CI. Физическая приёмка 0.2.0 остаётся открытой. Без нового выпуска.
+**Состояние на 13 декабря 2026:** стабильный 0.1.5 (125) опубликован, владелец подтвердил успешную установку. Начат этап системной интеграции 0.3.0; dev.175 прошёл Android CI и Device QA; dev.176 Android CI FAILURE; dev.177 готовится к CI. Физическая приёмка 0.2.0 остаётся открытой. Без нового выпуска.
 
 ## Что реализовано
 
@@ -540,3 +540,8 @@ PR #10 `203ac35`: Android CI 48962208550 SUCCESS, Device QA 48962208539 SUCCESS 
 ## 0.3.0-dev.176 — usage statistics and unused-app recommendations (U14/U28)
 
 `2c4227e` Android CI 49092778707 / Device QA 49092778703 SUCCESS API26/35; all 13 secondary branches integrated, no open PR. Bounded 100000-row usage-event accumulator, all rows count toward limit, no partial success on truncated/malformed/out-of-order foreground events, personal IDs only, consecutive foreground dedup and other-package session separation. Consent epoch captured before worker and checked before publication; local launch count saturates, last observed launch does not regress on clock rollback, invalid persisted stats excluded. Recommendations remain explicit local-observation suggestions, not proof of disuse; invalid/future timestamps are not candidates; locked workspace rejected, positive action disabled until selection, exact selected entries and current eligibility revalidated before all-or-nothing archive, localized failure notice. Seven new JVM tests. Real Usage Access, Android retention limits and physical recommendations remain open. No new dependency/permission, no RuStore adaptation, no release. New CI pending. Next: review remaining functional/physical acceptance and targeted real integration tests.
+
+
+## 0.3.0-dev.177 — usage ranking regression and consent invalidation
+
+`77c8f45` Android CI 49094944447 FAILURE (440 tests, one failure: BoundedSearchRankingTest.usageTopMatchesOriginalRankingAndStableDuplicates); Device QA 49094944462 in progress when checked. All 13 secondary branches integrated, no open PR. The old full-sort oracle accepted zero timestamps, unlike the new validity rule. Preserve the production rule; compare against an independent valid full sort for both overloads, modes, sizes and limits; add explicit invalid count/time, stable duplicate and lazy zero-limit cases. Reject nonpositive foreground timestamps and invalid system clock. Invalidate retained usage snapshot, merged cache and outstanding consent epoch on preference change/clear and observed access loss, including HOME resume; refresh affected automatic dock. No new dependency/permission, no RuStore adaptation or release. New exact-SHA CI pending. Physical Usage Access and other acceptance gates remain open. Next: verify CI, then targeted integration tests and remaining physical acceptance.
