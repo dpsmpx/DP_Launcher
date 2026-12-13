@@ -3406,29 +3406,7 @@ class HomeActivity : Activity() {
     private fun shareUri(uri:Uri,encrypted:Boolean)=backupDialogs.share(uri,encrypted)
     private fun autoBackupMenu(){
         val p=autoPrefs
-        val last=p.getLong("lastSuccess",0L)
-        val status=if(last==0L)getString(R.string.backup_never)else java.text.DateFormat.getDateTimeInstance().format(java.util.Date(last))
-        val changesEnabled=p.getBoolean("changes",false)
-        val changeStatus=if(AutoBackup.pendingChange(p)!=null)
-            " · "+getString(if(changesEnabled)R.string.backup_change_pending else R.string.backup_change_paused)
-        else ""
-        val errorStatus=when(p.getString("lastError",null)){
-            null->""
-            "schedule_failed"->" · "+getString(R.string.backup_schedule_failed)
-            else->" · "+getString(R.string.backup_failed)
-        }
-        val options=arrayOf(
-            getString(R.string.backup_periodic)+": "+p.getBoolean("periodic",false),
-            getString(R.string.backup_changes)+": "+changesEnabled+changeStatus,
-            getString(R.string.backup_interval)+": "+p.getInt("days",1),
-            getString(R.string.backup_retention)+": "+p.getInt("retention",7),
-            getString(R.string.backup_auto_encrypted)+": "+p.getBoolean("encrypted",false),
-            getString(R.string.backup_last)+": "+status+errorStatus,
-            getString(R.string.backup_destination)+": "+getString(if(p.contains("tree"))R.string.backup_external else R.string.backup_local),
-            getString(R.string.backup_notify)+": "+p.getBoolean("notifyErrors",false),
-            getString(R.string.backup_change_password),
-            getString(R.string.backup_now)
-        )
+        val options=backupDialogs.autoOptions(p)
         AlertDialog.Builder(this).setTitle(R.string.backup_auto).setItems(options){_,i->
             when(i){
                 0,1->{
@@ -3493,39 +3471,27 @@ class HomeActivity : Activity() {
         if(selected==null){documentMessage(R.string.backup_no_external);return}
         val target=SafBackupTarget(this,Uri.parse(selected))
         documentTask({target.copies()}){copies->
-            if(copies.isEmpty()){documentMessage(R.string.backup_never);return@documentTask}
-            val date=java.text.DateFormat.getDateTimeInstance()
-            val labels=copies.map{
-                date.format(java.util.Date(it.timestamp))+" · "+getString(if(it.encrypted)R.string.backup_protected else R.string.backup_unprotected)
+            backupDialogs.externalCopies(copies){copy,share->
+                if(!share&&workspace.locked){documentMessage(R.string.backup_locked);return@externalCopies}
+                if(!share)documentTask({
+                    check(autoPrefs.getString("tree",null)==selected)
+                    target.read(copy)
+                }){readBackup(it)}
+                else documentTask({
+                    check(autoPrefs.getString("tree",null)==selected)
+                    val raw=target.read(copy)
+                    BackupShareProvider.create(this,raw,copy.encrypted)
+                }){shareUri(it,copy.encrypted)}
             }
-            AlertDialog.Builder(this).setTitle(R.string.backup_external_copies).setItems(labels.toTypedArray()){_,index->
-                val copy=copies[index]
-                AlertDialog.Builder(this).setTitle(copy.name).setItems(arrayOf(getString(R.string.backup_import),getString(R.string.backup_share))){_,choice->
-                    if(choice==0&&workspace.locked){documentMessage(R.string.backup_locked);return@setItems}
-                    if(choice==0)documentTask({
-                        check(autoPrefs.getString("tree",null)==selected)
-                        target.read(copy)
-                    }){readBackup(it)}
-                    else documentTask({
-                        check(autoPrefs.getString("tree",null)==selected)
-                        val raw=target.read(copy)
-                        BackupShareProvider.create(this,raw,copy.encrypted)
-                    }){shareUri(it,copy.encrypted)}
-                }.show()
-            }.show()
         }
     }
     private fun localBackups(){
-        val copies=AutoBackup.copies(this)
-        if(copies.isEmpty()){documentMessage(R.string.backup_never);return}
-        AlertDialog.Builder(this).setTitle(R.string.backup_local).setItems(copies.map{it.name}.toTypedArray()){_,i->
-            val f=copies[i]
-            AlertDialog.Builder(this).setItems(arrayOf(getString(R.string.backup_import),getString(R.string.backup_share))){_,choice->
-                if(choice==0){
-                    if(!workspace.locked)documentTask({AutoBackup.readCopy(this,f)}){readBackup(it)}else documentMessage(R.string.backup_locked)
-                }else documentTask({BackupShareProvider.create(this,AutoBackup.readCopy(this,f),f.extension=="dpb")}){shareUri(it,f.extension=="dpb")}
-            }.show()
-        }.show()
+        backupDialogs.localCopies(AutoBackup.copies(this)){file,share->
+            if(!share){
+                if(!workspace.locked)documentTask({AutoBackup.readCopy(this,file)}){readBackup(it)}
+                else documentMessage(R.string.backup_locked)
+            }else documentTask({BackupShareProvider.create(this,AutoBackup.readCopy(this,file),file.extension=="dpb")}){shareUri(it,file.extension=="dpb")}
+        }
     }
     private fun documentMessage(res:Int){Toast.makeText(this,res,Toast.LENGTH_LONG).show()}
     private fun <T> documentTask(task:()->T,done:(T)->Unit){
@@ -3541,21 +3507,13 @@ class HomeActivity : Activity() {
         }
     }
     private fun previewInventory(items:List<InventoryItem>){
-        val installed=catalog.keys.filter{!ProfileIdentity.secondary(it)}.map{it.removePrefix("app:")}.toSet()
-        val missing=items.filter{it.packageName !in installed}
-        val message=getString(R.string.inventory_summary,items.size,items.size-missing.size,missing.size)+"\n\n"+
-            missing.take(100).joinToString("\n"){it.label.ifBlank{it.packageName}+" · "+it.packageName}
-        AlertDialog.Builder(this).setTitle(R.string.inventory_import).setMessage(message).setPositiveButton(android.R.string.ok,null).show()
+        backupDialogs.inventory(BackupPreview.inventory(items,catalog.keys))
     }
     private fun previewBackup(decoded:BackupDocuments.Decoded){
         if(workspace.locked||!ready){documentMessage(R.string.backup_locked);return}
         val incoming=decoded.workspace
-        val entries=incoming.snapshot()
-        val absent=entries.count{it.kind==Kind.APP&&it.id !in catalog}
-        AlertDialog.Builder(this).setTitle(R.string.backup_import)
-            .setMessage(getString(R.string.backup_summary,entries.count{it.kind!=Kind.FOLDER},entries.count{it.kind==Kind.FOLDER},absent))
-            .setPositiveButton(android.R.string.ok){_,_->
-                if(workspace.locked)return@setPositiveButton
+        backupDialogs.confirmRestore(BackupPreview.restore(incoming.snapshot(),catalog.keys)){
+                if(workspace.locked)return@confirmRestore
                 val wasLight=lightUi()
                 val oldPack=selectedIconPack()
                 val oldOverrides=overrideRaw()
@@ -3582,7 +3540,7 @@ class HomeActivity : Activity() {
                     // The next activity must recover the undo log before enabling edits.
                     if(restoreJournal.hasPending())recreate()
                 }
-            }.setNegativeButton(android.R.string.cancel,null).show()
+        }
     }
     private fun chooseSize(key:String,values:IntArray,current:Int,affectsCapacity:Boolean){
         if(workspace.locked)return

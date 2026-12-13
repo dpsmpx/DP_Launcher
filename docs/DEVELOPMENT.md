@@ -22,7 +22,7 @@ gradle :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArgumen
 | Каталог и данные | OfflineCategories.kt, OfflineCategoryCache.kt, ProfileCatalog.kt, WorkspaceStore.kt, core/Workspace.kt, core/Inventory.kt |
 | Поиск и размещение | EmbeddedSearchSettings.kt, EmbeddedFilterDialogs.kt, LauncherSearchStore.kt, LauncherUsageStore.kt, core/SearchMatcher.kt, core/SearchSources.kt, core/DropPlan.kt, core/WorkspaceGeometry.kt, core/FolderAccess.kt |
 | Виджеты, иконки, badges | core/DesktopWidgetPlanner.kt, WidgetShelf.kt, IconPack.kt, IconOverride.kt, NotificationBadges.kt |
-| Копии и восстановление | BackupDialogs.kt, AutoBackup.kt, BackupDocuments.kt, SafBackupTarget.kt, RestoreJournal.kt, core/BackupCrypto.kt |
+| Копии и восстановление | BackupDialogs.kt, core/BackupPreview.kt, AutoBackup.kt, BackupDocuments.kt, SafBackupTarget.kt, RestoreJournal.kt, core/BackupCrypto.kt |
 | Обои | WallpaperDialogs.kt, DpWallpaper.kt, DpWallpaperRenderer.kt, DpWallpaperSettings.kt, WallpaperSignals.kt, DpWallpaperService.kt, MatrixRain.kt, core/WallpaperDsl.kt, core/SceneExpression.kt, core/SceneTextStyle.kt |
 | Медиа | GifWallpaper.kt, VideoWallpaper.kt, VideoTranscode.kt, ShortVideoTranscode.kt, SequentialVideoFrames.kt, core/SdrYuvRgb.kt, core/Yuv420FrameSampler.kt, WallpaperMediaArchive.kt |
 | Обновления | LauncherUpdateController.kt, ReleaseUpdates.kt, PlatformPackage.kt, UpdateProvider.kt, core/UpdatePolicy.kt |
@@ -73,3 +73,5 @@ Dev.190: platform sequential decoder reuses SDR color tables and frame pixels, b
 Dev.190 f8de11a CI/QA SUCCESS; DEX namespace report confirmed. Dev.191 VideoOutputVerifier is independent of Media3 and shared by both exporters. VideoWallpaperTest logs actual encoder outcomes and verified output; SdrSamplingBenchmarkTest compares reference and optimized 720p sampler with exact pixel parity. Device reports include media-qa.txt. No runtime dependency changes.
 
 Dev.192: Yuv420FrameSampler bounded bulk row access and direct fallback; VideoConversionSettings owns options dialog and preferences, VideoConversion owns export lifecycle. HomeActivity uses settings module. New parity/restore regressions and three-way SDR measurements.
+
+Backup UI follow-up: BackupDialogs renders read-only auto status, copy lists, inventory summary and restore confirmation; BackupPreview calculates counts and bounded missing previews. HomeActivity owns all document I/O, lock checks, SAF tree rechecks, restore journal and workspace commit. Separate PR while dev.192 Device QA runs.

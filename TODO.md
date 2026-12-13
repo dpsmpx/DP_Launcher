@@ -40,7 +40,9 @@
 - [x] Dev.191: separate platform output verifier, migrate primary and fallback callers; add verifier regression, real export timing/status for trim/fit/minute and same-process 720p SDR comparison, capture device report.
 - [x] Dev.191 5445bc6 CI 49139078312 / QA 49139078358 SUCCESS. Actual SDR exact pixels; no consistent CPU gain; Media3 trim errors both emulators, platform trim/fit/minute verified. Results documented.
 - [x] Dev.192: bounded row bulk reads, chroma row reuse, exceptional stride fallback; three sampler regressions and 3-way benchmark. Extract VideoConversionSettings from exporter, typed preference restore and three regressions.
-- [ ] Проверить dev.192 exact-SHA CI/QA and three-way SDR benchmark; retain Media3 until physical codec/HDR/quality/performance parity. Continue HomeActivity decomposition.
+- [ ] Dev.192 6160c82 Android CI 49141210015 SUCCESS, Device QA 49141210039 running at start of backup UI PR; verify complete three-way SDR results. Media3 retained.
+- [x] Independent backup UI PR: read-only BackupPreview projections, bounded missing-item preview, extract auto status/local and SAF copy dialogs/restore confirmation, retain original restore journal and I/O in HomeActivity; four JVM regressions.
+- [ ] Verify backup UI PR exact-SHA CI/QA and integrate after dev.192; update version after merge to avoid cancellation/conflicts.
 - [ ] Продолжить деление HomeActivity по функциональным границам: виджеты, документы, поиск, диалоги/редакторы обоев; не увеличивать область видимости приватного состояния без необходимости.
 - [ ] Проанализировать измеренный граф: Media3 10 модулей, Guava, AndroidX, Kotlin; измерить отдельный вклад Media3 в APK, сравнить платформенный fallback с основным путём на реальных кодеках/размерах/качестве/времени.
 - [ ] Отложено до нового доказанного выигрыша: интеграция Kotlin compact reader с verified extraction/metadata/fallback. Full equivalence confirmed, scattered batch still slower than SQLite; production migration not approved.
