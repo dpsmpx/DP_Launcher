@@ -1266,5 +1266,15 @@
     "ru": [
       "Повторная проверка согласия на системную статистику при возврате в HOME; интеграционный тест Usage Access на эмуляторах."
     ]
+  },
+  {
+    "code": 179,
+    "version": "0.3.0-dev.179",
+    "en": [
+      "Coalesce notification refresh callbacks and add real third-party fixture coverage for independent consent, removal and access revocation."
+    ],
+    "ru": [
+      "Объединение событий обновления уведомлений и интеграционная проверка независимых разрешений, удаления и отзыва доступа."
+    ]
   }
 ]

@@ -23,8 +23,9 @@ setup)
     cat > "$tmp/AndroidManifest.xml" <<'XML'
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.dpsmpx.dplauncher.qacatalog" android:versionCode="1" android:versionName="1">
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <application android:testOnly="true" android:hasCode="true" android:label="DP Catalog QA Fixture" android:allowBackup="false">
-        <!-- Permission-gated explicit broadcast; the receiver mutates its own fixed alias. -->
+        <!-- Permission-gated explicit broadcast; the receiver controls its own fixed aliases and test notifications. -->
         <receiver android:name=".CatalogControlReceiver" android:exported="true"
             android:permission="android.permission.DUMP"/>
         <activity android:name="android.app.Activity" android:exported="false"/>

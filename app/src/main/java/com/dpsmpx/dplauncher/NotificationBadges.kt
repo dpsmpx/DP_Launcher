@@ -7,6 +7,8 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.SharedPreferences
 import android.os.Process
+import android.os.Handler
+import android.os.Looper
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import java.util.concurrent.CopyOnWriteArraySet
@@ -50,22 +52,37 @@ class LauncherNotificationListener:NotificationListenerService(){
         }
     }
     private val prefs by lazy{getSharedPreferences("ui",MODE_PRIVATE)}
+    private val handler=Handler(Looper.getMainLooper())
+    private var refreshQueued=false
+    private val queuedRefresh=Runnable{
+        refreshQueued=false
+        refreshCounts()
+    }
+    private fun cancelQueuedRefresh(){
+        if(refreshQueued){handler.removeCallbacks(queuedRefresh);refreshQueued=false}
+    }
+    private fun scheduleRefresh(){
+        if(!session.owns(this)||refreshQueued)return
+        refreshQueued=handler.post(queuedRefresh)
+    }
     private val preferenceListener=SharedPreferences.OnSharedPreferenceChangeListener{_,key->
         if(key==null||key=="badgeMode"||key==WallpaperNotificationData.KEY)refreshCounts()
     }
     override fun onCreate(){super.onCreate();prefs.registerOnSharedPreferenceChangeListener(preferenceListener)}
     override fun onListenerConnected(){
         super.onListenerConnected()
+        cancelQueuedRefresh()
         session.connect(this)
         clearProjections()
         refreshCounts()
     }
     override fun onListenerDisconnected(){
+        cancelQueuedRefresh()
         if(session.disconnect(this))clearProjections()
         super.onListenerDisconnected()
     }
-    override fun onNotificationPosted(sbn:StatusBarNotification?){refreshCounts()}
-    override fun onNotificationRemoved(sbn:StatusBarNotification?){refreshCounts()}
+    override fun onNotificationPosted(sbn:StatusBarNotification?){scheduleRefresh()}
+    override fun onNotificationRemoved(sbn:StatusBarNotification?){scheduleRefresh()}
     // Unknown or malformed preferences cannot enable a private source.
     private fun options():NotificationReadOptions{
         if(!session.owns(this)||!NotificationBadges.allowed(this))return NotificationReadOptions()
@@ -75,6 +92,7 @@ class LauncherNotificationListener:NotificationListenerService(){
     }
     private data class Snapshot(val counts:Map<String,Int>,val wallpaper:WallpaperNotificationData.Snapshot?)
     private fun refreshCounts(){
+        cancelQueuedRefresh()
         if(!session.owns(this))return
         val requested=options()
         if(!requested.active){clearProjections();return}
@@ -110,6 +128,7 @@ class LauncherNotificationListener:NotificationListenerService(){
         WallpaperNotificationData.replace(snapshot.wallpaper)
     }
     override fun onDestroy(){
+        cancelQueuedRefresh()
         prefs.unregisterOnSharedPreferenceChangeListener(preferenceListener)
         if(session.disconnect(this))clearProjections()
         super.onDestroy()

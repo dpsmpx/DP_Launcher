@@ -12,10 +12,12 @@ serial="$(adb get-serialno)"
 out=app/build/reports/emulator-benchmark
 mkdir -p "$out"
 # Do not reuse stale optional diagnostics.
-rm -f "$out/category-io-trials.txt" "$out/window-frame-metrics.txt" "$out/widget-recovery.txt"
+rm -f "$out/category-io-trials.txt" "$out/window-frame-metrics.txt" "$out/widget-recovery.txt" "$out/notification-qa.txt" "$out/usage-qa.txt"
 capture(){
     adb logcat -d -s DPNavigationTest:I DPNavigation:W '*:S' || true
     adb logcat -d -s DPWidgetRecovery:I '*:S' | tee "$out/widget-recovery.txt"
+    adb logcat -d -s DPNotificationQA:I '*:S' | tee "$out/notification-qa.txt"
+    adb logcat -d -s DPUsageQA:I '*:S' | tee "$out/usage-qa.txt"
     adb logcat -d -s DPWindowFrames:I '*:S' | tee "$out/window-frame-metrics.txt"
     if [[ "$trials" == true ]]; then
         adb logcat -d -s DPCategoryIO:I '*:S' | tee "$out/category-io-trials.txt"

@@ -272,3 +272,8 @@ Use dedicated reusable row layout with separate plain-text title, domain, option
 ## Следующий этап 0.4.0 — зафиксирован, не начат
 
 После стабилизации 0.3.0 выполнить [R40-01–R40-20](ROADMAP_0_4_0.md). Сначала проверить доступность достоверных системных задач и подтверждаемых действий управления на целевых API; не выдавать UsageStats за полный Recents. Новый вертикальный список, режим закрепления, закрытие задач/процессов, менеджер задач и полный Material 3 входят в один этап. Не начинать их в текущем dev.178, не добавлять зависимости/разрешения заранее и не ослаблять release/QA gates.
+
+
+## 0.3.0-dev.179 — notification integration
+
+`f93cc15` CI 49097833330 / QA 49097833221 SUCCESS API26/35, docs-only `3a26bc6` CI 49100043032 SUCCESS. Main-thread notification callback coalescing, immediate explicit refresh, cancellation on listener teardown; real notifications from disposable catalog fixture with fixed IDs and DUMP-protected control. Device QA checks independent opt-ins, private and summary exclusions, removal/repost/revocation. Fixture only permission grant, restore in finally; new CI pending. No new production permission/dependency or release. Remain on 0.3.0.

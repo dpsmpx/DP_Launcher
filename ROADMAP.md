@@ -1,6 +1,6 @@
 # План развития DP Launcher
 
-**Состояние на 13 декабря 2026:** стабильный 0.1.5 (125) опубликован, владелец подтвердил успешную установку. Начат этап системной интеграции 0.3.0; dev.175 прошёл Android CI и Device QA; dev.177 прошёл Android CI и Device QA; dev.178 готовится к CI. Физическая приёмка 0.2.0 остаётся открытой. Без нового выпуска.
+**Состояние на 13 декабря 2026:** стабильный 0.1.5 (125) опубликован, владелец подтвердил успешную установку. Начат этап системной интеграции 0.3.0; dev.178 прошёл Android CI и Device QA; dev.179 готовится к CI. Физическая приёмка 0.2.0 остаётся открытой. Без нового выпуска.
 
 ## Что реализовано
 
@@ -555,3 +555,8 @@ PR #10 `203ac35`: Android CI 48962208550 SUCCESS, Device QA 48962208539 SUCCESS 
 ## 0.3.0-dev.178 — Usage Access lifecycle and real integration
 
 `cc3f6a6` Android CI 49096072957 / Device QA 49096072912 SUCCESS API26/35; all 13 secondary branches integrated, no open PR. Introduce main-thread consent state with generation, isolated copy, stable unchanged snapshot, permission-loss invalidation and rejection of stale publication without overwriting newer valid data. On subsequent HOME resume, discard previous system usage even if access was revoked/regranted while away, refresh automatic dock/search and request fresh scan (including an in-flight initial scan). Six JVM regressions. Real disposable emulator test changes only app Usage Access AppOps, verifies deny/grant, launches the existing test-only catalog APK, requires a fresh provider event and personal-only projection, revokes and verifies empty reads, restores the original mode. New CI pending; no claim of physical Usage Access, OEM behavior, notification or recommendation UI acceptance. No new dependencies/permissions, store adaptation or release. Next: review exact CI results and remaining acceptance.
+
+
+## 0.3.0-dev.179 — real notification integration and callback coalescing
+
+`f93cc15` Android CI 49097833330 / Device QA 49097833221 SUCCESS API26/35; docs-only `3a26bc6` CI 49100043032 SUCCESS; all 13 secondary branches integrated, no open PR. Stay on 0.3.0. Coalesce queued posted/removed refreshes on the main thread; explicit settings/HOME refresh remains immediate, pending callbacks cancelled on disconnect/destroy. Extend the existing disposable test-only catalog APK with three fixed synthetic notifications (public, secret, group summary) and own-ID cancellation; fixture-only POST_NOTIFICATIONS grant on API33+, existing DUMP guard, no production permission changes. Real integration tests exercise access grant, independent badge/DPW opt-ins, invalid mode, secret/summary filtering, removal/re-post and revoke, finally restore test settings/access. Archive QA logs for notification and Usage Access markers. New CI pending; no claim of physical notification/TalkBack or recommendation UI acceptance. Next: verify CI, review remaining recommendation UI integration and release acceptance. 0.4.0 and RuStore remain deferred; no release.

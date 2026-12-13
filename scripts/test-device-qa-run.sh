@@ -35,6 +35,10 @@ grep -q 'dpCategoryIoTrials=false' "$TRACE"
 grep -q 'dpCatalogFixture=true' "$TRACE"
 grep -q 'DPWidgetRecovery' "$TRACE"
 test -f app/build/reports/emulator-benchmark/widget-recovery.txt
+grep -q 'DPNotificationQA' "$TRACE"
+grep -q 'DPUsageQA' "$TRACE"
+test -f app/build/reports/emulator-benchmark/notification-qa.txt
+test -f app/build/reports/emulator-benchmark/usage-qa.txt
 grep -q '^catalog-fixture setup$' "$TRACE"
 grep -q '^catalog-fixture cleanup$' "$TRACE"
 [[ "$(grep -n '^catalog-fixture cleanup$' "$TRACE" | cut -d: -f1)" -lt "$(grep -n '^crash-restore-qa ' "$TRACE" | cut -d: -f1)" ]]

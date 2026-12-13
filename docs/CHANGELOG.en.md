@@ -1,5 +1,9 @@
 # DP Launcher changelog
 
+## 0.3.0-dev.179
+
+- Coalesce notification callbacks; add a real disposable notification integration test for independent consent, filtering and revocation. New CI pending.
+
 ## 0.3.0-dev.178
 
 - Refresh system usage on HOME return, reject stale consent publications and add a real disposable Usage Access integration test. New CI pending.
