@@ -251,61 +251,20 @@ class HomeActivity : Activity() {
         val preferred=if(info.resizeMode and android.appwidget.AppWidgetProviderInfo.RESIZE_VERTICAL!=0)dp(record.height(orientation())) else minimumHeight
         return WidgetTile(record.id,record.half(orientation()),minimumWidth,minimumHeight,preferred,record.slot(orientation()),record.span(orientation()))
     }
-    private fun widgetPlan(w:Int,h:Int,cell:Int,tiles:List<WidgetTile>):List<WidgetRow>{
-        if(tiles.isEmpty())return emptyList()
-        val metrics=WorkspaceGeometry.measure(w,h,dp(cell))
-        val requiredRows=if(fixedRequested()&&workspace.fitsRoot(orientation(),metrics.capacity)){
-            val last=workspace.children(Workspace.ROOT,orientation()).maxOfOrNull{it.slot(orientation())} ?: 0
-            last/metrics.columns+1
-        }else 1
-        val budget=minOf(h/2,h-requiredRows*dp(cell))
-        return WidgetShelfLayout.plan(w,budget,dp(96),dp(320),tiles)
-    }
     private fun widgetTiles(records:List<WidgetRecord>,cell:Int):List<WidgetTile>{
         if(records.isEmpty())return emptyList()
         val info=widgetShelf.bindings().associate{it.record.id to it.info}
         return records.mapNotNull{record->info[record.id]?.let{widgetTile(record,it,cell)}}
     }
-    private fun widgetDesktop(w:Int,h:Int,cell:Int,tiles:List<WidgetTile>):WidgetDesktopLayout{
-        val size=dp(cell)
-        fun withShelf(rows:List<WidgetRow>)=WorkspaceGeometry.measure(w,h-rows.sumOf{it.height},size)
-        val anchored=tiles.filter{it.anchor!=null}
-        if(anchored.isNotEmpty()){
-            val shelf=widgetPlan(w,h,cell,tiles.filter{it.anchor==null})
-            val metrics=withShelf(shelf)
-            val occupied=workspace.children(Workspace.ROOT,orientation(),visibleOnly=false).mapTo(hashSetOf()){it.slot(orientation())}
-            if(fixedRequested()&&workspace.fitsRoot(orientation(),metrics.capacity)){
-                val grid=WidgetGridLayout.plan(w,metrics,dp(96),dp(320),occupied,anchored)
-                if(grid!=null)return WidgetDesktopLayout(shelf,grid,metrics)
-            }else if(!fixedRequested()){
-                // Validate against the bounded logical scroll workspace; the returned
-                // metrics describe only the viewport, not thousands of physical rows.
-                val logicalRows=(Workspace.MAX_SLOT+metrics.columns)/metrics.columns
-                val logical=metrics.copy(rows=logicalRows,remainder=0)
-                val grid=WidgetGridLayout.plan(w,logical,dp(96),dp(320),occupied,anchored)
-                if(grid!=null)return WidgetDesktopLayout(shelf,grid,metrics)
-            }
-        }
-        // No app relocation or binding deletion when geometry or catalog changes.
-        // Fall back to the existing shelf; remember the requested anchors for later.
-        val shelf=widgetPlan(w,h,cell,tiles)
-        return WidgetDesktopLayout(shelf,emptyList(),withShelf(shelf))
-    }
-    private fun panelMetrics(layout:WidgetDesktopLayout):GridMetrics{
-        val metrics=layout.metrics
-        return if(fixedRequested()&&workspace.fitsRoot(orientation(),metrics.capacity))metrics
-            else metrics.copy(rows=(Workspace.MAX_SLOT+metrics.columns)/metrics.columns,remainder=0)
-    }
-    private fun panelPlan(layout:WidgetDesktopLayout):FolderPanelPlan=
-        FolderPanelGeometry.plan(workspace.snapshot(),orientation(),panelMetrics(layout),
-            layout.grid.flatMap{it.slots(layout.metrics.columns)}.toSet(),
-            if(workspace.showNew)emptySet() else setOf(Workspace.NEW))
+    private fun widgetPlanner(cell:Int=cellDp())=DesktopWidgetPlanner(
+        workspace,orientation(),fixedRequested(),dp(cell),dp(96),dp(320))
+    private fun widgetDesktop(w:Int,h:Int,cell:Int,tiles:List<WidgetTile>):WidgetDesktopLayout=
+        widgetPlanner(cell).desktop(w,h,tiles)
+    private fun panelMetrics(layout:WidgetDesktopLayout)=widgetPlanner().panelMetrics(layout)
+    private fun panelPlan(layout:WidgetDesktopLayout)=widgetPlanner().panelPlan(layout)
     private fun widgetChangeAllowed(before:WidgetDesktopLayout,after:WidgetDesktopLayout,expected:Set<Int>,
-        editedId:Int?=null,requireShelf:Boolean=false):Boolean{
-        if(!WidgetPlacementPolicy.accept(before,after,expected,editedId,requireShelf))return false
-        if(workspace.snapshot().none{it.parent==Workspace.ROOT&&it.panel(orientation())!=null})return true
-        return panelPlan(after).expanded.containsAll(panelPlan(before).expanded)
-    }
+        editedId:Int?=null,requireShelf:Boolean=false)=
+        widgetPlanner().changeAllowed(before,after,expected,editedId,requireShelf)
     private fun widgetDesktop(w:Int,h:Int,cell:Int)=widgetDesktop(w,h,cell,widgetTiles(widgetShelf.records(),cell))
     private fun widgetFits(records:List<WidgetRecord>,extra:WidgetTile?=null,replacement:Int?=null):Boolean{
         val (w,h)=workspaceArea(cellDp())

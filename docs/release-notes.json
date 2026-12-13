@@ -1296,5 +1296,15 @@
     "ru": [
       "Выделение контроллера обновлений, отчёты состава APK и runtime-зависимостей."
     ]
+  },
+  {
+    "code": 182,
+    "version": "0.3.0-dev.182",
+    "en": [
+      "Extract widget placement planner and category cache; add lossless SQLite page-size diagnostics."
+    ],
+    "ru": [
+      "Выделение планировщика виджетов и кеша категорий; сравнение вариантов SQLite без потери данных."
+    ]
   }
 ]

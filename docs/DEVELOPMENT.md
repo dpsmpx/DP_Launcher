@@ -19,9 +19,9 @@ gradle :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArgumen
 | Компонент | Файлы |
 |---|---|
 | HOME, жесты, настройки | HomeActivity.kt, PlatformWindow.kt, WindowHitBounds.kt |
-| Каталог и данные | ProfileCatalog.kt, WorkspaceStore.kt, core/Workspace.kt, core/Inventory.kt |
+| Каталог и данные | OfflineCategories.kt, OfflineCategoryCache.kt, ProfileCatalog.kt, WorkspaceStore.kt, core/Workspace.kt, core/Inventory.kt |
 | Поиск и размещение | LauncherSearchStore.kt, LauncherUsageStore.kt, core/SearchMatcher.kt, core/SearchSources.kt, core/DropPlan.kt, core/WorkspaceGeometry.kt, core/FolderAccess.kt |
-| Виджеты, иконки, badges | WidgetShelf.kt, IconPack.kt, IconOverride.kt, NotificationBadges.kt |
+| Виджеты, иконки, badges | core/DesktopWidgetPlanner.kt, WidgetShelf.kt, IconPack.kt, IconOverride.kt, NotificationBadges.kt |
 | Копии и восстановление | AutoBackup.kt, BackupDocuments.kt, SafBackupTarget.kt, RestoreJournal.kt, core/BackupCrypto.kt |
 | Обои | DpWallpaper.kt, DpWallpaperRenderer.kt, DpWallpaperSettings.kt, WallpaperSignals.kt, DpWallpaperService.kt, MatrixRain.kt, core/WallpaperDsl.kt, core/SceneExpression.kt, core/SceneTextStyle.kt |
 | Медиа | GifWallpaper.kt, VideoWallpaper.kt, VideoTranscode.kt, ShortVideoTranscode.kt, SequentialVideoFrames.kt, WallpaperMediaArchive.kt |
@@ -54,4 +54,4 @@ gradle :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArgumen
 - [Архив истории dev.122–179](history/DEVELOPMENT_DEV122_179.md) и [дорожная карта dev.60–179](history/ROADMAP_DEV60_179.md).
 - [ТЗ 0.4.0](ROADMAP_0_4_0.md) — не начинать до стабилизации 0.3.0.
 
-Dev.180 `7f6fea4`: CI 49106341498 / QA 49106341510 SUCCESS API26/35. Dev.181: LauncherUpdateController owns update UI, pending installer candidate and serial worker; activity provides resumed state and message callback. CI uploads release-runtime-dependencies.txt (offline Gradle resolution) and apk-composition.json (ZIP sizes, SHA-256). Existing gates unchanged; no release or dependency removal. See [optimization](OPTIMIZATION.md).
+Dev.181 `2935e78`: CI 49108761801 / QA 49108761514 SUCCESS API26/35, runtime graph and APK report verified. Dev.182: pure DesktopWidgetPlanner plus separate OfflineCategoryCache; category-page-probe.json compares existing full APK catalog with 8/16 KiB SQLite pages, full logical row equality and host warm queries. Probe only: no production database replacement or source downloads. New CI pending. [Optimization](OPTIMIZATION.md).
