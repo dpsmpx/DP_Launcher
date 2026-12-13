@@ -62,6 +62,7 @@
 <string name="unused_recommendations">Recommendations from observed usage</string>
 <string name="no_recommendations">No candidates from available statistics. This does not prove lack of usage.</string>
 <string name="enable_recommendations">Enable recommendations first</string>
+<string name="unused_selection_changed">The selection is no longer available or could not be saved. No apps were archived. Review the recommendations again.</string>
 <string name="restore_reinstalled">Restore previous positions after reinstall</string>
 <string name="add_web">Add web shortcut</string>
 <string name="add_pinned">Pin app shortcut</string>

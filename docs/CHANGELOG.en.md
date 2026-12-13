@@ -1,5 +1,9 @@
 # DP Launcher changelog
 
+## 0.3.0-dev.176
+
+- Bound system usage scans, reject partial results and stale consent, revalidate manual archive selections. New CI pending.
+
 ## 0.3.0-dev.175
 
 - Refresh notification projections on HOME resume; guard listener ownership, consent and unavailable provider data. dev.174 Android CI and Device QA SUCCESS. New CI pending.

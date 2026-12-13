@@ -8,6 +8,7 @@ import android.content.Context
 import android.os.Process
 import com.dpsmpx.dplauncher.core.LaunchStat
 import com.dpsmpx.dplauncher.core.UnusedPolicy
+import com.dpsmpx.dplauncher.core.UsageEventAccumulator
 
 class SystemUsage(private val context:Context) {
     fun allowed():Boolean=runCatching{
@@ -19,24 +20,22 @@ class SystemUsage(private val context:Context) {
     // Only on a worker; no continuous polling, no external transmission.
     fun read(ids:Set<String>,days:Int=30):Map<String,LaunchStat>{
         if(ids.isEmpty()||Thread.currentThread().isInterrupted||!allowed())return emptyMap()
+        val personal=ids.filterTo(hashSetOf()){it.startsWith("app:")&&it.length>4}
+        if(personal.isEmpty())return emptyMap()
         val end=System.currentTimeMillis()
+        val from=end-days.coerceIn(1,90)*UnusedPolicy.DAY_MS
         val service=context.getSystemService(UsageStatsManager::class.java)
-        val events=service.queryEvents(end-days.coerceIn(1,90)*UnusedPolicy.DAY_MS,end) ?: return emptyMap()
-        val result=mutableMapOf<String,LaunchStat>()
+        val events=service.queryEvents(from,end) ?: return emptyMap()
+        val projection=UsageEventAccumulator(personal,from,end)
         val event=UsageEvents.Event()
-        var lastPackage:String?=null
         while(events.hasNextEvent()){
             if(Thread.currentThread().isInterrupted)return emptyMap()
-            if(!events.getNextEvent(event))break
-            if(event.eventType!=UsageEvents.Event.MOVE_TO_FOREGROUND)continue // same event code on Android 8+
-            val id="app:"+event.packageName
-            if(id in ids){
-                val old=result[id]
-                val count=(old?.count ?: 0)+if(lastPackage==event.packageName)0 else 1
-                result[id]=LaunchStat(count.coerceAtLeast(1),maxOf(old?.last ?: 0,event.timeStamp))
-            }
-            lastPackage=event.packageName
+            if(!events.getNextEvent(event))return emptyMap()
+            // MOVE_TO_FOREGROUND has the same code on Android 8+.
+            if(!projection.accept(event.packageName,event.timeStamp,
+                    event.eventType==UsageEvents.Event.MOVE_TO_FOREGROUND))return emptyMap()
         }
-        return if(Thread.currentThread().isInterrupted||!allowed())emptyMap() else result
+        return if(Thread.currentThread().isInterrupted||!allowed())emptyMap()
+            else projection.complete().orEmpty()
     }
 }

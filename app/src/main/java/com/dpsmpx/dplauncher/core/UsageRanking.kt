@@ -12,7 +12,7 @@ object UsageRanking {
             .thenByDescending{it.stat.count}
         val known=entries.mapIndexedNotNull{index,e->
             val stat=stats[e.id]
-            if(e.kind!=Kind.FOLDER&&stat!=null&&stat.count>0)Ranked(e,stat,index) else null
+            if(e.kind!=Kind.FOLDER&&stat!=null&&stat.count>0&&stat.last>0)Ranked(e,stat,index) else null
         }
         return BoundedSearchRanking.first(known,limit,comparator.thenBy{it.entry.id}.thenBy{it.position}).map{it.entry}
     }

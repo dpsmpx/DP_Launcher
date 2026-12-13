@@ -20,6 +20,10 @@ class LayoutAndUsageTest {
         w.locked=true;assertFalse(w.styleFolder(Workspace.NEW,456,null))
         assertEquals(123,w.get(Workspace.NEW)?.folderColor)
     }
+    @Test fun invalidTimestampIsNotRanked(){
+        val app=Entry("a",Kind.APP,"A",Workspace.ROOT,0,0)
+        assertTrue(UsageRanking.rank(listOf(app),mapOf("a" to LaunchStat(1,0)),false,10).isEmpty())
+    }
     @Test fun ranking(){
         val apps=listOf(Entry("a",Kind.APP,"A",Workspace.ROOT,0,0),Entry("b",Kind.APP,"B",Workspace.ROOT,1,1),Entry("c",Kind.APP,"C",Workspace.ROOT,2,2))
         val s=mapOf("a" to LaunchStat(10,100),"b" to LaunchStat(2,200))

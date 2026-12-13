@@ -62,6 +62,7 @@
 <string name="unused_recommendations">Рекомендации по локальным наблюдениям</string>
 <string name="no_recommendations">Нет кандидатов по доступной статистике. Это не доказательство отсутствия использования.</string>
 <string name="enable_recommendations">Сначала включите рекомендации</string>
+<string name="unused_selection_changed">Выбор устарел или не удалось сохранить изменения. Приложения не перемещены в архив. Проверьте рекомендации заново.</string>
 <string name="restore_reinstalled">Восстанавливать прежние позиции после переустановки</string>
 <string name="add_web">Добавить веб-ярлык</string>
 <string name="add_pinned">Закрепить ярлык приложения</string>

@@ -168,6 +168,8 @@ class HomeActivity : Activity() {
     private var platformBack:OnBackInvokedCallback?=null
     private val systemUsage by lazy { SystemUsage(this) }
     private var usageSnapshot=emptyMap<String,LaunchStat>()
+    // Capture on the UI thread; toggling off/on cannot publish an earlier consent snapshot.
+    private var usageConsentEpoch=0L
     private lateinit var root: LinearLayout
     private lateinit var surface: FrameLayout
     private lateinit var wallpaperLayer: FrameLayout
@@ -427,6 +429,10 @@ class HomeActivity : Activity() {
     }
     private val backupSettingsListener=android.content.SharedPreferences.OnSharedPreferenceChangeListener{_,key->
         if(BackupDocuments.isPortableSetting(key))runCatching{AutoBackup.changed(this)}
+        if(key==null||key=="systemUsage"){
+            usageConsentEpoch++
+            usageMergeCache.clear()
+        }
     }
     private fun dp(v:Int)=(v*resources.displayMetrics.density+.5f).toInt()
     private fun orientation()=if(prefs.getBoolean("independentLayout",true)&&resources.configuration.orientation==Configuration.ORIENTATION_LANDSCAPE) Orientation.LANDSCAPE else Orientation.PORTRAIT
@@ -692,6 +698,8 @@ class HomeActivity : Activity() {
         val previousIndividualPacks=individualPacks
         val trace=catalogRefreshTraceForTest
         val epoch=catalogEpoch.capture()
+        val usageEpoch=usageConsentEpoch
+        val allowUsage=prefs.getBoolean("systemUsage",false)
         worker.execute {
             val workerStart=SystemClock.elapsedRealtime()
             val cpuStart=if(trace!=null)android.os.Debug.threadCpuTimeNanos()else 0L
@@ -718,7 +726,6 @@ class HomeActivity : Activity() {
             val packEnd=SystemClock.elapsedRealtime()
             var scanEnd=packEnd
             var scanInvoked=false
-            val allowUsage=prefs.getBoolean("systemUsage",false)
             val loadedBeforeFinalProfileCheck=prepared.mapCatching {
                 catalogEpoch.requireCurrent(epoch)
                 scanInvoked=true
@@ -840,7 +847,7 @@ class HomeActivity : Activity() {
                     val catalogPresentationChanged=changedIcons.isNotEmpty()
                     catalog=next
                     catalogMetadata=mergedMetadata
-                    val currentUsage=if(usage.isNotEmpty()&&prefs.getBoolean("systemUsage",false)&&systemUsage.allowed())usage else emptyMap()
+                    val currentUsage=if(usageEpoch==usageConsentEpoch&&usage.isNotEmpty()&&prefs.getBoolean("systemUsage",false)&&systemUsage.allowed())usage else emptyMap()
                     // Stable snapshots also preserve the merged-statistics cache.
                     if(currentUsage!=usageSnapshot)usageSnapshot=currentUsage
                     val before=workspace.snapshot(); val wasInitialized=workspace.initialized
@@ -1456,12 +1463,18 @@ class HomeActivity : Activity() {
         localStatsPreference.get(prefs.getString("launchStats","{}") ?: "{}"){raw->
             val json=runCatching{JSONObject(raw)}.getOrDefault(JSONObject())
             java.util.Collections.unmodifiableMap(json.keys().asSequence().mapNotNull{key->
-                json.optJSONObject(key)?.let{key to LaunchStat(it.optLong("count"),it.optLong("last"))}
+                json.optJSONObject(key)?.let{
+                    val count=it.optLong("count");val last=it.optLong("last")
+                    if(key.isNotBlank()&&count>0&&last>0)key to LaunchStat(count,last) else null
+                }
             }.toMap())
         }
     private fun recordLaunch(id:String){
         val old=localStats().toMutableMap();val stat=old[id]
-        old[id]=LaunchStat((stat?.count?:0)+1,System.currentTimeMillis())
+        val now=System.currentTimeMillis()
+        if(now<=0)return
+        val count=(stat?.count ?: 0L).coerceIn(0L,Long.MAX_VALUE-1)+1
+        old[id]=LaunchStat(count,maxOf(stat?.last ?: 0L,now))
         val json=JSONObject();old.forEach{(key,value)->json.put(key,JSONObject().put("count",value.count).put("last",value.last))}
         val raw=json.toString()
         prefs.edit().putString("launchStats",raw).apply()
@@ -1523,21 +1536,32 @@ class HomeActivity : Activity() {
         searchIndexEntries=entries
         return searchIndex!!.searchMode(q,mode)
     }
+    private fun currentRecommendations():List<Entry>{
+        if(!prefs.getBoolean("recommendUnused",false))return emptyList()
+        val entries=workspace.snapshot().filter{workspace.visible(it)&&it.id in catalog&&it.kind==Kind.APP&&!workspace.isArchived(it.id)}
+        return UnusedPolicy.candidates(entries,observed(),stats(),System.currentTimeMillis(),prefs.getInt("unusedDays",30))
+    }
     private fun recommendations(){
         if(!prefs.getBoolean("recommendUnused",false))return
-        val entries=workspace.snapshot().filter{workspace.visible(it)&&it.id in catalog&&it.kind==Kind.APP&&!workspace.isArchived(it.id)}
-        val suggestions=UnusedPolicy.candidates(entries,observed(),stats(),System.currentTimeMillis(),prefs.getInt("unusedDays",30))
+        if(workspace.locked){documentMessage(R.string.backup_locked);return}
+        val suggestions=currentRecommendations()
         if(suggestions.isEmpty()){AlertDialog.Builder(this).setMessage(R.string.no_recommendations).setPositiveButton(android.R.string.ok,null).show();return}
         val selected=BooleanArray(suggestions.size)
-        AlertDialog.Builder(this).setTitle(R.string.unused_recommendations)
-            .setMultiChoiceItems(suggestions.map(::label).toTypedArray(),selected){_,i,v->selected[i]=v}
+        val dialog=AlertDialog.Builder(this).setTitle(R.string.unused_recommendations)
+            .setMultiChoiceItems(suggestions.map(::label).toTypedArray(),selected){d,i,v->
+                selected[i]=v
+                (d as AlertDialog).getButton(AlertDialog.BUTTON_POSITIVE)?.isEnabled=selected.any{it}
+            }
             .setPositiveButton(R.string.archive){_,_->
-                if(!workspace.locked)mutate{
-                    val ids=suggestions.filterIndexed{i,_->selected[i]}.map{it.id}
-                    ids.all{workspace.moveInto(it,Workspace.ARCHIVE)}
+                val ids=if(!workspace.locked)UnusedPolicy.confirmed(suggestions,selected,currentRecommendations()) else null
+                if(ids==null){documentMessage(R.string.unused_selection_changed);return@setPositiveButton}
+                if(!mutate{ids.all{workspace.moveInto(it,Workspace.ARCHIVE)}}){
+                    documentMessage(R.string.unused_selection_changed);return@setPositiveButton
                 }
                 showSettings()
-            }.setNegativeButton(android.R.string.cancel,null).show()
+            }.setNegativeButton(android.R.string.cancel,null).create()
+        dialog.show()
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled=false
     }
     private fun history():List<String> =
         historyPreference.get(prefs.getString("history","[]") ?: "[]"){raw->
@@ -2534,7 +2558,7 @@ class HomeActivity : Activity() {
                 toggle(R.string.system_usage,prefs.getBoolean("systemUsage",false)){v->
                     prefs.edit().putBoolean("systemUsage",v).apply()
                     if(v&&!systemUsage.allowed())runCatching{startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))}
-                    if(!v)usageSnapshot=emptyMap()
+                    if(!v){usageSnapshot=emptyMap();usageMergeCache.clear()}
                     refresh()
                 }
                 toggle(R.string.recommend_unused,prefs.getBoolean("recommendUnused",false)){prefs.edit().putBoolean("recommendUnused",it).apply()}
