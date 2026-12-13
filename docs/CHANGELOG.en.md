@@ -1,5 +1,9 @@
 # DP Launcher changelog
 
+## 0.3.0-dev.184
+
+- Independent Kotlin compact catalog reader with validation, batched lookups and bounded cache. Production SQLite unchanged. New CI pending.
+
 ## 0.3.0-dev.183
 
 - Lossless block dictionary experiment and backup dialog extraction; clear password fields on dismissal. dev.182 CI/QA SUCCESS, new CI pending.

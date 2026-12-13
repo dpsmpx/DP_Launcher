@@ -58,6 +58,13 @@ jobs:
           python3 scripts/test-apk-composition.py
           python3 scripts/test-category-page-probe.py
           python3 scripts/test-category-compact-probe.py
+      - name: Generate cross-language compact catalog fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          fixture="$RUNNER_TEMP/dp-compact-reader-fixture"
+          python3 scripts/generate-compact-reader-fixture.py "$fixture"
+          echo "DP_COMPACT_READER_FIXTURE=$fixture" >> "$GITHUB_ENV"
       - name: Prepare Android SDK 36
         shell: bash
         run: |

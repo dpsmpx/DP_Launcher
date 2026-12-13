@@ -54,4 +54,4 @@ gradle :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArgumen
 - [Архив истории dev.122–179](history/DEVELOPMENT_DEV122_179.md) и [дорожная карта dev.60–179](history/ROADMAP_DEV60_179.md).
 - [ТЗ 0.4.0](ROADMAP_0_4_0.md) — не начинать до стабилизации 0.3.0.
 
-Dev.182 `afca6c5`: CI 49110872075 / QA 49110872136 SUCCESS API26/35. SQLite page probe retains 4 KiB. Dev.183: category-compact-probe.json compares indexed front-coded blocks with source SQLite (all app rows, schema and ancillary tables); standard Python only, no production reader or extra downloads. BackupDialogs owns password and share UI; fields cleared at dismiss. New CI pending. [Optimization](OPTIMIZATION.md).
+Dev.183 `968ec21`: CI 49112442640 / QA 49112442633 SUCCESS API26/35; compact host probe verified full data. Dev.184: core/CompactCategoryReader.kt reads DPCAT001 with bounded index, zlib, batch and LRU; CI generates a small fixture from the real Python writer for both block sizes. Reader isolated from production, full digest/extraction/metadata adapter and Android comparison remain open. No new dependency. [Optimization](OPTIMIZATION.md).

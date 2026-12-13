@@ -1316,5 +1316,15 @@
     "ru": [
       "Выделение диалогов резервного копирования, очистка полей пароля и эксперимент компактного каталога без потери данных."
     ]
+  },
+  {
+    "code": 184,
+    "version": "0.3.0-dev.184",
+    "en": [
+      "Implement an isolated Kotlin compact catalog reader with bounded caching, validation and cross-language tests."
+    ],
+    "ru": [
+      "Независимый Kotlin-reader компактного каталога с ограниченным кешем, проверками формата и межъязыковыми тестами."
+    ]
   }
 ]
