@@ -92,6 +92,33 @@ FrameCompleted,Flags,IntendedVsync,
         self.assertIsNone(benchmark.positive({"v": "0"}, "v"))
         self.assertIsNone(benchmark.positive({"v": "²"}, "v"))
 
+    def test_readiness_and_return_require_unambiguous_pid_evidence(self):
+        ready = {"status": "ok", "pid_before": "12", "pid_after": "12", "ready_records": "1"}
+        self.assertTrue(benchmark.valid_ready(ready))
+        for changed in ({"pid_after":"13"}, {"ready_records":"2"}, {"ready_records":"0"},
+                        {"pid_before":None}, {"pid_after":""}, {"status":"error"}):
+            self.assertFalse(benchmark.valid_ready(dict(ready, **changed)))
+        self.assertTrue(benchmark.valid_ready({"status":"ok"}))
+        returned = {"process_retained":"true", "status":"ok", "background_status":"ok",
+                    "pid_before":"12", "pid_background":"12", "pid_after":"12"}
+        self.assertTrue(benchmark.valid_return(returned))
+        for changed in ({"pid_background":"13"}, {"pid_after":"13"}, {"pid_before":"0"},
+                        {"pid_background":None}, {"process_retained":"false"}, {"background_status":"error"}):
+            self.assertFalse(benchmark.valid_return(dict(returned, **changed)))
+        self.assertFalse(benchmark.valid_return({"process_retained":"true","pid_before":"12"}))
+        self.assertTrue(benchmark.valid_return({"process_retained":"true"}))
+        self.assertIsNone(benchmark.positive({"v":None},"v"))
+
+    def test_lifecycle_missing_and_duplicate_phases_are_not_comparable(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            (directory / "lifecycle.csv").write_text(
+                "phase,pid_before,pid_after,status\nforeground,12,12,ok\n"
+                "foreground,12,12,ok\nreturned,12,12,ok\n")
+            for phase in ("foreground","background30","returned"):
+                (directory / f"memory-{phase}.txt").write_text("TOTAL PSS: 123")
+            self.assertTrue(all("unavailable" in line for line in benchmark.lifecycle_memory(directory)))
+
     def test_lifecycle_rejects_restarted_or_missing_process(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)

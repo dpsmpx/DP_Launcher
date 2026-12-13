@@ -225,12 +225,32 @@ def stats(label, values, units="ms"):
 
 def positive(row, key):
     value = row.get(key, "")
-    return int(value) if value.isascii() and value.isdigit() and int(value) > 0 else None
+    return int(value) if isinstance(value,str) and value.isascii() and value.isdigit() and int(value) > 0 else None
 
 
 def valid_start(row):
     # Legacy reports lack status; preserve their historical interpretation.
     return row.get("status", "ok") == "ok"
+
+
+def same_pid(row, *fields):
+    values = [positive(row, field) for field in fields]
+    return bool(values) and values[0] is not None and len(set(values)) == 1
+
+
+def valid_ready(row):
+    # Historical CSVs have no PID evidence; preserve their interpretation.
+    if not any(key in row for key in ("pid_before", "pid_after", "ready_records")):
+        return valid_start(row)
+    return valid_start(row) and same_pid(row, "pid_before", "pid_after") and positive(row, "ready_records") == 1
+
+
+def valid_return(row):
+    if row.get("process_retained") != "true" or not valid_start(row) or row.get("background_status", "ok") != "ok":
+        return False
+    if not any(key in row for key in ("pid_before", "pid_background", "pid_after")):
+        return True
+    return same_pid(row, "pid_before", "pid_background", "pid_after")
 
 
 def timings(rows, field):
@@ -253,17 +273,17 @@ def lifecycle_memory(directory):
         return []
     result = []
     expected = None
-    for row in rows(directory, "lifecycle.csv"):
-        phase = row["phase"]
-        if phase not in ("foreground", "background30", "returned"):
-            continue
-        pid = row["pid_before"]
-        retained = pid.isdigit() and pid == row["pid_after"] and row["status"] == "ok"
+    records = rows(directory, "lifecycle.csv")
+    for phase in ("foreground", "background30", "returned"):
+        matches = [r for r in records if r.get("phase") == phase]
+        row = matches[0] if len(matches) == 1 else {}
+        pid = positive(row, "pid_before")
+        retained = same_pid(row, "pid_before", "pid_after") and row.get("status") == "ok"
         if phase == "foreground":
             expected = pid if retained else None
         file = directory / f"memory-{phase}.txt"
         pss = total_pss(file.read_text()) if file.exists() else None
-        if retained and expected == pid and pss is not None:
+        if retained and expected == pid and pss is not None and pss > 0:
             result.append(f"- Lifecycle {phase}: {pss} KiB PSS (PID retained).")
         else:
             result.append(f"- Lifecycle {phase}: unavailable for retained-process comparison.")
@@ -274,10 +294,9 @@ def summarize(directory):
     cold = rows(directory, "launch.csv")
     returns = rows(directory, "return.csv")
     valid_cold = [r for r in cold if valid_start(r)]
-    valid_returns = [r for r in returns if r["process_retained"] == "true" and valid_start(r)
-                     and r.get("background_status", "ok") == "ok"]
+    valid_returns = [r for r in returns if valid_return(r)]
     cold_ms = timings(valid_cold, "total_time_ms")
-    ready = timings(valid_cold, "ready_pre_draw_ms")
+    ready = timings([r for r in valid_cold if valid_ready(r)], "ready_pre_draw_ms")
     return_ms = timings(valid_returns, "total_time_ms")
     frames, frame_counts = frame_diagnostics((directory / "framestats.txt").read_text())
     frame_file = directory / "window-frame-metrics.txt"
@@ -364,6 +383,13 @@ def summarize(directory):
         stats("Retained-process return WaitTime", timings(valid_returns, "wait_time_ms")),
         f"- Valid cold TotalTime samples: {len(cold_ms)}/{len(cold)}.",
     ])
+    if any("ready_records" in row for row in cold):
+        result.append(f"- Cold readiness records with stable PID and one marker: {sum(valid_ready(r) for r in cold)}/{len(cold)}.")
+        for row in cold:
+            if not valid_ready(row):
+                result.append(f"- Cold readiness run {row.get('run','?')}: missing/ambiguous marker, failed start or changed PID.")
+    if any("pid_background" in row for row in returns):
+        result.append(f"- Foreground return with three matching PID observations: {len(valid_returns)}/{len(returns)}.")
     result.extend(timing_warnings(valid_cold, "Cold"))
     result.extend(timing_warnings(valid_returns, "Return"))
     result.extend(lifecycle_memory(directory))

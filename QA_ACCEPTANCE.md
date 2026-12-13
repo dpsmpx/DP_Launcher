@@ -400,3 +400,6 @@ Dev.158 `131331f` CI 48975620051 / Device QA 48975620072 SUCCESS. Dev.159 Recent
 | Выпуск | Не запрошен, не выполняется | Физическая приёмка и отдельный согласованный production gate |
 
 Debug fixture с заранее выданным bind permission не подтверждает системное окно согласия, стороннюю конфигурацию или OEM. Маркер `DP_WIDGET_RECOVERY_PASS` ожидается только после выполнения нового сценария, не является результатом сам по себе. Независимые задачи 0.9.0 можно выполнять без объявления 0.3.0 полностью принятым.
+
+
+Dev.165 and dev.166 Android CI / Device QA SUCCESS (49069821102/49069821101, 49070933791/49070933818; API26/35). Physical results unchanged. dev.167 strengthens emulator timing evidence and records widget recovery logcat; new CI pending. Existing 2000 installed minimal APK tests are historical, not physical measurements.

@@ -1,6 +1,6 @@
 # План развития DP Launcher
 
-**Состояние на 12 декабря 2026:** стабильный 0.1.5 (125) опубликован, владелец подтвердил успешную установку. Начат этап системной интеграции 0.3.0; dev.164 прошёл обе проверки, dev.165 Android CI SUCCESS и Device QA проверяется, dev.166 готовится к CI. Физическая приёмка 0.2.0 остаётся открытой. Без нового выпуска.
+**Состояние на 12 декабря 2026:** стабильный 0.1.5 (125) опубликован, владелец подтвердил успешную установку. Начат этап системной интеграции 0.3.0; dev.165 и dev.166 прошли Android CI и Device QA, dev.167 готовится к CI. Физическая приёмка 0.2.0 остаётся открытой. Без нового выпуска.
 
 ## Что реализовано
 
@@ -486,3 +486,8 @@ PR #10 `203ac35`: Android CI 48962208550 SUCCESS, Device QA 48962208539 SUCCESS 
 ## 0.3.0-dev.166 — end-to-end recovery acceptance
 
 `1c404d4` Android CI 49069821102 SUCCESS, Device QA 49069821101 in progress at start. All 12 secondary heads unchanged and integrated; no open PR at start. Extend existing disposable real-widget test: deny recovery eligibility for owned ID, delete fixture ID only, confirm/cancel actual production recovery dialog, reject stale saved-record confirmation, create new real host binding with pre-granted permission, verify provider pin and both orientation geometry/order, no pending metadata, preserved workspace, actual host view and repeated HOME creation. Clean only IDs allocated by the disposable test. No new dependencies, permissions, production signing or release. Real Android consent dialog and external configuration are not covered by the pre-granted debug fixture. Exact new CI pending; do not mark physical checks PASS. Remaining 0.3.0 gates: physical HyperOS navigation/lock/TalkBack, managed profile and third-party configuration/recovery, documented in QA_ACCEPTANCE and PHYSICAL_QA. Next independent software block: 0.9.0 benchmark coverage after verifying dev.166; keep physical acceptance open.
+
+
+## 0.3.0-dev.167 — benchmark evidence quality (independent 0.9.0 work)
+
+`1c404d4` CI 49069821102 / QA 49069821101 SUCCESS; PR #12 `ea3974c` CI 49070933791 / QA 49070933818 SUCCESS API26/35. Integrate exact tested ancestor in one fast-forward main update. No other branch changes. Prior real fixture scale 50/200/500/2000 already measured (DEV128–133); no claim of current physical energy measurement. Benchmark now requires QEMU; rejects ambiguous/missing PIDs, captures per-launch raw log, accepts one readiness marker with stable PID and successful start, records foreground/background/return PID observations, rejects duplicate or missing lifecycle phases, removes stale completion summary and records completed SHA, preserves widget recovery logcat. Legacy CSVs remain readable. New Python and shell regressions; no extra Gradle dependency/download. New CI pending. Physical gates remain open. Next: collect current benchmark results and compare only compatible workloads; physical battery and OEM acceptance still required.

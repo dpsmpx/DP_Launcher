@@ -4,9 +4,14 @@ set -euo pipefail
 if [[ "${DP_DISPOSABLE_EMULATOR:-}" != "true" ]]; then echo "Explicit disposable emulator flag required" >&2; exit 2; fi
 serial="$(adb get-serialno)"
 [[ "$serial" == emulator-* ]] || { echo "Refusing non-emulator" >&2; exit 2; }
+qemu="$(adb shell getprop ro.kernel.qemu | tr -d '\r')"
+if [[ "$qemu" != 1 ]]; then qemu="$(adb shell getprop ro.boot.qemu | tr -d '\r')"; fi
+[[ "$qemu" == 1 ]] || { echo "Not a QEMU device" >&2; exit 2; }
 pkg=com.dpsmpx.dplauncher
 out=app/build/reports/emulator-benchmark
 mkdir -p "$out"
+# Do not leave a previous successful summary beside an incomplete run.
+rm -f "$out/summary.txt" "$out/launch.csv" "$out/return.csv" "$out/lifecycle.csv" "$out/startup-phases.txt" "$out/benchmark-complete.txt" "$out"/startup-log-*.txt
 adb install -r app/build/outputs/apk/debug/app-debug.apk > "$out/install.txt"
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard || true
@@ -18,8 +23,14 @@ sha256sum app/build/outputs/apk/debug/app-debug.apk > "$out/apk-sha256.txt"
 printf '%s\n' "$(git rev-parse HEAD)" > "$out/commit.txt"
 # Preserve the independent am timing fields, including inconsistent values.
 field(){ awk -v key="$1:" '$1==key {print $2;exit}' "$2"; }
-pid_of(){ adb shell pidof "$pkg" | tr -d '\r' | awk '{print $1}'; }
-printf 'run,total_time_ms,ready_pre_draw_ms,wait_time_ms,this_time_ms,status\n' > "$out/launch.csv"
+pid_of(){
+    local raw
+    raw="$(adb shell pidof "$pkg" 2>/dev/null)" || return 0
+    # More than one process is ambiguous; never select the first PID silently.
+    raw="$(printf '%s' "$raw" | tr -d '\r')"
+    [[ "$raw" =~ ^[1-9][0-9]*$ ]] && printf '%s\n' "$raw" || true
+}
+printf 'run,total_time_ms,ready_pre_draw_ms,wait_time_ms,this_time_ms,status,pid_before,pid_after,ready_records\n' > "$out/launch.csv"
 : > "$out/startup-phases.txt"
 for i in 1 2 3 4 5; do
     adb shell am force-stop "$pkg"
@@ -30,28 +41,38 @@ for i in 1 2 3 4 5; do
     status="$(field Status "$out/start-$i.txt")"
     pid="$(pid_of)"
     ready=""
-    if [[ "$pid" =~ ^[0-9]+$ ]]; then
+    records=0
+    raw="$out/startup-log-$i.txt"
+    : > "$raw"
+    if [[ "$status" == ok && "$pid" =~ ^[1-9][0-9]*$ ]]; then
         for attempt in 1 2 3 4 5; do
-            ready="$(adb logcat -d --pid="$pid" -s DPLauncherPerf:I '*:S' | sed -n 's/.*ready_pre_draw_ms=\([0-9][0-9]*\).*/\1/p' | tail -n 1)"
-            [[ "$ready" =~ ^[0-9]+$ ]] && break
+            adb logcat -d --pid="$pid" -s DPLauncherPerf:I '*:S' > "$raw"
+            records="$(grep -c 'ready_pre_draw_ms=[0-9]' "$raw" || true)"
+            [[ "$records" != 0 ]] && break
+            [[ "$(pid_of)" == "$pid" ]] || break
             sleep 1
         done
     fi
-    if [[ "$pid" =~ ^[0-9]+$ && "$ready" =~ ^[0-9]+$ ]]; then
-        phase="$(adb logcat -d --pid="$pid" -s DPLauncherPerf:I '*:S' | grep -E 'startup_storage_ms=|catalog_pack_ms=|category_lookup_ms=' | tail -n 3 || true)"
-        if [[ -n "$phase" ]]; then printf '%s\n' "$phase" >> "$out/startup-phases.txt"; fi
+    after="$(pid_of)"
+    if [[ "$status" == ok && -n "$pid" && "$pid" == "$after" && "$records" == 1 ]]; then
+        ready="$(sed -n 's/.*ready_pre_draw_ms=\([0-9][0-9]*\).*/\1/p' "$raw")"
+        if [[ "$ready" =~ ^[1-9][0-9]*$ ]]; then
+            # Keep full per-PID evidence; reject ambiguous readiness rather than take tail.
+            grep -E 'startup_storage_ms=|catalog_pack_ms=|category_lookup_ms=' "$raw" >> "$out/startup-phases.txt" || true
+        fi
     fi
-    printf '%s,%s,%s,%s,%s,%s\n' "$i" "$ms" "$ready" "$wait_ms" "$this_ms" "$status" >> "$out/launch.csv"
+    printf '%s,%s,%s,%s,%s,%s,%s,%s,%s\n' "$i" "$ms" "$ready" "$wait_ms" "$this_ms" "$status" "$pid" "$after" "$records" >> "$out/launch.csv"
     sleep 2
 done
 # Measure foreground return separately, retaining the existing process.
 # Settings provides a different foreground activity even if DP is default HOME.
 adb shell dumpsys gfxinfo "$pkg" reset > "$out/gfx-reset.txt"
-printf 'run,total_time_ms,process_retained,status,wait_time_ms,this_time_ms,background_status\n' > "$out/return.csv"
+printf 'run,total_time_ms,process_retained,status,wait_time_ms,this_time_ms,background_status,pid_before,pid_background,pid_after\n' > "$out/return.csv"
 for i in 1 2 3 4 5; do
     before="$(pid_of)"
     adb shell am start -W -a android.settings.SETTINGS > "$out/background-$i.txt"
     sleep 1
+    background_pid="$(pid_of)"
     adb shell am start -W -n "$pkg/.HomeActivity" | tr -d '\r' | tee "$out/return-$i.txt"
     after="$(pid_of)"
     ms="$(field TotalTime "$out/return-$i.txt")"
@@ -60,8 +81,8 @@ for i in 1 2 3 4 5; do
     this_ms="$(field ThisTime "$out/return-$i.txt")"
     background_status="$(field Status "$out/background-$i.txt")"
     retained=false
-    if [[ "$before" =~ ^[0-9]+$ && "$before" == "$after" ]]; then retained=true; fi
-    printf '%s,%s,%s,%s,%s,%s,%s\n' "$i" "$ms" "$retained" "$status" "$wait_ms" "$this_ms" "$background_status" >> "$out/return.csv"
+    if [[ "$before" =~ ^[1-9][0-9]*$ && "$before" == "$background_pid" && "$before" == "$after" ]]; then retained=true; fi
+    printf '%s,%s,%s,%s,%s,%s,%s,%s,%s,%s\n' "$i" "$ms" "$retained" "$status" "$wait_ms" "$this_ms" "$background_status" "$before" "$background_pid" "$after" >> "$out/return.csv"
     sleep 1
 done
 adb shell dumpsys meminfo "$pkg" > "$out/meminfo.txt"
@@ -84,6 +105,7 @@ adb shell am start -W -n "$pkg/.HomeActivity" > "$out/lifecycle-return.txt"
 sleep 2
 snapshot returned "$(field Status "$out/lifecycle-return.txt")"
 python3 scripts/summarize-emulator-benchmark.py "$out" | tee "$out/summary.txt"
+printf '%s\n' "$(git rev-parse HEAD)" > "$out/benchmark-complete.txt"
 if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
     { echo '### Emulator launch, foreground return and frame diagnostics'; echo; cat "$out/summary.txt"; } >> "$GITHUB_STEP_SUMMARY"
 fi

@@ -1,5 +1,9 @@
 # DP Launcher changelog
 
+## 0.3.0-dev.167
+
+- Improve startup and foreground return measurement evidence, preserve raw logs and process identity checks. dev.165/166 Android CI and Device QA SUCCESS. New CI pending.
+
 ## 0.3.0-dev.166
 
 - Exercise real widget recovery confirmation, cancellation, stale dialogs, new host binding and HOME restart. Refresh 0.3.0 acceptance criteria. New CI pending.
