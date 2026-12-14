@@ -1,5 +1,9 @@
 # DP Launcher changelog
 
+## 0.3.0-dev.217
+
+- Extract widget grid editor and position picker; reuse placement planner, preserve orientation-specific defaults and reject stale workspace/provider geometry.
+
 ## 0.3.0-dev.216
 
 - Extract widget editing and recovery dialogs; revalidate stale widget records, providers, pending binding identity and orientation before changes.

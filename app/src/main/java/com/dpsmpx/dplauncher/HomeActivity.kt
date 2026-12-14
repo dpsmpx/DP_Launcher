@@ -2831,6 +2831,7 @@ class HomeActivity : Activity() {
         editor.requestFocus()
         return true
     }
+    private val widgetPlacementDialogs by lazy{WidgetPlacementDialogs(this,::dp)}
     private fun editWidgetGrid(id:Int){
         if(workspace.locked)return
         val fixed=fixedRequested()
@@ -2841,100 +2842,68 @@ class HomeActivity : Activity() {
         val cell=cellDp()
         val (w,h)=workspaceArea(cell)
         val tiles=widgetTiles(records,cell)
-        val layout=widgetDesktop(w,h,cell,tiles)
+        val planner=widgetPlanner(cell)
+        val layout=planner.desktop(w,h,tiles)
         val initial=layout.grid.firstOrNull{it.id==id} ?: run{
             documentMessage(R.string.widget_no_space);return
         }
-        // For scroll mode, show a bounded page that contains the existing rectangle.
-        val previewMetrics=if(fixed)layout.metrics else layout.metrics.copy(
-            rows=maxOf(layout.metrics.rows,initial.anchor/layout.metrics.columns+initial.rows+1)
-                .coerceAtMost(40),remainder=0)
-        if(initial.slots(previewMetrics.columns).last()>=previewMetrics.capacity){
+        val preview=WidgetPlacementDraft.preview(layout.metrics,initial,fixed) ?: run{
             documentMessage(R.string.widget_no_space);return
         }
         val horizontal=info.resizeMode and android.appwidget.AppWidgetProviderInfo.RESIZE_HORIZONTAL!=0
         val vertical=info.resizeMode and android.appwidget.AppWidgetProviderInfo.RESIZE_VERTICAL!=0
+        val openedEntries=workspace.snapshot()
+        val openedShowNew=workspace.showNew
         val occupied=workspace.children(Workspace.ROOT,o,visibleOnly=false).mapTo(hashSetOf()){it.slot(o)}
         layout.grid.filter{it.id!=id}.forEach{occupied.addAll(it.slots(layout.metrics.columns))}
+        val expected=layout.ids()
         fun proposed(rect:WidgetGridCell):WidgetRecord?{
-            if((!horizontal&&rect.columns!=initial.columns)||(!vertical&&rect.rows!=initial.rows))return null
-            val height=if(rect.rows==initial.rows)record.height(o) else WidgetGridDraft.heightDp(rect.rows,cell) ?: return null
-            val candidate=record.at(o,rect.anchor).withHeight(o,if(rect.rows==initial.rows)(if(o==Orientation.PORTRAIT)record.portraitHeight else record.landscapeHeight)else height)
-                .withSpan(o,if(rect.columns==initial.columns)record.span(o)else rect.columns)
+            val candidate=WidgetPlacementDraft.record(record,o,cell,initial,rect,horizontal,vertical) ?: return null
             val changed=tiles.map{if(it.id==id)widgetTile(candidate,info,cell)else it}
-            val plan=widgetDesktop(w,h,cell,changed)
-            return candidate.takeIf{widgetChangeAllowed(layout,plan,layout.ids(),id)&&plan.grid.firstOrNull{it.id==id}==rect&&plan.metrics==layout.metrics}
+            val plan=planner.desktop(w,h,changed)
+            return candidate.takeIf{planner.changeAllowed(layout,plan,expected,id)&&plan.grid.firstOrNull{it.id==id}==rect&&plan.metrics==layout.metrics}
         }
-        var draft=initial
-        var valid=true
-        val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(16),dp(8),dp(16),dp(8))}
-        box.addView(text(getString(R.string.widget_grid_edit_hint)))
-        val status=text(getString(R.string.widget_grid_coordinates,initial.anchor/layout.metrics.columns+1,
-            initial.anchor%layout.metrics.columns+1,initial.columns,initial.rows)).apply{gravity=Gravity.CENTER}
-        val editor=WidgetGridEditorView(this,previewMetrics,occupied,initial,horizontal,vertical){rect->
-            draft=rect;valid=proposed(rect)!=null
-            status.text=if(valid)getString(R.string.widget_grid_coordinates,rect.anchor/layout.metrics.columns+1,
-                rect.anchor%layout.metrics.columns+1,rect.columns,rect.rows) else getString(R.string.widget_no_space)
-            valid
-        }
-        editor.contentDescription=getString(R.string.widget_grid_edit_hint)+" "+getString(R.string.widget_keyboard_hint)
-        box.addView(editor,LinearLayout.LayoutParams(-1,dp(360)))
-        box.addView(status)
-        val dialog=AlertDialog.Builder(this).setTitle(R.string.widget_grid_edit).setView(box)
-            .setPositiveButton(android.R.string.ok,null).setNegativeButton(android.R.string.cancel,null).create()
-        editor.onValidityChanged={ok->dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.isEnabled=ok}
-        dialog.setOnShowListener{
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled=editor.isDraftValid()
-            editor.requestFocus()
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
-                // Recheck the live provider, layout and records before committing a draft.
-                val (nowW,nowH)=workspaceArea(cellDp())
-                val current=widgetShelf.records()
-                val candidate=if(valid&&!workspace.locked&&fixedRequested()==fixed&&orientation()==o&&cellDp()==cell&&
-                    nowW==w&&nowH==h&&current==records)proposed(draft)else null
-                val currentInfo=widgetShelf.info(id)
-                val live=if(candidate!=null&&currentInfo!=null&&currentInfo.provider==info.provider&&
-                    WidgetGridDraft.resizeAllowed(initial,draft,
-                        currentInfo.resizeMode and android.appwidget.AppWidgetProviderInfo.RESIZE_HORIZONTAL!=0,
-                        currentInfo.resizeMode and android.appwidget.AppWidgetProviderInfo.RESIZE_VERTICAL!=0)){
-                    val plan=widgetDesktop(nowW,nowH,cell,widgetTiles(current.map{if(it.id==id)candidate else it},cell))
-                    plan.grid.firstOrNull{it.id==id}==draft&&widgetChangeAllowed(layout,plan,layout.ids(),id)&&plan.metrics==layout.metrics
-                }else false
-                if(candidate==null||!live||!widgetShelf.update(candidate)){
-                    documentMessage(R.string.widget_no_space);return@setOnClickListener
-                }
-                dialog.dismiss();currentFolder=Workspace.ROOT;render()
+        widgetPlacementDialogs.grid(preview,occupied,initial,horizontal,vertical,{proposed(it)!=null}) commit@{draft->
+            val current=widgetShelf.records()
+            val liveInfo=widgetShelf.info(id)
+            val candidate=if(!workspace.locked&&fixedRequested()==fixed&&orientation()==o&&cellDp()==cell&&
+                workspaceArea(cell)==(w to h)&&current==records&&workspace.snapshot()==openedEntries&&workspace.showNew==openedShowNew&&
+                widgetTiles(current,cell)==tiles)proposed(draft)else null
+            val live=if(candidate!=null&&liveInfo!=null&&liveInfo.provider==info.provider&&
+                WidgetGridDraft.resizeAllowed(initial,draft,
+                    liveInfo.resizeMode and android.appwidget.AppWidgetProviderInfo.RESIZE_HORIZONTAL!=0,
+                    liveInfo.resizeMode and android.appwidget.AppWidgetProviderInfo.RESIZE_VERTICAL!=0)){
+                val currentPlanner=widgetPlanner(cell)
+                val plan=currentPlanner.desktop(w,h,widgetTiles(current.map{if(it.id==id)candidate else it},cell))
+                plan.grid.firstOrNull{it.id==id}==draft&&currentPlanner.changeAllowed(layout,plan,expected,id)&&plan.metrics==layout.metrics
+            }else false
+            if(candidate==null||!live||!widgetShelf.update(candidate)){
+                documentMessage(R.string.widget_no_space);return@commit false
             }
+            currentFolder=Workspace.ROOT;render();true
         }
-        dialog.show()
     }
     private fun chooseWidgetPosition(id:Int){
         if(workspace.locked)return
         val fixed=fixedRequested()
         val records=widgetShelf.records()
         val record=records.firstOrNull{it.id==id} ?: return
+        val provider=widgetShelf.info(id)?.provider ?: return
         val o=orientation()
-        val (w,h)=workspaceArea(cellDp())
-        val tiles=widgetTiles(records,cellDp())
         val cell=cellDp()
-        val full=WorkspaceGeometry.measure(w,h,dp(cell))
-        val before=widgetDesktop(w,h,cell,tiles)
-        // Enumerate feasible anchors against the same geometry used by render().
-        val choices=(0 until full.capacity.coerceAtMost(Workspace.MAX_SLOT+1)).mapNotNull{slot->
-            val plan=widgetDesktop(w,h,cellDp(),tiles.map{if(it.id==id)it.copy(anchor=slot)else it})
-            val placed=plan.grid.firstOrNull{it.id==id} ?: return@mapNotNull null
-            if(!widgetChangeAllowed(before,plan,tiles.map{it.id}.toSet(),id))return@mapNotNull null
-            slot to getString(R.string.widget_grid_coordinates,slot/plan.metrics.columns+1,slot%plan.metrics.columns+1,placed.columns,placed.rows)
-        }
+        val (w,h)=workspaceArea(cell)
+        val tiles=widgetTiles(records,cell)
+        val openedEntries=workspace.snapshot()
+        val openedShowNew=workspace.showNew
+        val choices=widgetPlanner(cell).anchors(w,h,tiles,id)
         if(choices.isEmpty()){documentMessage(R.string.widget_no_space);return}
-        AlertDialog.Builder(this).setTitle(R.string.widget_grid_place)
-            .setSingleChoiceItems(choices.map{it.second}.toTypedArray(),choices.indexOfFirst{it.first==record.slot(o)}){d,n->
-                if(!workspace.locked&&fixedRequested()==fixed&&orientation()==o&&cellDp()==cell&&
-                    workspaceArea(cell)==(w to h)&&widgetShelf.records()==records){
-                    if(!placeWidgetInGrid(id,choices[n].first))documentMessage(R.string.widget_no_space)
-                }else documentMessage(R.string.widget_no_space)
-                d.dismiss()
-            }.setNegativeButton(android.R.string.cancel,null).show()
+        widgetPlacementDialogs.positions(choices,record.slot(o)){slot->
+            if(!workspace.locked&&fixedRequested()==fixed&&orientation()==o&&cellDp()==cell&&
+                workspaceArea(cell)==(w to h)&&widgetShelf.records()==records&&workspace.snapshot()==openedEntries&&
+                workspace.showNew==openedShowNew&&widgetShelf.info(id)?.provider==provider&&widgetTiles(records,cell)==tiles){
+                if(!placeWidgetInGrid(id,slot))documentMessage(R.string.widget_no_space)
+            }else documentMessage(R.string.widget_no_space)
+        }
     }
     private fun widgetEditFits(before:List<WidgetRecord>,after:List<WidgetRecord>,editedId:Int?=null):Boolean{
         val (w,h)=workspaceArea(cellDp())
