@@ -1,5 +1,9 @@
 # DP Launcher changelog
 
+## 0.3.0-dev.208
+
+- Prevent unnecessary desktop scrolling when shortcuts occupy the last visible row, with or without dock. Actual overflow remains scrollable.
+
 ## 0.3.0-dev.207
 
 - Isolate search context and recommendation dialogs, record real label-worker experiment results.

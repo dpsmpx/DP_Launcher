@@ -1,12 +1,12 @@
 # Матрица приёмки DP Launcher
 
-Дата обновления: 14 декабря 2026. Последний опубликованный стабильный APK — 0.1.5 (125). Dev.206 PR 7e7632a CI 49239853760 / QA 49239853519 / paired 49239853538 SUCCESS; merge c84c931. Main dev.204 CI/QA SUCCESS. Dev.207 — PR. Не переносить PASS между APK.
+Дата обновления: 14 декабря 2026. Последний опубликованный стабильный APK — 0.1.5 (125). Dev.207 PR 72a773e CI 49242410867 / QA 49242410928 SUCCESS; merge d396e77. Main dev.206 CI/QA SUCCESS; dev.208 — PR. Не переносить PASS между APK.
 
 ## Текущие критерии 0.3.0
 
 | Область | Автоматическое свидетельство / остаток |
 |---|---|
-| JVM/lint/build, Device QA | main dev.204 / PR dev.206 SUCCESS; main dev.206 и dev.207 pending |
+| JVM/lint/build, Device QA | main dev.206 / PR dev.207 SUCCESS; main dev.207 и dev.208 pending |
 | Back/Home/Recents, IME, power cycle, пауза | Эмуляторные проверки; физический HyperOS, защищённый keyguard, TalkBack, штатный fallback |
 | Рабочие профили | Personal scan и policy regressions; реальный managed profile, quiet/unlock/removal, запуск и отсутствие утечек |
 | Виджеты | Восстановление debug fixture и provider metadata; внешний configure, обновление пакета, системное bind consent/отказ, обе ориентации |
@@ -46,7 +46,8 @@
 - Dev.203: lightweight installed-version projection, phase-aware startup diagnostics, три host и одна Android регрессия; CI/QA/paired SUCCESS; merge b27871d.
 - Dev.204: scan-local metadata projection, lazy Android fallback, startup label/group diagnostics, шесть JVM-регрессий; CI/QA/paired SUCCESS; merge 4371878.
 - Dev.205: bounded label trial: CI/QA FAIL (type mismatch and stale stub), paired SUCCESS. Dev.206 fixes both, six negative host cases; CI/QA/paired SUCCESS, real trial observed; merge c84c931.
-- Dev.207: typed context menu and recommendation selection UI; eight JVM regressions; real UI acceptance still open.
+- Dev.207: typed context menu and recommendation selection UI; eight JVM regressions; CI/QA SUCCESS, merge d396e77; real recommendation UI acceptance still open.
+- Dev.208: desktop bottom-row no-scroll regression (ordinary/widget grid policy and real GridView with dock on/off); actual overflow preserved; CI/QA pending.
 - Физические критерии не объявлены PASS. Подписанный кандидат и публикация не запрошены. Открытые задачи: [TODO](TODO.md).
 
 ## Будущая приёмка 0.4.0

@@ -12,6 +12,11 @@ class WidgetScrollWindowTest{
         assertEquals(rows*6-1,end.last);assertTrue(end.count()<=72)
         assertTrue(top.intersect(end).isEmpty())
     }
+    @Test fun bottomRowOfWidgetDesktopDoesNotCreateScroll(){
+        assertEquals(10,WidgetScrollWindow.rows(6,10,55))
+        assertEquals(10,WidgetScrollWindow.rows(6,10,60))
+        assertEquals(12,WidgetScrollWindow.rows(6,10,61))
+    }
     @Test fun partialRowsAndSmallViewport(){
         assertEquals(6..29,WidgetScrollWindow.visibleSlots(6,10,48,96,60))
         assertTrue(WidgetScrollWindow.visibleSlots(6,10,48,0,0).isEmpty())

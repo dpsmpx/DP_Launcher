@@ -225,7 +225,7 @@ class HomeActivity : Activity() {
         val metrics=PlatformWindow.current(this)
         val inset=displayInsets(metrics.insets,true)
         val (left,right)=edgePadding(metrics.insets)
-        return metrics.bounds.width()-left-right to metrics.bounds.height()-inset.top-inset.bottom-dp(12)-dockHeight(cell)
+        return metrics.bounds.width()-left-right to metrics.bounds.height()-inset.top-inset.bottom-2*dp(6)-dockHeight(cell)
     }
     private fun widgetTile(record:WidgetRecord,info:android.appwidget.AppWidgetProviderInfo,cell:Int):WidgetTile{
         val targetWidth=if(Build.VERSION.SDK_INT>=31&&info.targetCellWidth>0)dp(cell)*info.targetCellWidth.coerceAtMost(100) else 0
@@ -1182,7 +1182,7 @@ class HomeActivity : Activity() {
         cellEntries=bySlot
         val desktop=currentFolder==Workspace.ROOT
         val fixed=desktop&&rootCapacity!=Int.MAX_VALUE
-        val count=if(fixed)rootCapacity else GridSlots.count(cols,if(desktop)metrics.rows else 2,last)
+        val count=if(desktop)metrics.count(last,fixed) else GridSlots.count(cols,2,last)
         if(fixed){
             val grid=GridLayout(this).apply{columnCount=cols}
             val anchors=widgetLayout.grid.associateBy{it.anchor}
@@ -1251,6 +1251,8 @@ class HomeActivity : Activity() {
             val grid=GridView(this).apply{
                 numColumns=cols;stretchMode=GridView.STRETCH_COLUMN_WIDTH
                 horizontalSpacing=0;verticalSpacing=0
+                // The outer root already owns system and edge padding.
+                if(desktop)setPadding(0,0,0,0)
                 clipToPadding=true;isVerticalScrollBarEnabled=false
                 setSelector(android.R.color.transparent)
                 adapter=object:BaseAdapter(){

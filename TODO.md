@@ -73,7 +73,9 @@
 - [x] Dev.206: correct PSS type without narrowing, update host fixture for actual label-trial schema, add six negative host cases (missing, duplicate, order, mismatched workload, invalid CPU, invalid PSS), validate bounded identical workload and positive PSS. Record actual paired evidence.
 - [x] Dev.206 7e7632a: Android CI 49239853760 / Device QA 49239853519 / paired 49239853538 SUCCESS; merged c84c931. Main dev.204 CI/QA SUCCESS. Real label trial on API26/35: two workers slower in both warmed runs; retain serial. Paired dev.200/204 result reversed from previous run, no general speed claim.
 - [x] Dev.207: extract typed search-result context menu and recommendation selection UI, preserve HOME contact checks, URL/lock guards, stale selection revalidation and atomic writes; eight JVM regressions.
-- [ ] Verify dev.207 exact-SHA gates, real recommendation UI and physical acceptance remain open.
+- [x] Dev.207 PR #28 72a773e: Android CI 49242410867 / Device QA 49242410928 SUCCESS; merged d396e77. Main dev.206 CI 49242205048 / QA 49242205182 SUCCESS.
+- [x] Dev.208: user-requested desktop bottom-row fix: no spare row if shortcuts/widgets fit viewport; true overflow and folder scrolling preserved, exact root padding geometry, JVM boundary tests and disposable real grid test with dock off/on.
+- [ ] Verify dev.208 exact-SHA CI/QA and physical bottom-row behavior; real recommendation UI and physical acceptance remain open.
 - [ ] Продолжить деление HomeActivity по функциональным границам: виджеты, документы, поиск, диалоги/редакторы обоев; не увеличивать область видимости приватного состояния без необходимости.
 - [ ] Проанализировать измеренный граф: Media3 10 модулей, Guava, AndroidX, Kotlin; измерить отдельный вклад Media3 в APK, сравнить платформенный fallback с основным путём на реальных кодеках/размерах/качестве/времени.
 - [ ] Отложено до нового доказанного выигрыша: интеграция Kotlin compact reader с verified extraction/metadata/fallback. Full equivalence confirmed, scattered batch still slower than SQLite; production migration not approved.
