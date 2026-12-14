@@ -81,3 +81,7 @@ Dev.216: typed widget action menu, pending/damaged state presentation, remove/re
 Dev.216 PR #35 0335ece: Android CI 49353520867 / Device QA 49353520979 SUCCESS; merged 500e413. Main dev.215 CI 49353207411 / QA 49353207397 SUCCESS.
 
 Dev.217: extract widget grid and position dialogs, pure orientation-specific draft conversion and bounded preview, planner-owned exact anchor enumeration with one baseline and expected-ID set, reject stale records/viewport/workspace/provider tiles at commit. Eight JVM regression methods; no new dependencies. CI pending. No measured speed claim.
+
+Dev.217 PR #36 7230bd3: Android CI 49359802204 / Device QA 49359802083 SUCCESS; merged 71982be. Main dev.216 CI 49359489631 / QA 49359489825 SUCCESS.
+
+Dev.218: size-local square-cell projection, cached axis line coordinates and sorted visible occupied rectangles, one batched grid-line draw, reusable draft RectF, no per-cell objects in onDraw, retained touch and accessibility validation. Eight JVM geometry regression methods; existing Android touch/accessibility tests retained. No bitmap or new dependency. CI pending. No measured CPU, memory or energy claim.

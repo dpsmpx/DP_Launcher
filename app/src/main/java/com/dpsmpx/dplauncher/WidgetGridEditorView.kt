@@ -11,13 +11,17 @@ import android.view.View
 import com.dpsmpx.dplauncher.core.GridMetrics
 import com.dpsmpx.dplauncher.core.WidgetGridCell
 import com.dpsmpx.dplauncher.core.WidgetGridDraft
+import com.dpsmpx.dplauncher.core.WidgetGridPreviewGeometry
 import kotlin.math.roundToInt
 
 /** Modal grid preview: gestures never mutate host records until the caller applies. */
 internal class WidgetGridEditorView(context:Context,private val metrics:GridMetrics,
-    private val occupied:Set<Int>,initial:WidgetGridCell,private val horizontal:Boolean,
+    occupied:Set<Int>,initial:WidgetGridCell,private val horizontal:Boolean,
     private val vertical:Boolean,private val validate:(WidgetGridCell)->Boolean):View(context){
     private val paint=Paint(Paint.ANTI_ALIAS_FLAG)
+    private val occupiedSlots=occupied.toSet()
+    private var projection=WidgetGridPreviewGeometry(0,0,metrics,occupiedSlots)
+    private val draftRect=RectF()
     private var draft=initial
     private var valid=validate(initial)
     fun isDraftValid()=valid
@@ -32,14 +36,16 @@ internal class WidgetGridEditorView(context:Context,private val metrics:GridMetr
         isClickable=true
     }
     private val accessible=WidgetEditorAccessibility(this,{metrics},{draft},horizontal,vertical,{valid},::update)
-    private fun unit()=minOf(width.toFloat()/metrics.columns,height.toFloat()/metrics.rows).coerceAtLeast(1f)
-    private fun left()=(width-unit()*metrics.columns)/2
-    private fun top()=(height-unit()*metrics.rows)/2
+    override fun onSizeChanged(w:Int,h:Int,oldw:Int,oldh:Int){
+        super.onSizeChanged(w,h,oldw,oldh)
+        projection=WidgetGridPreviewGeometry(w,h,metrics,occupiedSlots)
+    }
+    private fun unit()=projection.unit
     private fun rect(cell:WidgetGridCell):RectF{
-        val u=unit()
-        val x=left()+cell.anchor%metrics.columns*u
-        val y=top()+cell.anchor/metrics.columns*u
-        return RectF(x,y,x+cell.columns*u,y+cell.rows*u)
+        val x=projection.x(cell.anchor)
+        val y=projection.y(cell.anchor)
+        draftRect.set(x,y,x+cell.columns*unit(),y+cell.rows*unit())
+        return draftRect
     }
     private fun handleSize()=minOf(unit()*.65f,32*resources.displayMetrics.density)
     private fun update(next:WidgetGridCell){
@@ -48,19 +54,20 @@ internal class WidgetGridEditorView(context:Context,private val metrics:GridMetr
     }
     override fun onDraw(canvas:Canvas){
         super.onDraw(canvas)
-        val u=unit()
+        val g=projection
         paint.style=Paint.Style.FILL
         paint.color=0xff203039.toInt()
-        canvas.drawRect(left(),top(),left()+metrics.columns*u,top()+metrics.rows*u,paint)
-        for(slot in 0 until metrics.capacity){
-            val cell=rect(WidgetGridCell(-1,slot,1,1))
-            if(slot in occupied){
-                paint.color=0xff64748b.toInt()
-                canvas.drawRect(cell.left+2,cell.top+2,cell.right-2,cell.bottom-2,paint)
-            }
-            paint.color=0xff94a3b8.toInt();paint.style=Paint.Style.STROKE;paint.strokeWidth=1f
-            canvas.drawRect(cell,paint);paint.style=Paint.Style.FILL
+        canvas.drawRect(g.left,g.top,g.right,g.bottom,paint)
+        paint.color=0xff64748b.toInt()
+        val occupied=g.occupiedRects
+        var i=0
+        while(i<occupied.size){
+            canvas.drawRect(occupied[i],occupied[i+1],occupied[i+2],occupied[i+3],paint)
+            i+=4
         }
+        paint.color=0xff94a3b8.toInt();paint.style=Paint.Style.STROKE;paint.strokeWidth=1f
+        canvas.drawLines(g.lines,paint)
+        paint.style=Paint.Style.FILL
         val box=rect(draft)
         paint.color=if(valid)0xb52d8b80.toInt()else 0xc3b54040.toInt()
         canvas.drawRect(box,paint)
