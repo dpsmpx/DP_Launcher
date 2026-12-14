@@ -149,6 +149,9 @@ class HomeActivity : Activity() {
     private val usageSnapshot get()=usageConsent.snapshot
     private var usageResumedOnce=false
     private lateinit var root: LinearLayout
+    private val workspaceViewport=WorkspaceViewport()
+    private var renderedDesktopArea:Pair<Int,Int>?=null
+    private var viewportCheckPending:LinearLayout?=null
     private lateinit var surface: FrameLayout
     private lateinit var wallpaperLayer: FrameLayout
     private data class HomeWallpaperKey(val video:String?,val inside:Boolean,val systemVideo:Boolean)
@@ -221,11 +224,49 @@ class HomeActivity : Activity() {
     private var inlinePreviousFocus:View?=null
     private var inlineScrollOffset:Int?=null
     private var activityStarted=false
-    private fun workspaceArea(cell:Int):Pair<Int,Int>{
+    private fun contentPadding(insets:WindowInsets?,desktop:Boolean):Rect{
+        val bars=displayInsets(insets,desktop)
+        val (left,right)=if(desktop)edgePadding(insets) else (bars.left+dp(6) to bars.right+dp(6))
+        // HOME owns stable bar padding. A transient search IME must not also
+        // change the desktop's padding; adjustResize is reflected in actual root size.
+        val bottom=if(desktop)bars.bottom else maxOf(bars.bottom,insets?.let(PlatformWindow::keyboardBottom) ?: 0)
+        return Rect(left,bars.top+dp(6),right,bottom+dp(6))
+    }
+    private fun workspaceEstimate():Pair<Int,Int>{
         val metrics=PlatformWindow.current(this)
-        val inset=displayInsets(metrics.insets,true)
-        val (left,right)=edgePadding(metrics.insets)
-        return metrics.bounds.width()-left-right to metrics.bounds.height()-inset.top-inset.bottom-2*dp(6)-dockHeight(cell)
+        val pad=contentPadding(metrics.insets,true)
+        return metrics.bounds.width()-pad.left-pad.right to metrics.bounds.height()-pad.top-pad.bottom
+    }
+    private fun workspaceArea(cell:Int):Pair<Int,Int>{
+        val (w,h)=workspaceViewport.resolve(workspaceEstimate())
+        return w to h-dockHeight(cell)
+    }
+    private fun measuredWorkspace(view:LinearLayout):Pair<Int,Int>?{
+        if(!view.isLaidOut||view.isLayoutRequested||view.rootWindowInsets==null)return null
+        val w=view.width-view.paddingLeft-view.paddingRight
+        val h=view.height-view.paddingTop-view.paddingBottom
+        return (w to h).takeIf{w>0&&h>0}
+    }
+    private fun scheduleViewportCheck(view:LinearLayout){
+        if(view!==root||renderedDesktopArea==null||viewportCheckPending===view)return
+        viewportCheckPending=view
+        view.post{
+            if(viewportCheckPending===view)viewportCheckPending=null
+            if(isDestroyed||isFinishing||view!==root||searching||settings||currentFolder!=Workspace.ROOT)return@post
+            val planned=renderedDesktopArea ?: return@post
+            val actual=measuredWorkspace(view) ?: return@post
+            val estimate=workspaceEstimate()
+            workspaceViewport.observe(estimate,actual)
+            val corrected=actual.first to actual.second-dockHeight()
+            if(corrected==planned||drag!=null||inlineEditLayer!=null)return@post
+            android.util.Log.i("DPLauncherPerf","desktop_viewport planned=${planned.first}x${planned.second} actual=${corrected.first}x${corrected.second}")
+            render(true)
+        }
+    }
+    internal fun desktopViewportSettledForTest():Boolean{
+        if(!::root.isInitialized||viewportCheckPending===root)return false
+        val actual=measuredWorkspace(root) ?: return false
+        return renderedDesktopArea==(actual.first to actual.second-dockHeight())
     }
     private fun widgetTile(record:WidgetRecord,info:android.appwidget.AppWidgetProviderInfo,cell:Int):WidgetTile{
         val targetWidth=if(Build.VERSION.SDK_INT>=31&&info.targetCellWidth>0)dp(cell)*info.targetCellWidth.coerceAtMost(100) else 0
@@ -904,6 +945,7 @@ class HomeActivity : Activity() {
         searchField=null
         cancelContactSearch()
         val desktop=!searching&&!settings
+        renderedDesktopArea=null;viewportCheckPending=null
         if(!desktop)lastRenderedFolder=null
         val first=!::surface.isInitialized
         if(first){
@@ -916,7 +958,8 @@ class HomeActivity : Activity() {
         syncHomeWallpaper(desktop)
         val video=if(desktop)wallpaperKey?.video else null
         root=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setBackgroundColor(if(desktop)if(activeSolid()!=null||video!=null)Color.TRANSPARENT else backgroundTint() else if(lightUi())0xfff5f7fa.toInt() else 0xff202A34.toInt())
-            setPadding(dp(6),dp(6),dp(6),dp(6)) }
+            val pad=contentPadding(PlatformWindow.current(this@HomeActivity).insets,desktop)
+            setPadding(pad.left,pad.top,pad.right,pad.bottom) }
         surface.addView(root,FrameLayout.LayoutParams(-1,-1))
         cells.clear();cellEntries=emptyMap();gridScroll=null;widgetScrollGrid=null;recycledGrid=null;settingsBody=null;dockView=null;widgetView=null;inlineWidgetViews.clear();inlineWidgetHosts.clear()
         if(first)setContentView(surface)
@@ -936,12 +979,13 @@ class HomeActivity : Activity() {
             override fun onViewDetachedFromWindow(v:View){v.removeOnAttachStateChangeListener(this)}
         })
         root.setOnApplyWindowInsetsListener { v,insets ->
-            val bars=displayInsets(insets,desktop)
-            val ime=PlatformWindow.keyboardBottom(insets)
-            val (left,right)=if(!searching&&!settings)edgePadding(insets) else (bars.left+dp(6) to bars.right+dp(6))
-            v.setPadding(left,bars.top+dp(6),right,maxOf(bars.bottom,ime)+dp(6))
+            val pad=contentPadding(insets,desktop)
+            if(v.paddingLeft!=pad.left||v.paddingTop!=pad.top||v.paddingRight!=pad.right||v.paddingBottom!=pad.bottom)
+                v.setPadding(pad.left,pad.top,pad.right,pad.bottom)
+            if(desktop)scheduleViewportCheck(currentRoot)
             insets
         }
+        if(desktop)currentRoot.addOnLayoutChangeListener{_,_,_,_,_,_,_,_,_->scheduleViewportCheck(currentRoot)}
         root.requestApplyInsets()
     }
     private fun appDrawable(id:String):Drawable? {
@@ -1083,6 +1127,7 @@ class HomeActivity : Activity() {
         val (areaWidth,areaHeight)=workspaceArea(cellDp())
         // Folders have no desktop widget shelf/grid: skip provider lookups and root planning.
         val atRoot=currentFolder==Workspace.ROOT
+        if(atRoot)renderedDesktopArea=areaWidth to areaHeight
         val widgetLayout=if(atRoot){
             // One binding snapshot supplies both the layout and the comparison baseline.
             val bindings=widgetShelf.bindings()
@@ -1298,7 +1343,7 @@ class HomeActivity : Activity() {
             root.addView(dock,LinearLayout.LayoutParams(-1,dockHeight()))
         }
         recordGridPreparation(renderStart)
-        if(desktop)markReadyFrame()
+        if(desktop){scheduleViewportCheck(root);markReadyFrame()}
     }
     private fun recordGridPreparation(start:Long){
         val ms=SystemClock.elapsedRealtime()-start

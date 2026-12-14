@@ -1,5 +1,9 @@
 # DP Launcher changelog
 
+## 0.3.0-dev.212
+
+- Reconcile desktop geometry with the measured window; test real shortcut drag for Android 8 bottom-row regression.
+
 ## 0.3.0-dev.211
 
 - Isolate saved-video library menus and sorting; revalidate file presence and operation state.
