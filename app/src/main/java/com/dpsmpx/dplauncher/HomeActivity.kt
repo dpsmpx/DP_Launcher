@@ -3426,60 +3426,53 @@ class HomeActivity : Activity() {
         val library=WallpaperLibrary(this)
         val ids=runCatching{library.videos()}.getOrElse{documentMessage(R.string.backup_failed);return}
         val active=VideoWallpaperStore.selected(this)
-        val labels=ids.map{(if(it==active)"✓ " else "")+library.videoName(it)+" — "+android.text.format.Formatter.formatFileSize(this,VideoWallpaperStore.file(this,it).length())}
+        val rows=ids.map{id->SavedVideoRow(id,library.videoName(id),
+            android.text.format.Formatter.formatFileSize(this,VideoWallpaperStore.file(this,id).length()),id==active)}
         val summary=getString(R.string.wallpaper_library_storage,ids.size,android.text.format.Formatter.formatFileSize(this,library.videoBytes(ids)))
-        val thumbnails=WallpaperVideoThumbnails(this,ids,labels)
-        val libraryDialog=AlertDialog.Builder(this).setTitle(getString(R.string.wallpaper_library_videos)+" · "+summary)
-            .setAdapter(thumbnails){_,index->
-                if(workspace.locked||documentBusy)return@setAdapter
-                val id=ids[index]
-                AlertDialog.Builder(this).setTitle(library.videoName(id)).setItems(arrayOf(
-                    getString(R.string.wallpaper_video_apply),getString(R.string.wallpaper_library_rename),
-                    getString(R.string.wallpaper_library_reprepare),getString(R.string.wallpaper_library_delete)
-                )){_,action->
-                    if(workspace.locked||documentBusy)return@setItems
-                    when(action){
-                        0->previewConvertedVideo(id)
-                        1->wallpaperLibraryName(library.videoName(id)){name->
-                            check(library.renameVideo(id,name));savedVideoMenu()
-                        }
-                        2->VideoConversionSettings.choose(this){_,_->
-                            if(!workspace.locked&&!documentBusy)prepareVideo(Uri.fromFile(VideoWallpaperStore.file(this,id)))
-                        }
-                        3->AlertDialog.Builder(this).setTitle(R.string.wallpaper_library_delete)
-                            .setMessage(library.videoName(id)).setNegativeButton(android.R.string.cancel,null)
-                            .setPositiveButton(android.R.string.ok){_,_->
-                                if(workspace.locked||documentBusy)return@setPositiveButton
-                                if(runCatching{WallpaperImportJournal(this).pending()!=null}.getOrDefault(true)){
-                                    documentMessage(R.string.backup_failed);return@setPositiveButton
-                                }
-                                if(VideoWallpaperStore.selected(this)==id&&!prefs.edit().remove(VideoWallpaperStore.KEY).commit()){
-                                    documentMessage(R.string.backup_failed);return@setPositiveButton
-                                }
-                                VideoWallpaperStore.delete(this,id)
-                                if(VideoWallpaperStore.file(this,id).exists())documentMessage(R.string.backup_failed)
-                                else library.forgetVideo(id)
-                                if(!settings&&!searching)render()
-                                savedVideoMenu()
-                            }.show()
+        fun available()=!workspace.locked&&!documentBusy&&!isDestroyed&&!isFinishing
+        fun stillExists(id:String):Boolean{
+            if(!available())return false
+            if(VideoWallpaperStore.file(this,id).isFile)return true
+            documentMessage(R.string.backup_failed);return false
+        }
+        wallpaperMediaDialogs.savedVideos(rows,summary,::available,{row,action->
+            val id=row.id
+            if(!stillExists(id))return@savedVideos
+            when(action){
+                SavedVideoAction.APPLY->previewConvertedVideo(id)
+                SavedVideoAction.RENAME->wallpaperLibraryName(library.videoName(id)){name->
+                    if(stillExists(id)){check(library.renameVideo(id,name));savedVideoMenu()}
+                }
+                SavedVideoAction.REPREPARE->VideoConversionSettings.choose(this){_,_->
+                    if(stillExists(id))prepareVideo(Uri.fromFile(VideoWallpaperStore.file(this,id)))
+                }
+                SavedVideoAction.DELETE->wallpaperMediaDialogs.confirmVideoDelete(library.videoName(id),::available){
+                    if(!stillExists(id))return@confirmVideoDelete
+                    if(runCatching{WallpaperImportJournal(this).pending()!=null}.getOrDefault(true)){
+                        documentMessage(R.string.backup_failed);return@confirmVideoDelete
                     }
-                }.setNegativeButton(android.R.string.cancel,null).show()
-            }.setNegativeButton(android.R.string.cancel,null)
-            .setNeutralButton(R.string.wallpaper_library_sort){_,_->
-                val modes=WallpaperLibrary.Sort.values()
-                AlertDialog.Builder(this).setTitle(R.string.wallpaper_library_sort)
-                    .setSingleChoiceItems(arrayOf(getString(R.string.wallpaper_library_recent),getString(R.string.wallpaper_library_name),getString(R.string.wallpaper_library_size)),library.videoSort.ordinal){d,i->
-                        if(!workspace.locked&&!documentBusy){
-                            runCatching{library.videoSort=modes[i]}.onFailure{documentMessage(R.string.backup_failed)}
-                            d.dismiss();savedVideoMenu()
-                        }
-                    }.setNegativeButton(android.R.string.cancel,null).show()
+                    if(VideoWallpaperStore.selected(this)==id&&!prefs.edit().remove(VideoWallpaperStore.KEY).commit()){
+                        documentMessage(R.string.backup_failed);return@confirmVideoDelete
+                    }
+                    VideoWallpaperStore.delete(this,id)
+                    if(VideoWallpaperStore.file(this,id).exists())documentMessage(R.string.backup_failed)
+                    else library.forgetVideo(id)
+                    if(!settings&&!searching)render()
+                    savedVideoMenu()
+                }
             }
-            .setPositiveButton(R.string.wallpaper_video_choose){_,_->
-                if(!workspace.locked&&!documentBusy)VideoConversionSettings.choose(this){_,_->pickDocument(false,817,"video/*","")}
-            }.create()
-        libraryDialog.setOnDismissListener{thumbnails.close()}
-        libraryDialog.show()
+        },{
+            wallpaperMediaDialogs.videoSort(library.videoSort,::available){mode->
+                if(available()){
+                    runCatching{library.videoSort=mode}.onFailure{documentMessage(R.string.backup_failed)}
+                    savedVideoMenu()
+                }
+            }
+        },{
+            if(available())VideoConversionSettings.choose(this){_,_->
+                if(available())pickDocument(false,817,"video/*","")
+            }
+        })
     }
     private val wallpaperDialogs by lazy{WallpaperDialogs(this,{workspace.locked},::dp,::documentMessage)}
     private val wallpaperSettingsDialogs by lazy{WallpaperSettingsDialogs(this)}

@@ -79,7 +79,9 @@
 - [x] Dev.209: extract saved-script list/actions/preview/delete dialogs, image slots and typed import/remove, live-data sources and notification notice; retain HOME lock/busy guards, storage, SAF, generations, notification consent and rendering; five Android regressions.
 - [x] Dev.209 PR #30 cce9832: Android CI 49248751814 / Device QA 49248751737 SUCCESS; merged 15337ee. Main dev.209 CI 49282254647 / QA 49282254629 pending.
 - [x] Dev.210: typed procedural/solid/video/GIF actions and numeric setting keys/choices; move settings dialogs and pickers into activity-scoped presentation, keep writes in HOME, recheck lock/busy for writes and SAF; three Android regressions for order, localization and numeric policy.
-- [ ] Verify dev.210 exact-SHA CI/QA; real recommendation UI and physical acceptance remain open.
+- [x] Dev.210 PR #31 9761366: Android CI 49282684896 / Device QA 49282684728 SUCCESS; merged b593d50. Main dev.209 CI 49282254647 / QA 49282254629 SUCCESS; main dev.210 CI 49285381294 / QA 49285381212 pending.
+- [x] Dev.211: extract saved-video list, typed actions, sorting and delete confirmation; immutable row snapshots, bounded thumbnail dismissal, recheck lock/busy/lifecycle/file presence before action and nested callbacks, retain journal and durable selection protection, four Android regressions.
+- [ ] Verify dev.211 exact-SHA CI/QA; continue remaining modularity and measurement backlog. Real recommendation UI and physical acceptance remain open.
 - [ ] Продолжить деление HomeActivity по функциональным границам: виджеты, документы, поиск, диалоги/редакторы обоев; не увеличивать область видимости приватного состояния без необходимости.
 - [ ] Проанализировать измеренный граф: Media3 10 модулей, Guava, AndroidX, Kotlin; измерить отдельный вклад Media3 в APK, сравнить платформенный fallback с основным путём на реальных кодеках/размерах/качестве/времени.
 - [ ] Отложено до нового доказанного выигрыша: интеграция Kotlin compact reader с verified extraction/metadata/fallback. Full equivalence confirmed, scattered batch still slower than SQLite; production migration not approved.

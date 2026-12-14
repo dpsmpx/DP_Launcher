@@ -16,6 +16,39 @@ import com.dpsmpx.dplauncher.core.WallpaperPolicy
 internal class WallpaperMediaDialogs(private val activity:Activity,private val prefs:SharedPreferences,
     private val locked:()->Boolean,private val dp:(Int)->Int,private val message:(Int)->Unit,
     private val changed:()->Unit){
+    fun savedVideos(rows:List<SavedVideoRow>,summary:String,available:()->Boolean,
+        selected:(SavedVideoRow,SavedVideoAction)->Unit,sort:()->Unit,choose:()->Unit){
+        val thumbnails=WallpaperVideoThumbnails(activity,rows.map{it.id},rows.map{it.label})
+        val dialog=AlertDialog.Builder(activity)
+            .setTitle(activity.getString(R.string.wallpaper_library_videos)+" · "+summary)
+            .setAdapter(thumbnails){_,index->
+                if(!available())return@setAdapter
+                val row=rows.getOrNull(index) ?: return@setAdapter
+                val actions=SavedVideoAction.entries
+                AlertDialog.Builder(activity).setTitle(row.name)
+                    .setItems(actions.map{activity.getString(it.label)}.toTypedArray()){_,position->
+                        if(available())actions.getOrNull(position)?.let{selected(row,it)}
+                    }.setNegativeButton(android.R.string.cancel,null).show()
+            }.setNegativeButton(android.R.string.cancel,null)
+            .setNeutralButton(R.string.wallpaper_library_sort){_,_->if(available())sort()}
+            .setPositiveButton(R.string.wallpaper_video_choose){_,_->if(available())choose()}.create()
+        dialog.setOnDismissListener{thumbnails.close()}
+        dialog.show()
+    }
+    fun videoSort(current:WallpaperLibrary.Sort,available:()->Boolean,selected:(WallpaperLibrary.Sort)->Unit){
+        val modes=WallpaperLibrary.Sort.entries
+        AlertDialog.Builder(activity).setTitle(R.string.wallpaper_library_sort)
+            .setSingleChoiceItems(modes.map{activity.getString(SavedVideoChoices.sortLabel(it))}.toTypedArray(),modes.indexOf(current)){dialog,index->
+                if(!available())return@setSingleChoiceItems
+                val mode=modes.getOrNull(index) ?: return@setSingleChoiceItems
+                dialog.dismiss();selected(mode)
+            }.setNegativeButton(android.R.string.cancel,null).show()
+    }
+    fun confirmVideoDelete(name:String,available:()->Boolean,delete:()->Unit){
+        AlertDialog.Builder(activity).setTitle(R.string.wallpaper_library_delete).setMessage(name)
+            .setNegativeButton(android.R.string.cancel,null)
+            .setPositiveButton(android.R.string.ok){_,_->if(available())delete()}.show()
+    }
     fun chooseVideoTint(){
         val values=intArrayOf(0,10,20,30,50,70,100)
         AlertDialog.Builder(activity).setTitle(R.string.wallpaper_video_tint)

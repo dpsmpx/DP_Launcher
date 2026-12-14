@@ -1,5 +1,9 @@
 # DP Launcher changelog
 
+## 0.3.0-dev.211
+
+- Isolate saved-video library menus and sorting; revalidate file presence and operation state.
+
 ## 0.3.0-dev.210
 
 - Isolate procedural, solid, video and GIF settings menus; recheck lock and busy state before changes.
