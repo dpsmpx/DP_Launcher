@@ -185,3 +185,5 @@ Dev.204: [repeat ABBA evidence](PERFORMANCE_DEV180_200.md): ready +17.71%, PSS +
 Dev.205: label retrieval dominates measured projection (62/111 ms vs grouping <1 ms median at report resolution). Test-only two-worker trial and dev.200/204 paired experiment; keep serial production path until evidence supports change. [Evidence and protocol](PERFORMANCE_DEV180_200.md). No dependencies added.
 
 Dev.206: [actual dev.200/204 paired result](PERFORMANCE_DEV180_200.md): ready 424→345.5 ms (-18.51%), metadata 50.5→33.5 ms, PSS +1.36%. Single run; no general causal claim. Fix dev.205 compile and host stub failures before evaluating two-worker label trial. Production unchanged.
+
+Dev.207: [real dev.206 experiment](PERFORMANCE_DEV180_200.md): two workers slower on API26 and API35; retain serial. Repeated dev.200/204 ABBA reverses ready/metadata gain; do not claim reproducible improvement. Continue modularity and stabilization rather than speculative concurrency/caching.

@@ -1,5 +1,9 @@
 # DP Launcher changelog
 
+## 0.3.0-dev.207
+
+- Isolate search context and recommendation dialogs, record real label-worker experiment results.
+
 ## 0.3.0-dev.206
 
 - Fix benchmark compilation and host validation, add evidence rejection tests and record dev.200/204 comparison.

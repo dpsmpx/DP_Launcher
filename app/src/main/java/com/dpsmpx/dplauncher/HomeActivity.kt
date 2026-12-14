@@ -93,6 +93,7 @@ class HomeActivity : Activity() {
     private fun searchOrder()=SearchOrder.fromStored(prefs.getString("searchOrder",null))
     private fun searchOrderLabel(order:SearchOrder)=searchDialogs.orderLabel(order)
     private val searchDialogs by lazy{SearchSettingsDialogs(this,::dp,::text)}
+    private val recommendationDialogs by lazy{RecommendationDialogs(this)}
     private var searchIndex:SearchMatcher.Prepared?=null
     private var searchIndexEntries=emptyList<Entry>()
     private var searchIndexAliases=""
@@ -1460,23 +1461,13 @@ class HomeActivity : Activity() {
         if(!prefs.getBoolean("recommendUnused",false))return
         if(workspace.locked){documentMessage(R.string.backup_locked);return}
         val suggestions=currentRecommendations()
-        if(suggestions.isEmpty()){AlertDialog.Builder(this).setMessage(R.string.no_recommendations).setPositiveButton(android.R.string.ok,null).show();return}
-        val selected=BooleanArray(suggestions.size)
-        val dialog=AlertDialog.Builder(this).setTitle(R.string.unused_recommendations)
-            .setMultiChoiceItems(suggestions.map(::label).toTypedArray(),selected){d,i,v->
-                selected[i]=v
-                (d as AlertDialog).getButton(AlertDialog.BUTTON_POSITIVE)?.isEnabled=selected.any{it}
+        recommendationDialogs.show(suggestions.map(::label)){selected->
+            val ids=if(!workspace.locked)UnusedPolicy.confirmed(suggestions,selected,currentRecommendations()) else null
+            if(ids==null||!mutate{ids.all{workspace.moveInto(it,Workspace.ARCHIVE)}}){
+                documentMessage(R.string.unused_selection_changed);return@show
             }
-            .setPositiveButton(R.string.archive){_,_->
-                val ids=if(!workspace.locked)UnusedPolicy.confirmed(suggestions,selected,currentRecommendations()) else null
-                if(ids==null){documentMessage(R.string.unused_selection_changed);return@setPositiveButton}
-                if(!mutate{ids.all{workspace.moveInto(it,Workspace.ARCHIVE)}}){
-                    documentMessage(R.string.unused_selection_changed);return@setPositiveButton
-                }
-                showSettings()
-            }.setNegativeButton(android.R.string.cancel,null).create()
-        dialog.show()
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled=false
+            showSettings()
+        }
     }
     private fun history()=searchStore.history()
     private fun remember(q:String){if(contactPrefs.getBoolean("recordHistory",true))searchStore.remember(q)}
@@ -1492,28 +1483,15 @@ class HomeActivity : Activity() {
         val key=hiddenKey(row) ?: return
         if(row is SearchRow.Contact&&(!stillVisible()||!contactsEnabled()||!ContactSearch.allowed(this)))return
         searchCancelSubmission?.invoke()
-        val title=when(row){
-            is SearchRow.App->label(row.entry)
-            is SearchRow.History->row.query
-            is SearchRow.Contact->row.hit.name
-            is SearchRow.Web->(if(row.direct)getString(R.string.search_hidden_url) else getString(R.string.search_hidden_web))+": "+row.url
-            is SearchRow.EmbeddedResult->row.hit.title+": "+row.hit.url
-            else->return
-        }
-        val choices=when(row){
-            is SearchRow.App->arrayOf(getString(R.string.search_hide_result),getString(R.string.search_edit_aliases))
-            is SearchRow.Contact->arrayOf(getString(R.string.search_hide_result),getString(R.string.search_contact_copy_number))
-            is SearchRow.EmbeddedResult->arrayOf(getString(R.string.search_hide_result),getString(R.string.search_embedded_copy),getString(R.string.search_embedded_save))
-            else->arrayOf(getString(R.string.search_hide_result))
-        }
-        AlertDialog.Builder(this).setTitle(title).setItems(choices){_,i->
-            if(row is SearchRow.Contact&&(!stillVisible()||!updateResumed||!contactsEnabled()||!ContactSearch.allowed(this)))return@setItems
-            if(i==0){
-                if(hiddenSearch.hide(key,title)){refreshSearchResults();searchUndo?.invoke(key)}
+        val menu=SearchRowMenu.create(row,::label,::getString) ?: return
+        searchDialogs.rowMenu(menu){action->
+            if(row is SearchRow.Contact&&(!stillVisible()||!updateResumed||!contactsEnabled()||!ContactSearch.allowed(this)))return@rowMenu
+            if(action==SearchRowAction.HIDE){
+                if(hiddenSearch.hide(key,menu.title)){refreshSearchResults();searchUndo?.invoke(key)}
                 else Toast.makeText(this,R.string.search_hidden_limit,Toast.LENGTH_SHORT).show()
-            }else if(row is SearchRow.App)editAliases(row.entry)
-            else if(row is SearchRow.Contact&&i==1){
-                val number=SearchSources.dialNumber(row.hit.number)?:return@setItems
+            }else if(row is SearchRow.App&&action==SearchRowAction.ALIASES)editAliases(row.entry)
+            else if(row is SearchRow.Contact&&action==SearchRowAction.COPY_NUMBER){
+                val number=SearchSources.dialNumber(row.hit.number)?:return@rowMenu
                 try{
                     val clip=android.content.ClipData.newPlainText(getString(R.string.search_contact_copy_number),number)
                     // The sensitive flag also works with Android 13 clipboard
@@ -1526,14 +1504,14 @@ class HomeActivity : Activity() {
                 }catch(_:Exception){documentMessage(R.string.launch_error)}
             }
             else if(row is SearchRow.EmbeddedResult){
-                val url=EmbeddedSearchPolicy.resultUrl(row.hit.url)?:return@setItems
-                if(i==1){
+                val url=EmbeddedSearchPolicy.resultUrl(row.hit.url)?:return@rowMenu
+                if(action==SearchRowAction.COPY_URL){
                     try{
                         getSystemService(android.content.ClipboardManager::class.java)
                             .setPrimaryClip(android.content.ClipData.newPlainText(row.hit.title,url))
                         if(Build.VERSION.SDK_INT<33)Toast.makeText(this,R.string.search_embedded_copied,Toast.LENGTH_SHORT).show()
                     }catch(_:Exception){documentMessage(R.string.launch_error)}
-                }else if(i==2){
+                }else if(action==SearchRowAction.SAVE_URL){
                     // Explicit user action only; workspace transaction enforces
                     // lock, duplicate and persistence rules.
                     val normalized=WebLink.normalize(url)
@@ -1545,7 +1523,7 @@ class HomeActivity : Activity() {
                     }else documentMessage(R.string.search_embedded_save_failed)
                 }
             }
-        }.setNegativeButton(android.R.string.cancel,null).show()
+        }
     }
     private fun chooseSearchOrder(onChanged:()->Unit){
         searchDialogs.chooseOrder(searchOrder()){order->
