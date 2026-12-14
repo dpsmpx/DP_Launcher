@@ -188,6 +188,7 @@ class HomeActivity : Activity() {
     private var reusedCells=0L
     private var dockView:View?=null
     private val widgetShelf by lazy{WidgetShelf(this,::scheduleWidgetProviderRefresh)}
+    private val widgetDialogs by lazy{WidgetDialogs(this,{workspace.locked},::dp,widgetShelf::label,widgetShelf::savedProviderName)}
     private var renderedWidgets:Map<Int,com.dpsmpx.dplauncher.core.WidgetPresentation> = emptyMap()
     private val widgetProviderRefresh=Runnable{
         if(!activityStarted||isDestroyed||isFinishing||loadFailed||!ready||setupPending||
@@ -2608,93 +2609,32 @@ class HomeActivity : Activity() {
                 .setNegativeButton(android.R.string.cancel,null).show()
             return
         }
-        val bindings=widgetShelf.bindings()
-        val labels=mutableListOf(getString(R.string.widget_add),getString(R.string.widget_health_title))
-        labels.addAll(bindings.map{binding->
-            val record=binding.record
-            val info=binding.info
-            val name=info?.let{widgetShelf.label(it)} ?: listOfNotNull(widgetShelf.savedProviderName(record.id),getString(widgetHealthLabel(binding.health))).joinToString(" · ")
-            val width=getString(if(record.half(orientation()))R.string.widget_half_width else R.string.widget_full_width)
-            val placement=if(record.slot(orientation())!=null)" · "+getString(R.string.widget_grid_requested) else ""
-            "$name · $width$placement"
-        })
-        AlertDialog.Builder(this).setTitle(R.string.widgets).setItems(labels.toTypedArray()){_,index->
-            if(!workspace.locked){
-                when(index){0->addWidgetDialog();1->widgetHealthDialog();else->bindings.getOrNull(index-2)?.let{editWidgetDialog(it.record.id)}}
-            }
-        }.setNegativeButton(android.R.string.cancel,null).show()
-    }
-    private fun widgetHealthLabel(health:WidgetBindingHealth)=when(health){
-        WidgetBindingHealth.READY->R.string.widget_health_ready
-        WidgetBindingHealth.HOST_UNAVAILABLE->R.string.widget_health_host_unavailable
-        WidgetBindingHealth.NOT_OWNED->R.string.widget_health_not_owned
-        WidgetBindingHealth.PROVIDER_UNAVAILABLE->R.string.widget_health_provider_unavailable
-        WidgetBindingHealth.PROVIDER_CHANGED->R.string.widget_health_provider_changed
+        widgetDialogs.menu(widgetShelf.bindings(),orientation(),::addWidgetDialog,::widgetHealthDialog,::editWidgetDialog)
     }
     private fun widgetHealthDialog(){
-        val bindings=widgetShelf.bindings()
-        val message=getString(R.string.widget_health_count,bindings.count{it.health==WidgetBindingHealth.READY},bindings.size)+
-            "\n"+getString(if(widgetShelf.isListening())R.string.widget_health_listening else R.string.widget_health_not_listening)+
-            "\n\n"+bindings.joinToString("\n\n"){binding->
-                val name=binding.info?.let{widgetShelf.label(it)} ?: widgetShelf.savedProviderName(binding.record.id) ?: getString(R.string.widget_unavailable)
-                getString(R.string.widget_health_entry,name,binding.record.id,getString(widgetHealthLabel(binding.health)))
-            }
-        AlertDialog.Builder(this).setTitle(R.string.widget_health_title).setMessage(message)
-            .setPositiveButton(android.R.string.ok,null)
-            .setNeutralButton(R.string.widget_health_refresh){_,_->
-                if(activityStarted&&widgetShelf.hasWork())widgetShelf.start()
-                if(!searching&&!settings&&inlineEditLayer==null&&!tracking&&drag==null&&quickFolder==null)render(preserveGrid=true)
-                widgetHealthDialog()
-            }.show()
+        widgetDialogs.health(widgetShelf.bindings(),widgetShelf.isListening()){
+            if(activityStarted&&widgetShelf.hasWork())widgetShelf.start()
+            if(!searching&&!settings&&inlineEditLayer==null&&!tracking&&drag==null&&quickFolder==null)render(preserveGrid=true)
+            widgetHealthDialog()
+        }
     }
     private fun addWidgetDialog(){
         if(widgetShelf.records().size>=WidgetRecord.MAX_COUNT){documentMessage(R.string.widget_limit);return}
         val providers=widgetShelf.providers()
         if(providers.isEmpty()){documentMessage(R.string.widget_none);return}
-        val baseLabels=providers.map{widgetShelf.label(it)+" ("+it.provider.packageName+")"}
-        val duplicates=baseLabels.groupingBy{it}.eachCount()
-        val labels=baseLabels.mapIndexed{i,label->if((duplicates[label] ?: 0)>1)label+" · "+providers[i].provider.shortClassName else label}
-        val keys=providers.mapIndexed{i,info->WidgetProviderSearch.Item(i,labels[i],info.provider.className)}
-        val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(16),dp(8),dp(16),0)}
-        val query=EditText(this).apply{setSingleLine(true);hint=getString(R.string.widget_search);contentDescription=hint}
-        val summary=TextView(this)
-        val results=ListView(this)
-        panel.addView(query);panel.addView(summary);panel.addView(results,LinearLayout.LayoutParams(-1,minOf(dp(280),(resources.displayMetrics.heightPixels*0.36f).toInt()).coerceAtLeast(dp(96))))
-        val adapter=ArrayAdapter<String>(this,android.R.layout.simple_list_item_1,ArrayList<String>())
-        results.adapter=adapter
-        var shown=emptyList<Int>()
-        fun filter(){
-            shown=WidgetProviderSearch.filter(keys,query.text.toString())
-            adapter.clear();adapter.addAll(shown.map{labels[it]});adapter.notifyDataSetChanged()
-            summary.text=getString(R.string.widget_search_count,shown.size,providers.size)
-        }
-        query.addTextChangedListener(object:android.text.TextWatcher{
-            override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int){}
-            override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int){filter()}
-            override fun afterTextChanged(s:android.text.Editable?){}
-        })
-        filter()
-        val dialog=AlertDialog.Builder(this).setTitle(R.string.widget_add).setView(panel).setNegativeButton(android.R.string.cancel,null).create()
-        results.setOnItemClickListener{_,_,position,_->
-            if(!workspace.locked)shown.getOrNull(position)?.let{index->
-                dialog.dismiss();chooseWidgetWidth(providers[index])
-            }
-        }
-        dialog.show()
+        widgetDialogs.pickProvider(providers,::chooseWidgetWidth)
     }
     private fun chooseWidgetWidth(selected:android.appwidget.AppWidgetProviderInfo){
-        val widths=arrayOf(getString(R.string.widget_full_width),getString(R.string.widget_half_width))
-        AlertDialog.Builder(this).setTitle(R.string.widget_width).setItems(widths) widthChoice@{_,choice->
+        widgetDialogs.chooseWidth widthChoice@{half->
             if(workspace.locked)return@widthChoice
             val info=widgetShelf.currentProvider(selected.provider)
             if(info==null){documentMessage(R.string.widget_provider_changed);return@widthChoice}
-            val half=choice==1
             val proposed=widgetTile(WidgetRecord(-1,160,half),info,cellDp())
             if(!widgetFits(widgetShelf.records(),proposed)){documentMessage(R.string.widget_no_space);return@widthChoice}
             runCatching{widgetShelf.begin(info,half);advanceWidget()}.onFailure{
                 widgetShelf.cancelPending();documentMessage(R.string.widget_failed)
             }
-        }.setNegativeButton(android.R.string.cancel,null).show()
+        }
     }
     private fun editWidgetDialog(id:Int){
         val records=widgetShelf.records()

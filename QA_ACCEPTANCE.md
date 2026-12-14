@@ -1,12 +1,12 @@
 # Матрица приёмки DP Launcher
 
-Дата обновления: 13 декабря 2026. Последний опубликованный стабильный APK — 0.1.5 (125). Подтверждённая рабочая версия — 0.3.0-dev.193, SHA 06412d5; [Android CI](https://github.com/dpsmpx/DP_Launcher/actions/runs/49147610154) и [Device QA](https://github.com/dpsmpx/DP_Launcher/actions/runs/49147610063) SUCCESS на API26/35 (jobs 151186869062, 151186869309). Новый dev.194 — проверки ожидаются. Не переносить PASS между APK.
+Дата обновления: 14 декабря 2026. Последний опубликованный стабильный APK — 0.1.5 (125). Подтверждённая рабочая версия — 0.3.0-dev.194, SHA 0abba5e; [Android CI](https://github.com/dpsmpx/DP_Launcher/actions/runs/49155962537) и [Device QA](https://github.com/dpsmpx/DP_Launcher/actions/runs/49155962536) SUCCESS. Новый dev.195 — проверки ожидаются. Не переносить PASS между APK.
 
 ## Текущие критерии 0.3.0
 
 | Область | Автоматическое свидетельство / остаток |
 |---|---|
-| JVM/lint/build, Device QA | dev.193 SUCCESS; dev.194 новый exact-SHA gate |
+| JVM/lint/build, Device QA | dev.194 SUCCESS; dev.195 новый exact-SHA gate |
 | Back/Home/Recents, IME, power cycle, пауза | Эмуляторные проверки; физический HyperOS, защищённый keyguard, TalkBack, штатный fallback |
 | Рабочие профили | Personal scan и policy regressions; реальный managed profile, quiet/unlock/removal, запуск и отсутствие утечек |
 | Виджеты | Восстановление debug fixture и provider metadata; внешний configure, обновление пакета, системное bind consent/отказ, обе ориентации |
@@ -34,7 +34,8 @@
 ## Текущая итерация
 
 - Dev.193: точное I420/SDR equality, bulk UV подтверждён повторными измерениями; minute 600 frames / 60 s API26/35. [Медиадоказательства](docs/MEDIA_ENCODING_OPTIMIZATION.md).
-- Dev.194: выделение WallpaperMediaDialogs и WallpaperMenuLabels, три Android-регрессии локализации, порядка действий и независимости статусов. Историческая матрица архивирована без потери записей. Новый CI ожидается.
+- Dev.194: выделение WallpaperMediaDialogs и WallpaperMenuLabels, три Android-регрессии локализации, порядка действий и независимости статусов. Историческая матрица архивирована без потери записей. CI/QA SUCCESS.
+- Dev.195: выделены диалоги виджетов и форматирование подписей, четыре Android-регрессии. Новый CI ожидается.
 - Физические критерии не объявлены PASS. Подписанный кандидат и публикация не запрошены. Открытые задачи: [TODO](TODO.md).
 
 ## Будущая приёмка 0.4.0

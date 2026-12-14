@@ -21,7 +21,7 @@ gradle :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArgumen
 | HOME, жесты, настройки | HomeActivity.kt, PlatformWindow.kt, WindowHitBounds.kt |
 | Каталог и данные | OfflineCategories.kt, OfflineCategoryCache.kt, ProfileCatalog.kt, WorkspaceStore.kt, core/Workspace.kt, core/Inventory.kt |
 | Поиск и размещение | EmbeddedSearchSettings.kt, EmbeddedFilterDialogs.kt, LauncherSearchStore.kt, LauncherUsageStore.kt, core/SearchMatcher.kt, core/SearchSources.kt, core/DropPlan.kt, core/WorkspaceGeometry.kt, core/FolderAccess.kt |
-| Виджеты, иконки, badges | core/DesktopWidgetPlanner.kt, WidgetShelf.kt, IconPack.kt, IconOverride.kt, NotificationBadges.kt |
+| Виджеты, иконки, badges | core/DesktopWidgetPlanner.kt, WidgetShelf.kt, WidgetDialogs.kt, WidgetDialogLabels.kt, IconPack.kt, IconOverride.kt, NotificationBadges.kt |
 | Копии и восстановление | BackupDialogs.kt, core/BackupPreview.kt, AutoBackup.kt, BackupDocuments.kt, SafBackupTarget.kt, RestoreJournal.kt, core/BackupCrypto.kt |
 | Обои | WallpaperDialogs.kt, WallpaperMediaDialogs.kt, WallpaperMenuLabels.kt, DpWallpaper.kt, DpWallpaperRenderer.kt, DpWallpaperSettings.kt, WallpaperSignals.kt, DpWallpaperService.kt, MatrixRain.kt, core/WallpaperDsl.kt, core/SceneExpression.kt, core/SceneTextStyle.kt |
 | Медиа | GifWallpaper.kt, VideoWallpaper.kt, VideoTranscode.kt, VideoOutputVerifier.kt, VideoConversionSettings.kt, ShortVideoTranscode.kt, ShortVideoSource.kt, AvcBufferEncoder.kt, SequentialVideoFrames.kt, core/SdrI420.kt, core/I420InputWriter.kt, core/SdrYuvRgb.kt, core/Yuv420FrameSampler.kt, WallpaperMediaArchive.kt |
@@ -79,3 +79,6 @@ Backup UI follow-up: BackupDialogs renders read-only auto status, copy lists, in
 Dev.193 integrates backup UI and I420 modules after both PRs passed CI/QA; restores measured faster two-pass RGB conversion. ShortVideoSource scans real timestamps, AvcBufferEncoder selects/configures codec and queues frames; exporter owns codec/muxer lifecycle. [Media measurements](MEDIA_ENCODING_OPTIMIZATION.md).
 
 Dev.194: HomeActivity delegates media preview/tint/system wallpaper and localized DPW menu labels. Conversion/session, GIF storage and HOME rendering remain with activity. QA_ACCEPTANCE.md is current gate; historical entries moved to docs/history/QA_DEV58_125.md and QA_DEV126_193.md.
+
+
+Dev.195: widget menu, binding health, provider search/selection and width dialog moved to WidgetDialogs; WidgetDialogLabels handles localized state/placement/duplicate labels. HOME retains permission flows, mutation, provider revalidation and placement checks. Four Android label regressions. Dev.194 exact-SHA CI/QA SUCCESS; dev.195 pending.

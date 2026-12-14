@@ -1,6 +1,6 @@
 # DP Launcher — текущие задачи
 
-Обновлено: 13 декабря 2026. По указанию владельца сначала оптимизация, затем продолжение стабилизации 0.3.0. Не переходить к 0.4.0 до стабилизации текущего этапа.
+Обновлено: 14 декабря 2026. По указанию владельца сначала оптимизация, затем продолжение стабилизации 0.3.0. Не переходить к 0.4.0 до стабилизации текущего этапа.
 
 ## Активно: оптимизация и модульность
 
@@ -47,7 +47,9 @@
 - [x] Dev.193: restore two-pass RGB conversion in SdrI420, keep fused variant test-only, extract ShortVideoSource and AvcBufferEncoder, three Android regressions, update module map and version.
 - [x] Dev.193 06412d5 CI 49147610154 / QA 49147610063 SUCCESS, actual repeated exact SDR/I420 parity and bulk UV benefit; fused ranking varies, keep two-pass. [Evidence](docs/MEDIA_ENCODING_OPTIMIZATION.md).
 - [x] Dev.194: extract WallpaperMediaDialogs (video tint/system/preview, GIF preview), WallpaperMenuLabels; three Android RU/EN/order/status tests; separate current QA gate from historical evidence and update module map.
-- [ ] Verify dev.194 exact-SHA CI/QA; continue HomeActivity decomposition. Color microbench tuning deferred; physical media parity remains open.
+- [x] Dev.194 0abba5e: Android CI 49155962537 / Device QA 49155962536 SUCCESS; all 18 existing dev branches are ancestors of main, no open PR.
+- [x] Dev.195: extract widget list, health report, provider picker/filter, width dialog and localized label projections; keep lock checks, provider revalidation and placement/binding mutations in HOME. Four Android label regressions.
+- [ ] Verify dev.195 exact-SHA CI/QA; continue HomeActivity decomposition. Color microbench tuning deferred; physical media parity remains open.
 - [ ] Продолжить деление HomeActivity по функциональным границам: виджеты, документы, поиск, диалоги/редакторы обоев; не увеличивать область видимости приватного состояния без необходимости.
 - [ ] Проанализировать измеренный граф: Media3 10 модулей, Guava, AndroidX, Kotlin; измерить отдельный вклад Media3 в APK, сравнить платформенный fallback с основным путём на реальных кодеках/размерах/качестве/времени.
 - [ ] Отложено до нового доказанного выигрыша: интеграция Kotlin compact reader с verified extraction/metadata/fallback. Full equivalence confirmed, scattered batch still slower than SQLite; production migration not approved.

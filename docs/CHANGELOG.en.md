@@ -1,5 +1,9 @@
 # DP Launcher changelog
 
+## 0.3.0-dev.195
+
+- Extract widget picker, health and width dialogs and localized labels; add regressions. HOME retains binding and placement operations.
+
 ## 0.3.0-dev.194
 
 - Separate wallpaper media dialogs and localized menu labels; split current QA gate from historical evidence.
