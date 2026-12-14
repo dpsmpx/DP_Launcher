@@ -108,3 +108,9 @@
 ## Dev.215
 
 - [x] Extract three system settings dialogs, immutable performance/cache/category projections, localized profile and sample formatting, bounded language choice, lifecycle guards, seven Android regression methods. CI pending.
+
+- [x] Dev.215 PR #34 8c34ed0: Android CI 49349400116 / Device QA 49349399848 SUCCESS; merged 61f3855.
+
+## Dev.216
+
+- [x] Dev.216: typed widget action menu, pending/damaged state presentation, remove/resize/recover dialogs; lifecycle and lock checks, current record/orientation/provider revalidation, exact pending metadata snapshot, prevent stale add choice from cancelling a newer request. Seven JVM regression methods; no new dependencies. CI pending.

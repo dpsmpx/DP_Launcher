@@ -1,5 +1,9 @@
 # DP Launcher changelog
 
+## 0.3.0-dev.216
+
+- Extract widget editing and recovery dialogs; revalidate stale widget records, providers, pending binding identity and orientation before changes.
+
 ## 0.3.0-dev.215
 
 - Extract profile, performance and language dialogs into read-only presentation with lifecycle-guarded callbacks; preserve all diagnostics.

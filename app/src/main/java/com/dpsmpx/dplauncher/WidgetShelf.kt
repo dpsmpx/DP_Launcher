@@ -84,6 +84,7 @@ internal class WidgetBindingState(private val prefs:SharedPreferences){
         return Pending(id,component,stage,half ?: false,sequence,replacement)
     }
     fun hasPendingMetadata()=prefs.all.keys.any{it in pendingKeys}
+    fun pendingSnapshot():Map<String,Any?> = prefs.all.filterKeys{it in pendingKeys||it=="widgetRequestCounter"}
     fun pending()=pendingState()?.id ?: -1
     fun component()=pendingState()?.component
     fun stage()=pendingState()?.stage ?: -1
@@ -223,6 +224,7 @@ internal class WidgetShelf(private val activity:Activity,private val onProviders
     fun records()=state.records()
     fun recordsReadable()=state.recordsReadable()
     fun hasPending()=state.hasPendingMetadata()
+    fun pendingSnapshot()=state.pendingSnapshot()
     fun pendingNeedsRepair()=hasPending()&&recordsReadable()&&state.cancellablePendingId()==null
     fun discardUnverifiedPending()=state.discardUnverifiedPending()
     fun hasWork()=records().isNotEmpty()||hasPending()

@@ -22,7 +22,7 @@ internal class WidgetDialogs(
             WidgetDialogLabels.binding(activity,name,binding.record,orientation)
         })
         AlertDialog.Builder(activity).setTitle(R.string.widgets).setItems(labels.toTypedArray()){_,index->
-            if(!locked()){
+            if(active()){
                 when(index){0->add();1->health();else->bindings.getOrNull(index-2)?.let{edit(it.record.id)}}
             }
         }.setNegativeButton(android.R.string.cancel,null).show()
@@ -37,7 +37,7 @@ internal class WidgetDialogs(
             }
         AlertDialog.Builder(activity).setTitle(R.string.widget_health_title).setMessage(message)
             .setPositiveButton(android.R.string.ok,null)
-            .setNeutralButton(R.string.widget_health_refresh){_,_->refresh()}.show()
+            .setNeutralButton(R.string.widget_health_refresh){_,_->if(!activity.isDestroyed&&!activity.isFinishing)refresh()}.show()
     }
 
     fun pickProvider(providers:List<AppWidgetProviderInfo>,choose:(AppWidgetProviderInfo)->Unit){
@@ -65,17 +65,57 @@ internal class WidgetDialogs(
         filter()
         val dialog=AlertDialog.Builder(activity).setTitle(R.string.widget_add).setView(panel).setNegativeButton(android.R.string.cancel,null).create()
         results.setOnItemClickListener{_,_,position,_->
-            if(!locked())shown.getOrNull(position)?.let{index->
+            if(active())shown.getOrNull(position)?.let{index->
                 dialog.dismiss();choose(providers[index])
             }
         }
         dialog.show()
     }
 
+    private fun active()=!activity.isDestroyed&&!activity.isFinishing&&!locked()
+    fun damagedRecords(){
+        AlertDialog.Builder(activity).setTitle(R.string.widgets).setMessage(R.string.widget_records_damaged)
+            .setPositiveButton(android.R.string.ok,null).show()
+    }
+    fun pending(repair:Boolean,confirm:()->Unit){
+        AlertDialog.Builder(activity).setTitle(R.string.widgets)
+            .setMessage(if(repair)R.string.widget_pending_damaged else R.string.widget_pending)
+            .setPositiveButton(if(repair)R.string.widget_pending_reset else R.string.widget_cancel){_,_->if(active())confirm()}
+            .setNegativeButton(android.R.string.cancel,null).show()
+    }
+    fun edit(title:String,actions:List<WidgetEditAction>,choose:(WidgetEditAction)->Unit){
+        AlertDialog.Builder(activity).setTitle(title).setItems(actions.map{activity.getString(it.label)}.toTypedArray()){_,index->
+            if(active())actions.getOrNull(index)?.let(choose)
+        }.setNegativeButton(android.R.string.cancel,null).show()
+    }
+    fun confirmRemove(confirm:()->Unit){
+        AlertDialog.Builder(activity).setMessage(R.string.widget_remove_confirm)
+            .setPositiveButton(android.R.string.ok){_,_->if(active())confirm()}
+            .setNegativeButton(android.R.string.cancel,null).show()
+    }
+    fun editWidth(half:Boolean,choose:(Boolean)->Unit){
+        val widths=arrayOf(activity.getString(R.string.widget_full_width),activity.getString(R.string.widget_half_width))
+        AlertDialog.Builder(activity).setSingleChoiceItems(widths,if(half)1 else 0){dialog,index->
+            dialog.dismiss()
+            if(active())WidgetEditChoices.widthAt(index)?.let(choose)
+        }.setNegativeButton(android.R.string.cancel,null).show()
+    }
+    fun editHeight(height:Int,choose:(Int)->Unit){
+        AlertDialog.Builder(activity).setSingleChoiceItems(WidgetEditChoices.heights.map{"$it dp"}.toTypedArray(),WidgetEditChoices.heights.indexOf(height)){dialog,index->
+            dialog.dismiss()
+            if(active())WidgetEditChoices.heightAt(index)?.let(choose)
+        }.setNegativeButton(android.R.string.cancel,null).show()
+    }
+    fun recover(provider:String,confirm:()->Unit):AlertDialog=
+        AlertDialog.Builder(activity).setTitle(R.string.widget_recover)
+            .setMessage(activity.getString(R.string.widget_recover_confirm,provider))
+            .setPositiveButton(R.string.widget_recover){_,_->if(active())confirm()}
+            .setNegativeButton(android.R.string.cancel,null).show()
+
     fun chooseWidth(choose:(Boolean)->Unit){
         val widths=arrayOf(activity.getString(R.string.widget_full_width),activity.getString(R.string.widget_half_width))
         AlertDialog.Builder(activity).setTitle(R.string.widget_width).setItems(widths){_,choice->
-            if(!locked())choose(choice==1)
+            if(active())WidgetEditChoices.widthAt(choice)?.let(choose)
         }.setNegativeButton(android.R.string.cancel,null).show()
     }
 }
