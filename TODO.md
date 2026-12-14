@@ -53,11 +53,13 @@
 - [x] Dev.196: separate DPW editor and library manager UI, extract draft validation/defaults/examples/activation policy, preserve script/image/archive persistence and render policy in HOME; five JVM regression tests.
 - [x] Dev.196 PR #18 f00ba56: Android CI 49211955169 / Device QA 49211955185 SUCCESS; merged e7ad95b.
 - [x] Dev.197: typed backup menu, inventory format/share/confirmation/day dialogs and SAF intent construction; preserve request codes, permission handling, lock checks, journal and I/O ownership; four Android regressions.
-- [x] Dev.197 PR #19 250ee6f: Android CI 49212936969 / Device QA 49212937013 SUCCESS; merged b9542cc; main Android CI 49217416768 SUCCESS; Device QA 49217416885 in_progress.
+- [x] Dev.197 PR #19 250ee6f: Android CI 49212936969 / Device QA 49212937013 SUCCESS; merged b9542cc; main Android CI 49217416768 SUCCESS; Device QA 49217416885 SUCCESS.
 - [x] Dev.198: extract search alias editor, source order/engine choices, hidden-result manager, category mapping, alias parsing and filter-independent selection; five JVM regressions. Keep preference mutations and search refresh in HOME.
-- [ ] Dev.198 PR #20 5ae4b69: Android CI 49217600752 SUCCESS; Device QA 49217600798 in_progress.
+- [x] Dev.198 PR #20 5ae4b69: Android CI 49217600752 / Device QA 49217600798 SUCCESS; merged 9c1d6ce.
 - [x] Dev.199: isolate desktop/folder name and action menus, sorting/extraction confirmations, folder appearance, icon/color/symbol choices, modes and panel-size dialog; typed optional actions and bounded panel sizes, five Android regressions. HOME retains workspace transactions, geometry revalidation and render.
-- [ ] Verify dev.199 PR CI/QA; integrate after dev.198 and both gates; continue HomeActivity decomposition. Physical media parity remains open.
+- [x] Dev.199 PR #21 cbd4f50: Android CI 49218898653 / Device QA 49218898684 SUCCESS; merged c230ff9; main 49220634615 / 49220634599 pending.
+- [x] Dev.200: extract app/global icon pack selection, override mode, bounded search, drawable choice/preview, dock selection and order policy; five JVM regressions. HOME retains worker, profile checks, writes and cache invalidation.
+- [ ] Verify dev.200 PR CI/QA and main dev.199 gates. Continue modularity and comparative measurements. Physical media parity remains open.
 - [ ] Продолжить деление HomeActivity по функциональным границам: виджеты, документы, поиск, диалоги/редакторы обоев; не увеличивать область видимости приватного состояния без необходимости.
 - [ ] Проанализировать измеренный граф: Media3 10 модулей, Guava, AndroidX, Kotlin; измерить отдельный вклад Media3 в APK, сравнить платформенный fallback с основным путём на реальных кодеках/размерах/качестве/времени.
 - [ ] Отложено до нового доказанного выигрыша: интеграция Kotlin compact reader с verified extraction/metadata/fallback. Full equivalence confirmed, scattered batch still slower than SQLite; production migration not approved.

@@ -1,5 +1,9 @@
 # DP Launcher changelog
 
+## 0.3.0-dev.200
+
+- Extract icon settings and dock selection dialogs; add override, missing-pack and bounded-order regressions.
+
 ## 0.3.0-dev.199
 
 - Extract desktop and folder dialogs, typed actions and bounded panel-size choices; add regressions.

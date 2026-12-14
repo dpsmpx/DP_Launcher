@@ -3012,25 +3012,24 @@ class HomeActivity : Activity() {
             if(widgetShelf.isBindRequest(requestCode))advanceWidget() else completeWidget()
         }.onFailure{widgetShelf.cancelPending();documentMessage(R.string.widget_failed)}
     }
+    private val iconDialogs by lazy{IconSettingsDialogs(this,::dp,::documentMessage)}
     private fun chooseAppIcon(){
         if(workspace.locked){documentMessage(R.string.backup_locked);return}
         val entries=workspace.snapshot().filter{it.kind==Kind.APP&&!ProfileIdentity.secondary(it.id)&&it.id in catalog}
             .sortedWith(compareBy<Entry>{it.label.lowercase(java.util.Locale.ROOT)}.thenBy{it.id})
         if(entries.isEmpty())return
-        val labels=entries.map{label(it)+" ("+it.id.removePrefix(ProfileIdentity.PERSONAL)+")"}
-        AlertDialog.Builder(this).setTitle(R.string.individual_icons).setItems(labels.toTypedArray()){_,i->editAppIcon(entries[i])}
-            .setNegativeButton(android.R.string.cancel,null).show()
+        iconDialogs.apps(entries.map{label(it)+" ("+it.id.removePrefix(ProfileIdentity.PERSONAL)+")"}){index->editAppIcon(entries[index])}
     }
     private fun editAppIcon(e:Entry){
         if(workspace.locked||e.kind!=Kind.APP||ProfileIdentity.secondary(e.id)||workspace.get(e.id)==null)return
         val current=runCatching{IconOverrideCodec.decode(overrideRaw())[e.id]}.getOrNull()
-        val values=arrayOf(getString(R.string.icon_inherit),getString(R.string.icon_pack_system),getString(R.string.icon_choose_drawable))
-        val selected=when{current==null->0;current.pack==null->1;else->2}
-        AlertDialog.Builder(this).setTitle(getString(R.string.individual_icon)+" · "+label(e))
-            .setSingleChoiceItems(values,selected){dialog,i->
-                dialog.dismiss()
-                when(i){0->saveAppIcon(e.id,null);1->saveAppIcon(e.id,IconOverride(null,null));2->chooseAppIconPack(e)}
-            }.setNegativeButton(android.R.string.cancel,null).show()
+        iconDialogs.mode(label(e),IconChoiceMode.from(current)){mode->
+            when(mode){
+                IconChoiceMode.INHERIT->saveAppIcon(e.id,null)
+                IconChoiceMode.SYSTEM->saveAppIcon(e.id,IconOverride(null,null))
+                IconChoiceMode.PACK->chooseAppIconPack(e)
+            }
+        }
     }
     private fun chooseAppIconPack(e:Entry){
         val component=catalog[e.id]?.firstOrNull()?.componentName ?: return
@@ -3039,47 +3038,35 @@ class HomeActivity : Activity() {
             runOnUiThread{
                 if(isDestroyed||isFinishing||workspace.locked||workspace.get(e.id)==null)return@runOnUiThread
                 if(choices.isEmpty()){documentMessage(R.string.icon_pack_missing);return@runOnUiThread}
-                AlertDialog.Builder(this).setTitle(R.string.icon_pack)
-                    .setItems(choices.map{it.second+" ("+it.first+")"}.toTypedArray()){_,i->
-                        val pkg=choices[i].first
-                        worker.execute{
-                            val pack=IconPack.load(this,pkg)
-                            runOnUiThread{
-                                if(isDestroyed||isFinishing||workspace.locked||workspace.get(e.id)==null)return@runOnUiThread
-                                if(pack==null)documentMessage(R.string.icon_pack_missing)
-                                else chooseDrawable(e.id,pkg,pack,pack.mappedName(component).orEmpty())
-                            }
+                iconDialogs.appPack(choices){pkg->
+                    worker.execute{
+                        val pack=IconPack.load(this,pkg)
+                        runOnUiThread{
+                            if(isDestroyed||isFinishing||workspace.locked||workspace.get(e.id)==null)return@runOnUiThread
+                            if(pack==null)documentMessage(R.string.icon_pack_missing)
+                            else chooseDrawable(e.id,pkg,pack,pack.mappedName(component).orEmpty())
                         }
-                    }.setNegativeButton(android.R.string.cancel,null).show()
+                    }
+                }
             }
         }
     }
     private fun chooseDrawable(id:String,pkg:String,pack:IconPack,initial:String){
         if(workspace.locked)return
-        val field=EditText(this).apply{hint=getString(R.string.icon_drawable_search);setSingleLine(true);setText(initial)}
-        AlertDialog.Builder(this).setTitle(R.string.icon_drawable_search).setView(field)
-            .setPositiveButton(android.R.string.ok){_,_->
-                if(workspace.locked)return@setPositiveButton
-                val q=field.text.toString().take(128)
-                worker.execute{
-                    val matches=pack.names(q)
-                    runOnUiThread{
-                        if(isDestroyed||isFinishing||workspace.locked||workspace.get(id)==null)return@runOnUiThread
-                        if(matches.isEmpty()){documentMessage(R.string.icon_no_matches);chooseDrawable(id,pkg,pack,q);return@runOnUiThread}
-                        AlertDialog.Builder(this).setTitle(R.string.icon_choose_drawable)
-                            .setItems(matches.toTypedArray()){_,i->
-                                val chosen=matches[i]
-                                val drawable=pack.drawable(chosen)
-                                if(drawable==null){documentMessage(R.string.icon_no_matches);return@setItems}
-                                val preview=ImageView(this).apply{setImageDrawable(drawable);scaleType=ImageView.ScaleType.FIT_CENTER;minimumHeight=dp(96);setPadding(dp(16),dp(16),dp(16),dp(16))}
-                                AlertDialog.Builder(this).setTitle(chosen).setView(preview)
-                                    .setPositiveButton(android.R.string.ok){_,_->saveAppIcon(id,IconOverride(pkg,chosen))}
-                                    .setNegativeButton(android.R.string.cancel,null).show()
-                            }.setNeutralButton(R.string.icon_drawable_search){_,_->chooseDrawable(id,pkg,pack,q)}
-                            .setNegativeButton(android.R.string.cancel,null).show()
+        iconDialogs.query(initial){q->
+            if(!workspace.locked)worker.execute{
+                val matches=pack.names(q)
+                runOnUiThread{
+                    if(isDestroyed||isFinishing||workspace.locked||workspace.get(id)==null)return@runOnUiThread
+                    if(matches.isEmpty()){documentMessage(R.string.icon_no_matches);chooseDrawable(id,pkg,pack,q);return@runOnUiThread}
+                    iconDialogs.matches(matches,{chooseDrawable(id,pkg,pack,q)}){chosen->
+                        val drawable=pack.drawable(chosen)
+                        if(drawable==null)documentMessage(R.string.icon_no_matches)
+                        else iconDialogs.preview(chosen,drawable){saveAppIcon(id,IconOverride(pkg,chosen))}
                     }
                 }
-            }.setNegativeButton(android.R.string.cancel,null).show()
+            }
+        }
     }
     private fun saveAppIcon(id:String,value:IconOverride?){
         if(workspace.locked||workspace.get(id)?.kind!=Kind.APP||ProfileIdentity.secondary(id))return
@@ -3097,40 +3084,23 @@ class HomeActivity : Activity() {
             val choices=IconPack.discover(this)
             runOnUiThread{
                 if(isDestroyed||!settings)return@runOnUiThread
-                val ids=listOf("")+choices.map{it.first}
-                val names=listOf(getString(R.string.icon_pack_system))+choices.map{it.second+" ("+it.first+")"}
-                val selected=selectedIconPack()
-                AlertDialog.Builder(this).setTitle(R.string.icon_pack)
-                    .setMessageIfMissing(selected,ids)
-                    .setSingleChoiceItems(names.toTypedArray(),ids.indexOf(selected)){dialog,index->
-                        prefs.edit().putString("iconPack",ids[index]).apply()
-                        iconPack=null;loadedIconPackId="";iconCache.evictAll()
-                        markCatalogDirty();refresh();dialog.dismiss()
-                    }.setNegativeButton(android.R.string.cancel,null).show()
+                iconDialogs.globalPack(choices,selectedIconPack()){id->
+                    prefs.edit().putString("iconPack",id).apply()
+                    iconPack=null;loadedIconPackId="";iconCache.evictAll()
+                    markCatalogDirty();refresh()
+                }
             }
         }
-    }
-    private fun AlertDialog.Builder.setMessageIfMissing(selected:String,ids:List<String>):AlertDialog.Builder{
-        // A missing pack is retained for reinstall; no app or layout is modified.
-        if(selected.isNotEmpty()&&selected !in ids)setTitle(getString(R.string.icon_pack_missing))
-        return this
     }
     private fun selectDock(){
         if(workspace.locked)return
         val entries=workspace.snapshot().filter{workspace.visible(it)&&it.kind!=Kind.FOLDER&&!workspace.isArchived(it.id)}.sortedBy{label(it).lowercase(java.util.Locale.ROOT)}
-        val selected=BooleanArray(entries.size){entries[it].id in dockIds()}
-        val dialog=AlertDialog.Builder(this).setTitle(R.string.dock_select)
-            .setMultiChoiceItems(entries.map(::label).toTypedArray(),selected){d,i,v->
-                if(v&&selected.count{it}>=12){(d as AlertDialog).listView.setItemChecked(i,false);documentMessage(R.string.dock_limit)}
-                else selected[i]=v
-            }.setPositiveButton(android.R.string.ok){_,_->
-                if(!workspace.locked){
-                    val wanted=entries.filterIndexed{i,_->selected[i]}.map{it.id}
-                    val ordered=(dockIds().filter{it in wanted}+wanted).distinct().take(12)
-                    prefs.edit().putString("dockIds",JSONArray(ordered).toString()).putString("dockMode","MANUAL").apply()
-                }
-            }.setNegativeButton(android.R.string.cancel,null).create()
-        dialog.show()
+        iconDialogs.dock(entries.map{it.id},entries.map(::label),dockIds()){wanted->
+            if(!workspace.locked){
+                val ordered=DockSelection.ordered(dockIds(),wanted)
+                prefs.edit().putString("dockIds",JSONArray(ordered).toString()).putString("dockMode","MANUAL").apply()
+            }
+        }
     }
     private fun choosePercent(){
         val values=intArrayOf(0,15,30,50,70,85,100)
