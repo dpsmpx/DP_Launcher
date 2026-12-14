@@ -61,7 +61,9 @@
 - [x] Dev.200: extract app/global icon pack selection, override mode, bounded search, drawable choice/preview, dock selection and order policy; five JVM regressions. HOME retains worker, profile checks, writes and cache invalidation.
 - [x] Dev.200 PR #22 874202e: Android CI 49220832411 / Device QA 49220832421 SUCCESS; merged 179c958; main 49225374076 / 49225374072 pending.
 - [x] Dev.201: extract real dev.180/dev.200 APK, startup, PSS and frame evidence from successful CI logs; [comparison](docs/PERFORMANCE_DEV180_200.md); add independent app-process CPU idle windows with PID/starttime, clock-rate and host interval validation, raw JSON, six host regressions.
-- [ ] Verify dev.201 exact-SHA CI/QA and actual CPU reports (unavailable is not zero); repeat same-host A/B if available. Physical media parity remains open.
+- [ ] Dev.201 PR #23 7df6a0e: Android CI 49225727938 SUCCESS; Device QA 49225727919 in progress at preparation; main dev.200 CI 49225374076 SUCCESS / QA 49225374072 pending. Verify actual CPU reports.
+- [x] Dev.202: paired API35 startup workflow uses existing pinned dev.180/200 successful APK artifacts, ABBA order, new disposable installations, verified installed hashes, one prime plus three cold launches per block, raw readiness/wall/PSS and seven host regressions. No Gradle rebuild for experiment.
+- [ ] Verify dev.202 PR CI/QA and paired measurement report; integrate after dev.201. Physical media parity remains open.
 - [ ] Продолжить деление HomeActivity по функциональным границам: виджеты, документы, поиск, диалоги/редакторы обоев; не увеличивать область видимости приватного состояния без необходимости.
 - [ ] Проанализировать измеренный граф: Media3 10 модулей, Guava, AndroidX, Kotlin; измерить отдельный вклад Media3 в APK, сравнить платформенный fallback с основным путём на реальных кодеках/размерах/качестве/времени.
 - [ ] Отложено до нового доказанного выигрыша: интеграция Kotlin compact reader с verified extraction/metadata/fallback. Full equivalence confirmed, scattered batch still slower than SQLite; production migration not approved.

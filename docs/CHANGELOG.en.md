@@ -1,5 +1,9 @@
 # DP Launcher changelog
 
+## 0.3.0-dev.202
+
+- Add a same-emulator paired startup experiment using existing historical APK artifacts.
+
 ## 0.3.0-dev.201
 
 - Record actual CI performance comparison and add emulator app-process CPU diagnostics.

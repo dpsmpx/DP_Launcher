@@ -1,0 +1,233 @@
+#!/usr/bin/env python3
+"""Same-emulator startup comparison using historical debug APKs, never a user's device."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import statistics
+import subprocess
+import sys
+import time
+
+PACKAGE = "com.dpsmpx.dplauncher"
+COMPONENT = PACKAGE + "/.HomeActivity"
+ORDER = ("A", "B", "B", "A")
+SAMPLES = 3
+EXPECTED = {
+    "A": (180, 55912312, None),
+    "B": (200, 55970452, "210ae01ea832efd48bcd0b696161c880b3004e28300c289c5acfd0e26bf04232"),
+}
+
+
+def digest(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def validate_apk(path, label):
+    code, size, expected_hash = EXPECTED[label]
+    actual = digest(path)
+    if path.stat().st_size != size or (expected_hash and actual != expected_hash):
+        raise ValueError(f"{label}: wrong APK size or digest")
+    return dict(version_code=code, bytes=size, sha256=actual)
+
+
+def adb(*args, timeout=60, check=True):
+    return subprocess.run(["adb", *args], check=check, capture_output=True,
+                          text=True, timeout=timeout)
+
+
+def output(*args, **kwargs):
+    return adb(*args, **kwargs).stdout.strip()
+
+
+def require_disposable():
+    if os.environ.get("DP_DISPOSABLE_EMULATOR") != "true":
+        raise ValueError("explicit disposable flag required")
+    serial = output("get-serialno")
+    if not re.fullmatch(r"emulator-\d+", serial):
+        raise ValueError("not a single emulator")
+    if output("shell", "getprop", "ro.kernel.qemu") != "1" and output("shell", "getprop", "ro.boot.qemu") != "1":
+        raise ValueError("not QEMU")
+    # Pin all later calls, even if another device is connected.
+    os.environ["ANDROID_SERIAL"] = serial
+    return serial
+
+
+def installed():
+    lines = output("shell", "pm", "list", "packages", "--user", "0").splitlines()
+    return "package:"+PACKAGE in (line.strip() for line in lines)
+
+
+def pid():
+    result = adb("shell", "pidof", PACKAGE, check=False)
+    raw = result.stdout.strip()
+    if result.returncode == 1 and not raw:
+        return None
+    if result.returncode != 0 or not re.fullmatch(r"[1-9]\d*", raw):
+        raise ValueError("ambiguous app PID")
+    return int(raw)
+
+
+def field(text, key):
+    values = re.findall(r"^"+re.escape(key)+r":\s*(\S+)\s*$", text, re.MULTILINE)
+    return values[0] if len(values) == 1 else None
+
+
+def ready_value(log):
+    values = re.findall(r"\bready_pre_draw_ms=(\d+)\b", log)
+    return int(values[0]) if len(values) == 1 and int(values[0]) > 0 else None
+
+
+def total_pss(text):
+    # TOTAL PSS (new Android) or TOTAL first column (old Android).
+    for pattern in (r"\bTOTAL PSS:\s*(\d+)", r"^\s*TOTAL\s+(\d+)\s+"):
+        found = re.findall(pattern, text, re.MULTILINE)
+        if len(found) == 1 and int(found[0]) > 0:
+            return int(found[0])
+    return None
+
+
+def verify_install(path, label, directory, identity):
+    package_info = output("shell", "dumpsys", "package", PACKAGE)
+    (directory/"package.txt").write_text(package_info+"\n")
+    code = re.search(r"\bversionCode=(\d+)\b", package_info)
+    if not code or int(code[1]) != EXPECTED[label][0]:
+        raise ValueError("installed version mismatch")
+    paths = output("shell", "pm", "path", PACKAGE).splitlines()
+    if len(paths) != 1 or not paths[0].startswith("package:"):
+        raise ValueError("expected one installed APK")
+    pulled = directory/"installed.apk"
+    try:
+        adb("pull", paths[0].removeprefix("package:"), str(pulled), timeout=120)
+        actual = digest(pulled)
+        if actual != identity["sha256"]:
+            raise ValueError("installed APK hash mismatch")
+        (directory/"installed-sha256.txt").write_text(actual+"\n")
+    finally:
+        pulled.unlink(missing_ok=True)
+
+
+def launch(directory, name, prime=False):
+    adb("shell", "am", "force-stop", PACKAGE)
+    if pid() is not None:
+        raise ValueError("process did not stop")
+    start = time.monotonic_ns()
+    # First launch explicitly bypasses onboarding on this empty disposable instance;
+    # normal MAIN cold launches follow only after successful ready pre-draw.
+    action = PACKAGE+".QA_BENCHMARK" if prime else "android.intent.action.MAIN"
+    result = adb("shell", "am", "start", "-W", "-a", action, "-n", COMPONENT, timeout=120)
+    wall = time.monotonic_ns()-start
+    (directory/f"{name}-am.txt").write_text(result.stdout)
+    (directory/f"{name}-stderr.txt").write_text(result.stderr)
+    if field(result.stdout, "Status") != "ok":
+        raise ValueError("am start not successful")
+    process = pid()
+    if process is None:
+        raise ValueError("no app process after launch")
+    deadline = time.monotonic()+(120 if prime else 30)
+    log = ""
+    ready = None
+    while time.monotonic() < deadline:
+        if pid() != process:
+            raise ValueError("PID changed before ready")
+        log = output("logcat", "-d", "--pid", str(process), "-s", "DPLauncherPerf:I", "*:S")
+        ready = ready_value(log)
+        if ready is not None:
+            break
+        if len(re.findall(r"\bready_pre_draw_ms=\d+\b", log)) > 1:
+            raise ValueError("ambiguous readiness marker")
+        time.sleep(1)
+    (directory/f"{name}-logcat.txt").write_text(log+"\n")
+    if ready is None or pid() != process:
+        raise ValueError("no unique stable-PID ready marker")
+    # Preserve am's raw timers; independent wall clock is not presentation latency.
+    time.sleep(2)
+    mem = output("shell", "dumpsys", "meminfo", str(process))
+    (directory/f"{name}-meminfo.txt").write_text(mem+"\n")
+    pss = total_pss(mem)
+    if pid() != process or pss is None:
+        raise ValueError("no stable-PID PSS")
+    raw_total = field(result.stdout, "TotalTime")
+    total = int(raw_total) if raw_total and raw_total.isdigit() else None
+    return dict(pid=process, ready_ms=ready, host_wall_ns=wall,
+                total_time_ms=total, pss_kib=pss,
+                total_time_consistent=total is not None and 0 < total <= wall/1e6+100)
+
+
+def summarize(blocks):
+    if tuple(b["label"] for b in blocks) != ORDER:
+        raise ValueError("incomplete or misordered blocks")
+    if any(len(b["samples"]) != SAMPLES for b in blocks):
+        raise ValueError("incomplete sample series")
+    groups = {}
+    for label in ("A", "B"):
+        samples = [s for b in blocks if b["label"] == label for s in b["samples"]]
+        for s in samples:
+            if any(not isinstance(s.get(k), int) or isinstance(s[k], bool) or s[k] <= 0
+                   for k in ("ready_ms","host_wall_ns","pss_kib")):
+                raise ValueError("invalid measured sample")
+        groups[label] = dict(n=len(samples),
+            ready_median_ms=statistics.median(s["ready_ms"] for s in samples),
+            host_wall_median_ms=statistics.median(s["host_wall_ns"] for s in samples)/1e6,
+            pss_median_kib=statistics.median(s["pss_kib"] for s in samples),
+            inconsistent_am=sum(not s["total_time_consistent"] for s in samples))
+    return groups
+
+
+def main():
+    if len(sys.argv) != 4:
+        raise SystemExit("usage: compare-emulator-apks.py A.apk B.apk NEW_REPORT_DIR")
+    apks = dict(zip(("A","B"),map(Path,sys.argv[1:3])))
+    root = Path(sys.argv[3])
+    root.mkdir(parents=True, exist_ok=False)
+    identities = {label:validate_apk(path,label) for label,path in apks.items()}
+    serial = require_disposable()
+    if installed():
+        raise ValueError("refusing emulator with pre-existing DP Launcher")
+    report = dict(schema=1, serial=serial, fingerprint=output("shell","getprop","ro.build.fingerprint"),
+                  sdk=output("shell","getprop","ro.build.version.sdk"), host_cpu_count=os.cpu_count(),
+                  apks=identities, order=list(ORDER), blocks=[], status="incomplete")
+    path = root/"comparison.json"
+    def save():
+        path.write_text(json.dumps(report,indent=2)+"\n")
+    save()
+    try:
+        for index,label in enumerate(ORDER,1):
+            if installed():
+                raise ValueError("unexpected pre-existing package before block")
+            directory = root/f"{index}-{label}"
+            directory.mkdir()
+            # Uninstall only the package this script successfully installed on the
+            # originally empty disposable emulator, never use pm clear.
+            owned = False
+            try:
+                result = output("install", str(apks[label]), timeout=120)
+                if result.splitlines()[-1].strip() != "Success":
+                    raise ValueError("install unsuccessful")
+                owned = True
+                verify_install(apks[label],label,directory,identities[label])
+                block = dict(label=label, index=index, prime=launch(directory,"prime",prime=True), samples=[])
+                report["blocks"].append(block)
+                save()
+                for sample in range(1,SAMPLES+1):
+                    block["samples"].append(launch(directory,f"cold-{sample}"))
+                    save()
+            finally:
+                if owned:
+                    if output("uninstall", PACKAGE, timeout=120).splitlines()[-1].strip() != "Success":
+                        raise ValueError("failed to remove owned test installation")
+            time.sleep(2)
+        report["summary"] = summarize(report["blocks"])
+        report["status"] = "observed"
+        save()
+        print("DP_PAIRED_STARTUP_OBSERVED "+json.dumps(report["summary"],sort_keys=True))
+    except Exception as error:
+        report["error"] = str(error)[:1000]
+        save()
+        raise
+
+
+if __name__ == "__main__":
+    main()
