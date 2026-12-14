@@ -183,3 +183,5 @@ Dev.203: [paired evidence](PERFORMANCE_DEV180_200.md) — ready median +28.44%, 
 Dev.204: [repeat ABBA evidence](PERFORMANCE_DEV180_200.md): ready +17.71%, PSS +14.76% (opposite prior -15.97%), metadata projection 135→178.5 ms. UI queue 123.5→8 ms; no causal conclusion. Extract fresh metadata projection, lazy platform category for offline misses, separate opt-in label/group timings. No persistent label cache or dependency change. Candidate gain not yet measured.
 
 Dev.205: label retrieval dominates measured projection (62/111 ms vs grouping <1 ms median at report resolution). Test-only two-worker trial and dev.200/204 paired experiment; keep serial production path until evidence supports change. [Evidence and protocol](PERFORMANCE_DEV180_200.md). No dependencies added.
+
+Dev.206: [actual dev.200/204 paired result](PERFORMANCE_DEV180_200.md): ready 424→345.5 ms (-18.51%), metadata 50.5→33.5 ms, PSS +1.36%. Single run; no general causal claim. Fix dev.205 compile and host stub failures before evaluating two-worker label trial. Production unchanged.

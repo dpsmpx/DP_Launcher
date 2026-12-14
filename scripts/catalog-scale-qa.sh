@@ -88,6 +88,19 @@ phase(){
             if [[ "$sample" == 2 || "$sample" == 3 ]]; then workers=2; fi
             [[ "$(grep -c "sample=$sample workers=$workers " "$out/label-trial-records.txt" || true)" == 1 ]]
         done
+        # All passes must describe the same bounded workload. A zero elapsed
+        # microsecond value is allowed by integer truncation, not a fake speedup.
+        awk '{
+            apps=0; pss=0; valid=""; cpu=-1
+            for(i=1;i<=NF;i++){
+                if($i ~ /^apps=/){split($i,a,"="); apps=a[2]+0}
+                if($i ~ /^process_pss_kib=/){split($i,a,"="); pss=a[2]+0}
+                if($i ~ /^cpu_valid=/){split($i,a,"="); valid=a[2]}
+                if($i ~ /^cpu_us=/){split($i,a,"="); cpu=a[2]+0}
+            }
+            if(apps<2 || apps>200 || pss<=0 || cpu<0 || (valid=="false" && cpu!=0) || (NR>1 && apps!=previous)) exit 1
+            previous=apps
+        }' "$out/label-trial-records.txt"
         cat "$out/label-trial-records.txt"
     fi
 }

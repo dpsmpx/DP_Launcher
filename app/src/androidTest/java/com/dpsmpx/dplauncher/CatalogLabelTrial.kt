@@ -24,7 +24,7 @@ internal object CatalogLabelTrial{
         val end=Debug.threadCpuTimeNanos()
         return Chunk(values,if(cpuStart>=0&&end>=cpuStart)end-cpuStart else null)
     }
-    fun compare(items:List<LauncherActivityInfo>,record:(Int,Int,Int,Long,Long?,Int)->Unit){
+    fun compare(items:List<LauncherActivityInfo>,record:(Int,Int,Int,Long,Long?,Long)->Unit){
         require(items.size in 2..200)
         val pool=Executors.newFixedThreadPool(2)
         try{

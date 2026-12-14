@@ -1,12 +1,12 @@
 # Матрица приёмки DP Launcher
 
-Дата обновления: 14 декабря 2026. Последний опубликованный стабильный APK — 0.1.5 (125). Dev.204 PR 58d9e09: Android CI 49234680293 / Device QA 49234680281 / paired 49234680434 SUCCESS. PR #25/#26 слиты; main 4371878 CI/QA pending; dev.205 — PR. Не переносить PASS между APK.
+Дата обновления: 14 декабря 2026. Последний опубликованный стабильный APK — 0.1.5 (125). Main dev.204 4371878 CI 49237977463 SUCCESS, QA 49237977421 pending. Dev.205 d5c013e Android CI 49238278258 FAIL / Device QA 49238278295 FAIL / paired 49238278206 SUCCESS. Dev.206 исправляет обе причины; проверки ожидаются. Не переносить PASS между APK.
 
 ## Текущие критерии 0.3.0
 
 | Область | Автоматическое свидетельство / остаток |
 |---|---|
-| JVM/lint/build, Device QA | main dev.202 и PR dev.203/204 SUCCESS; main dev.204/dev.205 pending |
+| JVM/lint/build, Device QA | PR dev.204 SUCCESS; main dev.204 CI SUCCESS, QA pending; dev.205 FAIL; dev.206 pending |
 | Back/Home/Recents, IME, power cycle, пауза | Эмуляторные проверки; физический HyperOS, защищённый keyguard, TalkBack, штатный fallback |
 | Рабочие профили | Personal scan и policy regressions; реальный managed profile, quiet/unlock/removal, запуск и отсутствие утечек |
 | Виджеты | Восстановление debug fixture и provider metadata; внешний configure, обновление пакета, системное bind consent/отказ, обе ориентации |
@@ -45,7 +45,7 @@
 - Dev.202: парный API35 ABBA тест ранее собранных APK и семь host-регрессий; CI/QA и paired SUCCESS, 6+6 samples; merge 655c2c4.
 - Dev.203: lightweight installed-version projection, phase-aware startup diagnostics, три host и одна Android регрессия; CI/QA/paired SUCCESS; merge b27871d.
 - Dev.204: scan-local metadata projection, lazy Android fallback, startup label/group diagnostics, шесть JVM-регрессий; CI/QA/paired SUCCESS; merge 4371878.
-- Dev.205: bounded label trial on real installed catalog + pinned dev.200/204 paired comparison; evidence pending.
+- Dev.205: bounded label trial: CI/QA FAIL (type mismatch and stale stub), paired SUCCESS. Dev.206 fixes both, six negative host cases; actual device evidence pending.
 - Физические критерии не объявлены PASS. Подписанный кандидат и публикация не запрошены. Открытые задачи: [TODO](TODO.md).
 
 ## Будущая приёмка 0.4.0
