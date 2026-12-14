@@ -40,6 +40,20 @@ internal class DesktopWidgetPlanner(
         val shelf=shelfPlan(w,h,tiles)
         return WidgetDesktopLayout(shelf,emptyList(),withShelf(shelf))
     }
+    /** Enumerate only actual accepted anchors, with one baseline and ID set.
+     * Each plan still uses the full placement and panel-protection policy. */
+    fun anchors(w:Int,h:Int,tiles:List<WidgetTile>,id:Int):List<WidgetAnchorChoice>{
+        if(tiles.count{it.id==id}!=1)return emptyList()
+        val baseline=desktop(w,h,tiles)
+        val expected=tiles.map{it.id}.toSet()
+        val capacity=WorkspaceGeometry.measure(w,h,cellPx).capacity.coerceAtMost(Workspace.MAX_SLOT+1)
+        return (0 until capacity).mapNotNull{slot->
+            val plan=desktop(w,h,tiles.map{if(it.id==id)it.copy(anchor=slot)else it})
+            val placed=plan.grid.firstOrNull{it.id==id&&it.anchor==slot} ?: return@mapNotNull null
+            if(!changeAllowed(baseline,plan,expected,id))return@mapNotNull null
+            WidgetAnchorChoice(placed,plan.metrics.columns)
+        }
+    }
     private fun logical(metrics:GridMetrics)=metrics.copy(rows=(Workspace.MAX_SLOT+metrics.columns)/metrics.columns,remainder=0)
     fun panelMetrics(layout:WidgetDesktopLayout):GridMetrics{
         val metrics=layout.metrics

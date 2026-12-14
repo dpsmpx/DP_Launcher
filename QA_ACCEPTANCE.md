@@ -77,3 +77,7 @@ Dev.215: system settings presentation split; regression checks pending. Physical
 Dev.215 PR #34 8c34ed0: Android CI 49349400116 / Device QA 49349399848 SUCCESS; merged 61f3855.
 
 Dev.216: typed widget action menu, pending/damaged state presentation, remove/resize/recover dialogs; lifecycle and lock checks, current record/orientation/provider revalidation, exact pending metadata snapshot, prevent stale add choice from cancelling a newer request. Seven JVM regression methods; no new dependencies. CI pending.
+
+Dev.216 PR #35 0335ece: Android CI 49353520867 / Device QA 49353520979 SUCCESS; merged 500e413. Main dev.215 CI 49353207411 / QA 49353207397 SUCCESS.
+
+Dev.217: extract widget grid and position dialogs, pure orientation-specific draft conversion and bounded preview, planner-owned exact anchor enumeration with one baseline and expected-ID set, reject stale records/viewport/workspace/provider tiles at commit. Eight JVM regression methods; no new dependencies. CI pending. No measured speed claim.
