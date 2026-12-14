@@ -91,12 +91,8 @@ class HomeActivity : Activity() {
     private fun webSearchEnabled()=contactPrefs.getBoolean("web",true)
     private fun webEngine()=WebSearchEngine.fromStored(prefs.getString("webSearchEngine",null))
     private fun searchOrder()=SearchOrder.fromStored(prefs.getString("searchOrder",null))
-    private fun searchOrderLabel(order:SearchOrder)=order.sources.joinToString(" → "){getString(when(it){
-        SearchTarget.LOCAL->R.string.search_order_local
-        SearchTarget.CONTACT->R.string.search_mode_contacts
-        SearchTarget.WEB->R.string.search_mode_web
-        else->R.string.search_mode_full
-    })}
+    private fun searchOrderLabel(order:SearchOrder)=searchDialogs.orderLabel(order)
+    private val searchDialogs by lazy{SearchSettingsDialogs(this,::dp,::text)}
     private var searchIndex:SearchMatcher.Prepared?=null
     private var searchIndexEntries=emptyList<Entry>()
     private var searchIndexAliases=""
@@ -1417,14 +1413,12 @@ class HomeActivity : Activity() {
     private fun recordObserved(ids:Set<String>)=usageStore.recordObserved(ids)
     private fun aliases(raw:String=prefs.getString("aliases","{}").orEmpty())=searchStore.aliases(raw)
     private fun editAliases(e:Entry){
-        val edit=EditText(this).apply{setText(aliases()[e.id].orEmpty().joinToString(", "));hint=getString(R.string.alias_hint)}
-        AlertDialog.Builder(this).setTitle(R.string.aliases).setView(edit).setPositiveButton(android.R.string.ok){_,_->
+        searchDialogs.aliases(aliases()[e.id].orEmpty()){values->
             val map=aliases().toMutableMap()
-            val values=edit.text.toString().split(',').map{it.trim()}.filter{it.isNotBlank()}.distinct().take(20)
             if(values.isEmpty())map.remove(e.id)else map[e.id]=values
             searchStore.saveAliases(map)
             refreshSearchResults()
-        }.setNegativeButton(android.R.string.cancel,null).show()
+        }
     }
     private fun matches(q:String,mode:SearchMode):List<Entry>{
         val entries=workspace.searchEntries()
@@ -1537,18 +1531,14 @@ class HomeActivity : Activity() {
         }.setNegativeButton(android.R.string.cancel,null).show()
     }
     private fun chooseSearchOrder(onChanged:()->Unit){
-        val orders=SearchOrder.entries
-        AlertDialog.Builder(this).setTitle(R.string.search_order_title)
-            .setSingleChoiceItems(orders.map(::searchOrderLabel).toTypedArray(),orders.indexOf(searchOrder())){d,i->
-                prefs.edit().putString("searchOrder",orders[i].name).apply();d.dismiss();onChanged()
-            }.setNegativeButton(android.R.string.cancel,null).show()
+        searchDialogs.chooseOrder(searchOrder()){order->
+            prefs.edit().putString("searchOrder",order.name).apply();onChanged()
+        }
     }
     private fun chooseSearchEngine(onChanged:()->Unit){
-        val engines=WebSearchEngine.entries
-        AlertDialog.Builder(this).setTitle(R.string.search_engine)
-            .setSingleChoiceItems(engines.map{it.displayName}.toTypedArray(),engines.indexOf(webEngine())){d,i->
-                prefs.edit().putString("webSearchEngine",engines[i].name).apply();d.dismiss();onChanged()
-            }.setNegativeButton(android.R.string.cancel,null).show()
+        searchDialogs.chooseEngine(webEngine()){engine->
+            prefs.edit().putString("webSearchEngine",engine.name).apply();onChanged()
+        }
     }
     private fun embeddedStatusText(state:EmbeddedSearchSession.State)=getString(when(state){
         EmbeddedSearchSession.State.LOADING->R.string.search_embedded_loading
@@ -1663,58 +1653,9 @@ class HomeActivity : Activity() {
         dialog.show()
     }
     private fun hiddenSearchDialog(){
-        val items=hiddenSearch.entries()
-        if(items.isEmpty()){
-            AlertDialog.Builder(this).setTitle(R.string.search_hidden_manage).setMessage(R.string.search_hidden_empty)
-                .setPositiveButton(android.R.string.ok,null).show();return
-        }
-        val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(16),dp(8),dp(16),dp(8))}
-        val filter=EditText(this).apply{hint=getString(R.string.search_hidden_filter);isSingleLine=true}
-        val categories=arrayOf("", "app:", "contact:", "history:", "web:")
-        val category=Spinner(this).apply{
-            adapter=ArrayAdapter(this@HomeActivity,android.R.layout.simple_spinner_dropdown_item,
-                listOf(getString(R.string.search_hidden_all_types),getString(R.string.search_order_local),
-                    getString(R.string.search_mode_contacts),getString(R.string.search_history),getString(R.string.search_mode_web)))
-        }
-        val summary=text("")
-        val list=ListView(this).apply{choiceMode=ListView.CHOICE_MODE_MULTIPLE}
-        val selected=linkedSetOf<String>()
-        var visible=emptyList<Map.Entry<String,String>>()
-        val adapter=ArrayAdapter<String>(this,android.R.layout.simple_list_item_multiple_choice,ArrayList<String>())
-        list.adapter=adapter
-        panel.addView(filter);panel.addView(category);panel.addView(summary)
-        panel.addView(list,LinearLayout.LayoutParams(-1,dp(280)))
-        fun status(){summary.text=getString(R.string.search_hidden_selection,visible.size,items.size,selected.size)}
-        fun refreshList(){
-            visible=SearchHidden.filtered(items,filter.text.toString(),categories[category.selectedItemPosition.coerceIn(0,categories.lastIndex)])
-            adapter.clear();adapter.addAll(visible.map{it.value});list.clearChoices()
-            visible.forEachIndexed{i,item->list.setItemChecked(i,item.key in selected)}
-            status()
-        }
-        list.setOnItemClickListener{_,_,i,_->visible.getOrNull(i)?.let{if(list.isItemChecked(i))selected.add(it.key)else selected.remove(it.key)};status()}
-        filter.addTextChangedListener(object:TextWatcher{
-            override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int){}
-            override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int){refreshList()}
-            override fun afterTextChanged(s:Editable?){}
-        })
-        category.onItemSelectedListener=object:AdapterView.OnItemSelectedListener{
-            override fun onItemSelected(parent:AdapterView<*>?,view:View?,position:Int,id:Long){refreshList()}
-            override fun onNothingSelected(parent:AdapterView<*>?){}
-        }
-        refreshList()
-        val dialog=AlertDialog.Builder(this).setTitle(R.string.search_hidden_manage).setView(panel)
-            .setPositiveButton(R.string.search_hidden_restore_selected,null)
-            .setNeutralButton(R.string.search_hidden_restore_all){_,_->
-                AlertDialog.Builder(this).setMessage(R.string.search_hidden_restore_confirm)
-                    .setPositiveButton(android.R.string.ok){_,_->hiddenSearch.clear();refreshSearchResults()}
-                    .setNegativeButton(android.R.string.cancel,null).show()
-            }.setNegativeButton(android.R.string.cancel,null).create()
-        dialog.setOnShowListener{
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
-                if(selected.isNotEmpty()){hiddenSearch.restoreAll(selected);refreshSearchResults();dialog.dismiss()}
-            }
-        }
-        dialog.show()
+        searchDialogs.hidden(hiddenSearch.entries(),
+            restore={keys->hiddenSearch.restoreAll(keys);refreshSearchResults()},
+            clear={hiddenSearch.clear();refreshSearchResults()})
     }
     private fun openSearchIntent(intent:Intent){
         try{
