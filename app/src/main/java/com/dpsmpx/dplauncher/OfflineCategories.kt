@@ -20,7 +20,7 @@ internal class OfflineCategories private constructor(private val db:SQLiteDataba
     private var loggedFailure=false
     data class LookupStats(val packages:Int,val batchQueries:Int,val singleQueries:Int,val available:Boolean,
         val openMs:Long=0,val queryMs:Long=0,val projectionMs:Long=0,val extracted:Boolean=false,
-        val extraction:ExtractionTimings?=null)
+        val extraction:ExtractionTimings?=null,val projectionDetail:CatalogMetadataProjection.Detail?=null)
     data class BatchResult(val matches:Map<String,OfflineCategory>,val stats:LookupStats)
     private fun logFailure(e:Exception){
         if(!loggedFailure){

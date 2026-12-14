@@ -1,5 +1,9 @@
 # DP Launcher changelog
 
+## 0.3.0-dev.204
+
+- Extract catalog metadata projection, skip unnecessary platform category reads, and measure label/grouping phases.
+
 ## 0.3.0-dev.203
 
 - Avoid duplicate installed-version queries at startup and add phase-level startup diagnostics and measured comparison evidence.

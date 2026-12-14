@@ -650,6 +650,7 @@ class HomeActivity : Activity() {
         val reloadPack=packId!=loadedIconPackId||changes.requiresPackReload(packId,previousOverrides.values.mapNotNull{it.pack})
         val previousIndividualPacks=individualPacks
         val trace=catalogRefreshTraceForTest
+        val measureProjection=!ready
         val epoch=catalogEpoch.capture()
         val usageEpoch=usageConsent.capture()
         val allowUsage=prefs.getBoolean("systemUsage",false)
@@ -705,18 +706,13 @@ class HomeActivity : Activity() {
                 val projectionStart=SystemClock.elapsedRealtime()
                 val lookupMs=projectionStart-lookupStart
                 val labels=CatalogCategoryLabels(resources.configuration.locales[0].language=="ru",::getString)
-                val metadata=scan.apps.map{(id,a)->
-                    catalogEpoch.requireCurrent(epoch)
-                    check(!Thread.currentThread().isInterrupted)
-                    val info=a.first()
-                    val pkg=info.componentName.packageName
-                    val label=runCatching{info.label.toString()}.getOrDefault(pkg)
-                    val group=labels.group(lookup.matches[pkg],info.applicationInfo.category)
-                    CatalogItem(id,label,group?.second,group?.first)
-                }
+                val projected=CatalogMetadataProjection.project(scan.apps,lookup.matches,labels,
+                    {it.componentName.packageName},{it.label.toString()},{it.applicationInfo.category},
+                    {catalogEpoch.requireCurrent(epoch)},measureProjection)
                 catalogEpoch.requireCurrent(epoch)
                 trace?.metadataCompleted()
-                Triple(scan,metadata,lookup.stats.copy(projectionMs=SystemClock.elapsedRealtime()-projectionStart) to lookupMs)
+                Triple(scan,projected.items,lookup.stats.copy(projectionMs=SystemClock.elapsedRealtime()-projectionStart,
+                    projectionDetail=projected.detail) to lookupMs)
             }
             val metadataEnd=SystemClock.elapsedRealtime()
             val usage=if(allowUsage&&loadedBeforeFinalProfileCheck.isSuccess&&catalogEpoch.isCurrent(epoch))runCatching{systemUsage.read(loadedBeforeFinalProfileCheck.getOrNull()?.first?.apps?.keys?.filter{!ProfileIdentity.secondary(it)}?.toSet() ?: emptySet())}.getOrDefault(emptyMap())else emptyMap()
@@ -762,6 +758,9 @@ class HomeActivity : Activity() {
                     lastCategoryLookup=lookup.first
                     categoryLookupSamples.add(lookup.second)
                     if(!ready){
+                        lookup.first.projectionDetail?.let{detail->
+                            android.util.Log.i("DPLauncherPerf","category_label_ms=${detail.labelNs/1000000} category_group_ms=${detail.groupNs/1000000} category_projected_apps=${detail.apps} category_platform_fallback_apps=${detail.platformFallbackApps} category_label_failures=${detail.labelFailures}")
+                        }
                         val phases=lookup.first.extraction?.let{
                             " category_copy_ms=${it.copyMs} category_sync_ms=${it.syncMs} category_validate_ms=${it.validateMs} category_publish_ms=${it.publishMs} category_copy_cpu_ms=${it.copyCpuMs} category_read_calls=${it.readCalls}"
                         }.orEmpty()
