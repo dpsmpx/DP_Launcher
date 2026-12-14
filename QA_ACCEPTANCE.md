@@ -1,42 +1,9 @@
 # Матрица приёмки DP Launcher
 
-Дата обновления: 14 декабря 2026. Последний опубликованный стабильный APK — 0.1.5 (125). Подтверждённая рабочая версия — 0.3.0-dev.194, SHA 0abba5e; [Android CI](https://github.com/dpsmpx/DP_Launcher/actions/runs/49155962537) и [Device QA](https://github.com/dpsmpx/DP_Launcher/actions/runs/49155962536) SUCCESS. Dev.195 148a099: Android CI 49210709839 SUCCESS; Device QA 49210709894 in_progress. Новый dev.196 ожидается. Не переносить PASS между APK.
-
-## Текущие критерии 0.3.0
-
-| Область | Автоматическое свидетельство / остаток |
-|---|---|
-| JVM/lint/build, Device QA | dev.194 SUCCESS; dev.195 Android CI SUCCESS, Device QA 49210709894 in_progress; dev.196 новый exact-SHA gate |
-| Back/Home/Recents, IME, power cycle, пауза | Эмуляторные проверки; физический HyperOS, защищённый keyguard, TalkBack, штатный fallback |
-| Рабочие профили | Personal scan и policy regressions; реальный managed profile, quiet/unlock/removal, запуск и отсутствие утечек |
-| Виджеты | Восстановление debug fixture и provider metadata; внешний configure, обновление пакета, системное bind consent/отказ, обе ориентации |
-| Доступность | Editor/key navigation regressions; реальный TalkBack, крупный шрифт, фокус и озвучивание диалогов |
-| Уведомления и Usage Access | Dev.180 реальные fixture markers на API26/35; физические разрешения/системные интерфейсы отдельно |
-| Восстановление/SAF | Debug crash/backup/reboot/Doze/upgrade; реальные grant/revoke, сбой питания, естественный Doze |
-| Обои/медиа | Реальные platform trim/fit/minute и точное сравнение SDR/I420; Media3 trim failure на эмуляторах не является PASS Media3. Физические кодеки, HDR, поворот, VFR, размеры, качество, CPU/RAM и энергия отдельно |
-| Поиск/рекомендации | Каталог/поиск/масштаб и SearXNG lab QA; реальные пользовательские endpoint и UI рекомендаций остаются |
-| Выпуск | Не запрошен; отдельный production signing/upgrade gate, сетевой updater, установщик и проверка физического устройства |
-
-## Остаточная приёмка по ТЗ
-
-| Требования | Состояние / остаток |
-|---|---|
-| U01–U05, U10, U19, U40–U42 | Реализованы; реальные каталоги, OEM/IME/TalkBack |
-| U06/U08 | Реализованы, dev.58 production прошёл; встроенный сетевой check и installer UI требуют проверки |
-| U12–U18, U20–U24, U26–U29, U33–U38 | Реализованы; физические жесты, профили, блокировка, ориентации |
-| U25/U30 | Реализованы; реальные SAF grant/revoke, естественный Doze, перенос и сбой питания |
-| U07/U16/U31 | Реализованы; сторонние providers, медиакодеки, батарея, поворот |
-| Позднее расширение поиска | dev.144: опциональная нативная выдача SearXNG; проверка живого пользовательского сервера остаётся открытой; внешние провайдеры сохранены |
-
-Физические сценарии P01–P23: [PHYSICAL_QA](docs/PHYSICAL_QA.md). Не считать пустые проверки PASS. Исторические результаты: [матрица до dev.58](docs/history/QA_THROUGH_DEV58.md), [ранний архив QA](docs/history/QA_LEDGER.md).
-
-
-## Текущая итерация
-
-- Dev.193: точное I420/SDR equality, bulk UV подтверждён повторными измерениями; minute 600 frames / 60 s API26/35. [Медиадоказательства](docs/MEDIA_ENCODING_OPTIMIZATION.md).
-- Dev.194: выделение WallpaperMediaDialogs и WallpaperMenuLabels, три Android-регрессии локализации, порядка действий и независимости статусов. Историческая матрица архивирована без потери записей. CI/QA SUCCESS.
-- Dev.195: выделены диалоги виджетов и форматирование подписей, четыре Android-регрессии. Android CI SUCCESS; Device QA 49210709894 in_progress.
+Дата обновления: 14 декабря 2026. Последний опубликованный стабильный APK — 0.1.5 (125). Подтверждённая рабочая версия — 0.3.0-dev.195, SHA 148a099; [Android CI](https://github.com/dpsmpx/DP_Launcher/actions/runs/49210709839) и [Device QA](https://github.com/dpsmpx/DP_Launcher/actions/runs/49210709894) SUCCESS.
+- Dev.195: выделены диалоги виджетов и форматирование подписей, четыре Android-регрессии. Android CI SUCCESS; Device QA 49210709894 SUCCESS.
 - Dev.196: выделены редактор DPW и меню библиотеки; пять JVM-регрессий. PR CI/QA ожидаются.
+- Dev.197: типизированное меню резервирования, диалоги и SAF Intent; четыре Android-регрессии. CI/QA ожидаются.
 - Физические критерии не объявлены PASS. Подписанный кандидат и публикация не запрошены. Открытые задачи: [TODO](TODO.md).
 
 ## Будущая приёмка 0.4.0

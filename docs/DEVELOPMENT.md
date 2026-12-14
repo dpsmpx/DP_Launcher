@@ -22,7 +22,7 @@ gradle :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArgumen
 | Каталог и данные | OfflineCategories.kt, OfflineCategoryCache.kt, ProfileCatalog.kt, WorkspaceStore.kt, core/Workspace.kt, core/Inventory.kt |
 | Поиск и размещение | EmbeddedSearchSettings.kt, EmbeddedFilterDialogs.kt, LauncherSearchStore.kt, LauncherUsageStore.kt, core/SearchMatcher.kt, core/SearchSources.kt, core/DropPlan.kt, core/WorkspaceGeometry.kt, core/FolderAccess.kt |
 | Виджеты, иконки, badges | core/DesktopWidgetPlanner.kt, WidgetShelf.kt, WidgetDialogs.kt, WidgetDialogLabels.kt, IconPack.kt, IconOverride.kt, NotificationBadges.kt |
-| Копии и восстановление | BackupDialogs.kt, core/BackupPreview.kt, AutoBackup.kt, BackupDocuments.kt, SafBackupTarget.kt, RestoreJournal.kt, core/BackupCrypto.kt |
+| Копии и восстановление | BackupDialogs.kt, BackupMenuAction.kt, DocumentPickerIntent.kt, core/BackupPreview.kt, AutoBackup.kt, BackupDocuments.kt, SafBackupTarget.kt, RestoreJournal.kt, core/BackupCrypto.kt |
 | Обои | WallpaperDialogs.kt, WallpaperScriptDialogs.kt, core/WallpaperScriptDraft.kt, WallpaperMediaDialogs.kt, WallpaperMenuLabels.kt, DpWallpaper.kt, DpWallpaperRenderer.kt, DpWallpaperSettings.kt, WallpaperSignals.kt, DpWallpaperService.kt, MatrixRain.kt, core/WallpaperDsl.kt, core/SceneExpression.kt, core/SceneTextStyle.kt |
 | Медиа | GifWallpaper.kt, VideoWallpaper.kt, VideoTranscode.kt, VideoOutputVerifier.kt, VideoConversionSettings.kt, ShortVideoTranscode.kt, ShortVideoSource.kt, AvcBufferEncoder.kt, SequentialVideoFrames.kt, core/SdrI420.kt, core/I420InputWriter.kt, core/SdrYuvRgb.kt, core/Yuv420FrameSampler.kt, WallpaperMediaArchive.kt |
 | Обновления | LauncherUpdateController.kt, ReleaseUpdates.kt, PlatformPackage.kt, UpdateProvider.kt, core/UpdatePolicy.kt |
@@ -83,4 +83,6 @@ Dev.194: HomeActivity delegates media preview/tint/system wallpaper and localize
 
 Dev.195: widget menu, binding health, provider search/selection and width dialog moved to WidgetDialogs; WidgetDialogLabels handles localized state/placement/duplicate labels. HOME retains permission flows, mutation, provider revalidation and placement checks. Four Android label regressions. Dev.194 exact-SHA CI/QA SUCCESS; dev.195 pending.
 
-Dev.196: separate script editor and library manager presentation; core/WallpaperScriptDraft validates title and source, selects initial/example DSL and retains active-script save semantics. HOME owns capture/activation, image generation, SAF and render policy. Five JVM regressions. Dev.195 Android CI SUCCESS; Device QA 49210709894 in_progress. PR CI/QA pending.
+Dev.196: separate script editor and library manager presentation; core/WallpaperScriptDraft validates title and source, selects initial/example DSL and retains active-script save semantics. HOME owns capture/activation, image generation, SAF and render policy. Five JVM regressions. Dev.195 Android CI SUCCESS; Device QA 49210709894 SUCCESS. PR CI/QA pending.
+
+Dev.197: BackupMenuAction and BackupDialogs isolate document menu, format/share/day/confirmation presentation; DocumentPickerIntent builds SAF intents. HOME retains request codes, grants, I/O, lock checks and restore journal. Four Android regressions. Dev.195 exact-SHA CI/QA SUCCESS; dev.196 PR #18 gates pending at preparation. No release.

@@ -37,6 +37,35 @@ internal class BackupDialogs(private val activity:Activity,private val message:(
         runCatching{activity.startActivity(Intent.createChooser(intent,activity.getString(R.string.backup_share)))}.onFailure{message(R.string.backup_failed)}
     }
 
+    fun mainMenu(selected:(BackupMenuAction)->Unit){
+        val actions=BackupMenuAction.values()
+        AlertDialog.Builder(activity).setTitle(R.string.backup_title)
+            .setItems(actions.map{activity.getString(it.label)}.toTypedArray()){_,index->selected(actions[index])}.show()
+    }
+    fun inventoryFormat(selected:(InventoryFormat)->Unit){
+        val formats=InventoryFormat.values()
+        AlertDialog.Builder(activity).setItems(formats.map{it.name}.toTypedArray()){_,index->selected(formats[index])}.show()
+    }
+    fun shareChoice(selected:(Boolean)->Unit){
+        AlertDialog.Builder(activity).setItems(arrayOf(activity.getString(R.string.backup_share_plain),activity.getString(R.string.backup_encrypt_export))){_,index->
+            selected(index==1)
+        }.show()
+    }
+    fun confirmArchive(notice:Int,confirmed:()->Unit){
+        AlertDialog.Builder(activity).setMessage(notice).setNegativeButton(android.R.string.cancel,null)
+            .setPositiveButton(android.R.string.ok){_,_->confirmed()}.show()
+    }
+    fun autoDays(selected:(Int)->Unit){
+        val values=intArrayOf(1,3,7,14,30)
+        AlertDialog.Builder(activity).setItems(values.map{it.toString()}.toTypedArray()){_,index->selected(values[index])}.show()
+    }
+    fun confirmBackupNow(destination:String,protection:String,retention:Int,confirmed:()->Unit){
+        AlertDialog.Builder(activity).setTitle(R.string.backup_now)
+            .setMessage(activity.getString(R.string.backup_now_confirm,destination,protection,retention))
+            .setPositiveButton(android.R.string.ok){_,_->confirmed()}
+            .setNegativeButton(android.R.string.cancel,null).show()
+    }
+
     /** Present the current status only; scheduling and preferences remain with the caller. */
     fun autoOptions(p:SharedPreferences):Array<String>{
         val last=p.getLong("lastSuccess",0L)
