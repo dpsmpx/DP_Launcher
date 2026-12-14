@@ -3869,21 +3869,23 @@ class HomeActivity : Activity() {
         }.show()
     }
 
-    private fun nameDialog(initial:String="",action:(String)->Unit){
-        val edit=EditText(this).apply{setText(initial)}
-        AlertDialog.Builder(this).setTitle(R.string.folder_name).setView(edit).setPositiveButton(android.R.string.ok){_,_->action(edit.text.toString())}.setNegativeButton(android.R.string.cancel,null).show()
-    }
+    private val workspaceDialogs by lazy{WorkspaceDialogs(this,::text)}
+    private fun nameDialog(initial:String="",action:(String)->Unit)=workspaceDialogs.name(initial,action)
     private fun emptyMenu(){
-        val options=mutableListOf(getString(R.string.settings),getString(R.string.wallpaper))
-        if(!workspace.locked){
-            if(currentFolder==Workspace.ROOT){options.add(getString(R.string.create_folder));options.add(getString(R.string.sort_desktop_apps));options.add(getString(R.string.widgets))}
-            else if(workspace.extractableApps(currentFolder).isNotEmpty())options.add(getString(R.string.extract_folder_apps))
+        val isRoot=currentFolder==Workspace.ROOT
+        val canExtract=!isRoot&&!workspace.locked&&workspace.extractableApps(currentFolder).isNotEmpty()
+        workspaceDialogs.emptyMenu(isRoot,workspace.locked,canExtract){action->
+            when(action){
+                WorkspaceMenuAction.SETTINGS->showSettings()
+                WorkspaceMenuAction.WALLPAPER->wallpaper()
+                WorkspaceMenuAction.CREATE_FOLDER->if(currentFolder==Workspace.ROOT&&!workspace.locked)nameDialog{
+                    if(currentFolder==Workspace.ROOT&&!workspace.locked&&mutate{workspace.createFolder(Workspace.newFolderId(),it,Workspace.ROOT,orientation(),capacityFor(Workspace.ROOT))})render()
+                }
+                WorkspaceMenuAction.EXTRACT->if(currentFolder!=Workspace.ROOT)extractFolderDialog(currentFolder)
+                WorkspaceMenuAction.SORT->if(currentFolder==Workspace.ROOT)sortDesktopDialog()
+                WorkspaceMenuAction.WIDGETS->if(currentFolder==Workspace.ROOT&&!workspace.locked)widgetMenu()
+            }
         }
-        AlertDialog.Builder(this).setItems(options.toTypedArray()){_,i->when(i){
-            0->showSettings();1->wallpaper();2->if(currentFolder==Workspace.ROOT)nameDialog{if(mutate{workspace.createFolder(Workspace.newFolderId(),it,Workspace.ROOT,orientation(),capacityFor(Workspace.ROOT))})render()}else extractFolderDialog(currentFolder)
-            3->if(currentFolder==Workspace.ROOT)sortDesktopDialog()
-            4->if(currentFolder==Workspace.ROOT&&!workspace.locked)widgetMenu()
-        }}.show()
     }
     private fun categoryRootReservations():Map<Orientation,Set<Int>>{
         val o=orientation()
@@ -3902,41 +3904,33 @@ class HomeActivity : Activity() {
     private fun batchRootCapacity()=if(fixedRequested())geometry().second else Int.MAX_VALUE
     private fun sortDesktopDialog(){
         if(workspace.locked)return
-        AlertDialog.Builder(this).setTitle(R.string.sort_desktop_apps)
-            .setItems(arrayOf(getString(R.string.sort_by_category),getString(R.string.sort_alphabetical))){_,index->
-                if(index==0){
-                    AlertDialog.Builder(this).setTitle(R.string.sort_by_category).setMessage(R.string.sort_category_confirm)
-                        .setPositiveButton(android.R.string.ok){_,_->
-                            if(!ready){documentMessage(R.string.sort_category_unavailable);return@setPositiveButton}
-                            if(mutate{workspace.sortByCategories(catalogMetadata,orientation(),batchRootCapacity(),categoryRootReservations(),sortLocale())}){
-                                currentFolder=Workspace.ROOT;render()
-                            }else documentMessage(R.string.sort_category_no_changes)
-                        }.setNegativeButton(android.R.string.cancel,null).show()
-                }else sortAlphabeticalDialog()
-            }.show()
+        workspaceDialogs.sortMenu{byCategory->
+            if(byCategory)workspaceDialogs.confirm(R.string.sort_by_category,getString(R.string.sort_category_confirm)) confirm@{
+                if(!ready){documentMessage(R.string.sort_category_unavailable);return@confirm}
+                if(mutate{workspace.sortByCategories(catalogMetadata,orientation(),batchRootCapacity(),categoryRootReservations(),sortLocale())}){
+                    currentFolder=Workspace.ROOT;render()
+                }else documentMessage(R.string.sort_category_no_changes)
+            }else sortAlphabeticalDialog()
+        }
     }
     private fun sortAlphabeticalDialog(){
         if(workspace.children(Workspace.ROOT,orientation()).none{it.kind==Kind.APP}){documentMessage(R.string.no_desktop_apps);return}
-        AlertDialog.Builder(this).setTitle(R.string.sort_desktop_apps)
-            .setMessage(R.string.sort_desktop_confirm)
-            .setPositiveButton(android.R.string.ok){_,_->
-                if(mutate{workspace.sortDesktopApps(orientation(),batchRootCapacity(),sortLocale())}){
-                    currentFolder=Workspace.ROOT;render()
-                }else documentMessage(R.string.batch_move_failed)
-            }.setNegativeButton(android.R.string.cancel,null).show()
+        workspaceDialogs.confirm(R.string.sort_desktop_apps,getString(R.string.sort_desktop_confirm)){
+            if(mutate{workspace.sortDesktopApps(orientation(),batchRootCapacity(),sortLocale())}){
+                currentFolder=Workspace.ROOT;render()
+            }else documentMessage(R.string.batch_move_failed)
+        }
     }
     private fun extractFolderDialog(id:String){
         if(workspace.locked)return
         val folder=workspace.get(id) ?: return
         val count=workspace.extractableApps(id).size
         if(count==0){documentMessage(R.string.no_folder_apps);return}
-        AlertDialog.Builder(this).setTitle(R.string.extract_folder_apps)
-            .setMessage(getString(R.string.extract_folder_confirm,label(folder),count))
-            .setPositiveButton(android.R.string.ok){_,_->
-                if(mutate{workspace.extractAppsToDesktop(id,orientation(),batchRootCapacity(),sortLocale())}){
-                    currentFolder=Workspace.ROOT;render()
-                }else documentMessage(R.string.batch_move_failed)
-            }.setNegativeButton(android.R.string.cancel,null).show()
+        workspaceDialogs.confirm(R.string.extract_folder_apps,getString(R.string.extract_folder_confirm,label(folder),count)){
+            if(mutate{workspace.extractAppsToDesktop(id,orientation(),batchRootCapacity(),sortLocale())}){
+                currentFolder=Workspace.ROOT;render()
+            }else documentMessage(R.string.batch_move_failed)
+        }
     }
     private fun rounded(color:Int, stroke:Int=0):GradientDrawable=GradientDrawable().apply {
         setColor(color);cornerRadius=dp(8).toFloat();if(stroke!=0)setStroke(dp(2),stroke)
@@ -4181,31 +4175,26 @@ class HomeActivity : Activity() {
     }
     private fun styleDialog(e:Entry){
         if(workspace.locked)return
-        val palette=intArrayOf(0xff80cbc4.toInt(),0xff90caf9.toInt(),0xffce93d8.toInt(),0xffffcc80.toInt(),0xffef9a9a.toInt())
-        val options=mutableListOf(getString(R.string.folder_color),getString(R.string.folder_app_icon),getString(R.string.folder_modes),getString(R.string.folder_symbol_choose))
         val canExtract=workspace.extractableApps(e.id).isNotEmpty()
-        if(canExtract)options.add(getString(R.string.extract_folder_apps))
-        val panelIndex=options.size
-        if(e.parent==Workspace.ROOT&&e.id!=Workspace.ARCHIVE)options.add(getString(R.string.folder_panel_size))
-        AlertDialog.Builder(this).setTitle(R.string.folder_appearance).setItems(options.toTypedArray()){_,which->
-            if(which==panelIndex){folderPanelSizeDialog(e.id);return@setItems}
-            if(which==4&&canExtract){extractFolderDialog(e.id);return@setItems}
-            if(which==3){
-                val keys=FolderSymbols.keys
-                val names=(listOf(getString(R.string.folder_symbol_auto))+keys.map{FolderIconDrawable.label(this,it)}).toTypedArray()
-                AlertDialog.Builder(this).setItems(names){_,i->
-                    if(mutate{workspace.setFolderSymbol(e.id,keys.getOrNull(i-1))})render()
-                }.show();return@setItems
+        workspaceDialogs.appearance(canExtract,e.parent==Workspace.ROOT&&e.id!=Workspace.ARCHIVE){action->
+            when(action){
+                FolderAppearanceAction.PANEL->folderPanelSizeDialog(e.id)
+                FolderAppearanceAction.EXTRACT->extractFolderDialog(e.id)
+                FolderAppearanceAction.SYMBOL->workspaceDialogs.symbol{key->
+                    if(mutate{workspace.setFolderSymbol(e.id,key)})render()
+                }
+                FolderAppearanceAction.MODES->folderModeDialog(e)
+                FolderAppearanceAction.COLOR->workspaceDialogs.color{color->
+                    if(mutate{workspace.styleFolder(e.id,color,null)})render()
+                }
+                FolderAppearanceAction.APP_ICON->{
+                    val apps=workspace.folderApps(e.id,orientation(),true)
+                    workspaceDialogs.appIcon(apps.map(::label)){index->
+                        if(mutate{workspace.styleFolder(e.id,e.folderColor,apps[index].id)})render()
+                    }
+                }
             }
-            if(which==2){folderModeDialog(e);return@setItems}
-            if(which==0){
-                val names=palette.map{String.format(java.util.Locale.ROOT,"#%06X",it and 0xffffff)}.toTypedArray()
-                AlertDialog.Builder(this).setItems(names){_,i->if(mutate{workspace.styleFolder(e.id,palette[i],null)})render()}.show()
-            }else{
-                val apps=workspace.folderApps(e.id,orientation(),true)
-                AlertDialog.Builder(this).setItems(apps.map(::label).toTypedArray()){_,i->if(mutate{workspace.styleFolder(e.id,e.folderColor,apps[i].id)})render()}.show()
-            }
-        }.show()
+        }
     }
     internal fun startInlineFolderEdit(id:String):Boolean{
         if(workspace.locked||searching||settings||!ready||currentFolder!=Workspace.ROOT||inlineEditLayer!=null)return false
@@ -4322,39 +4311,19 @@ class HomeActivity : Activity() {
         val o=orientation();val state=e.panel(o)
         val (w,h)=workspaceArea(cellDp())
         val metrics=panelMetrics(widgetDesktop(w,h,cellDp()))
-        val widths=(1..minOf(100,metrics.columns-e.slot(o)%metrics.columns)).toList()
-        val heights=(1..minOf(100,metrics.rows-e.slot(o)/metrics.columns,12)).toList()
-        if(widths.isEmpty()||heights.isEmpty()){documentMessage(R.string.widget_no_space);return}
-        val container=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
-        fun chooser(title:Int,values:List<Int>,initial:Int):Spinner{
-            container.addView(text(getString(title)))
-            return Spinner(this).apply{
-                adapter=ArrayAdapter(this@HomeActivity,android.R.layout.simple_spinner_dropdown_item,values)
-                setSelection(values.indexOf(initial).coerceAtLeast(0));container.addView(this)
-            }
+        val sizes=FolderPanelChoices.at(metrics.columns,metrics.rows,e.slot(o))
+        if(sizes.widths.isEmpty()||sizes.heights.isEmpty()){documentMessage(R.string.widget_no_space);return}
+        workspaceDialogs.panelSize(sizes,state?.columns ?: 1,state?.rows ?: 1){columns,rows->
+            if(orientation()!=o||!resizeFolderPanel(id,columns,rows))documentMessage(R.string.widget_no_space)
         }
-        val width=chooser(R.string.folder_panel_columns,widths,state?.columns ?: 1)
-        val height=chooser(R.string.folder_panel_rows,heights,state?.rows ?: 1)
-        container.addView(text(getString(R.string.folder_panel_hint)))
-        AlertDialog.Builder(this).setTitle(R.string.folder_panel_size).setView(container)
-            .setPositiveButton(android.R.string.ok){_,_->
-                if(orientation()!=o||!resizeFolderPanel(id,widths[width.selectedItemPosition],heights[height.selectedItemPosition]))documentMessage(R.string.widget_no_space)
-            }.setNegativeButton(android.R.string.cancel,null).show()
     }
     private fun folderModeDialog(e:Entry){
         if(workspace.locked)return
-        val current=folderAccess(e.id)
-        val checked=booleanArrayOf(current.flat,current.continuous,current.row)
-        val labels=arrayOf(getString(R.string.flat_folder),getString(R.string.quick_enabled),getString(R.string.quick_row))
-        AlertDialog.Builder(this).setTitle(R.string.folder_modes)
-            .setMultiChoiceItems(labels,checked){_,i,value->checked[i]=value}
-            .setPositiveButton(android.R.string.ok){_,_->
-                if(mutate{workspace.setFolderModes(e.id,FolderAccess(checked[0],checked[1],checked[2]).mask())}){
-                    normalFolderOverride=null;render()
-                }
-            }.setNeutralButton(R.string.folder_inherit){_,_->
-                if(mutate{workspace.setFolderModes(e.id,null)}){normalFolderOverride=null;render()}
-            }.setNegativeButton(android.R.string.cancel,null).show()
+        workspaceDialogs.modes(folderAccess(e.id)){mask->
+            if(mutate{workspace.setFolderModes(e.id,mask)}){
+                normalFolderOverride=null;render()
+            }
+        }
     }
     private fun beginQuick(folder:Entry){
         cancelHold();cancelChild();gestureClaimed=true;quickFolder=folder

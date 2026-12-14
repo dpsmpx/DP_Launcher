@@ -1,12 +1,12 @@
 # Матрица приёмки DP Launcher
 
-Дата обновления: 14 декабря 2026. Последний опубликованный стабильный APK — 0.1.5 (125). Последний проверенный PR — dev.197, SHA 250ee6f; [Android CI](https://github.com/dpsmpx/DP_Launcher/actions/runs/49212936969) и [Device QA](https://github.com/dpsmpx/DP_Launcher/actions/runs/49212937013) SUCCESS. PR #18 и #19 слиты; main b9542cc — новые проверки ожидаются, dev.198 — PR. Не переносить PASS между APK.
+Дата обновления: 14 декабря 2026. Последний опубликованный стабильный APK — 0.1.5 (125). Dev.197 PR 250ee6f: CI/QA SUCCESS; main b9542cc: [Android CI](https://github.com/dpsmpx/DP_Launcher/actions/runs/49217416768) SUCCESS, [Device QA](https://github.com/dpsmpx/DP_Launcher/actions/runs/49217416885) in_progress. Dev.198 PR #20: CI SUCCESS, QA in_progress; dev.199 — PR. Не переносить PASS между APK.
 
 ## Текущие критерии 0.3.0
 
 | Область | Автоматическое свидетельство / остаток |
 |---|---|
-| JVM/lint/build, Device QA | dev.196/197 PR SUCCESS; main merge и dev.198 новые exact-SHA gates |
+| JVM/lint/build, Device QA | dev.196/197 PR SUCCESS; main CI SUCCESS / QA in_progress; dev.198 CI SUCCESS / QA in_progress; dev.199 pending |
 | Back/Home/Recents, IME, power cycle, пауза | Эмуляторные проверки; физический HyperOS, защищённый keyguard, TalkBack, штатный fallback |
 | Рабочие профили | Personal scan и policy regressions; реальный managed profile, quiet/unlock/removal, запуск и отсутствие утечек |
 | Виджеты | Восстановление debug fixture и provider metadata; внешний configure, обновление пакета, системное bind consent/отказ, обе ориентации |
@@ -38,7 +38,8 @@
 - Dev.195: выделены диалоги виджетов и форматирование подписей, четыре Android-регрессии. Android CI SUCCESS; Device QA 49210709894 SUCCESS.
 - Dev.196: выделены редактор DPW и меню библиотеки; пять JVM-регрессий. PR CI/QA SUCCESS; merge e7ad95b.
 - Dev.197: типизированное меню резервирования, диалоги и SAF Intent; четыре Android-регрессии. PR CI/QA SUCCESS; merge b9542cc.
-- Dev.198: диалоги поиска, состояние скрытых результатов и псевдонимы; пять JVM-регрессий. PR CI/QA ожидаются.
+- Dev.198: диалоги поиска, состояние скрытых результатов и псевдонимы; пять JVM-регрессий. PR CI SUCCESS, QA in_progress.
+- Dev.199: вынесены диалоги рабочего стола и папок, пять Android-регрессий; CI/QA ожидаются.
 - Физические критерии не объявлены PASS. Подписанный кандидат и публикация не запрошены. Открытые задачи: [TODO](TODO.md).
 
 ## Будущая приёмка 0.4.0
