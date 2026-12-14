@@ -23,8 +23,14 @@ class ReleaseUpdates(private val context:Context){
     private fun signers(info:PackageInfo):Set<String> = PlatformPackage.signatures(info).mapTo(hashSetOf()){
         hex(MessageDigest.getInstance("SHA-256").digest(it.toByteArray()))
     }
-    fun version()=installed().versionName ?: "?"
-    fun installedCode()=PlatformPackage.versionCode(installed())
+    // Version/history display does not need certificates. Keep a single fresh
+    // package-info snapshot for the pair; verification still uses installed().
+    internal fun installedVersion():com.dpsmpx.dplauncher.core.ObservedVersion{
+        val info=context.packageManager.getPackageInfo(context.packageName,0)
+        return com.dpsmpx.dplauncher.core.ObservedVersion(PlatformPackage.versionCode(info),info.versionName ?: "?")
+    }
+    fun version()=installedVersion().name
+    fun installedCode()=installedVersion().code
     private fun <T> request(url:String,etag:String?=null,accept:String="application/octet-stream",read:(HttpURLConnection)->T):T{
         var next=url
         repeat(6){

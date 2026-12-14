@@ -470,6 +470,14 @@ def summarize(directory):
         for index, label in enumerate(labels):
             result.append(stats(label, [row[index] for row in phases]))
         result.append("Startup phase durations are diagnostic, not an additive decomposition of total launch time.")
+    # Optional main-thread startup tail (new APKs only), reported separately.
+    tail_pattern = re.compile(r"startup_update_history_ms=(\d+) startup_pin_ms=(\d+) startup_backup_schedule_ms=(\d+) startup_first_resume_ms=(-?\d+)\b")
+    tail = [tuple(map(int,row)) for row in tail_pattern.findall(phase_text)]
+    if tail:
+        for index,label in enumerate(("Installed history observation","Pin intent handling",
+                                      "Auto-backup schedule reconciliation","First onResume")):
+            result.append(stats(label,[row[index] for row in tail if row[index]>=0]))
+        result.append("Startup main-thread tail timings are diagnostic and overlap worker execution.")
     if catalog:
         labels = ("Icon pack loading", "LauncherApps scan/grouping", "Application metadata",
                   "Usage statistics", "Catalog UI queue")

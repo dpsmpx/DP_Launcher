@@ -69,7 +69,7 @@ for i in 1 2 3 4 5; do
         ready="$(sed -n 's/.*ready_pre_draw_ms=\([0-9][0-9]*\).*/\1/p' "$raw")"
         if [[ "$ready" =~ ^[1-9][0-9]*$ ]]; then
             # Keep full per-PID evidence; reject ambiguous readiness rather than take tail.
-            grep -E 'startup_storage_ms=|catalog_pack_ms=|category_lookup_ms=' "$raw" >> "$out/startup-phases.txt" || true
+            grep -E 'startup_storage_ms=|catalog_pack_ms=|category_lookup_ms=|startup_update_history_ms=' "$raw" >> "$out/startup-phases.txt" || true
         fi
     fi
     printf '%s,%s,%s,%s,%s,%s,%s,%s,%s,%s\n' "$i" "$ms" "$ready" "$wait_ms" "$this_ms" "$status" "$pid" "$after" "$records" "$wall" >> "$out/launch.csv"

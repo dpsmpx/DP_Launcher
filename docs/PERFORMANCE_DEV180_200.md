@@ -40,3 +40,27 @@ API35 startup/CPU queue and search JVM timing warrant repeat controlled comparis
 ## Dev.202: controlled repeat protocol (results pending)
 
 [Workflow](../.github/workflows/paired-startup.yml) reuses the successful debug artifacts from the two runs above: A artifact 16673610582, B artifact 16721346504. Metadata pins exact run SHA, artifact ID, digest and successful result; downloaded APK size and B SHA checked, both installed APKs pulled and hashed before each block. Fresh disposable API35 emulator only; refuses pre-existing launcher. A–B–B–A, one excluded priming launch with non-MAIN action to bypass onboarding on empty fixture, then three normal MAIN cold process launches per block (6 per version), 2 s settle before PSS. Each block reinstalls only its own test package; no pm clear, no changes to a physical device. No reboot/cache flush between blocks; ABBA reduces order bias but does not eliminate host noise or installation/page-cache effects. Unique readiness marker with stable PID, raw am timings, independent host wall and PSS, per-block raw files and JSON. Missing/invalid samples fail comparison, inconsistent am timer retained and counted, not used as primary median. No CPU/energy or rendered-frame claim from this startup experiment. Seven host regression tests. Historical artifacts may expire; do not silently substitute other APKs.
+
+## Подтверждённое парное сравнение dev.180/200
+
+Dev.202 a6de839, [paired API35 run 49227396312](https://github.com/dpsmpx/DP_Launcher/actions/runs/49227396312), job 151442973369, artifact 16723741692. SUCCESS, actual marker DP_PAIRED_STARTUP_OBSERVED. Six measured cold launches per APK, same disposable emulator, ABBA.
+
+| Метрика (медиана) | A dev.180 | B dev.200 |
+|---|---:|---:|
+| ready pre-draw, ms | 893 | 1147 |
+| Host am command wall, ms | 2026.733306 | 2007.9699855 |
+| PSS after ready + 2s, KiB | 97 198 | 81 671.5 |
+| Inconsistent am timer | 0/6 | 0/6 |
+
+Ready +28.44%, host wall -0.93%, PSS -15.97%. These measurements describe this run; ready marker is not frame presentation or user-visible latency. Host wall includes ADB and Android launch behavior, not equivalent to ready time. Fresh install per block, same-host ABBA reduces order bias but not cache/runner variation. Six samples each, no population SLA. Do not equate PSS with battery or heap. Raw artifacts contain per-PID traces; no phase medians were printed by dev.202 paired script. Independent ordinary API35 diagnostics: dev.180 catalog UI queue 187 ms, metadata projection 40 ms; dev.200 213/124 ms; dev.202 224/42 ms (n=5 each, jobs 151055740648, 151421844037, 151442972734). Variation suggests further profiling, not an established causal regression. Dev.203 adds per-phase medians and valid counts for the repeated historical pair, plus new APK startup main-thread timing markers.
+
+## CPU diagnostics confirmed
+
+| Version / API | Foreground idle | Background idle |
+|---|---|---|
+| dev.201 API35 | 0 ticks / 30.037 s | 0 ticks / 30.036 s |
+| dev.201 API26 | 0 ticks / 30.029 s | 1 tick / 30.033 s |
+| dev.202 API35 | 0 ticks / 30.039 s | 0 ticks / 30.040 s |
+| dev.202 API26 | 0 ticks / 30.036 s | 1 tick / 30.036 s |
+
+Source: exact-SHA Device QA 49225727919 jobs 151437555413/151437555897; 49227396190 jobs 151442972734/151442972967. All windows observed, same PID/starttime. API26 CLK_TCK unavailable, retain ticks, no conversion assumption. API35 observed 0 CPU ms at counter granularity; not zero energy. No active interaction workload in these idle windows; focus not independently verified. System and codec CPU excluded.

@@ -9,6 +9,17 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class PlatformPackageTest{
+    @Test fun lightweightInstalledVersionMatchesSigningSnapshot(){
+        val ctx=InstrumentationRegistry.getInstrumentation().targetContext
+        val updates=ReleaseUpdates(ctx)
+        val version=updates.installedVersion()
+        val signed=ctx.packageManager.getPackageInfo(ctx.packageName,PlatformPackage.signingFlags())
+        assertEquals(PlatformPackage.versionCode(signed),version.code)
+        assertEquals(signed.versionName ?: "?",version.name)
+        assertEquals(version.code,updates.installedCode())
+        assertEquals(version.name,updates.version())
+        assertTrue(version.code>0)
+    }
     @Test fun installedAndArchiveReportSameNonemptySignerSet(){
         val context=InstrumentationRegistry.getInstrumentation().targetContext
         val pm=context.packageManager

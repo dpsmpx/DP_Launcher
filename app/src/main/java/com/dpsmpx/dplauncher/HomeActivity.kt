@@ -103,6 +103,10 @@ class HomeActivity : Activity() {
     private var startupCatalogMs=0L
     private var startupReconcileMs=0L
     private var startupRenderMs=0L
+    private var startupUpdateHistoryMs=0L
+    private var startupPinMs=0L
+    private var startupBackupScheduleMs=0L
+    private var startupResumeMs:Long?=null
     private var startupCatalogDetail=LongArray(5)
     private var lastCategoryLookup:OfflineCategories.LookupStats?=null
     private val categoryLookupSamples=PerfSamples()
@@ -528,14 +532,23 @@ class HomeActivity : Activity() {
             state.getInt("searchSelectionEnd",-1)
         ) else render()
         startupInitialUiMs=SystemClock.elapsedRealtime()-initialUiStart
+        val updateStart=SystemClock.elapsedRealtime()
         updateController.observeInstalled()
+        startupUpdateHistoryMs=SystemClock.elapsedRealtime()-updateStart
+        val pinStart=SystemClock.elapsedRealtime()
         receivePin(intent)
+        startupPinMs=SystemClock.elapsedRealtime()-pinStart
+        val backupStart=SystemClock.elapsedRealtime()
         runCatching{AutoBackup.schedule(this)}
+        startupBackupScheduleMs=SystemClock.elapsedRealtime()-backupStart
         if(firstSetup&&state?.getBoolean("setupPending")!=true)openSetup()
     }
     override fun onStart(){super.onStart();activityStarted=true;if(!loadFailed&&widgetShelf.hasWork())widgetShelf.start()}
     override fun onStop(){activityStarted=false;handler.removeCallbacks(widgetProviderRefresh);widgetShelf.stop();super.onStop()}
-    override fun onResume(){ super.onResume();updateResumed=true; pinnedIconCache.evictAll(); if(!loadFailed && ::workspace.isInitialized){
+    override fun onResume(){
+        val resumeStart=SystemClock.elapsedRealtime()
+        try{
+            super.onResume();updateResumed=true; pinnedIconCache.evictAll(); if(!loadFailed && ::workspace.isInitialized){
         if(setupPending)return
         if(activityStarted&&widgetShelf.hasWork()&&!widgetShelf.isListening())widgetShelf.start()
         if(widgetShelf.hasWork()||renderedWidgets.isNotEmpty())scheduleWidgetProviderRefresh()
@@ -561,7 +574,11 @@ class HomeActivity : Activity() {
             }else if(catalogDirty||prefs.getBoolean("systemUsage",false)||
                 SystemClock.elapsedRealtime()-lastCatalogScan>=30000L)refresh()
         }else if(usageReturn&&refreshing)refresh()
-    } }
+            }
+        }finally{
+            if(startupResumeMs==null)startupResumeMs=SystemClock.elapsedRealtime()-resumeStart
+        }
+    }
     private fun returnHome(){
         val needsRender=!::surface.isInitialized||currentFolder!=Workspace.ROOT||searching||settings||
             dockEnabled()&&dockMode()!=DockMode.MANUAL
@@ -1305,6 +1322,7 @@ class HomeActivity : Activity() {
                     firstReadyMs=SystemClock.elapsedRealtime()-activityCreatedAt
                     android.util.Log.i("DPLauncherPerf","startup_storage_ms=$startupStorageMs startup_initial_ui_ms=$startupInitialUiMs startup_catalog_ms=$startupCatalogMs startup_reconcile_ms=$startupReconcileMs startup_render_ms=$startupRenderMs ready_pre_draw_ms=$firstReadyMs")
                     android.util.Log.i("DPLauncherPerf","catalog_pack_ms=${startupCatalogDetail[0]} catalog_scan_ms=${startupCatalogDetail[1]} catalog_metadata_ms=${startupCatalogDetail[2]} catalog_usage_ms=${startupCatalogDetail[3]} catalog_ui_queue_ms=${startupCatalogDetail[4]}")
+                    android.util.Log.i("DPLauncherPerf","startup_update_history_ms=$startupUpdateHistoryMs startup_pin_ms=$startupPinMs startup_backup_schedule_ms=$startupBackupScheduleMs startup_first_resume_ms=${startupResumeMs ?: -1L}")
                     reportFullyDrawn()
                 }
                 return true

@@ -63,6 +63,32 @@ class ComparisonTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     compare.require_disposable()
 
+    def test_phase_groups_require_complete_unique_record(self):
+        log = ("startup_storage_ms=1 startup_initial_ui_ms=2 startup_catalog_ms=3 "
+               "startup_reconcile_ms=4 startup_render_ms=5 ready_pre_draw_ms=6\n"
+               "catalog_pack_ms=0 catalog_scan_ms=7 catalog_metadata_ms=8 catalog_usage_ms=0 catalog_ui_queue_ms=9")
+        values = compare.phase_values(log)
+        self.assertEqual(11,len(values))
+        self.assertEqual(9,values["catalog_ui_queue_ms"])
+        self.assertEqual(0,values["catalog_pack_ms"])
+        self.assertNotIn("category_lookup_ms",values)
+        self.assertNotIn("startup_storage_ms",compare.phase_values(log+"\nstartup_storage_ms=1"))
+        self.assertNotIn("catalog_scan_ms",compare.phase_values(log.replace("catalog_pack_ms=0","catalog_pack_ms=-1")))
+
+    def test_phase_counts_distinguish_missing_and_zero(self):
+        result=compare.phase_summary([{"phases":{"catalog_scan_ms":0}},
+                                      {"phases":{"catalog_scan_ms":20}},
+                                      {"phases":{}}, {"phases":{"catalog_scan_ms":True}}])
+        self.assertEqual({"n":2,"median_ms":10},result["catalog_scan_ms"])
+        self.assertNotIn("startup_catalog_ms",result)
+
+    def test_optional_tail_and_category_phase(self):
+        log = ("category_lookup_ms=7 category_open_ms=2 category_sql_ms=3 category_projection_ms=1\n"
+               "startup_update_history_ms=0 startup_pin_ms=0 startup_backup_schedule_ms=2 startup_first_resume_ms=5")
+        self.assertEqual(8,len(compare.phase_values(log)))
+        self.assertEqual(2,compare.phase_values(log)["startup_backup_schedule_ms"])
+        self.assertNotIn("startup_update_history_ms",compare.phase_values(log.replace("startup_first_resume_ms=5","startup_first_resume_ms=-1")))
+
     def test_exact_package_presence(self):
         with patch.object(compare,"output",return_value="package:com.dpsmpx.dplauncher.other"):
             self.assertFalse(compare.installed())
