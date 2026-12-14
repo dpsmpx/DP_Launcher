@@ -1,5 +1,9 @@
 # DP Launcher changelog
 
+## 0.3.0-dev.196
+
+- Extract DPW editor and wallpaper library manager UI; test draft validation and activation policy.
+
 ## 0.3.0-dev.195
 
 - Extract widget picker, health and width dialogs and localized labels; add regressions. HOME retains binding and placement operations.
