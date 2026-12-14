@@ -21,7 +21,7 @@ gradle :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArgumen
 | HOME, жесты, настройки | HomeActivity.kt, PlatformWindow.kt, WindowHitBounds.kt, SystemSettingsDialogs.kt |
 | Каталог и данные | OfflineCategories.kt, OfflineCategoryCache.kt, ProfileCatalog.kt, WorkspaceStore.kt, core/Workspace.kt, core/Inventory.kt |
 | Поиск и размещение | EmbeddedSearchSettings.kt, EmbeddedFilterDialogs.kt, SearchSettingsDialogs.kt, core/SearchDialogDraft.kt, LauncherSearchStore.kt, LauncherUsageStore.kt, core/SearchMatcher.kt, core/SearchSources.kt, core/DropPlan.kt, core/WorkspaceGeometry.kt, core/FolderAccess.kt, WorkspaceDialogs.kt, WorkspaceDialogChoices.kt, IconSettingsDialogs.kt, IconDialogChoices.kt |
-| Виджеты, иконки, badges | core/DesktopWidgetPlanner.kt, WidgetShelf.kt, WidgetDialogs.kt, WidgetDialogLabels.kt, IconPack.kt, IconOverride.kt, NotificationBadges.kt |
+| Виджеты, иконки, badges | core/DesktopWidgetPlanner.kt, WidgetShelf.kt, WidgetDialogs.kt, WidgetEditChoices.kt, WidgetDialogLabels.kt, IconPack.kt, IconOverride.kt, NotificationBadges.kt |
 | Копии и восстановление | BackupDialogs.kt, BackupMenuAction.kt, DocumentPickerIntent.kt, core/BackupPreview.kt, AutoBackup.kt, BackupDocuments.kt, SafBackupTarget.kt, RestoreJournal.kt, core/BackupCrypto.kt |
 | Обои | WallpaperDialogs.kt, WallpaperScriptDialogs.kt, core/WallpaperScriptDraft.kt, WallpaperMediaDialogs.kt, WallpaperMenuLabels.kt, DpWallpaper.kt, DpWallpaperRenderer.kt, DpWallpaperSettings.kt, WallpaperSignals.kt, DpWallpaperService.kt, MatrixRain.kt, core/WallpaperDsl.kt, core/SceneExpression.kt, core/SceneTextStyle.kt |
 | Медиа | GifWallpaper.kt, VideoWallpaper.kt, VideoTranscode.kt, VideoOutputVerifier.kt, VideoConversionSettings.kt, ShortVideoTranscode.kt, ShortVideoSource.kt, AvcBufferEncoder.kt, SequentialVideoFrames.kt, core/SdrI420.kt, core/I420InputWriter.kt, core/SdrYuvRgb.kt, core/Yuv420FrameSampler.kt, WallpaperMediaArchive.kt |
@@ -122,3 +122,7 @@ Dev.213: Workspace.archiveRecommended validates the full selection before one tr
 Stable v0.1.6 (214) published from `801ec15`: Android CI 49342419411 SUCCESS, Device QA 49342419302 SUCCESS, release 49345341904 signing, API26/35 production upgrade and publish SUCCESS. Public assets: APK 50813191 bytes, SHA256 b88464674952899ca182774e06a8962aee19d5332d36f3297172760331c7e7b2; checksum and update.json present. Physical acceptance remains open.
 
 Dev.215: profile status, language and performance dialogs now use activity-scoped SystemSettingsDialogs and immutable diagnostics. HOME retains profile refresh, language mutation, cache/sample reset and lifecycle checks; existing labels, order and sample semantics preserved. Seven Android regressions, no new dependencies. CI pending.
+
+Dev.215 PR #34 8c34ed0: Android CI 49349400116 / Device QA 49349399848 SUCCESS; merged 61f3855.
+
+Dev.216: typed widget action menu, pending/damaged state presentation, remove/resize/recover dialogs; lifecycle and lock checks, current record/orientation/provider revalidation, exact pending metadata snapshot, prevent stale add choice from cancelling a newer request. Seven JVM regression methods; no new dependencies. CI pending.

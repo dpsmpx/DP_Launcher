@@ -2543,23 +2543,16 @@ class HomeActivity : Activity() {
     }
     private fun widgetMenu(){
         if(workspace.locked){documentMessage(R.string.backup_locked);return}
-        if(!widgetShelf.recordsReadable()){
-            AlertDialog.Builder(this).setTitle(R.string.widgets)
-                .setMessage(R.string.widget_records_damaged)
-                .setPositiveButton(android.R.string.ok,null).show()
-            return
-        }
+        if(!widgetShelf.recordsReadable()){widgetDialogs.damagedRecords();return}
         if(widgetShelf.hasPending()){
             val repair=widgetShelf.pendingNeedsRepair()
-            AlertDialog.Builder(this).setTitle(R.string.widgets)
-                .setMessage(if(repair)R.string.widget_pending_damaged else R.string.widget_pending)
-                .setPositiveButton(if(repair)R.string.widget_pending_reset else R.string.widget_cancel){_,_->
-                    if(!workspace.locked){
-                        val ok=if(repair)widgetShelf.discardUnverifiedPending() else widgetShelf.cancelPending()
-                        if(ok)widgetMenu() else documentMessage(R.string.widget_failed)
-                    }
-                }
-                .setNegativeButton(android.R.string.cancel,null).show()
+            val opened=widgetShelf.pendingSnapshot()
+            widgetDialogs.pending(repair){
+                if(widgetShelf.hasPending()&&widgetShelf.pendingSnapshot()==opened&&widgetShelf.pendingNeedsRepair()==repair){
+                    val ok=if(repair)widgetShelf.discardUnverifiedPending() else widgetShelf.cancelPending()
+                    if(ok)widgetMenu() else documentMessage(R.string.widget_failed)
+                }else documentMessage(R.string.widget_failed)
+            }
             return
         }
         widgetDialogs.menu(widgetShelf.bindings(),orientation(),::addWidgetDialog,::widgetHealthDialog,::editWidgetDialog)
@@ -2572,6 +2565,7 @@ class HomeActivity : Activity() {
         }
     }
     private fun addWidgetDialog(){
+        if(workspace.locked||widgetShelf.hasPending()||!widgetShelf.recordsReadable())return
         if(widgetShelf.records().size>=WidgetRecord.MAX_COUNT){documentMessage(R.string.widget_limit);return}
         val providers=widgetShelf.providers()
         if(providers.isEmpty()){documentMessage(R.string.widget_none);return}
@@ -2579,7 +2573,8 @@ class HomeActivity : Activity() {
     }
     private fun chooseWidgetWidth(selected:android.appwidget.AppWidgetProviderInfo){
         widgetDialogs.chooseWidth widthChoice@{half->
-            if(workspace.locked)return@widthChoice
+            if(workspace.locked||widgetShelf.hasPending()||!widgetShelf.recordsReadable())return@widthChoice
+            if(widgetShelf.records().size>=WidgetRecord.MAX_COUNT){documentMessage(R.string.widget_limit);return@widthChoice}
             val info=widgetShelf.currentProvider(selected.provider)
             if(info==null){documentMessage(R.string.widget_provider_changed);return@widthChoice}
             val proposed=widgetTile(WidgetRecord(-1,160,half),info,cellDp())
@@ -2596,79 +2591,65 @@ class HomeActivity : Activity() {
         val record=records[index]
         val openedOrientation=orientation()
         val info=widgetShelf.info(id)
-        val choices=mutableListOf<Pair<Int,()->Unit>>()
-        if(info==null&&widgetShelf.recoveryProvider(id)!=null)choices.add(R.string.widget_recover to {recoverWidgetDialog(id)})
-        if(info==null)choices.add(R.string.widget_health_title to {widgetHealthDialog()})
-        choices.add(R.string.widget_remove to {
-            AlertDialog.Builder(this).setMessage(R.string.widget_remove_confirm)
-                .setPositiveButton(android.R.string.ok){_,_->if(!workspace.locked){
-                    if(!widgetShelf.remove(id))documentMessage(R.string.widget_failed)
-                    render()
-                }}.setNegativeButton(android.R.string.cancel,null).show()
-        })
-        if(info!=null){
-            choices.add(R.string.widget_width to {
-                val widths=arrayOf(getString(R.string.widget_full_width),getString(R.string.widget_half_width))
-                AlertDialog.Builder(this).setSingleChoiceItems(widths,if(record.half(orientation()))1 else 0){d,n->
-                    val liveInfo=widgetShelf.info(id)
-                    if(orientation()==openedOrientation&&widgetShelf.records().firstOrNull{it.id==id}==record&&
-                        liveInfo!=null&&(record.slot(openedOrientation)==null||
-                            liveInfo.resizeMode and android.appwidget.AppWidgetProviderInfo.RESIZE_HORIZONTAL!=0))
-                        changeWidget(record.withHalf(openedOrientation,n==1).withSpan(openedOrientation,null))
+        val choices=WidgetEditChoices.actions(info!=null,info==null&&widgetShelf.recoveryProvider(id)!=null,
+            info!=null&&info.resizeMode and android.appwidget.AppWidgetProviderInfo.RESIZE_VERTICAL!=0,
+            record.slot(openedOrientation)!=null,index,records.size)
+        fun unchanged()=WidgetEditChoices.current(record,widgetShelf.records().singleOrNull{it.id==id},openedOrientation,orientation())
+        fun liveProvider()=widgetShelf.info(id)?.takeIf{it.provider==info?.provider}
+        widgetDialogs.edit(info?.let{widgetShelf.label(it)} ?: widgetShelf.savedProviderName(id) ?: getString(R.string.widget_unavailable),choices) action@{action->
+            if(!unchanged()){documentMessage(R.string.widget_no_space);return@action}
+            if(info!=null&&action!=WidgetEditAction.REMOVE&&liveProvider()==null){
+                documentMessage(R.string.widget_provider_changed);return@action
+            }
+            when(action){
+                WidgetEditAction.RECOVER->recoverWidgetDialog(id)
+                WidgetEditAction.HEALTH->widgetHealthDialog()
+                WidgetEditAction.REMOVE->widgetDialogs.confirmRemove{
+                    if(unchanged()){
+                        if(!widgetShelf.remove(id))documentMessage(R.string.widget_failed)
+                        render()
+                    }else documentMessage(R.string.widget_no_space)
+                }
+                WidgetEditAction.WIDTH->widgetDialogs.editWidth(record.half(openedOrientation)){half->
+                    val live=liveProvider()
+                    if(unchanged()&&live!=null&&(record.slot(openedOrientation)==null||
+                        live.resizeMode and android.appwidget.AppWidgetProviderInfo.RESIZE_HORIZONTAL!=0))
+                        changeWidget(record.withHalf(openedOrientation,half).withSpan(openedOrientation,null))
                     else documentMessage(R.string.widget_no_space)
-                    d.dismiss()
-                }.show()
-            })
-            if(info.resizeMode and android.appwidget.AppWidgetProviderInfo.RESIZE_VERTICAL!=0){
-                choices.add(R.string.widget_height to {
-                    val values=intArrayOf(96,128,160,192,256,320)
-                    AlertDialog.Builder(this).setSingleChoiceItems(values.map{"$it dp"}.toTypedArray(),values.indexOf(record.height(orientation()))){d,n->
-                        val liveInfo=widgetShelf.info(id)
-                        if(orientation()==openedOrientation&&widgetShelf.records().firstOrNull{it.id==id}==record&&
-                            liveInfo!=null&&liveInfo.resizeMode and android.appwidget.AppWidgetProviderInfo.RESIZE_VERTICAL!=0)
-                            changeWidget(record.withHeight(openedOrientation,values[n]))
-                        else documentMessage(R.string.widget_no_space)
-                        d.dismiss()
-                    }.show()
-                })
+                }
+                WidgetEditAction.HEIGHT->widgetDialogs.editHeight(record.height(openedOrientation)){height->
+                    val live=liveProvider()
+                    if(unchanged()&&live!=null&&live.resizeMode and android.appwidget.AppWidgetProviderInfo.RESIZE_VERTICAL!=0)
+                        changeWidget(record.withHeight(openedOrientation,height))
+                    else documentMessage(R.string.widget_no_space)
+                }
+                WidgetEditAction.PLACE->chooseWidgetPosition(id)
+                WidgetEditAction.INLINE->openInlineWidgetEdit(id)
+                WidgetEditAction.GRID->editWidgetGrid(id)
+                WidgetEditAction.SHELF->if(!returnWidgetToShelf(id))documentMessage(R.string.widget_no_space)
+                WidgetEditAction.UP->moveWidget(id,-1)
+                WidgetEditAction.DOWN->moveWidget(id,1)
             }
         }
-        if(info!=null){
-            choices.add(R.string.widget_grid_place to {chooseWidgetPosition(id)})
-            if(record.slot(orientation())!=null){
-                choices.add(R.string.widget_inline_edit to {openInlineWidgetEdit(id)})
-                choices.add(R.string.widget_grid_edit to {editWidgetGrid(id)})
-            }
-        }
-        if(info!=null&&record.slot(orientation())!=null)choices.add(R.string.widget_grid_shelf to {
-            if(orientation()!=openedOrientation||!returnWidgetToShelf(id))documentMessage(R.string.widget_no_space)
-        })
-        if(index>0)choices.add(R.string.widget_move_up to {moveWidget(id,-1)})
-        if(index<records.lastIndex)choices.add(R.string.widget_move_down to {moveWidget(id,1)})
-        AlertDialog.Builder(this).setTitle(info?.let{widgetShelf.label(it)} ?: widgetShelf.savedProviderName(id) ?: getString(R.string.widget_unavailable))
-            .setItems(choices.map{getString(it.first)}.toTypedArray()){_,i->if(!workspace.locked)choices[i].second()}
-            .setNegativeButton(android.R.string.cancel,null).show()
     }
     /** Returns the actual confirmation dialog; also exercised by disposable device QA. */
     internal fun recoverWidgetDialog(id:Int):AlertDialog?{
         if(workspace.locked||widgetShelf.hasPending())return null
         val record=widgetShelf.records().singleOrNull{it.id==id} ?: return null
         val provider=widgetShelf.recoveryProvider(id) ?: run{documentMessage(R.string.widget_provider_changed);return null}
-        return AlertDialog.Builder(this).setTitle(R.string.widget_recover)
-            .setMessage(getString(R.string.widget_recover_confirm,widgetShelf.label(provider)))
-            .setPositiveButton(R.string.widget_recover){_,_->
-                if(workspace.locked||widgetShelf.hasPending())return@setPositiveButton
-                val live=widgetShelf.recoveryProvider(id)
-                if(live==null||live.provider!=provider.provider||widgetShelf.records().singleOrNull{it.id==id}!=record){
-                    documentMessage(R.string.widget_provider_changed);return@setPositiveButton
-                }
-                if(!widgetFits(widgetShelf.records(),widgetTile(record,live,cellDp()),id)){
-                    documentMessage(R.string.widget_no_space);return@setPositiveButton
-                }
-                runCatching{widgetShelf.begin(live,replacement=id);advanceWidget()}.onFailure{
-                    widgetShelf.cancelPending();documentMessage(R.string.widget_failed)
-                }
-            }.setNegativeButton(android.R.string.cancel,null).show()
+        return widgetDialogs.recover(widgetShelf.label(provider)) confirm@{
+            if(workspace.locked||widgetShelf.hasPending())return@confirm
+            val live=widgetShelf.recoveryProvider(id)
+            if(live==null||live.provider!=provider.provider||widgetShelf.records().singleOrNull{it.id==id}!=record){
+                documentMessage(R.string.widget_provider_changed);return@confirm
+            }
+            if(!widgetFits(widgetShelf.records(),widgetTile(record,live,cellDp()),id)){
+                documentMessage(R.string.widget_no_space);return@confirm
+            }
+            runCatching{widgetShelf.begin(live,replacement=id);advanceWidget()}.onFailure{
+                widgetShelf.cancelPending();documentMessage(R.string.widget_failed)
+            }
+        }
     }
     internal fun returnWidgetToShelf(id:Int):Boolean{
         if(workspace.locked)return false
