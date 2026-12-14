@@ -4,7 +4,7 @@ package com.dpsmpx.dplauncher.core
 /** Uniform-height scroll rows, with one row of overscan in each direction. */
 object WidgetScrollWindow{
     fun rows(columns:Int,minimumRows:Int,lastExclusive:Int):Int=
-        GridSlots.count(columns,minimumRows,lastExclusive)/columns
+        GridSlots.desktopCount(columns,minimumRows,lastExclusive)/columns
     fun visibleSlots(columns:Int,rows:Int,rowHeight:Int,scrollY:Int,viewport:Int):IntRange{
         require(columns>0&&rows>0&&rowHeight>0)
         if(viewport<=0)return IntRange.EMPTY
