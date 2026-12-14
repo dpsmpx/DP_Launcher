@@ -65,16 +65,25 @@ case "$*" in
       echo 'topResumedActivity=ActivityRecord{b u0 com.dpsmpx.dplauncher/.HomeActivity t2}'
     fi ;;
   "shell am force-stop $pkg") rm -f pid ;;
-  'logcat -b main -c') touch cleared ;;
-  'logcat -b main -d --pid=4242 -s DPLauncherPerf:I *:S')
-    if [[ "$state" == old ]]; then echo 'historical startup'; else
-      test -f cleared
-      case "${FAIL_MODE:-}" in
-        missing) echo 'not ready' ;;
-        duplicate) printf 'ready_pre_draw_ms=12\nready_pre_draw_ms=13\n' ;;
-        *) echo 'ready_pre_draw_ms=12' ;;
-      esac
-    fi ;;
+  'logcat -b main -c') echo "failed to clear the 'main' log" >&2; exit 1 ;;
+  'shell log -p i -t DPReleaseQA dp-upgrade-'*) printf '%s\n' "$7" > fence ;;
+  'logcat -b main -d --pid=4242 -s DPLauncherPerf:I *:S') echo 'historical startup' ;;
+  'logcat -b main -d -v brief -s DPReleaseQA:I DPLauncherPerf:I *:S')
+    test -s fence
+    # Deliberately reuse the old PID and include a stale readiness record.
+    echo 'I/DPLauncherPerf( 4242): ready_pre_draw_ms=999'
+    if [[ "${FAIL_MODE:-}" != missing-fence ]]; then
+      printf 'I/DPReleaseQA( 777): %s\n' "$(cat fence)"
+    fi
+    if [[ "${FAIL_MODE:-}" == duplicate-fence ]]; then
+      printf 'I/DPReleaseQA( 777): %s\n' "$(cat fence)"
+    fi
+    case "${FAIL_MODE:-}" in
+      missing|old-only) echo 'I/DPLauncherPerf( 4242): not ready' ;;
+      wrong-pid) echo 'I/DPLauncherPerf( 4243): ready_pre_draw_ms=12' ;;
+      duplicate) printf 'I/DPLauncherPerf( 4242): ready_pre_draw_ms=12\nI/DPLauncherPerf( 4242): ready_pre_draw_ms=13\n' ;;
+      *) echo 'I/DPLauncherPerf( 4242): ready_pre_draw_ms=12' ;;
+    esac ;;
   'shell getprop ro.build.version.sdk') echo 26 ;;
   *) echo "Unexpected fake adb invocation: $*" >&2; exit 99 ;;
 esac
@@ -88,14 +97,15 @@ run
 test -s "$out/evidence.json"
 test -s "$out/previous-installed-sha256.txt"
 test -s "$out/candidate-installed-sha256.txt"
-test -f cleared
-for mode in paths digest-old digest-new multipid foreground missing duplicate; do
-    rm -f state pid cleared
+test -s fence
+! grep -q 'ready_pre_draw_ms=999' "$out/candidate-ready.txt"
+for mode in paths digest-old digest-new multipid foreground missing duplicate old-only wrong-pid missing-fence duplicate-fence; do
+    rm -f state pid fence
     if FAIL_MODE="$mode" run; then echo "Fault accepted: $mode" >&2; exit 1; fi
     test ! -e "$out/evidence.json"
     test ! -e "$out/summary.txt"
 done
-rm -f state pid cleared
+rm -f state pid fence
 if MOCK_QEMU=0 run; then echo 'Non-QEMU accepted' >&2; exit 1; fi
 test ! -e state
 echo 'Production upgrade probe fault-injection tests passed'

@@ -109,10 +109,13 @@ old_pid="$(single_pid)"
 wait_foreground previous "$old_pid"
 printf '%s\n' "$old_pid" > "$out/previous-pid.txt"
 adb shell am force-stop "$pkg"
-# Archive the old process log and clear only the isolated emulator main buffer.
-# A reused PID must not accidentally match a previous startup marker.
+# Archive the old process log, then establish a unique log boundary.
+# Android 8 logd may refuse buffer clearing. Never depend on a global clear,
+# and never accept a readiness marker from before this individual upgrade.
 adb logcat -b main -d --pid="$old_pid" -s DPLauncherPerf:I '*:S' > "$out/previous-ready.txt"
-adb logcat -b main -c
+fence="dp-upgrade-$(python3 -c 'import secrets; print(secrets.token_hex(16))')"
+printf '%s\n' "$fence" > "$out/log-boundary.txt"
+adb shell log -p i -t DPReleaseQA "$fence"
 adb install -r "$candidate/dp-launcher.apk" | tee "$out/candidate-install.txt"
 grep -Fxq Success "$out/candidate-install.txt"
 verify_installed candidate "$candidate"
@@ -124,7 +127,21 @@ pid="$(single_pid)"
 wait_foreground candidate "$pid"
 for i in {1..15}; do
     [[ "$(single_pid)" == "$pid" ]]
-    adb logcat -b main -d --pid="$pid" -s DPLauncherPerf:I '*:S' > "$out/candidate-ready.txt"
+    # Retain the fence and startup records in their log-buffer order.
+    # Filtering only by PID would be unsafe if the old PID is reused.
+    adb logcat -b main -d -v brief -s DPReleaseQA:I DPLauncherPerf:I '*:S' > "$out/candidate-log.txt"
+    python3 - "$out/candidate-log.txt" "$fence" "$pid" > "$out/candidate-ready.txt" <<'PY'
+import pathlib, re, sys
+lines = pathlib.Path(sys.argv[1]).read_text(errors="replace").splitlines()
+boundary = re.compile(r"^I/DPReleaseQA\s*\(\s*[0-9]+\s*\):\s*" + re.escape(sys.argv[2]) + r"\s*$")
+matches = [i for i, line in enumerate(lines) if boundary.fullmatch(line)]
+if len(matches) != 1:
+    raise SystemExit("Missing or ambiguous unique production-upgrade log boundary")
+candidate = re.compile(r"^I/DPLauncherPerf\s*\(\s*" + re.escape(sys.argv[3]) + r"\s*\):")
+for line in lines[matches[0] + 1:]:
+    if candidate.match(line):
+        print(line)
+PY
     if grep -Eq 'ready_pre_draw_ms=[0-9]+([[:space:]]|$)' "$out/candidate-ready.txt"; then break; fi
     sleep 1
 done
