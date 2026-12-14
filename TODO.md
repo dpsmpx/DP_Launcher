@@ -120,3 +120,9 @@
 ## Dev.217
 
 - [x] Dev.217: extract widget grid and position dialogs, pure orientation-specific draft conversion and bounded preview, planner-owned exact anchor enumeration with one baseline and expected-ID set, reject stale records/viewport/workspace/provider tiles at commit. Eight JVM regression methods; no new dependencies. CI pending. No measured speed claim.
+
+- [x] Dev.217 PR #36 7230bd3: Android CI 49359802204 / Device QA 49359802083 SUCCESS; merged 71982be. Main dev.216 CI 49359489631 / QA 49359489825 SUCCESS.
+
+## Dev.218
+
+- [x] Dev.218: size-local square-cell projection, cached axis line coordinates and sorted visible occupied rectangles, one batched grid-line draw, reusable draft RectF, no per-cell objects in onDraw, retained touch and accessibility validation. Eight JVM geometry regression methods; existing Android touch/accessibility tests retained. No bitmap or new dependency. CI pending. No measured CPU, memory or energy claim.
