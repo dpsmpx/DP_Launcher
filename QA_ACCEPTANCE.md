@@ -1,12 +1,12 @@
 # Матрица приёмки DP Launcher
 
-Дата обновления: 14 декабря 2026. Последний опубликованный стабильный APK — 0.1.5 (125). Main dev.210 CI SUCCESS, QA 49285381212 FAIL; PR dev.211 CI SUCCESS, QA 49285627598 FAIL (API26 bottom-row regression; API35 SUCCESS). Dev.212 — correction pending. Не переносить PASS между APK.
+Дата обновления: 14 декабря 2026. Последний опубликованный стабильный APK — 0.1.5 (125). Main dev.210 CI SUCCESS, QA FAIL; dev.212 CI 49307356450 SUCCESS, QA 49307356512 running. Dev.213 — PR. Не переносить PASS между APK.
 
 ## Текущие критерии 0.3.0
 
 | Область | Автоматическое свидетельство / остаток |
 |---|---|
-| JVM/lint/build, Device QA | main dev.210 и PR dev.211: build SUCCESS, API26 FAIL, API35 SUCCESS; dev.212 pending |
+| JVM/lint/build, Device QA | main dev.210 API26 FAIL; PR dev.212 build SUCCESS, QA running; dev.213 pending |
 | Back/Home/Recents, IME, power cycle, пауза | Эмуляторные проверки; физический HyperOS, защищённый keyguard, TalkBack, штатный fallback |
 | Рабочие профили | Personal scan и policy regressions; реальный managed profile, quiet/unlock/removal, запуск и отсутствие утечек |
 | Виджеты | Восстановление debug fixture и provider metadata; внешний configure, обновление пакета, системное bind consent/отказ, обе ориентации |
@@ -61,3 +61,7 @@
 - [Оптимизация](docs/OPTIMIZATION.md), [каталог](docs/COMPACT_CATALOG_EXPERIMENTS.md), [медиа](docs/MEDIA_ENCODING_OPTIMIZATION.md).
 
 Архивы сохраняют исходные записи с историческими статусами, включая неудачи и pending на момент записи; ссылки перенесены относительно нового расположения. Они не заменяют текущую приёмку.
+
+## Стабильный промежуточный выпуск 0.1.6 (214)
+
+Владелец разрешил публикацию 14 декабря 2026. PR #32 интегрирован (c7d5e8c); PR #33 dev.213 Android CI 49310281864 SUCCESS, Device QA 49310281918 FAIL на API26/35 (проверка доступности кнопки Archive). Исправлена адресация диалоговых кнопок по framework resource ID; повторный QA обязателен. Публикация только после exact-SHA Android CI, Device QA и production-signed upgrade на API26/35. После создания GitHub Release workflow проверяет публичный тег, статус, набор вложений и скачанные байты. Физические критерии 0.2/0.3 не объявлены PASS; 0.4 не начат. Номер 0.1.6 выбран для промежуточного выпуска без заявления завершённости этапов. Публикация ещё не подтверждена.

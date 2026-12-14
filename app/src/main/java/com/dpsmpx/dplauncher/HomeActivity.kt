@@ -1509,8 +1509,9 @@ class HomeActivity : Activity() {
         if(workspace.locked){documentMessage(R.string.backup_locked);return}
         val suggestions=currentRecommendations()
         recommendationDialogs.show(suggestions.map(::label)){selected->
+            if(isDestroyed||isFinishing)return@show
             val ids=if(!workspace.locked)UnusedPolicy.confirmed(suggestions,selected,currentRecommendations()) else null
-            if(ids==null||!mutate{ids.all{workspace.moveInto(it,Workspace.ARCHIVE)}}){
+            if(ids==null||!mutate{workspace.archiveRecommended(ids)}){
                 documentMessage(R.string.unused_selection_changed);return@show
             }
             showSettings()

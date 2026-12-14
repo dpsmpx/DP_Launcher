@@ -613,6 +613,26 @@ class Workspace {
                 landscape=firstFree(map,parent,Orientation.LANDSCAPE)); true
         }
     }
+    /** Archive a confirmed selection with one validation and one slot index.
+     * Never publish a partial selection, including if either orientation is full. */
+    fun archiveRecommended(ids:List<String>):Boolean{
+        if(locked||ids.isEmpty()||ids.distinct().size!=ids.size)return false
+        if(ids.any{id->get(id)?.let{it.kind==Kind.APP&&visible(it)&&it.parent!=ARCHIVE}!=true})return false
+        return transaction{map->
+            val occupied=SlotOccupancy()
+            for(e in map.values)if(e.parent==ARCHIVE)occupied.reserve(e)
+            for(id in ids){
+                val e=map.remove(id) ?: return@transaction false
+                val p=occupied.next(ARCHIVE,Orientation.PORTRAIT)
+                val l=occupied.next(ARCHIVE,Orientation.LANDSCAPE)
+                if(p>MAX_SLOT||l>MAX_SLOT)return@transaction false
+                val archived=e.copy(parent=ARCHIVE,portrait=p,landscape=l)
+                map[id]=archived
+                if(!occupied.reserve(archived))return@transaction false
+            }
+            true
+        }
+    }
     fun mergeApps(source: String, target: String, folderId: String, name: String): Boolean {
         if (locked || source==target || folderId in entries || name.isBlank()) return false
         return transaction { map ->

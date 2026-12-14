@@ -1,5 +1,16 @@
 # DP Launcher changelog
 
+## 0.1.6 (214) — stable release candidate
+
+- Consolidated search, catalog, backup, desktop, wallpaper and widget improvements since 0.1.5.
+- Fix unnecessary scrolling at the bottom of the desktop grid, including with the dock hidden; retain genuine overflow.
+- Modular settings and media library, faster startup metadata handling and atomic recommendation archiving.
+- Incremental stable distribution; remaining physical-device acceptance for 0.2/0.3 and future 0.4 features are tracked separately.
+
+## 0.3.0-dev.213
+
+- Optimize atomic recommendation archiving; add real settings/dialog integration coverage.
+
 ## 0.3.0-dev.212
 
 - Reconcile desktop geometry with the measured window; test real shortcut drag for Android 8 bottom-row regression.
