@@ -27,7 +27,10 @@ internal class LauncherUpdateController(
     private var closed=false
 
     fun observeInstalled(){
-        if(!closed)runCatching{installedHistory.observe(updates.installedCode(),updates.version())}
+        if(!closed)runCatching{
+            val version=updates.installedVersion()
+            installedHistory.observe(version.code,version.name)
+        }
     }
     fun resumeEligible(){
         if(closed)return
@@ -60,10 +63,14 @@ internal class LauncherUpdateController(
         }
         return if(floor!=null&&from<floor)text+"\n\n"+activity.getString(R.string.update_history_partial) else text
     }
-    private fun updateNotes(candidate:ReleaseUpdates.Candidate)=formatHistory(candidate.notes,candidate.historyFloor,
-        updates.installedCode(),candidate.code,activity.getString(R.string.update_notes_since,updates.version()))
+    private fun updateNotes(candidate:ReleaseUpdates.Candidate):String{
+        val installed=updates.installedVersion()
+        return formatHistory(candidate.notes,candidate.historyFloor,installed.code,candidate.code,
+            activity.getString(R.string.update_notes_since,installed.name))
+    }
     private fun showInstalledHistory(all:Boolean=false){
-        val code=updates.installedCode();val version=updates.version()
+        val installed=updates.installedVersion()
+        val code=installed.code;val version=installed.name
         val previous=installedHistory.state().previous?.takeIf{it.code<code&&!all}
         val bundle=installedHistory.bundled(code,version)
         val from=previous?.code ?: (bundle.floor ?: 0L)

@@ -1,5 +1,9 @@
 # DP Launcher changelog
 
+## 0.3.0-dev.203
+
+- Avoid duplicate installed-version queries at startup and add phase-level startup diagnostics and measured comparison evidence.
+
 ## 0.3.0-dev.202
 
 - Add a same-emulator paired startup experiment using existing historical APK artifacts.
