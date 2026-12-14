@@ -1,12 +1,12 @@
 # Матрица приёмки DP Launcher
 
-Дата обновления: 14 декабря 2026. Последний опубликованный стабильный APK — 0.1.5 (125). Подтверждённая рабочая версия — 0.3.0-dev.195, SHA 148a099; [Android CI](https://github.com/dpsmpx/DP_Launcher/actions/runs/49210709839) и [Device QA](https://github.com/dpsmpx/DP_Launcher/actions/runs/49210709894) SUCCESS. Dev.196 PR #18 и dev.197 — проверки ожидаются. Не переносить PASS между APK.
+Дата обновления: 14 декабря 2026. Последний опубликованный стабильный APK — 0.1.5 (125). Последний проверенный PR — dev.197, SHA 250ee6f; [Android CI](https://github.com/dpsmpx/DP_Launcher/actions/runs/49212936969) и [Device QA](https://github.com/dpsmpx/DP_Launcher/actions/runs/49212937013) SUCCESS. PR #18 и #19 слиты; main b9542cc — новые проверки ожидаются, dev.198 — PR. Не переносить PASS между APK.
 
 ## Текущие критерии 0.3.0
 
 | Область | Автоматическое свидетельство / остаток |
 |---|---|
-| JVM/lint/build, Device QA | dev.195 SUCCESS; dev.196/197 новые exact-SHA gates |
+| JVM/lint/build, Device QA | dev.196/197 PR SUCCESS; main merge и dev.198 новые exact-SHA gates |
 | Back/Home/Recents, IME, power cycle, пауза | Эмуляторные проверки; физический HyperOS, защищённый keyguard, TalkBack, штатный fallback |
 | Рабочие профили | Personal scan и policy regressions; реальный managed profile, quiet/unlock/removal, запуск и отсутствие утечек |
 | Виджеты | Восстановление debug fixture и provider metadata; внешний configure, обновление пакета, системное bind consent/отказ, обе ориентации |
@@ -36,8 +36,9 @@
 - Dev.193: точное I420/SDR equality, bulk UV подтверждён повторными измерениями; minute 600 frames / 60 s API26/35. [Медиадоказательства](docs/MEDIA_ENCODING_OPTIMIZATION.md).
 - Dev.194: выделение WallpaperMediaDialogs и WallpaperMenuLabels, три Android-регрессии локализации, порядка действий и независимости статусов. Историческая матрица архивирована без потери записей. CI/QA SUCCESS.
 - Dev.195: выделены диалоги виджетов и форматирование подписей, четыре Android-регрессии. Android CI SUCCESS; Device QA 49210709894 SUCCESS.
-- Dev.196: выделены редактор DPW и меню библиотеки; пять JVM-регрессий. PR CI/QA ожидаются.
-- Dev.197: типизированное меню резервирования, диалоги и SAF Intent; четыре Android-регрессии. CI/QA ожидаются.
+- Dev.196: выделены редактор DPW и меню библиотеки; пять JVM-регрессий. PR CI/QA SUCCESS; merge e7ad95b.
+- Dev.197: типизированное меню резервирования, диалоги и SAF Intent; четыре Android-регрессии. PR CI/QA SUCCESS; merge b9542cc.
+- Dev.198: диалоги поиска, состояние скрытых результатов и псевдонимы; пять JVM-регрессий. PR CI/QA ожидаются.
 - Физические критерии не объявлены PASS. Подписанный кандидат и публикация не запрошены. Открытые задачи: [TODO](TODO.md).
 
 ## Будущая приёмка 0.4.0

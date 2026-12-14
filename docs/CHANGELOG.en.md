@@ -1,5 +1,9 @@
 # DP Launcher changelog
 
+## 0.3.0-dev.198
+
+- Extract search settings and hidden-result dialogs, alias parsing and selection state; add regressions.
+
 ## 0.3.0-dev.197
 
 - Extract typed backup menu, format and confirmation dialogs, and SAF intent construction; retain data operations and add regressions.

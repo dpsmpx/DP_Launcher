@@ -20,7 +20,7 @@ gradle :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArgumen
 |---|---|
 | HOME, жесты, настройки | HomeActivity.kt, PlatformWindow.kt, WindowHitBounds.kt |
 | Каталог и данные | OfflineCategories.kt, OfflineCategoryCache.kt, ProfileCatalog.kt, WorkspaceStore.kt, core/Workspace.kt, core/Inventory.kt |
-| Поиск и размещение | EmbeddedSearchSettings.kt, EmbeddedFilterDialogs.kt, LauncherSearchStore.kt, LauncherUsageStore.kt, core/SearchMatcher.kt, core/SearchSources.kt, core/DropPlan.kt, core/WorkspaceGeometry.kt, core/FolderAccess.kt |
+| Поиск и размещение | EmbeddedSearchSettings.kt, EmbeddedFilterDialogs.kt, SearchSettingsDialogs.kt, core/SearchDialogDraft.kt, LauncherSearchStore.kt, LauncherUsageStore.kt, core/SearchMatcher.kt, core/SearchSources.kt, core/DropPlan.kt, core/WorkspaceGeometry.kt, core/FolderAccess.kt |
 | Виджеты, иконки, badges | core/DesktopWidgetPlanner.kt, WidgetShelf.kt, WidgetDialogs.kt, WidgetDialogLabels.kt, IconPack.kt, IconOverride.kt, NotificationBadges.kt |
 | Копии и восстановление | BackupDialogs.kt, BackupMenuAction.kt, DocumentPickerIntent.kt, core/BackupPreview.kt, AutoBackup.kt, BackupDocuments.kt, SafBackupTarget.kt, RestoreJournal.kt, core/BackupCrypto.kt |
 | Обои | WallpaperDialogs.kt, WallpaperScriptDialogs.kt, core/WallpaperScriptDraft.kt, WallpaperMediaDialogs.kt, WallpaperMenuLabels.kt, DpWallpaper.kt, DpWallpaperRenderer.kt, DpWallpaperSettings.kt, WallpaperSignals.kt, DpWallpaperService.kt, MatrixRain.kt, core/WallpaperDsl.kt, core/SceneExpression.kt, core/SceneTextStyle.kt |
@@ -86,3 +86,5 @@ Dev.195: widget menu, binding health, provider search/selection and width dialog
 Dev.196: separate script editor and library manager presentation; core/WallpaperScriptDraft validates title and source, selects initial/example DSL and retains active-script save semantics. HOME owns capture/activation, image generation, SAF and render policy. Five JVM regressions. Dev.195 Android CI SUCCESS; Device QA 49210709894 SUCCESS. PR CI/QA pending.
 
 Dev.197: BackupMenuAction and BackupDialogs isolate document menu, format/share/day/confirmation presentation; DocumentPickerIntent builds SAF intents. HOME retains request codes, grants, I/O, lock checks and restore journal. Four Android regressions. Dev.195 exact-SHA CI/QA SUCCESS; dev.196 PR #18 gates pending at preparation. No release.
+
+Dev.198: SearchSettingsDialogs handles alias, search engine/order and hidden-result manager presentation; core/SearchDialogDraft.kt holds alias parsing and independent selection snapshot. HOME owns preferences, exclusion mutations and search refresh. Five JVM regressions. PR #18/#19 CI/QA SUCCESS and merged; main merge gates and new PR pending.
