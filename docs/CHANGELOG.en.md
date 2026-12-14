@@ -1,5 +1,9 @@
 # DP Launcher changelog
 
+## 0.3.0-dev.209
+
+- Isolate saved-script, image-slot and wallpaper data dialogs; guard concurrent library operations.
+
 ## 0.3.0-dev.208
 
 - Prevent unnecessary desktop scrolling when shortcuts occupy the last visible row, with or without dock. Actual overflow remains scrollable.
