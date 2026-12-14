@@ -35,6 +35,10 @@ class RecommendationUiTest{
         val store=WorkspaceStore(ctx)
         val original=store.load()
         val automation=inst.getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES)
+        val serviceInfo=automation.serviceInfo
+        val originalFlags=serviceInfo.flags
+        serviceInfo.flags=originalFlags or android.accessibilityservice.AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS
+        automation.serviceInfo=serviceInfo
         fun await(description:String,condition:()->Boolean){
             val deadline=SystemClock.uptimeMillis()+10000
             do{
@@ -63,6 +67,23 @@ class RecommendationUiTest{
                         finally{parent?.recycle()}
                     }else false
                 }
+            }
+        }
+        // Framework AlertDialog buttons may expose transformed (all-caps)
+        // text to accessibility. Use their stable Android resource IDs,
+        // including when disabled, rather than matching localized labels.
+        fun dialogButton(id:String,check:(AccessibilityNodeInfo)->Boolean):Boolean{
+            val root=automation.rootInActiveWindow ?: return false
+            try{
+                if(root.packageName?.toString()!=ctx.packageName)return false
+                val matches=root.findAccessibilityNodeInfosByViewId("android:id/$id")
+                try{return matches.any{it.isVisibleToUser&&check(it)}}
+                finally{matches.forEach{it.recycle()}}
+            }finally{root.recycle()}
+        }
+        fun pressDialogButton(id:String){
+            await("Dialog button not clickable: $id"){
+                dialogButton(id){it.isEnabled&&it.isClickable&&it.performAction(AccessibilityNodeInfo.ACTION_CLICK)}
             }
         }
         fun find(view:View,text:String):View?{
@@ -103,10 +124,9 @@ class RecommendationUiTest{
                         selected.all{item->node(item.label){true}}
                     }
                 }
-                val archive=home.getString(R.string.archive)
                 fun enabled(expected:Boolean){
                     await("Archive button enabled=$expected"){
-                        node(archive){it.className?.toString()=="android.widget.Button"&&it.isEnabled==expected}
+                        dialogButton("button1"){it.isEnabled==expected}
                     }
                 }
                 fun closed(){await("Dialog must close"){home.hasWindowFocus()}}
@@ -118,14 +138,14 @@ class RecommendationUiTest{
                 clickDialog(selected[0].label);enabled(true)
                 clickDialog(selected[0].label);enabled(false)
                 selected.forEach{clickDialog(it.label)}
-                clickDialog(home.getString(android.R.string.cancel));closed()
+                pressDialogButton("button2");closed()
                 assertEquals("Cancel must preserve all entries",before,snapshot())
                 open()
                 selected.forEach{clickDialog(it.label)}
                 // A fresh local launch record invalidates one of the selected
                 // candidates while the real confirmation dialog is open.
                 inst.runOnMainSync{LauncherUsageStore(prefs).recordLaunch(ids[1])}
-                clickDialog(archive);closed()
+                pressDialogButton("button1");closed()
                 assertEquals("Stale selection must not archive even the other app",before,snapshot())
                 check(prefs.edit().putString("launchStats","{}").commit())
                 press(R.string.settings_back)
@@ -146,17 +166,19 @@ class RecommendationUiTest{
                 open()
                 selected.forEach{clickDialog(it.label)}
                 enabled(true)
-                clickDialog(archive);closed()
+                pressDialogButton("button1");closed()
                 val saved=store.load()
                 assertTrue(ids.all(saved::isArchived))
                 assertEquals(before.filter{it.id !in ids},saved.snapshot().filter{it.id !in ids})
                 assertEquals(before.size,saved.snapshot().size)
                 press(R.string.unused_recommendations)
                 await("No recommendations remain"){node(home.getString(R.string.no_recommendations)){true}}
-                clickDialog(home.getString(android.R.string.ok));closed()
+                pressDialogButton("button1");closed()
                 android.util.Log.i("DPRecommendationQA","DP_RECOMMENDATION_UI_PASS selected=2 cancel=true stale=true locked=true atomic=true empty=true")
             }
         }finally{
+            serviceInfo.flags=originalFlags
+            automation.serviceInfo=serviceInfo
             store.save(original)
             check(prefs.edit().apply{
                 for(k in keys){
