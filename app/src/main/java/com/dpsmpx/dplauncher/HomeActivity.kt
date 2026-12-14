@@ -3198,39 +3198,32 @@ class HomeActivity : Activity() {
         }.show()
     }
     private fun backupMenu(){
-        val options=arrayOf(getString(R.string.backup_export),getString(R.string.backup_import),getString(R.string.inventory_export),getString(R.string.inventory_import),getString(R.string.backup_recover),getString(R.string.backup_encrypt_export),getString(R.string.backup_share),getString(R.string.backup_auto),getString(R.string.backup_local),getString(R.string.backup_external_copies),getString(R.string.wallpaper_archive_export),getString(R.string.wallpaper_archive_import),getString(R.string.wallpaper_library_export),getString(R.string.wallpaper_library_import))
-        AlertDialog.Builder(this).setTitle(R.string.backup_title).setItems(options){_,i->
-            when(i){
-                0->pickDocument(true,810,"application/json","dp-launcher-backup.json")
-                1->if(!workspace.locked)pickDocument(false,811,"*/*","")else documentMessage(R.string.backup_locked)
-                2->AlertDialog.Builder(this).setItems(InventoryFormat.values().map{it.name}.toTypedArray()){_,n->
-                    pendingFormat=InventoryFormat.values()[n];pickDocument(true,812,pendingFormat.mime,"dp-launcher-apps."+pendingFormat.extension)
-                }.show()
-                3->pickDocument(false,813,"*/*","")
-                4->if(!workspace.locked)documentTask({documents.decode(documents.recoveryText())}){previewBackup(it)}else documentMessage(R.string.backup_locked)
-                5->pickDocument(true,814,"application/octet-stream","dp-launcher-backup.dpb")
-                6->shareBackupDialog()
-                7->autoBackupMenu()
-                8->localBackups()
-                9->externalBackups()
-                10->AlertDialog.Builder(this).setMessage(R.string.wallpaper_archive_export_notice).setNegativeButton(android.R.string.cancel,null).setPositiveButton(android.R.string.ok){_,_->pickDocument(true,824,"application/zip","dp-wallpaper-media.zip")}.show()
-                11->if(!workspace.locked)pickDocument(false,823,"application/zip","")else documentMessage(R.string.backup_locked)
-                12->AlertDialog.Builder(this).setMessage(R.string.wallpaper_library_export_notice).setNegativeButton(android.R.string.cancel,null)
-                    .setPositiveButton(android.R.string.ok){_,_->pickDocument(true,825,"application/zip","dp-wallpaper-library.zip")}.show()
-                13->if(!workspace.locked)AlertDialog.Builder(this).setMessage(R.string.wallpaper_library_import_notice)
-                    .setNegativeButton(android.R.string.cancel,null).setPositiveButton(android.R.string.ok){_,_->
-                        if(!workspace.locked)pickDocument(false,826,"application/zip","")
-                    }.show()else documentMessage(R.string.backup_locked)
+        backupDialogs.mainMenu{action->
+            when(action){
+                BackupMenuAction.EXPORT->pickDocument(true,810,"application/json","dp-launcher-backup.json")
+                BackupMenuAction.IMPORT->if(!workspace.locked)pickDocument(false,811,"*/*","")else documentMessage(R.string.backup_locked)
+                BackupMenuAction.INVENTORY_EXPORT->backupDialogs.inventoryFormat{format->
+                    pendingFormat=format;pickDocument(true,812,format.mime,"dp-launcher-apps."+format.extension)
+                }
+                BackupMenuAction.INVENTORY_IMPORT->pickDocument(false,813,"*/*","")
+                BackupMenuAction.RECOVER->if(!workspace.locked)documentTask({documents.decode(documents.recoveryText())}){previewBackup(it)}else documentMessage(R.string.backup_locked)
+                BackupMenuAction.ENCRYPT_EXPORT->pickDocument(true,814,"application/octet-stream","dp-launcher-backup.dpb")
+                BackupMenuAction.SHARE->shareBackupDialog()
+                BackupMenuAction.AUTO->autoBackupMenu()
+                BackupMenuAction.LOCAL->localBackups()
+                BackupMenuAction.EXTERNAL->externalBackups()
+                BackupMenuAction.MEDIA_EXPORT->backupDialogs.confirmArchive(R.string.wallpaper_archive_export_notice){pickDocument(true,824,"application/zip","dp-wallpaper-media.zip")}
+                BackupMenuAction.MEDIA_IMPORT->if(!workspace.locked)pickDocument(false,823,"application/zip","")else documentMessage(R.string.backup_locked)
+                BackupMenuAction.LIBRARY_EXPORT->backupDialogs.confirmArchive(R.string.wallpaper_library_export_notice){pickDocument(true,825,"application/zip","dp-wallpaper-library.zip")}
+                BackupMenuAction.LIBRARY_IMPORT->if(!workspace.locked)backupDialogs.confirmArchive(R.string.wallpaper_library_import_notice){
+                    if(!workspace.locked)pickDocument(false,826,"application/zip","")
+                }else documentMessage(R.string.backup_locked)
             }
-        }.show()
+        }
     }
     private fun pickDocument(create:Boolean,code:Int,mime:String,name:String){
         if(documentBusy)return
-        val intent=Intent(if(create)Intent.ACTION_CREATE_DOCUMENT else Intent.ACTION_OPEN_DOCUMENT).apply{
-            addCategory(Intent.CATEGORY_OPENABLE);type=mime
-            if(create)putExtra(Intent.EXTRA_TITLE,name)
-        }
-        runCatching{startActivityForResult(intent,code)}.onFailure{documentMessage(R.string.backup_failed)}
+        runCatching{startActivityForResult(DocumentPickerIntent.document(create,mime,name),code)}.onFailure{documentMessage(R.string.backup_failed)}
     }
     override fun onSaveInstanceState(outState:Bundle){
         if(searching&&!startedExternal){
@@ -3335,13 +3328,13 @@ class HomeActivity : Activity() {
         }else documentTask({documents.decode(raw)}){previewBackup(it)}
     }
     private fun shareBackupDialog(){
-        AlertDialog.Builder(this).setItems(arrayOf(getString(R.string.backup_share_plain),getString(R.string.backup_encrypt_export))){_,i->
+        backupDialogs.shareChoice{encrypted->
             val raw=documents.encode(workspace,prefs)
-            if(i==0)documentTask({BackupShareProvider.create(this,raw,false)}){shareUri(it,false)}
+            if(!encrypted)documentTask({BackupShareProvider.create(this,raw,false)}){shareUri(it,false)}
             else passwordDialog(true){pass->
                 documentTask({try{val m=BackupCrypto.newMaterial(pass);try{BackupShareProvider.create(this,BackupCrypto.encrypt(raw,m),true)}finally{m.key.fill(0)}}finally{pass.fill(0.toChar())}}){shareUri(it,true)}
             }
-        }.show()
+        }
     }
     private fun shareUri(uri:Uri,encrypted:Boolean)=backupDialogs.share(uri,encrypted)
     private fun autoBackupMenu(){
@@ -3356,12 +3349,12 @@ class HomeActivity : Activity() {
                     autoBackupMenu()
                 }
                 2,3->{
-                    val key=if(i==2)"days" else "retention";val values=intArrayOf(1,3,7,14,30)
-                    AlertDialog.Builder(this).setItems(values.map{it.toString()}.toTypedArray()){_,n->
-                        p.edit().putInt(key,values[n]).commit()
+                    val key=if(i==2)"days" else "retention"
+                    backupDialogs.autoDays{days->
+                        p.edit().putInt(key,days).commit()
                         runCatching{AutoBackup.schedule(this);AutoBackup.changed(this)}.onFailure{documentMessage(R.string.backup_failed)}
                         autoBackupMenu()
-                    }.show()
+                    }
                 }
                 4->if(p.getBoolean("encrypted",false)){
                     AlertDialog.Builder(this).setMessage(R.string.backup_disable_encryption).setPositiveButton(android.R.string.ok){_,_->if(p.edit().putBoolean("encrypted",false).commit())AutoBackup.changed(this) else documentMessage(R.string.backup_failed);autoBackupMenu()}.setNegativeButton(android.R.string.cancel,null).show()
@@ -3370,7 +3363,7 @@ class HomeActivity : Activity() {
                 }
                 6->AlertDialog.Builder(this).setItems(arrayOf(getString(R.string.backup_external),getString(R.string.backup_local))){_,n->
                     if(n==0){
-                        val intent=Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+                        val intent=DocumentPickerIntent.tree()
                         runCatching{startActivityForResult(intent,815)}.onFailure{documentMessage(R.string.backup_failed)}
                     }else{
                         val old=p.getString("tree",null)
@@ -3398,13 +3391,11 @@ class HomeActivity : Activity() {
         val p=autoPrefs
         val destination=getString(if(p.contains("tree"))R.string.backup_external else R.string.backup_local)
         val protection=getString(if(p.getBoolean("encrypted",false))R.string.backup_protected else R.string.backup_unprotected)
-        AlertDialog.Builder(this).setTitle(R.string.backup_now)
-            .setMessage(getString(R.string.backup_now_confirm,destination,protection,p.getInt("retention",7).coerceIn(1,30)))
-            .setPositiveButton(android.R.string.ok){_,_->
-                documentTask({check(AutoBackup.run(applicationContext,AutoBackup.MANUAL){Thread.currentThread().isInterrupted})}){
-                    documentMessage(R.string.backup_saved);autoBackupMenu()
-                }
-            }.setNegativeButton(android.R.string.cancel,null).show()
+        backupDialogs.confirmBackupNow(destination,protection,p.getInt("retention",7).coerceIn(1,30)){
+            documentTask({check(AutoBackup.run(applicationContext,AutoBackup.MANUAL){Thread.currentThread().isInterrupted})}){
+                documentMessage(R.string.backup_saved);autoBackupMenu()
+            }
+        }
     }
     private fun externalBackups(){
         val selected=autoPrefs.getString("tree",null)

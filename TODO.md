@@ -49,9 +49,11 @@
 - [x] Dev.194: extract WallpaperMediaDialogs (video tint/system/preview, GIF preview), WallpaperMenuLabels; three Android RU/EN/order/status tests; separate current QA gate from historical evidence and update module map.
 - [x] Dev.194 0abba5e: Android CI 49155962537 / Device QA 49155962536 SUCCESS; all 18 existing dev branches are ancestors of main, no open PR.
 - [x] Dev.195: extract widget list, health report, provider picker/filter, width dialog and localized label projections; keep lock checks, provider revalidation and placement/binding mutations in HOME. Four Android label regressions.
-- [ ] Dev.195 148a099: Android CI 49210709839 SUCCESS; Device QA 49210709894 in_progress; no new branches/PR at start of dev.196.
+- [x] Dev.195 148a099: Android CI 49210709839 / Device QA 49210709894 SUCCESS; no new branches/PR at start of dev.196.
 - [x] Dev.196: separate DPW editor and library manager UI, extract draft validation/defaults/examples/activation policy, preserve script/image/archive persistence and render policy in HOME; five JVM regression tests.
-- [ ] Verify dev.196 exact-SHA PR CI/QA; integrate after both gates and continue HomeActivity decomposition. Physical media parity remains open.
+- [ ] Dev.196 PR #18 f00ba56: Android CI 49211955169 / Device QA 49211955185 pending at dev.197 preparation; integrate after both gates.
+- [x] Dev.197: typed backup menu, inventory format/share/confirmation/day dialogs and SAF intent construction; preserve request codes, permission handling, lock checks, journal and I/O ownership; four Android regressions.
+- [ ] Verify dev.197 exact-SHA CI/QA after dev.196; continue HomeActivity decomposition. Physical media parity remains open.
 - [ ] Продолжить деление HomeActivity по функциональным границам: виджеты, документы, поиск, диалоги/редакторы обоев; не увеличивать область видимости приватного состояния без необходимости.
 - [ ] Проанализировать измеренный граф: Media3 10 модулей, Guava, AndroidX, Kotlin; измерить отдельный вклад Media3 в APK, сравнить платформенный fallback с основным путём на реальных кодеках/размерах/качестве/времени.
 - [ ] Отложено до нового доказанного выигрыша: интеграция Kotlin compact reader с verified extraction/metadata/fallback. Full equivalence confirmed, scattered batch still slower than SQLite; production migration not approved.
