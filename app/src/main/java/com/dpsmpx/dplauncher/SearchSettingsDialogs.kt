@@ -11,6 +11,12 @@ import com.dpsmpx.dplauncher.core.*
 
 /** Activity-scoped presentation; preference writes and search lifecycle remain with HOME. */
 internal class SearchSettingsDialogs(private val activity:Activity,private val dp:(Int)->Int,private val text:(String)->TextView){
+    fun rowMenu(menu:SearchRowMenu,selected:(SearchRowAction)->Unit){
+        AlertDialog.Builder(activity).setTitle(menu.title)
+            .setItems(menu.actions.map{activity.getString(it.label)}.toTypedArray()){_,index->
+                menu.actions.getOrNull(index)?.let(selected)
+            }.setNegativeButton(android.R.string.cancel,null).show()
+    }
     fun orderLabel(order:SearchOrder)=order.sources.joinToString(" → "){activity.getString(when(it){
         SearchTarget.LOCAL->R.string.search_order_local
         SearchTarget.CONTACT->R.string.search_mode_contacts

@@ -113,3 +113,14 @@ Separate installed-catalog experiment: up to 200 actual primary LauncherActivity
 Ready -18.51%, host wall -10.60%, PSS +1.36%, metadata -33.66%. All phases n=6; no inconsistent am timers. B label retrieval 23.5 ms, grouping 0 ms at integer resolution, history 4 ms. Single controlled run, not proof of general causal speedup; no physical-device or battery claim.
 
 Dev.205 Android CI 49238278258 job 151478329929 failed compiling CatalogLabelTrial: Debug.getPss() returns Long, callback expected Int. Device QA 49238278295 jobs 151478330085/151478330590 failed host validation before emulators: stubbed ADB emitted no mandatory label_trial records. No actual parallel label data obtained. Dev.206 fixes callback Long, completes host mock schema, adds six rejection cases and strict same-workload/CPU/PSS validation. Existing checks retained. Wait for real Device QA before production parallelism. Stub numbers are test fixtures, never measured evidence.
+
+## Dev.206 actual label trial and repeated pair
+
+Device QA [49239853519](https://github.com/dpsmpx/DP_Launcher/actions/runs/49239853519), jobs 151483479367 (26) and 151483479687 (35) SUCCESS. Only real logcat DPLauncherCatalogScale rows used, not host mock samples. Two samples per mode, warmed resources.
+
+| API / apps | Serial wall median, us | 2 workers wall median, us | Serial CPU median, us | 2 workers CPU median, us |
+|---|---:|---:|---:|---:|
+| 26 / 73 | 266.5 | 669.5 | 245.5 | 355.5 |
+| 35 / 68 | 3713.5 | 7661 | 2721.5 | 2107.5 |
+
+All exact labels/order, CPU valid. Raw PSS snapshots API26 45878,45886,45886,45894 KiB; API35 97715,97818,97936,98061 KiB in ABBA order. No consistent CPU advantage; wall slower for two workers in both. Small warmed trial, not cold-start evidence. Retain production serial, no persistent label cache. Repeat paired dev.200/204 [49239853538](https://github.com/dpsmpx/DP_Launcher/actions/runs/49239853538), job 151483479714 SUCCESS: ready 617.5/720 ms, host wall 1118.8223985/1322.923523 ms, PSS 90285.5/95515.5 KiB, metadata 131.5/250 ms, projection 91/209 ms (n=6 each). Reverses earlier ready/metadata gain; PSS higher in both candidate comparisons. No proven speedup. Return to modularity/stabilization; future controlled measurements should use more repeats and physical devices before further concurrency changes.
