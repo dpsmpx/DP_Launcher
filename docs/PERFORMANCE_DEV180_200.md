@@ -64,3 +64,22 @@ Ready +28.44%, host wall -0.93%, PSS -15.97%. These measurements describe this r
 | dev.202 API26 | 0 ticks / 30.036 s | 1 tick / 30.036 s |
 
 Source: exact-SHA Device QA 49225727919 jobs 151437555413/151437555897; 49227396190 jobs 151442972734/151442972967. All windows observed, same PID/starttime. API26 CLK_TCK unavailable, retain ticks, no conversion assumption. API35 observed 0 CPU ms at counter granularity; not zero energy. No active interaction workload in these idle windows; focus not independently verified. System and codec CPU excluded.
+
+## Повторный ABBA и пофазные данные (dev.203)
+
+[Run 49232966927](https://github.com/dpsmpx/DP_Launcher/actions/runs/49232966927), job 151461010675, SUCCESS. Historical A dev.180 / B dev.200 (not dev.203 APK), six samples each. Same emulator within this run; independent runner vs dev.202 run.
+
+| Median | A dev.180 | B dev.200 |
+|---|---:|---:|
+| ready pre-draw, ms | 494 | 581.5 |
+| host am wall, ms | 833.2675795 | 925.069245 |
+| PSS, KiB | 80 697.5 | 92 608.5 |
+| catalog worker + queue, ms | 337.5 | 325.5 |
+| metadata, ms | 186.5 | 218 |
+| category lookup, ms | 38.5 | 30 |
+| category projection, ms | 135 | 178.5 |
+| catalog UI queue, ms | 123.5 | 8 |
+| storage/recovery, ms | 30 | 40.5 |
+| render construction, ms | 31.5 | 36 |
+
+Each listed phase n=6. No inconsistent am timers. Ready +17.71%; host wall +11.02%; PSS +14.76%, opposite to first ABBA PSS result. Do not claim consistent memory savings. Metadata projection slower in both ordinary and repeated historical runs; UI queue not consistently worse. Phase medians are not additive; causal regression remains unproven. Dev.204 separates fresh label retrieval vs grouping timing and avoids reading Android fallback category when SQLite found a known category. Labels remain live and isolated across profiles/scans/locales. New APK performance not measured yet.

@@ -483,6 +483,13 @@ def summarize(directory):
                   "Usage statistics", "Catalog UI queue")
         for index, label in enumerate(labels):
             result.append(stats(label, [row[index] for row in catalog]))
+    projection_pattern = re.compile(r"category_label_ms=(\d+) category_group_ms=(\d+) category_projected_apps=(\d+) category_platform_fallback_apps=(\d+) category_label_failures=(\d+)\b")
+    projection = [tuple(map(int,row)) for row in projection_pattern.findall(phase_text)]
+    projection = [row for row in projection if row[3]<=row[2] and row[4]<=row[2]]
+    if projection:
+        result.append(stats("Catalog label retrieval", [row[0] for row in projection]))
+        result.append(stats("Catalog category grouping", [row[1] for row in projection]))
+        result.append("- Projection app/fallback/label-failure counts: "+", ".join(f"{r[2]}/{r[3]}/{r[4]}" for r in projection)+".")
     if categories:
         available = [row for row in categories if row[4]]
         result.append(f"- Category database available: {len(available)}/{len(categories)} startup samples.")

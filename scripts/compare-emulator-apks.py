@@ -88,6 +88,7 @@ PHASE_GROUPS = (
     ("catalog_pack_ms", "catalog_scan_ms", "catalog_metadata_ms",
      "catalog_usage_ms", "catalog_ui_queue_ms"),
     ("category_lookup_ms", "category_open_ms", "category_sql_ms", "category_projection_ms"),
+    ("category_label_ms", "category_group_ms"),
     ("startup_update_history_ms", "startup_pin_ms", "startup_backup_schedule_ms",
      "startup_first_resume_ms"),
 )
