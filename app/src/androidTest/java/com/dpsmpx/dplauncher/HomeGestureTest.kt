@@ -1021,7 +1021,8 @@ class HomeGestureTest{
                     assertNotNull(findText(activity.window.decorView,ctx.getString(R.string.settings_workspace)))
                 }else assertNotNull("Downward swipe must open search",find(activity.window.decorView,EditText::class.java))
             }
-            if(!settingsSwipe)afterSearch?.invoke(activity as HomeActivity)
+            // Optional follow-up drives the actual opened settings/search page.
+            afterSearch?.invoke(activity as HomeActivity)
         }finally{inst.runOnMainSync{activity.finish()};inst.waitForIdleSync()}
     }
     /** Exercises real prefix PopupMenu, query filtering, and the IME Go path.

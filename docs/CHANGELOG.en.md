@@ -1,5 +1,9 @@
 # DP Launcher changelog
 
+## 0.3.0-dev.213
+
+- Optimize atomic recommendation archiving; add real settings/dialog integration coverage.
+
 ## 0.3.0-dev.212
 
 - Reconcile desktop geometry with the measured window; test real shortcut drag for Android 8 bottom-row regression.

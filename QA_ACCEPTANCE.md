@@ -1,12 +1,12 @@
 # Матрица приёмки DP Launcher
 
-Дата обновления: 14 декабря 2026. Последний опубликованный стабильный APK — 0.1.5 (125). Main dev.210 CI SUCCESS, QA 49285381212 FAIL; PR dev.211 CI SUCCESS, QA 49285627598 FAIL (API26 bottom-row regression; API35 SUCCESS). Dev.212 — correction pending. Не переносить PASS между APK.
+Дата обновления: 14 декабря 2026. Последний опубликованный стабильный APK — 0.1.5 (125). Main dev.210 CI SUCCESS, QA FAIL; dev.212 CI 49307356450 SUCCESS, QA 49307356512 running. Dev.213 — PR. Не переносить PASS между APK.
 
 ## Текущие критерии 0.3.0
 
 | Область | Автоматическое свидетельство / остаток |
 |---|---|
-| JVM/lint/build, Device QA | main dev.210 и PR dev.211: build SUCCESS, API26 FAIL, API35 SUCCESS; dev.212 pending |
+| JVM/lint/build, Device QA | main dev.210 API26 FAIL; PR dev.212 build SUCCESS, QA running; dev.213 pending |
 | Back/Home/Recents, IME, power cycle, пауза | Эмуляторные проверки; физический HyperOS, защищённый keyguard, TalkBack, штатный fallback |
 | Рабочие профили | Personal scan и policy regressions; реальный managed profile, quiet/unlock/removal, запуск и отсутствие утечек |
 | Виджеты | Восстановление debug fixture и provider metadata; внешний configure, обновление пакета, системное bind consent/отказ, обе ориентации |
