@@ -1,12 +1,12 @@
 # Матрица приёмки DP Launcher
 
-Дата обновления: 14 декабря 2026. Последний опубликованный стабильный APK — 0.1.5 (125). Dev.200 PR 874202e: [Android CI](https://github.com/dpsmpx/DP_Launcher/actions/runs/49220832411) и [Device QA](https://github.com/dpsmpx/DP_Launcher/actions/runs/49220832421) SUCCESS. PR #22 слит; main 179c958 — проверки ожидаются; dev.201 — PR. Не переносить PASS между APK.
+Дата обновления: 14 декабря 2026. Последний опубликованный стабильный APK — 0.1.5 (125). Dev.200 PR 874202e: Android CI/Device QA SUCCESS; main 179c958 CI 49225374076 SUCCESS, QA 49225374072 pending. Dev.201 PR #23 CI 49225727938 SUCCESS, QA 49225727919 pending; dev.202 — PR. Не переносить PASS между APK.
 
 ## Текущие критерии 0.3.0
 
 | Область | Автоматическое свидетельство / остаток |
 |---|---|
-| JVM/lint/build, Device QA | main dev.199 и PR dev.200 SUCCESS; main dev.200 и dev.201 pending |
+| JVM/lint/build, Device QA | dev.200 PR SUCCESS; main dev.200/dev.201 CI SUCCESS, QA pending; dev.202 pending |
 | Back/Home/Recents, IME, power cycle, пауза | Эмуляторные проверки; физический HyperOS, защищённый keyguard, TalkBack, штатный fallback |
 | Рабочие профили | Personal scan и policy regressions; реальный managed profile, quiet/unlock/removal, запуск и отсутствие утечек |
 | Виджеты | Восстановление debug fixture и provider metadata; внешний configure, обновление пакета, системное bind consent/отказ, обе ориентации |
@@ -41,7 +41,8 @@
 - Dev.198: диалоги поиска, состояние скрытых результатов и псевдонимы; пять JVM-регрессий. PR CI/QA SUCCESS; merge 9c1d6ce.
 - Dev.199: вынесены диалоги рабочего стола и папок, пять Android-регрессий; PR CI/QA SUCCESS; merge c230ff9.
 - Dev.200: диалоги значков и док-панели, пять JVM-регрессий; PR CI/QA SUCCESS, merge 179c958.
-- Dev.201: сравнение фактических CI-замеров dev.180/200, CPU idle diagnostic и шесть host-регрессий; CI/QA ожидаются.
+- Dev.201: сравнение фактических CI-замеров dev.180/200, CPU idle diagnostic и шесть host-регрессий; CI SUCCESS, QA pending.
+- Dev.202: парный API35 ABBA тест ранее собранных APK и семь host-регрессий; результаты ожидаются.
 - Физические критерии не объявлены PASS. Подписанный кандидат и публикация не запрошены. Открытые задачи: [TODO](TODO.md).
 
 ## Будущая приёмка 0.4.0

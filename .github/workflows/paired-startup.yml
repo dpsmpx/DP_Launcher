@@ -1,0 +1,68 @@
+name: Paired emulator startup comparison
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/paired-startup.yml'
+      - 'scripts/compare-emulator-apks.py'
+      - 'scripts/test-compare-emulator-apks.py'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: dp-paired-startup-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate comparison tooling
+        run: python3 scripts/test-compare-emulator-apks.py
+      - name: Verify pinned successful historical builds and artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          verify() {
+            local run="$1" sha="$2" artifact="$3" digest="$4"
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg sha "$sha" '.head_sha == $sha and .conclusion == "success"'
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact" | jq -e --arg digest "$digest" --argjson run "$run" '.name == "dp-launcher-debug" and .expired == false and .workflow_run.id == $run and .digest == $digest'
+          }
+          verify 49106341498 7f6fea46d2c9facb9a3777cbd5a11b4a18fd267a 16673610582 sha256:6003f6868e8be56e56c6d6125e72d4529aa99e24b51547eb5c3a22402673e03f
+          verify 49220832411 874202ef394065a76c2ecfdab6e66112e8617ac4 16721346504 sha256:453a9d6c695e7ede43f16021f211ff108fd719b4c6c12834cf1d466ae48cacdc
+      - uses: actions/download-artifact@v4
+        with:
+          name: dp-launcher-debug
+          run-id: 49106341498
+          github-token: ${{ github.token }}
+          path: paired-input/A
+      - uses: actions/download-artifact@v4
+        with:
+          name: dp-launcher-debug
+          run-id: 49220832411
+          github-token: ${{ github.token }}
+          path: paired-input/B
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run same-host API35 ABBA
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: DP_DISPOSABLE_EMULATOR=true python3 scripts/compare-emulator-apks.py paired-input/A/app-debug.apk paired-input/B/app-debug.apk paired-report
+      - name: Upload raw paired measurements
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dp-paired-startup-api35
+          path: paired-report/
+          if-no-files-found: warn
