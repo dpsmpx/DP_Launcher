@@ -3579,6 +3579,7 @@ class HomeActivity : Activity() {
         libraryDialog.show()
     }
     private val wallpaperDialogs by lazy{WallpaperDialogs(this,{workspace.locked},::dp,::documentMessage)}
+    private val wallpaperScriptDialogs by lazy{WallpaperScriptDialogs(this,{workspace.locked},{documentBusy},::dp,::text,wallpaperDialogs)}
     private val wallpaperMediaDialogs by lazy{WallpaperMediaDialogs(this,prefs,{workspace.locked},::dp,::documentMessage){if(!settings&&!searching)render()}}
     private fun wallpaperLibraryName(initial:String,save:(String)->Unit)=wallpaperDialogs.wallpaperLibraryName(initial,save)
     private fun chooseVideoTint()=wallpaperMediaDialogs.chooseVideoTint()
@@ -3822,7 +3823,6 @@ class HomeActivity : Activity() {
                 if(!settings&&!searching)render()
             }.show()
     }
-    private fun copyWallpaperDslHelp()=wallpaperDialogs.copyWallpaperDslHelp()
     private fun wallpaperDslHelp()=wallpaperDialogs.wallpaperDslHelp()
     private fun wallpaperPreview(scene:WallpaperScene?=null,scriptId:String?=null):FrameLayout=
         wallpaperDialogs.wallpaperPreview(scene,scriptId)
@@ -3835,31 +3835,9 @@ class HomeActivity : Activity() {
         val currentVideo=VideoWallpaperStore.selected(this)?.let{library.videoName(it)} ?: "—"
         val summary=getString(R.string.wallpaper_library_manager_summary,active,currentVideo,
             scriptCount,videos.size,android.text.format.Formatter.formatFileSize(this,library.videoBytes(videos)))
-        val options=arrayOf(getString(R.string.wallpaper_library_scripts),getString(R.string.wallpaper_library_videos),
-            getString(R.string.wallpaper_preview),getString(R.string.wallpaper_library_export),getString(R.string.wallpaper_library_import))
-        val panel=LinearLayout(this).apply{
-            orientation=LinearLayout.VERTICAL
-            addView(text(summary).apply{setPadding(dp(16),dp(12),dp(16),dp(8))})
-        }
-        val dialog=AlertDialog.Builder(this).setTitle(R.string.wallpaper_library_manager).setView(panel)
-            .setNegativeButton(android.R.string.cancel,null).create()
-        options.forEachIndexed{i,label->panel.addView(Button(this).apply{
-            text=label;isAllCaps=false
-            setOnClickListener{
-                if(workspace.locked||documentBusy)return@setOnClickListener
-                dialog.dismiss()
-                when(i){
-                    0->savedScriptMenu()
-                    1->savedVideoMenu()
-                    2->AlertDialog.Builder(this@HomeActivity).setTitle(R.string.wallpaper_preview).setView(wallpaperPreview()).setPositiveButton(android.R.string.ok,null).show()
-                    3->AlertDialog.Builder(this@HomeActivity).setMessage(R.string.wallpaper_library_export_notice).setNegativeButton(android.R.string.cancel,null)
-                        .setPositiveButton(android.R.string.ok){_,_->pickDocument(true,825,"application/zip","dp-wallpaper-library.zip")}.show()
-                    4->AlertDialog.Builder(this@HomeActivity).setMessage(R.string.wallpaper_library_import_notice).setNegativeButton(android.R.string.cancel,null)
-                        .setPositiveButton(android.R.string.ok){_,_->if(!workspace.locked)pickDocument(false,826,"application/zip","")}.show()
-                }
-            }
-        })}
-        dialog.show()
+        wallpaperScriptDialogs.manager(summary,::savedScriptMenu,::savedVideoMenu,{wallpaperPreview()},
+            {pickDocument(true,825,"application/zip","dp-wallpaper-library.zip")},
+            {pickDocument(false,826,"application/zip","")})
     }
     private fun savedScriptMenu(){
         if(workspace.locked||documentBusy)return
@@ -3925,63 +3903,33 @@ class HomeActivity : Activity() {
         val library=WallpaperLibrary(this)
         val previous=runCatching{library.captureActiveScript()}.getOrElse{documentMessage(R.string.backup_failed);return}
         val selected=saved ?: if(newScript)null else previous
-        val name=EditText(this).apply{
-            setSingleLine(true);hint=getString(R.string.wallpaper_library_name)
-            filters=arrayOf(android.text.InputFilter.LengthFilter(120))
-            setText(selected?.name ?: getString(R.string.wallpaper_library_new))
-        }
-        val edit=EditText(this).apply{
-            inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-            typeface=android.graphics.Typeface.MONOSPACE
-            minLines=5;maxLines=10
-            filters=arrayOf(android.text.InputFilter.LengthFilter(WallpaperDsl.MAX_CHARS))
-            setText(selected?.source ?: if(DpWallpaperSettings.read(this@HomeActivity).preset==WallpaperPreset.MATRIX_DATA)WallpaperDsl.MATRIX_DATA_EXAMPLE else WallpaperDsl.EXAMPLE)
-        }
-        val editorPanel=LinearLayout(this).apply{
-            orientation=LinearLayout.VERTICAL
-            addView(Button(this@HomeActivity).apply{setText(R.string.wallpaper_dsl_help);setOnClickListener{wallpaperDslHelp()}})
-            addView(Button(this@HomeActivity).apply{setText(R.string.wallpaper_dsl_copy);setOnClickListener{copyWallpaperDslHelp()}})
-            addView(name)
-            addView(edit)
-        }
-        val dialog=AlertDialog.Builder(this).setTitle(R.string.wallpaper_dsl).setView(editorPanel)
-            .setNegativeButton(android.R.string.cancel,null).setNeutralButton(R.string.wallpaper_matrix_example,null).setPositiveButton(R.string.wallpaper_preview,null).create()
-        dialog.setOnShowListener{
-            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener{
-                AlertDialog.Builder(this).setItems(arrayOf(getString(R.string.wallpaper_matrix),getString(R.string.wallpaper_matrix_data))){_,index->
-                    edit.setText(if(index==0)WallpaperDsl.MATRIX_EXAMPLE else WallpaperDsl.MATRIX_DATA_EXAMPLE)
-                }.show()
-            }
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
-                val source=edit.text.toString()
-                val title=name.text.toString().trim()
-                if(title.isEmpty()){name.error=getString(R.string.wallpaper_library_name);return@setOnClickListener}
-                val scene=runCatching{WallpaperDsl.parse(source)}.getOrElse{
-                    edit.error=getString(R.string.wallpaper_dsl_invalid)+": "+(it.message ?: "");return@setOnClickListener
-                }
-                if(selected!=null&&runCatching{library.ensureImages(selected.id)}.isFailure){documentMessage(R.string.backup_failed);return@setOnClickListener}
-                // A new unsaved script has no image slots yet; never preview another entry's assets.
-                val frame=wallpaperPreview(scene,selected?.id ?: DslImageStore.newGeneration())
-                fun save(apply:Boolean){
-                    if(workspace.locked){documentMessage(R.string.backup_locked);return}
+        wallpaperScriptDialogs.editor(
+            selected?.name ?: getString(R.string.wallpaper_library_new),
+            WallpaperScriptDraft.initialSource(selected?.source,DpWallpaperSettings.read(this).preset),
+            preview={scene->
+                if(selected!=null&&runCatching{library.ensureImages(selected.id)}.isFailure){
+                    documentMessage(R.string.backup_failed);null
+                }else wallpaperPreview(scene,selected?.id ?: DslImageStore.newGeneration())
+            },
+            save={draft,apply->
+                if(workspace.locked){documentMessage(R.string.backup_locked);false}
+                else{
                     val wasActive=selected!=null&&library.activeScript()?.id==selected.id
-                    val item=runCatching{library.saveScript(selected?.id,title,source)}.getOrElse{documentMessage(R.string.backup_failed);return}
-                    // Editing the active entry updates it; copies with identical source are independent.
-                    if(apply||wasActive){
-                        if(!runCatching{library.activate(item)}.getOrDefault(false)){
-                            documentMessage(R.string.backup_failed);return
-                        }
-                        if(!settings&&!searching)render()
+                    val item=runCatching{library.saveScript(selected?.id,draft.title,draft.source)}.getOrElse{
+                        documentMessage(R.string.backup_failed);null
                     }
-                    dialog.dismiss();savedScriptMenu()
+                    if(item==null)false
+                    else if(WallpaperScriptDraft.shouldActivate(apply,wasActive)){
+                        if(!runCatching{library.activate(item)}.getOrDefault(false)){
+                            documentMessage(R.string.backup_failed);false
+                        }else{
+                            if(!settings&&!searching)render()
+                            true
+                        }
+                    }else true
                 }
-                AlertDialog.Builder(this).setTitle(R.string.wallpaper_preview).setView(frame)
-                    .setNegativeButton(android.R.string.cancel,null)
-                    .setNeutralButton(R.string.wallpaper_library_save){_,_->save(false)}
-                    .setPositiveButton(R.string.wallpaper_dsl_apply){_,_->save(true)}.show()
-            }
-        }
-        dialog.show()
+            },
+            afterSaved=::savedScriptMenu)
     }
     private fun wallpaperNumber(key:String,values:IntArray,current:Int){
         AlertDialog.Builder(this).setSingleChoiceItems(values.map{it.toString()}.toTypedArray(),values.indexOf(current)){d,n->

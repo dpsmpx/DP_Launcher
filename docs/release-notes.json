@@ -1436,5 +1436,15 @@
     "ru": [
       "Выделены диалоги выбора и диагностики виджетов; добавлены регрессии подписей."
     ]
+  },
+  {
+    "code": 196,
+    "version": "0.3.0-dev.196",
+    "en": [
+      "Extract DPW editor and wallpaper library manager; add draft validation and activation regressions."
+    ],
+    "ru": [
+      "Выделены редактор DPW и меню библиотеки обоев; добавлены проверки валидации и активации."
+    ]
   }
 ]
