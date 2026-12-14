@@ -8,6 +8,7 @@ import statistics
 import subprocess
 import sys
 import time
+from importlib.util import module_from_spec, spec_from_file_location
 
 
 def capture_command(path, command):
@@ -452,6 +453,10 @@ def summarize(directory):
     result.extend(timing_warnings(valid_cold, "Cold"))
     result.extend(timing_warnings(valid_returns, "Return"))
     result.extend(lifecycle_memory(directory))
+    cpu_spec = spec_from_file_location("cpu_window", pathlib.Path(__file__).with_name("emulator-cpu-window.py"))
+    cpu = module_from_spec(cpu_spec)
+    cpu_spec.loader.exec_module(cpu)
+    result.extend(cpu.summary(directory))
     if frames:
         result.append(f"- Frames above fixed 16.67 ms reference: {sum(v > 16.67 for v in frames)}/{len(frames)} "
                       "(not Android jank classification).")

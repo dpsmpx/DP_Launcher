@@ -1,12 +1,12 @@
 # Матрица приёмки DP Launcher
 
-Дата обновления: 14 декабря 2026. Последний опубликованный стабильный APK — 0.1.5 (125). Dev.199 PR cbd4f50: [Android CI](https://github.com/dpsmpx/DP_Launcher/actions/runs/49218898653) и [Device QA](https://github.com/dpsmpx/DP_Launcher/actions/runs/49218898684) SUCCESS. PR #20/#21 слиты; main c230ff9 — проверки ожидаются; dev.200 — PR. Не переносить PASS между APK.
+Дата обновления: 14 декабря 2026. Последний опубликованный стабильный APK — 0.1.5 (125). Dev.200 PR 874202e: [Android CI](https://github.com/dpsmpx/DP_Launcher/actions/runs/49220832411) и [Device QA](https://github.com/dpsmpx/DP_Launcher/actions/runs/49220832421) SUCCESS. PR #22 слит; main 179c958 — проверки ожидаются; dev.201 — PR. Не переносить PASS между APK.
 
 ## Текущие критерии 0.3.0
 
 | Область | Автоматическое свидетельство / остаток |
 |---|---|
-| JVM/lint/build, Device QA | main dev.197 и PR dev.198/199 SUCCESS; main dev.199 и dev.200 pending |
+| JVM/lint/build, Device QA | main dev.199 и PR dev.200 SUCCESS; main dev.200 и dev.201 pending |
 | Back/Home/Recents, IME, power cycle, пауза | Эмуляторные проверки; физический HyperOS, защищённый keyguard, TalkBack, штатный fallback |
 | Рабочие профили | Personal scan и policy regressions; реальный managed profile, quiet/unlock/removal, запуск и отсутствие утечек |
 | Виджеты | Восстановление debug fixture и provider metadata; внешний configure, обновление пакета, системное bind consent/отказ, обе ориентации |
@@ -40,7 +40,8 @@
 - Dev.197: типизированное меню резервирования, диалоги и SAF Intent; четыре Android-регрессии. PR CI/QA SUCCESS; merge b9542cc.
 - Dev.198: диалоги поиска, состояние скрытых результатов и псевдонимы; пять JVM-регрессий. PR CI/QA SUCCESS; merge 9c1d6ce.
 - Dev.199: вынесены диалоги рабочего стола и папок, пять Android-регрессий; PR CI/QA SUCCESS; merge c230ff9.
-- Dev.200: диалоги значков и док-панели, пять JVM-регрессий; CI/QA ожидаются.
+- Dev.200: диалоги значков и док-панели, пять JVM-регрессий; PR CI/QA SUCCESS, merge 179c958.
+- Dev.201: сравнение фактических CI-замеров dev.180/200, CPU idle diagnostic и шесть host-регрессий; CI/QA ожидаются.
 - Физические критерии не объявлены PASS. Подписанный кандидат и публикация не запрошены. Открытые задачи: [TODO](TODO.md).
 
 ## Будущая приёмка 0.4.0

@@ -1,5 +1,9 @@
 # DP Launcher changelog
 
+## 0.3.0-dev.201
+
+- Record actual CI performance comparison and add emulator app-process CPU diagnostics.
+
 ## 0.3.0-dev.200
 
 - Extract icon settings and dock selection dialogs; add override, missing-pack and bounded-order regressions.
