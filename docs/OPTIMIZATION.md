@@ -172,4 +172,6 @@ Dev.193 exact-SHA CI/QA SUCCESS; [repeat measurements](MEDIA_ENCODING_OPTIMIZATI
 
 ## Dev.194–200: границы UI
 
-Последовательно выделены UI медиаобоев, виджетов, DPW, резервных копий/SAF, поиска, рабочего стола и значков/дока. Dev.194–199 PR/исходные CI и Device QA подтверждены; dev.200 ожидает проверки. В dev.200 HomeActivity: 4497 → 4467 строк (с конечной пустой строкой). Это показатель декомпозиции исходников, не ускорения работы; новые зависимости не добавлены. Замеры APK/CPU/RAM на сопоставимом стенде остаются открытыми.
+Последовательно выделены UI медиаобоев, виджетов, DPW, резервных копий/SAF, поиска, рабочего стола и значков/дока. Dev.194–199 PR/исходные CI и Device QA подтверждены; dev.200 CI/QA SUCCESS (PR #22). В dev.200 HomeActivity: 4497 → 4467 строк (с конечной пустой строкой). Это показатель декомпозиции исходников, не ускорения работы; новые зависимости не добавлены. Замеры APK/CPU/RAM на сопоставимом стенде остаются открытыми.
+
+Dev.201: [фактическое сравнение dev.180/200](PERFORMANCE_DEV180_200.md). APK +58 140 bytes; API35 startup slower in independent run, API26 mixed, no controlled causal conclusion. Added separate process CPU windows; actual new evidence pending. Keep existing lifecycle and startup gates.

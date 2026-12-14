@@ -11,7 +11,7 @@ pkg=com.dpsmpx.dplauncher
 out=app/build/reports/emulator-benchmark
 mkdir -p "$out"
 # Do not leave a previous successful summary beside an incomplete run.
-rm -f "$out/summary.txt" "$out/launch.csv" "$out/return.csv" "$out/lifecycle.csv" "$out/startup-phases.txt" "$out/benchmark-complete.txt" "$out"/startup-log-*.txt "$out"/start-*.wall-ns "$out"/return-*.wall-ns "$out"/start-*.stderr.txt "$out"/return-*.stderr.txt "$out"/start-[1-5].txt "$out"/return-[1-5].txt
+rm -f "$out"/cpu-foreground_idle.json "$out"/cpu-background_idle.json "$out/summary.txt" "$out/launch.csv" "$out/return.csv" "$out/lifecycle.csv" "$out/startup-phases.txt" "$out/benchmark-complete.txt" "$out"/startup-log-*.txt "$out"/start-*.wall-ns "$out"/return-*.wall-ns "$out"/start-*.stderr.txt "$out"/return-*.stderr.txt "$out"/start-[1-5].txt "$out"/return-[1-5].txt
 adb install -r app/build/outputs/apk/debug/app-debug.apk > "$out/install.txt"
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard || true
@@ -116,6 +116,16 @@ snapshot background30 "$(field Status "$out/lifecycle-background.txt")"
 adb shell am start -W -n "$pkg/.HomeActivity" > "$out/lifecycle-return.txt"
 sleep 2
 snapshot returned "$(field Status "$out/lifecycle-return.txt")"
+# Separate idle windows after the existing lifecycle memory measurements.
+if [[ "$(field Status "$out/lifecycle-return.txt")" == ok ]]; then
+    python3 scripts/emulator-cpu-window.py "$out" foreground_idle
+fi
+adb shell am start -W -a android.settings.SETTINGS > "$out/cpu-background-start.txt"
+if [[ "$(field Status "$out/cpu-background-start.txt")" == ok ]]; then
+    sleep 2
+    python3 scripts/emulator-cpu-window.py "$out" background_idle
+fi
+adb shell am start -W -n "$pkg/.HomeActivity" > "$out/cpu-foreground-restore.txt"
 python3 scripts/summarize-emulator-benchmark.py "$out" | tee "$out/summary.txt"
 printf '%s\n' "$(git rev-parse HEAD)" > "$out/benchmark-complete.txt"
 if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then

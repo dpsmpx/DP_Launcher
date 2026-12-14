@@ -57,9 +57,11 @@
 - [x] Dev.198: extract search alias editor, source order/engine choices, hidden-result manager, category mapping, alias parsing and filter-independent selection; five JVM regressions. Keep preference mutations and search refresh in HOME.
 - [x] Dev.198 PR #20 5ae4b69: Android CI 49217600752 / Device QA 49217600798 SUCCESS; merged 9c1d6ce.
 - [x] Dev.199: isolate desktop/folder name and action menus, sorting/extraction confirmations, folder appearance, icon/color/symbol choices, modes and panel-size dialog; typed optional actions and bounded panel sizes, five Android regressions. HOME retains workspace transactions, geometry revalidation and render.
-- [x] Dev.199 PR #21 cbd4f50: Android CI 49218898653 / Device QA 49218898684 SUCCESS; merged c230ff9; main 49220634615 / 49220634599 pending.
+- [x] Dev.199 PR #21 cbd4f50: Android CI 49218898653 / Device QA 49218898684 SUCCESS; merged c230ff9; main 49220634615 / 49220634599 SUCCESS.
 - [x] Dev.200: extract app/global icon pack selection, override mode, bounded search, drawable choice/preview, dock selection and order policy; five JVM regressions. HOME retains worker, profile checks, writes and cache invalidation.
-- [ ] Verify dev.200 PR CI/QA and main dev.199 gates. Continue modularity and comparative measurements. Physical media parity remains open.
+- [x] Dev.200 PR #22 874202e: Android CI 49220832411 / Device QA 49220832421 SUCCESS; merged 179c958; main 49225374076 / 49225374072 pending.
+- [x] Dev.201: extract real dev.180/dev.200 APK, startup, PSS and frame evidence from successful CI logs; [comparison](docs/PERFORMANCE_DEV180_200.md); add independent app-process CPU idle windows with PID/starttime, clock-rate and host interval validation, raw JSON, six host regressions.
+- [ ] Verify dev.201 exact-SHA CI/QA and actual CPU reports (unavailable is not zero); repeat same-host A/B if available. Physical media parity remains open.
 - [ ] Продолжить деление HomeActivity по функциональным границам: виджеты, документы, поиск, диалоги/редакторы обоев; не увеличивать область видимости приватного состояния без необходимости.
 - [ ] Проанализировать измеренный граф: Media3 10 модулей, Guava, AndroidX, Kotlin; измерить отдельный вклад Media3 в APK, сравнить платформенный fallback с основным путём на реальных кодеках/размерах/качестве/времени.
 - [ ] Отложено до нового доказанного выигрыша: интеграция Kotlin compact reader с verified extraction/metadata/fallback. Full equivalence confirmed, scattered batch still slower than SQLite; production migration not approved.
