@@ -20,7 +20,7 @@ gradle :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArgumen
 |---|---|
 | HOME, жесты, настройки | HomeActivity.kt, PlatformWindow.kt, WindowHitBounds.kt |
 | Каталог и данные | OfflineCategories.kt, OfflineCategoryCache.kt, ProfileCatalog.kt, WorkspaceStore.kt, core/Workspace.kt, core/Inventory.kt |
-| Поиск и размещение | EmbeddedSearchSettings.kt, EmbeddedFilterDialogs.kt, SearchSettingsDialogs.kt, core/SearchDialogDraft.kt, LauncherSearchStore.kt, LauncherUsageStore.kt, core/SearchMatcher.kt, core/SearchSources.kt, core/DropPlan.kt, core/WorkspaceGeometry.kt, core/FolderAccess.kt, WorkspaceDialogs.kt, WorkspaceDialogChoices.kt |
+| Поиск и размещение | EmbeddedSearchSettings.kt, EmbeddedFilterDialogs.kt, SearchSettingsDialogs.kt, core/SearchDialogDraft.kt, LauncherSearchStore.kt, LauncherUsageStore.kt, core/SearchMatcher.kt, core/SearchSources.kt, core/DropPlan.kt, core/WorkspaceGeometry.kt, core/FolderAccess.kt, WorkspaceDialogs.kt, WorkspaceDialogChoices.kt, IconSettingsDialogs.kt, IconDialogChoices.kt |
 | Виджеты, иконки, badges | core/DesktopWidgetPlanner.kt, WidgetShelf.kt, WidgetDialogs.kt, WidgetDialogLabels.kt, IconPack.kt, IconOverride.kt, NotificationBadges.kt |
 | Копии и восстановление | BackupDialogs.kt, BackupMenuAction.kt, DocumentPickerIntent.kt, core/BackupPreview.kt, AutoBackup.kt, BackupDocuments.kt, SafBackupTarget.kt, RestoreJournal.kt, core/BackupCrypto.kt |
 | Обои | WallpaperDialogs.kt, WallpaperScriptDialogs.kt, core/WallpaperScriptDraft.kt, WallpaperMediaDialogs.kt, WallpaperMenuLabels.kt, DpWallpaper.kt, DpWallpaperRenderer.kt, DpWallpaperSettings.kt, WallpaperSignals.kt, DpWallpaperService.kt, MatrixRain.kt, core/WallpaperDsl.kt, core/SceneExpression.kt, core/SceneTextStyle.kt |
@@ -90,3 +90,5 @@ Dev.197: BackupMenuAction and BackupDialogs isolate document menu, format/share/
 Dev.198: SearchSettingsDialogs handles alias, search engine/order and hidden-result manager presentation; core/SearchDialogDraft.kt holds alias parsing and independent selection snapshot. HOME owns preferences, exclusion mutations and search refresh. Five JVM regressions. PR #18/#19 CI/QA SUCCESS and merged; main merge gates and new PR pending.
 
 Dev.199: WorkspaceDialogs handles name, empty desktop actions, sorting/extraction, appearance, folder modes and panel-size UI; WorkspaceDialogChoices separates typed menu actions and bounded panel options. HOME retains all mutation, orientation and capacity checks. Five Android regressions. Main dev.197 CI SUCCESS, QA in_progress; dev.198 CI SUCCESS, QA in_progress; dev.199 PR pending.
+
+Dev.200: IconSettingsDialogs owns icon and dock presentation; IconDialogChoices owns typed override selection, missing pack projection and bounded dock draft/order. HOME retains profile checks, worker, package resource lookup, preferences and cache invalidation. Five JVM regressions. PR #20/#21 CI/QA SUCCESS and merged; main dev.199 and dev.200 gates pending.
