@@ -42,16 +42,26 @@ jobs:
           echo 'approved=false' >> "$GITHUB_OUTPUT"
           [[ "$CANDIDATE_SHA" =~ ^[0-9a-f]{40}$ ]] || exit 1
           head="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
-          [[ "$head" == "$CANDIDATE_SHA" ]] || exit 0
+          if [[ "$head" != "$CANDIDATE_SHA" ]]; then
+            echo "Candidate superseded by main $head; signing skipped." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           rows=()
           for workflow in android.yml device-qa.yml; do
             row="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs?head_sha=$CANDIDATE_SHA&event=push&per_page=20" --jq '.workflow_runs | map(select(.event=="push")) | sort_by(.id) | last // {} | select(.conclusion=="success" and .status=="completed") | [.updated_at, (.id|tostring)] | @tsv')"
-            [[ -n "$row" ]] || exit 0
+            if [[ -z "$row" ]]; then
+              echo "Signing blocked: $workflow has no successful latest run for $CANDIDATE_SHA." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
             rows+=("$row")
           done
           # Both workflows trigger this gate; only the last successful completion signs.
           newest="$(printf '%s\n' "${rows[@]}" | sort -k1,1 -k2,2n | tail -n 1 | cut -f2)"
-          [[ "$newest" == "$TRIGGER_ID" ]] || exit 0
+          if [[ "$newest" != "$TRIGGER_ID" ]]; then
+            echo "Signing skipped: newer successful completion owns the candidate." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          echo "Both exact-SHA checks passed; signed build approved." >> "$GITHUB_STEP_SUMMARY"
           echo 'approved=true' >> "$GITHUB_OUTPUT"
   signed:
     needs: candidate_gate

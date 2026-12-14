@@ -113,8 +113,21 @@ class RecommendationUiTest{
             HomeGestureTest().exercise(true){home->
                 fun press(res:Int){
                     inst.runOnMainSync{
-                        val control=requireNotNull(find(home.window.decorView,home.getString(res)))
-                        assertTrue(control.performClick())
+                        val label=home.getString(res)
+                        val control=requireNotNull(find(home.window.decorView,label)){"Missing settings control: $label"}
+                        assertTrue("Disabled settings control: $label",control.isEnabled)
+                        assertTrue("Non-clickable settings control: $label",control.isClickable)
+                        android.util.Log.i("DPRecommendationQA","Press settings control: $label")
+                        if(control is Switch){
+                            // CompoundButton toggles before delegating to View.performClick().
+                            // A checked-change listener alone can consume the state change
+                            // while performClick() returns false (no OnClickListener).
+                            val expected=!control.isChecked
+                            control.performClick()
+                            assertEquals("Switch did not change: $label",expected,control.isChecked)
+                        }else{
+                            assertTrue("Button click not handled: $label",control.performClick())
+                        }
                     }
                     inst.waitForIdleSync()
                 }
@@ -151,7 +164,7 @@ class RecommendationUiTest{
                 press(R.string.settings_back)
                 press(R.string.settings_workspace)
                 press(R.string.locked)
-                assertTrue(store.load().locked)
+                assertTrue("Workspace lock must persist after switching on",store.load().locked)
                 press(R.string.settings_back)
                 press(R.string.settings_search)
                 press(R.string.unused_recommendations)
@@ -160,7 +173,7 @@ class RecommendationUiTest{
                 press(R.string.settings_back)
                 press(R.string.settings_workspace)
                 press(R.string.locked)
-                assertFalse(store.load().locked)
+                assertFalse("Workspace lock must persist after switching off",store.load().locked)
                 press(R.string.settings_back)
                 press(R.string.settings_search)
                 open()
