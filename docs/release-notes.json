@@ -1526,5 +1526,25 @@
     "ru": [
       "Выделена подготовка метаданных каталога и измерения названий и группировки."
     ]
+  },
+  {
+    "code": 205,
+    "version": "0.3.0-dev.205",
+    "en": [
+      "Add real-catalog label experiment and paired candidate comparison."
+    ],
+    "ru": [
+      "Добавлен эксперимент получения названий и сравнение готовых APK."
+    ]
+  },
+  {
+    "code": 206,
+    "version": "0.3.0-dev.206",
+    "en": [
+      "Fix benchmark build and evidence validation."
+    ],
+    "ru": [
+      "Исправлена сборка диагностического стенда и проверка измерений."
+    ]
   }
 ]

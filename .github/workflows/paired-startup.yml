@@ -32,18 +32,18 @@ jobs:
             gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg sha "$sha" '.head_sha == $sha and .conclusion == "success"'
             gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact" | jq -e --arg digest "$digest" --argjson run "$run" '.name == "dp-launcher-debug" and .expired == false and .workflow_run.id == $run and .digest == $digest'
           }
-          verify 49106341498 7f6fea46d2c9facb9a3777cbd5a11b4a18fd267a 16673610582 sha256:6003f6868e8be56e56c6d6125e72d4529aa99e24b51547eb5c3a22402673e03f
           verify 49220832411 874202ef394065a76c2ecfdab6e66112e8617ac4 16721346504 sha256:453a9d6c695e7ede43f16021f211ff108fd719b4c6c12834cf1d466ae48cacdc
+          verify 49234680293 58d9e09d3c6661053074a677ad76b42aadd4da1d 16727076997 sha256:e4bacef264107ea03c62f3830862ef9122d60b960e6507aed46326709246bf1f
       - uses: actions/download-artifact@v4
         with:
           name: dp-launcher-debug
-          run-id: 49106341498
+          run-id: 49220832411
           github-token: ${{ github.token }}
           path: paired-input/A
       - uses: actions/download-artifact@v4
         with:
           name: dp-launcher-debug
-          run-id: 49220832411
+          run-id: 49234680293
           github-token: ${{ github.token }}
           path: paired-input/B
       - name: Enable KVM

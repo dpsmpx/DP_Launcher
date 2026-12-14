@@ -1,5 +1,13 @@
 # DP Launcher changelog
 
+## 0.3.0-dev.206
+
+- Fix benchmark compilation and host validation, add evidence rejection tests and record dev.200/204 comparison.
+
+## 0.3.0-dev.205
+
+- Add a real-catalog serial versus two-worker label experiment and a dev.200/204 paired startup comparison.
+
 ## 0.3.0-dev.204
 
 - Extract catalog metadata projection, skip unnecessary platform category reads, and measure label/grouping phases.

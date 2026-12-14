@@ -57,6 +57,18 @@ shell)
                 if [[ "$kind" == cold ]]; then queries=1; else queries=0; fi
                 echo "run_id=$run_id phase=category_lookup fixture_packages=$count kind=$kind packages=99 matches=3 distinct_values=2 distinct_objects=2 batch_queries=$queries single_queries=0 elapsed_us=100 cpu_valid=true cpu_us=50 java_heap_bytes=1024 process_pss_kib=1000" >> "$LOG"
             done
+            for i in 1 2 3 4; do
+                workers=1
+                if [[ "$i" == 2 || "$i" == 3 ]]; then workers=2; fi
+                if [[ "${MISSING_LABEL_SAMPLE:-}" == "$i" ]]; then continue; fi
+                if [[ "${WRONG_LABEL_WORKER:-}" == "$i" ]]; then workers=$((3-workers)); fi
+                apps=99; valid=true; cpu=50; pss=1000
+                if [[ "${WRONG_LABEL_COUNT:-}" == "$i" ]]; then apps=98; fi
+                if [[ "${INVALID_LABEL_CPU:-}" == "$i" ]]; then valid=false; fi
+                if [[ "${INVALID_LABEL_PSS:-}" == "$i" ]]; then pss=0; fi
+                echo "run_id=$run_id phase=label_trial fixture_packages=$count sample=$i workers=$workers apps=$apps wall_us=100 cpu_valid=$valid cpu_us=$cpu process_pss_kib=$pss exact=true" >> "$LOG"
+                if [[ "${DUPLICATE_LABEL_SAMPLE:-}" == "$i" ]]; then record="$(tail -n 1 "$LOG")"; printf '%s\n' "$record" >> "$LOG"; fi
+            done
         fi
         fi
         echo 'OK (1 test)'
@@ -137,6 +149,13 @@ test ! -s "$STATE"
 : > "$LOG"
 if FALSE_SUCCESS_PACKAGE=com.dpsmpx.dplauncher.qascale.p0003 run 50; then exit 1; fi
 test ! -s "$STATE"
+# The label experiment is mandatory: reject incomplete, duplicated and wrong-order evidence.
+for failure in MISSING_LABEL_SAMPLE DUPLICATE_LABEL_SAMPLE WRONG_LABEL_WORKER WRONG_LABEL_COUNT INVALID_LABEL_CPU INVALID_LABEL_PSS; do
+    : > "$LOG"
+    if env "$failure=2" DP_DISPOSABLE_EMULATOR=true bash "$script" 50; then exit 1; fi
+    test ! -s "$STATE"
+    test ! -e app/build/reports/emulator-benchmark/installed-catalog-50/summary.txt
+done
 # A failing UI test still keeps per-run command diagnostics and cleans APKs.
 if FAIL_UI=true run 50; then exit 1; fi
 test ! -s "$STATE"
@@ -155,6 +174,12 @@ for phase in baseline installed recovered; do [[ "$(wc -l < "$out/$phase-records
 grep -q 'fixture_packages=50' "$out/installed-records.txt"
 [[ "$(wc -l < "$out/category-lookup-records.txt")" == 2 ]]
 for kind in cold warm; do [[ "$(grep -c "kind=$kind packages=" "$out/category-lookup-records.txt")" == 1 ]]; done
+[[ "$(wc -l < "$out/label-trial-records.txt")" == 4 ]]
+for sample in 1 2 3 4; do
+    workers=1
+    if [[ "$sample" == 2 || "$sample" == 3 ]]; then workers=2; fi
+    [[ "$(grep -c "sample=$sample workers=$workers " "$out/label-trial-records.txt")" == 1 ]]
+done
 [[ "$(wc -l < "$out/ui-records.txt")" == 1 ]]
 grep -q 'phase=ui fixture_packages=50' "$out/ui-records.txt"
 [[ "$(wc -l < "$out/ui-sample-records.txt")" == 10 ]]
