@@ -8,28 +8,22 @@ import com.dpsmpx.dplauncher.core.WallpaperPalette
 
 /** Localized menu presentation; no preference writes or workspace access. */
 internal object WallpaperMenuLabels{
-    fun options(context:Context,config:WallpaperConfig,inside:Boolean,hasScene:Boolean):Array<String>{
-        return arrayOf(
-            context.getString(R.string.wallpaper_internal)+": "+context.getString(if(inside)R.string.wallpaper_on else R.string.wallpaper_off),
-            context.getString(R.string.wallpaper_system_live),
-            context.getString(R.string.wallpaper_preview),
-            context.getString(R.string.wallpaper_preset)+": "+context.getString(wallpaperPresetLabel(config.preset)),
-            context.getString(R.string.wallpaper_palette)+": "+context.getString(wallpaperPaletteLabel(config.palette)),
-            context.getString(R.string.wallpaper_fps)+": "+config.fps,
-            context.getString(R.string.wallpaper_speed)+": "+config.speed+"%",
-            context.getString(R.string.wallpaper_intensity)+": "+config.intensity+"%",
-            context.getString(R.string.wallpaper_static)+": "+context.getString(if(config.still)R.string.wallpaper_on else R.string.wallpaper_off),
-            context.getString(R.string.wallpaper_dsl)+": "+context.getString(if(hasScene)R.string.wallpaper_on else R.string.wallpaper_off),
-            context.getString(R.string.wallpaper_dsl_reset),
-            context.getString(R.string.wallpaper_solid),
-            context.getString(R.string.wallpaper_gif),
-            context.getString(R.string.wallpaper_video),
-            context.getString(R.string.wallpaper_dsl_images),
-            context.getString(R.string.wallpaper_data_sources),
-            context.getString(R.string.wallpaper_dsl_help),
-            context.getString(R.string.wallpaper_library_scripts),
-            context.getString(R.string.wallpaper_library_manager)
-        )
+    fun options(context:Context,config:WallpaperConfig,inside:Boolean,hasScene:Boolean):Array<String> =
+        WallpaperAction.entries.map{label(context,it,config,inside,hasScene)}.toTypedArray()
+    fun label(context:Context,action:WallpaperAction,config:WallpaperConfig,inside:Boolean,hasScene:Boolean):String{
+        fun state(on:Boolean)=context.getString(if(on)R.string.wallpaper_on else R.string.wallpaper_off)
+        val suffix=when(action){
+            WallpaperAction.INTERNAL->state(inside)
+            WallpaperAction.PRESET->context.getString(wallpaperPresetLabel(config.preset))
+            WallpaperAction.PALETTE->context.getString(wallpaperPaletteLabel(config.palette))
+            WallpaperAction.FPS->config.fps.toString()
+            WallpaperAction.SPEED->"${config.speed}%"
+            WallpaperAction.INTENSITY->"${config.intensity}%"
+            WallpaperAction.STATIC->state(config.still)
+            WallpaperAction.DSL->state(hasScene)
+            else->null
+        }
+        return context.getString(action.label)+(suffix?.let{": "+it} ?: "")
     }
     fun wallpaperPresetLabel(preset:WallpaperPreset)=when(preset){
         WallpaperPreset.MATRIX->R.string.wallpaper_matrix

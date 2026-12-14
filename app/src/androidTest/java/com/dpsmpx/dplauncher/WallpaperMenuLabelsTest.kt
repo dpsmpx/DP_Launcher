@@ -50,6 +50,48 @@ class WallpaperMenuLabelsTest{
             assertEquals(actions.map{c.getString(it)},labels.drop(10))
         }
     }
+    @Test fun typedActionsRetainOriginalOrderAndLabels(){
+        val expected=listOf(R.string.wallpaper_internal,R.string.wallpaper_system_live,R.string.wallpaper_preview,
+            R.string.wallpaper_preset,R.string.wallpaper_palette,R.string.wallpaper_fps,R.string.wallpaper_speed,
+            R.string.wallpaper_intensity,R.string.wallpaper_static,R.string.wallpaper_dsl,R.string.wallpaper_dsl_reset,
+            R.string.wallpaper_solid,R.string.wallpaper_gif,R.string.wallpaper_video,R.string.wallpaper_dsl_images,
+            R.string.wallpaper_data_sources,R.string.wallpaper_dsl_help,R.string.wallpaper_library_scripts,R.string.wallpaper_library_manager)
+        assertEquals(expected,WallpaperAction.entries.map{it.label})
+        for(lang in listOf("en","ru")){
+            val c=context(lang)
+            val config=WallpaperConfig()
+            assertEquals(WallpaperMenuLabels.options(c,config,false,false).toList(),
+                WallpaperAction.entries.map{WallpaperMenuLabels.label(c,it,config,false,false)})
+        }
+    }
+    @Test fun mediaAndSolidActionsRetainOriginalOrder(){
+        assertEquals(listOf(R.string.wallpaper_standard_colors,R.string.wallpaper_custom_color,R.string.wallpaper_solid_reset),
+            SolidWallpaperAction.entries.map{it.label})
+        assertEquals(listOf(R.string.wallpaper_video_choose,R.string.wallpaper_video_system,R.string.wallpaper_library_disable,
+            R.string.wallpaper_video_tint,R.string.wallpaper_library_videos),VideoWallpaperAction.entries.map{it.label})
+        assertEquals(listOf(R.string.wallpaper_gif_choose,R.string.wallpaper_gif_remove),GifWallpaperAction.entries.map{it.label})
+        for(lang in listOf("en","ru")){
+            val c=context(lang)
+            val ids=SolidWallpaperAction.entries.map{it.label}+VideoWallpaperAction.entries.map{it.label}+GifWallpaperAction.entries.map{it.label}
+            assertTrue(ids.all{c.getString(it).isNotBlank()})
+        }
+    }
+    @Test fun numericSettingsKeepOriginalKeysAndAllowedValues(){
+        val config=WallpaperConfig(fps=20,speed=75,intensity=25)
+        val fps=WallpaperNumberSetting.FPS
+        val speed=WallpaperNumberSetting.SPEED
+        val intensity=WallpaperNumberSetting.INTENSITY
+        assertEquals("dpWallpaperFps",fps.key)
+        assertEquals("dpWallpaperSpeed",speed.key)
+        assertEquals("dpWallpaperIntensity",intensity.key)
+        assertEquals(listOf(5,10,15,20,30),fps.values)
+        assertEquals(listOf(0,25,50,100,150,200),speed.values)
+        assertEquals(listOf(0,25,50,75,100),intensity.values)
+        assertEquals(20,fps.current(config))
+        assertEquals(75,speed.current(config))
+        assertEquals(25,intensity.current(config))
+        assertEquals(-1,speed.values.indexOf(speed.current(config)))
+    }
     @Test fun inactiveAndActiveStateRemainIndependent(){
         val c=context("ru")
         for(inside in listOf(true,false))for(scene in listOf(true,false))for(still in listOf(true,false)){

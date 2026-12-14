@@ -1,5 +1,9 @@
 # DP Launcher changelog
 
+## 0.3.0-dev.210
+
+- Isolate procedural, solid, video and GIF settings menus; recheck lock and busy state before changes.
+
 ## 0.3.0-dev.209
 
 - Isolate saved-script, image-slot and wallpaper data dialogs; guard concurrent library operations.

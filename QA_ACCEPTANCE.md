@@ -1,12 +1,12 @@
 # Матрица приёмки DP Launcher
 
-Дата обновления: 14 декабря 2026. Последний опубликованный стабильный APK — 0.1.5 (125). Main dev.207 CI 49246517827 SUCCESS, QA 49246517828 pending. Dev.208 PR #29 CI 49246742939 SUCCESS, QA 49246742975 pending. Dev.209 — PR. Не переносить PASS между APK.
+Дата обновления: 14 декабря 2026. Последний опубликованный стабильный APK — 0.1.5 (125). PR dev.208 ab7aecc CI 49246742939 / QA 49246742975 SUCCESS, dev.209 cce9832 CI 49248751814 / QA 49248751737 SUCCESS. Main 15337ee CI/QA pending; dev.210 — PR. Не переносить PASS между APK.
 
 ## Текущие критерии 0.3.0
 
 | Область | Автоматическое свидетельство / остаток |
 |---|---|
-| JVM/lint/build, Device QA | main dev.206 / PR dev.207 SUCCESS; main dev.207 и dev.208 pending |
+| JVM/lint/build, Device QA | main dev.207 / PR dev.208,209 SUCCESS; main dev.209 и dev.210 pending |
 | Back/Home/Recents, IME, power cycle, пауза | Эмуляторные проверки; физический HyperOS, защищённый keyguard, TalkBack, штатный fallback |
 | Рабочие профили | Personal scan и policy regressions; реальный managed profile, quiet/unlock/removal, запуск и отсутствие утечек |
 | Виджеты | Восстановление debug fixture и provider metadata; внешний configure, обновление пакета, системное bind consent/отказ, обе ориентации |
@@ -47,7 +47,7 @@
 - Dev.204: scan-local metadata projection, lazy Android fallback, startup label/group diagnostics, шесть JVM-регрессий; CI/QA/paired SUCCESS; merge 4371878.
 - Dev.205: bounded label trial: CI/QA FAIL (type mismatch and stale stub), paired SUCCESS. Dev.206 fixes both, six negative host cases; CI/QA/paired SUCCESS, real trial observed; merge c84c931.
 - Dev.207: typed context menu and recommendation selection UI; eight JVM regressions; CI/QA SUCCESS, merge d396e77; real recommendation UI acceptance still open.
-- Dev.208: desktop bottom-row no-scroll regression (ordinary/widget grid policy and real GridView with dock on/off); actual overflow preserved; CI/QA pending.
+- Dev.208: desktop bottom-row no-scroll regression (ordinary/widget grid policy and real GridView with dock on/off); actual overflow preserved; CI/QA SUCCESS; merge dce271c.
 - Физические критерии не объявлены PASS. Подписанный кандидат и публикация не запрошены. Открытые задачи: [TODO](TODO.md).
 
 ## Будущая приёмка 0.4.0
