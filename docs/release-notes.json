@@ -1616,5 +1616,21 @@
     "ru": [
       "Оптимизирована атомарная архивация выбранных неиспользуемых приложений."
     ]
+  },
+  {
+    "code": 214,
+    "version": "0.1.6",
+    "en": [
+      "Consolidated search, catalog, backup, desktop, wallpaper and widget improvements since 0.1.5.",
+      "Fix unnecessary scrolling at the bottom of the desktop grid, including with the dock hidden; retain genuine overflow.",
+      "Modular settings and media library, faster startup metadata handling and atomic recommendation archiving.",
+      "Incremental stable distribution; remaining physical-device acceptance for 0.2/0.3 and future 0.4 features are tracked separately."
+    ],
+    "ru": [
+      "Объединены улучшения поиска, каталога, резервирования, рабочего стола, обоев и виджетов после 0.1.5.",
+      "Исправлена лишняя прокрутка нижней строки рабочего стола, в том числе без док-панели; реальное переполнение сохранено.",
+      "Модульные настройки и медиабиблиотека, оптимизация метаданных запуска и атомарная архивация рекомендаций.",
+      "Промежуточный стабильный выпуск; оставшаяся физическая приёмка 0.2/0.3 и функции будущей 0.4 отслеживаются отдельно."
+    ]
   }
 ]
