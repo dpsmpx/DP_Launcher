@@ -1,12 +1,12 @@
 # Матрица приёмки DP Launcher
 
-Дата обновления: 14 декабря 2026. Последний опубликованный стабильный APK — 0.1.5 (125). Dev.202 PR CI/QA/paired SUCCESS; main 655c2c4 CI 49232583803 SUCCESS, QA 49232583791 pending. Dev.203 PR #25 CI 49232966907 / paired 49232966927 SUCCESS, QA 49232966961 pending; dev.204 — PR. Не переносить PASS между APK.
+Дата обновления: 14 декабря 2026. Последний опубликованный стабильный APK — 0.1.5 (125). Dev.204 PR 58d9e09: Android CI 49234680293 / Device QA 49234680281 / paired 49234680434 SUCCESS. PR #25/#26 слиты; main 4371878 CI/QA pending; dev.205 — PR. Не переносить PASS между APK.
 
 ## Текущие критерии 0.3.0
 
 | Область | Автоматическое свидетельство / остаток |
 |---|---|
-| JVM/lint/build, Device QA | PR dev.202 SUCCESS; main dev.202/dev.203 CI SUCCESS, QA pending; dev.204 pending |
+| JVM/lint/build, Device QA | main dev.202 и PR dev.203/204 SUCCESS; main dev.204/dev.205 pending |
 | Back/Home/Recents, IME, power cycle, пауза | Эмуляторные проверки; физический HyperOS, защищённый keyguard, TalkBack, штатный fallback |
 | Рабочие профили | Personal scan и policy regressions; реальный managed profile, quiet/unlock/removal, запуск и отсутствие утечек |
 | Виджеты | Восстановление debug fixture и provider metadata; внешний configure, обновление пакета, системное bind consent/отказ, обе ориентации |
@@ -43,8 +43,9 @@
 - Dev.200: диалоги значков и док-панели, пять JVM-регрессий; PR CI/QA SUCCESS, merge 179c958.
 - Dev.201: сравнение фактических CI-замеров dev.180/200, CPU idle diagnostic и шесть host-регрессий; CI/QA SUCCESS; CPU counters observed на обоих API; merge eaaec55.
 - Dev.202: парный API35 ABBA тест ранее собранных APK и семь host-регрессий; CI/QA и paired SUCCESS, 6+6 samples; merge 655c2c4.
-- Dev.203: lightweight installed-version projection, phase-aware startup diagnostics, три host и одна Android регрессия; CI/paired SUCCESS, QA pending.
-- Dev.204: scan-local metadata projection, lazy Android fallback, startup label/group diagnostics, шесть JVM-регрессий; CI/QA ожидаются.
+- Dev.203: lightweight installed-version projection, phase-aware startup diagnostics, три host и одна Android регрессия; CI/QA/paired SUCCESS; merge b27871d.
+- Dev.204: scan-local metadata projection, lazy Android fallback, startup label/group diagnostics, шесть JVM-регрессий; CI/QA/paired SUCCESS; merge 4371878.
+- Dev.205: bounded label trial on real installed catalog + pinned dev.200/204 paired comparison; evidence pending.
 - Физические критерии не объявлены PASS. Подписанный кандидат и публикация не запрошены. Открытые задачи: [TODO](TODO.md).
 
 ## Будущая приёмка 0.4.0

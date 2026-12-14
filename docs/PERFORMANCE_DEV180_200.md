@@ -83,3 +83,15 @@ Source: exact-SHA Device QA 49225727919 jobs 151437555413/151437555897; 49227396
 | render construction, ms | 31.5 | 36 |
 
 Each listed phase n=6. No inconsistent am timers. Ready +17.71%; host wall +11.02%; PSS +14.76%, opposite to first ABBA PSS result. Do not claim consistent memory savings. Metadata projection slower in both ordinary and repeated historical runs; UI queue not consistently worse. Phase medians are not additive; causal regression remains unproven. Dev.204 separates fresh label retrieval vs grouping timing and avoids reading Android fallback category when SQLite found a known category. Labels remain live and isolated across profiles/scans/locales. New APK performance not measured yet.
+
+## Dev.204 diagnostics and third historical pair
+
+[Device QA 49234680281](https://github.com/dpsmpx/DP_Launcher/actions/runs/49234680281) SUCCESS, jobs 151466592715 (26), 151466593148 (35). Five startup samples each. Label retrieval median 62 / 111 ms, max 82 / 351 ms. Category grouping median rounds down to 0 ms on both, max 0 / 3 ms. All five projection counts API26 23 apps / 1 Android fallback / 0 label failures; API35 18 / 1 / 0. Installed history observation median 6 ms both; auto-backup schedule 5 / 0 ms; first resume 0 / 1 ms. These are startup-phase measurements, not causal savings vs a previous APK.
+
+Third historical ABBA [49234680434](https://github.com/dpsmpx/DP_Launcher/actions/runs/49234680434), job 151466593239, SUCCESS (A dev.180, B dev.200). Six samples each: ready 623 / 806 ms, host wall 1046.7371625 / 1404.278172 ms, PSS 97176.5 / 90601.5 KiB, metadata 268 / 359.5 ms, projection 187 / 233.5 ms, queue 78 / 82 ms. Ready slower in all three runs; PSS direction varies. No physical-device conclusion.
+
+## Dev.205 next experiments
+
+Paired workflow now compares A dev.200 (run 49220832411, artifact 16721346504) to B dev.204 (run 49234680293, artifact 16727076997, APK SHA 3e63f4d869ba585736c64daca15d4ac58e0e336236fa56aa9d327645d34e08bf, 55975852 bytes). Both artifacts from successful CI, exact digests and installed SHA verified. Same API35 ABBA, no rebuild for pair. Historical reports above remain tied to earlier workflow commits.
+
+Separate installed-catalog experiment: up to 200 actual primary LauncherActivityInfo objects on the disposable emulator; exact same objects/order and labels, serial vs two worker threads, both warmed, 1–2–2–1, wall and sum of participating thread CPU (nullable if unavailable), process PSS snapshots. Equality checked after timing, no label contents logged; bounded workers and timeout, exact four markers required. Warm resources, not a cold-start simulation; parallel production path is NOT enabled. Evaluate actual results and CPU tradeoff before introducing concurrency or cross-scan cache.

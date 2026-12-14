@@ -82,6 +82,15 @@ class InstalledCatalogScaleTest {
         // Separate classification probe, outside the three scan samples.
         // Include a known positive control even if F-Droid is not installed.
         if(phase=="installed"){
+            // Independent experiment after existing scan measurements. Bound the
+            // label workload even for the optional 2000-package fixture.
+            val labelItems=catalog.scan(false).apps.values.map{it.first()}.take(200)
+            assertTrue(labelItems.size>=2)
+            CatalogLabelTrial.compare(labelItems){sample,workers,apps,wall,cpu,pss->
+                android.util.Log.i("DPLauncherCatalogScale",
+                    "run_id=$runId phase=label_trial fixture_packages=$count sample=$sample workers=$workers apps=$apps "+
+                        "wall_us=${wall/1000} cpu_valid=${cpu!=null} cpu_us=${(cpu ?: 0L)/1000} process_pss_kib=$pss exact=true")
+            }
             val names=(launcher.getActivityList(null,user)
                 .filter{it.user==user&&it.componentName.packageName!=ctx.packageName}
                 .map{it.componentName.packageName}+"org.fdroid.fdroid").distinct()
