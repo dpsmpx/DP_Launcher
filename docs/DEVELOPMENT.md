@@ -18,7 +18,7 @@ gradle :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArgumen
 
 | Компонент | Файлы |
 |---|---|
-| HOME, жесты, настройки | HomeActivity.kt, PlatformWindow.kt, WindowHitBounds.kt |
+| HOME, жесты, настройки | HomeActivity.kt, PlatformWindow.kt, WindowHitBounds.kt, SystemSettingsDialogs.kt |
 | Каталог и данные | OfflineCategories.kt, OfflineCategoryCache.kt, ProfileCatalog.kt, WorkspaceStore.kt, core/Workspace.kt, core/Inventory.kt |
 | Поиск и размещение | EmbeddedSearchSettings.kt, EmbeddedFilterDialogs.kt, SearchSettingsDialogs.kt, core/SearchDialogDraft.kt, LauncherSearchStore.kt, LauncherUsageStore.kt, core/SearchMatcher.kt, core/SearchSources.kt, core/DropPlan.kt, core/WorkspaceGeometry.kt, core/FolderAccess.kt, WorkspaceDialogs.kt, WorkspaceDialogChoices.kt, IconSettingsDialogs.kt, IconDialogChoices.kt |
 | Виджеты, иконки, badges | core/DesktopWidgetPlanner.kt, WidgetShelf.kt, WidgetDialogs.kt, WidgetDialogLabels.kt, IconPack.kt, IconOverride.kt, NotificationBadges.kt |
@@ -118,3 +118,7 @@ Dev.211: saved-video presentation moved into WallpaperMediaDialogs.savedVideos/v
 Dev.212: main dev.210 and PR dev.211 Device QA failed on API26 DesktopBottomRowTest (72→78, 66→72 adapter cells across activity launches), API35 passed. Candidate fix: activity-local WorkspaceViewport records actual positive padded root geometry against current estimate; initial and dispatched padding share one policy, HOME ignores transient IME padding while adjustResize is measured. Layout/inset checks are coalesced, stale/destroyed roots ignored, re-render only when measured area differs and no active drag/inline edit. Tests now perform real shortcut drag within same measured viewport with/without dock, verify persisted placement, re-open against actual capacity, verify genuine overflow; three JVM regressions. Root-cause hypothesis requires new API26/35 run; do not merge until verified. No new dependencies.
 
 Dev.213: Workspace.archiveRecommended validates the full selection before one transaction, allocates both orientations through one sparse archive index, rejects hidden/stale/duplicate/locked/full selections; HOME keeps UnusedPolicy.confirmed, panel protection and durable rollback. Six JVM regressions and real disposable settings/dialog integration (cancel, disabled confirm, fresh local usage evidence, locked layout, atomic archive, empty state), marker DP_RECOMMENDATION_UI_PASS. Dev.212 build SUCCESS, Device QA pending; separate stacked PR avoids canceling previous QA. Physical acceptance still open.
+
+Stable v0.1.6 (214) published from `801ec15`: Android CI 49342419411 SUCCESS, Device QA 49342419302 SUCCESS, release 49345341904 signing, API26/35 production upgrade and publish SUCCESS. Public assets: APK 50813191 bytes, SHA256 b88464674952899ca182774e06a8962aee19d5332d36f3297172760331c7e7b2; checksum and update.json present. Physical acceptance remains open.
+
+Dev.215: profile status, language and performance dialogs now use activity-scoped SystemSettingsDialogs and immutable diagnostics. HOME retains profile refresh, language mutation, cache/sample reset and lifecycle checks; existing labels, order and sample semantics preserved. Seven Android regressions, no new dependencies. CI pending.

@@ -67,3 +67,7 @@ Independent backup UI PR while dev.192 QA runs: BackupPreview read-only summarie
 Dev.192 exact-SHA CI/QA SUCCESS. PR #16 backup UI and #17 I420 preparation both exact-SHA green, merged 8e4f1f2 / 98bcc02; no overlapping files. Dev.193 retains measured bulk YUV/UV transfer, restores faster two-pass RGB conversion, extracts ShortVideoSource and AvcBufferEncoder. [Measured evidence](docs/MEDIA_ENCODING_OPTIMIZATION.md). Combined exact-SHA CI pending.
 
 Dev.193 06412d5 CI 49147610154 / QA 49147610063 SUCCESS; exact SDR/I420 comparison both APIs; bulk UV retained. Dev.194 separates wallpaper media dialogs and localized menu labels, preserves activation checks, restructures QA documentation into active gate and history. New CI pending.
+
+Stable v0.1.6 (214) published from `801ec15`: Android CI 49342419411 SUCCESS, Device QA 49342419302 SUCCESS, release 49345341904 signing, API26/35 production upgrade and publish SUCCESS. Public assets: APK 50813191 bytes, SHA256 b88464674952899ca182774e06a8962aee19d5332d36f3297172760331c7e7b2; checksum and update.json present. Physical acceptance remains open.
+
+Dev.215 resumes the approved 0.3.0 optimization stage; no new release, no 0.4.0 or RuStore changes.
