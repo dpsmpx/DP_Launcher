@@ -75,7 +75,9 @@
 - [x] Dev.207: extract typed search-result context menu and recommendation selection UI, preserve HOME contact checks, URL/lock guards, stale selection revalidation and atomic writes; eight JVM regressions.
 - [x] Dev.207 PR #28 72a773e: Android CI 49242410867 / Device QA 49242410928 SUCCESS; merged d396e77. Main dev.206 CI 49242205048 / QA 49242205182 SUCCESS.
 - [x] Dev.208: user-requested desktop bottom-row fix: no spare row if shortcuts/widgets fit viewport; true overflow and folder scrolling preserved, exact root padding geometry, JVM boundary tests and disposable real grid test with dock off/on.
-- [ ] Verify dev.208 exact-SHA CI/QA and physical bottom-row behavior; real recommendation UI and physical acceptance remain open.
+- [ ] Dev.208 PR #29 ab7aecc: Android CI 49246742939 SUCCESS; Device QA 49246742975 pending. Main dev.207 CI 49246517827 SUCCESS, QA 49246517828 pending. Physical bottom-row behavior unverified.
+- [x] Dev.209: extract saved-script list/actions/preview/delete dialogs, image slots and typed import/remove, live-data sources and notification notice; retain HOME lock/busy guards, storage, SAF, generations, notification consent and rendering; five Android regressions.
+- [ ] Verify dev.209 exact-SHA CI/QA and integrate after dev.208; real recommendation UI and physical acceptance remain open.
 - [ ] Продолжить деление HomeActivity по функциональным границам: виджеты, документы, поиск, диалоги/редакторы обоев; не увеличивать область видимости приватного состояния без необходимости.
 - [ ] Проанализировать измеренный граф: Media3 10 модулей, Guava, AndroidX, Kotlin; измерить отдельный вклад Media3 в APK, сравнить платформенный fallback с основным путём на реальных кодеках/размерах/качестве/времени.
 - [ ] Отложено до нового доказанного выигрыша: интеграция Kotlin compact reader с verified extraction/metadata/fallback. Full equivalence confirmed, scattered batch still slower than SQLite; production migration not approved.

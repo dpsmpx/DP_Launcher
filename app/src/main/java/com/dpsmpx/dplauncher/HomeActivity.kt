@@ -3659,26 +3659,25 @@ class HomeActivity : Activity() {
         }
     }
     private fun dslImagesMenu(scriptId:String?=null){
-        if(workspace.locked||documentBusy){return}
+        if(workspace.locked||documentBusy)return
         val library=WallpaperLibrary(this)
         val target=runCatching{scriptId ?: library.captureActiveScript()?.id}.getOrElse{documentMessage(R.string.backup_failed);return}
         val generation=runCatching{target?.let{library.ensureImages(it)} ?: DslImageStore.generation(this)}.getOrElse{documentMessage(R.string.backup_failed);return}
-        val slots=(1..4).map{slot->getString(R.string.wallpaper_image_slot,slot)+": "+getString(
-            if(DslImageStore.file(this,slot,generation).baseFile.exists())R.string.wallpaper_on else R.string.wallpaper_off)}
         val title=library.scripts().firstOrNull{it.id==target}?.name?.let{getString(R.string.wallpaper_dsl_images)+" · "+it} ?: getString(R.string.wallpaper_dsl_images)
-        AlertDialog.Builder(this).setTitle(title).setItems(slots.toTypedArray()){_,i->
-            val slot=i+1
-            AlertDialog.Builder(this).setTitle(getString(R.string.wallpaper_image_slot,slot))
-                .setItems(arrayOf(getString(R.string.wallpaper_image_import),getString(R.string.wallpaper_image_remove))){_,action->
-                    if(workspace.locked){documentMessage(R.string.backup_locked);return@setItems}
-                    if(action==0){
-                        if(!documentBusy){pendingScriptImageId=target;pickDocument(false,817+slot,"image/*","")}
-                    }else{
-                        DslImageStore.remove(this,slot,generation);DslImageStore.notifyChanged(this)
-                        dslImagesMenu(target)
-                    }
-                }.setNegativeButton(android.R.string.cancel,null).show()
-        }.setNegativeButton(android.R.string.cancel,null).show()
+        wallpaperScriptDialogs.images(title,{slot->DslImageStore.file(this,slot,generation).baseFile.exists()}){slot,action->
+            if(workspace.locked){documentMessage(R.string.backup_locked);return@images}
+            if(documentBusy)return@images
+            when(action){
+                ScriptImageAction.IMPORT->{
+                    val request=ScriptLibraryChoices.imageRequest(slot) ?: return@images
+                    pendingScriptImageId=target;pickDocument(false,request,"image/*","")
+                }
+                ScriptImageAction.REMOVE->{
+                    DslImageStore.remove(this,slot,generation);DslImageStore.notifyChanged(this)
+                    dslImagesMenu(target)
+                }
+            }
+        }
     }
     private fun importDslImage(slot:Int,uri:Uri,scriptId:String?){
         if(documentBusy||workspace.locked)return
@@ -3701,26 +3700,20 @@ class HomeActivity : Activity() {
     }
     private fun wallpaperDataMenu(){
         if(workspace.locked){documentMessage(R.string.backup_locked);return}
-        val keys=arrayOf(WallpaperLiveData.CLOCK,WallpaperLiveData.BATTERY,WallpaperNotificationData.KEY)
-        val labels=arrayOf(getString(R.string.wallpaper_data_clock),getString(R.string.wallpaper_data_battery),getString(R.string.wallpaper_data_notifications))
-        val checked=BooleanArray(keys.size){prefs.getBoolean(keys[it],false)}
-        AlertDialog.Builder(this).setTitle(R.string.wallpaper_data_sources)
-            .setMultiChoiceItems(labels,checked){_,i,on->checked[i]=on}
-            .setNegativeButton(android.R.string.cancel,null)
-            .setPositiveButton(android.R.string.ok){_,_->
-                if(workspace.locked)return@setPositiveButton
-                val editor=prefs.edit()
-                keys.forEachIndexed{i,key->editor.putBoolean(key,checked[i])}
-                editor.apply()
-                if(!checked[2])WallpaperNotificationData.replace(null)
-                if(checked[2]&&!NotificationBadges.allowed(this)){
-                    AlertDialog.Builder(this).setTitle(R.string.wallpaper_data_notifications)
-                        .setMessage(R.string.wallpaper_data_notice)
-                        .setNegativeButton(android.R.string.cancel,null)
-                        .setPositiveButton(android.R.string.ok){_,_->runCatching{startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))}}.show()
+        wallpaperScriptDialogs.dataSources({prefs.getBoolean(it.key,false)}){checked->
+            if(workspace.locked)return@dataSources
+            val editor=prefs.edit()
+            checked.forEach{(source,on)->editor.putBoolean(source.key,on)}
+            editor.apply()
+            val notifications=checked[WallpaperDataSource.NOTIFICATIONS]==true
+            if(!notifications)WallpaperNotificationData.replace(null)
+            if(notifications&&!NotificationBadges.allowed(this)){
+                wallpaperScriptDialogs.notificationNotice{
+                    runCatching{startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))}
                 }
-                if(!settings&&!searching)render()
-            }.show()
+            }
+            if(!settings&&!searching)render()
+        }
     }
     private fun wallpaperDslHelp()=wallpaperDialogs.wallpaperDslHelp()
     private fun wallpaperPreview(scene:WallpaperScene?=null,scriptId:String?=null):FrameLayout=
@@ -3744,49 +3737,34 @@ class HomeActivity : Activity() {
         val scripts=runCatching{library.captureActiveScript();library.scripts()}.getOrElse{documentMessage(R.string.backup_failed);return}
         val active=library.activeScript()?.id
         val byId=scripts.associateBy{it.id}
-        val thumbnails=WallpaperVideoThumbnails(this,scripts.map{it.id},scripts.map{(if(it.id==active)"✓ " else "")+it.name}){id->
+        wallpaperScriptDialogs.savedScripts(scripts,active,{id->
             library.ensureImages(id)
             WallpaperScriptThumbnails.render(applicationContext,byId.getValue(id))
-        }
-        val scriptDialog=AlertDialog.Builder(this).setTitle(R.string.wallpaper_library_scripts)
-            .setAdapter(thumbnails){_,index->
-                if(workspace.locked||documentBusy)return@setAdapter
-                val script=scripts[index]
-                AlertDialog.Builder(this).setTitle(script.name).setItems(arrayOf(
-                    getString(R.string.wallpaper_dsl_apply),getString(R.string.wallpaper_library_edit),getString(R.string.wallpaper_library_delete),getString(R.string.wallpaper_library_duplicate),getString(R.string.wallpaper_preview),getString(R.string.wallpaper_dsl_images)
-                )){_,action->
-                    if(workspace.locked)return@setItems
-                    when(action){
-                        0->if(applySavedScript(script))savedScriptMenu()
-                        1->editWallpaperDsl(script)
-                        5->dslImagesMenu(script.id)
-                        4->{
-                            if(runCatching{library.ensureImages(script.id)}.isFailure){documentMessage(R.string.backup_failed);return@setItems}
-                            val scene=runCatching{WallpaperDsl.parse(script.source)}.getOrElse{documentMessage(R.string.wallpaper_dsl_invalid);return@setItems}
-                            AlertDialog.Builder(this).setTitle(script.name).setView(wallpaperPreview(scene,script.id))
-                                .setNegativeButton(android.R.string.cancel,null)
-                                .setPositiveButton(R.string.wallpaper_dsl_apply){_,_->if(!workspace.locked&&applySavedScript(script))savedScriptMenu()}.show()
-                        }
-                        3->wallpaperLibraryName(script.name+" "+getString(R.string.wallpaper_library_copy_suffix)){name->
-                            library.duplicateScript(script.id,name);savedScriptMenu()
-                        }
-                        2->AlertDialog.Builder(this).setTitle(R.string.wallpaper_library_delete).setMessage(script.name)
-                            .setNegativeButton(android.R.string.cancel,null).setPositiveButton(android.R.string.ok){_,_->
-                                if(workspace.locked)return@setPositiveButton
-                                if(!library.deactivate(script.id)){
-                                    documentMessage(R.string.backup_failed);return@setPositiveButton
-                                }
-                                if(!library.deleteScript(script.id))documentMessage(R.string.backup_failed)
-                                if(!settings&&!searching)render()
-                                savedScriptMenu()
-                            }.show()
+        },{script,action->
+            if(workspace.locked||documentBusy)return@savedScripts
+            when(action){
+                SavedScriptAction.APPLY->if(applySavedScript(script))savedScriptMenu()
+                SavedScriptAction.EDIT->editWallpaperDsl(script)
+                SavedScriptAction.IMAGES->dslImagesMenu(script.id)
+                SavedScriptAction.PREVIEW->{
+                    if(runCatching{library.ensureImages(script.id)}.isFailure){documentMessage(R.string.backup_failed);return@savedScripts}
+                    val scene=runCatching{WallpaperDsl.parse(script.source)}.getOrElse{documentMessage(R.string.wallpaper_dsl_invalid);return@savedScripts}
+                    wallpaperScriptDialogs.savedPreview(script.name,wallpaperPreview(scene,script.id)){
+                        if(!workspace.locked&&!documentBusy&&applySavedScript(script))savedScriptMenu()
                     }
-                }.setNegativeButton(android.R.string.cancel,null).show()
-            }.setNegativeButton(android.R.string.cancel,null)
-            .setNeutralButton(R.string.wallpaper_library_manager){_,_->wallpaperLibraryManager()}
-            .setPositiveButton(R.string.wallpaper_library_new){_,_->if(!workspace.locked)editWallpaperDsl(newScript=true)}.create()
-        scriptDialog.setOnDismissListener{thumbnails.close()}
-        scriptDialog.show()
+                }
+                SavedScriptAction.DUPLICATE->wallpaperLibraryName(script.name+" "+getString(R.string.wallpaper_library_copy_suffix)){name->
+                    if(!workspace.locked&&!documentBusy){library.duplicateScript(script.id,name);savedScriptMenu()}
+                }
+                SavedScriptAction.DELETE->wallpaperScriptDialogs.confirmDelete(script.name){
+                    if(workspace.locked||documentBusy)return@confirmDelete
+                    if(!library.deactivate(script.id)){documentMessage(R.string.backup_failed);return@confirmDelete}
+                    if(!library.deleteScript(script.id))documentMessage(R.string.backup_failed)
+                    if(!settings&&!searching)render()
+                    savedScriptMenu()
+                }
+            }
+        },::wallpaperLibraryManager,{editWallpaperDsl(newScript=true)})
     }
     private fun applySavedScript(script:WallpaperLibrary.Script):Boolean{
         val ok=runCatching{

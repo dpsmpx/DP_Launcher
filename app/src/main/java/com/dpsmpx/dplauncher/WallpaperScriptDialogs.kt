@@ -65,6 +65,64 @@ internal class WallpaperScriptDialogs(
         dialog.show()
     }
 
+    fun savedScripts(scripts:List<WallpaperLibrary.Script>,active:String?,
+        thumbnail:(String)->android.graphics.Bitmap?,selected:(WallpaperLibrary.Script,SavedScriptAction)->Unit,
+        manager:()->Unit,create:()->Unit){
+        val adapter=WallpaperVideoThumbnails(activity,scripts.map{it.id},
+            scripts.map{ScriptLibraryChoices.label(it.name,it.id==active)},thumbnail)
+        val dialog=AlertDialog.Builder(activity).setTitle(R.string.wallpaper_library_scripts)
+            .setAdapter(adapter){_,index->
+                if(locked()||busy())return@setAdapter
+                val script=scripts.getOrNull(index) ?: return@setAdapter
+                val actions=SavedScriptAction.entries
+                AlertDialog.Builder(activity).setTitle(script.name)
+                    .setItems(actions.map{activity.getString(it.label)}.toTypedArray()){_,position->
+                        if(!locked()&&!busy())actions.getOrNull(position)?.let{selected(script,it)}
+                    }.setNegativeButton(android.R.string.cancel,null).show()
+            }.setNegativeButton(android.R.string.cancel,null)
+            .setNeutralButton(R.string.wallpaper_library_manager){_,_->manager()}
+            .setPositiveButton(R.string.wallpaper_library_new){_,_->if(!locked()&&!busy())create()}.create()
+        dialog.setOnDismissListener{adapter.close()}
+        dialog.show()
+    }
+    fun savedPreview(name:String,frame:FrameLayout,apply:()->Unit){
+        AlertDialog.Builder(activity).setTitle(name).setView(frame)
+            .setNegativeButton(android.R.string.cancel,null)
+            .setPositiveButton(R.string.wallpaper_dsl_apply){_,_->if(!locked()&&!busy())apply()}.show()
+    }
+    fun confirmDelete(name:String,delete:()->Unit){
+        AlertDialog.Builder(activity).setTitle(R.string.wallpaper_library_delete).setMessage(name)
+            .setNegativeButton(android.R.string.cancel,null)
+            .setPositiveButton(android.R.string.ok){_,_->if(!locked()&&!busy())delete()}.show()
+    }
+    fun images(title:String,present:(Int)->Boolean,selected:(Int,ScriptImageAction)->Unit){
+        val slots=ScriptLibraryChoices.slots.toList()
+        val labels=slots.map{slot->activity.getString(R.string.wallpaper_image_slot,slot)+": "+
+            activity.getString(if(present(slot))R.string.wallpaper_on else R.string.wallpaper_off)}
+        AlertDialog.Builder(activity).setTitle(title).setItems(labels.toTypedArray()){_,index->
+            val slot=slots.getOrNull(index) ?: return@setItems
+            val actions=ScriptImageAction.entries
+            AlertDialog.Builder(activity).setTitle(activity.getString(R.string.wallpaper_image_slot,slot))
+                .setItems(actions.map{activity.getString(it.label)}.toTypedArray()){_,position->
+                    actions.getOrNull(position)?.let{selected(slot,it)}
+                }.setNegativeButton(android.R.string.cancel,null).show()
+        }.setNegativeButton(android.R.string.cancel,null).show()
+    }
+    fun dataSources(enabled:(WallpaperDataSource)->Boolean,save:(Map<WallpaperDataSource,Boolean>)->Unit){
+        val sources=WallpaperDataSource.entries
+        val checked=BooleanArray(sources.size){enabled(sources[it])}
+        AlertDialog.Builder(activity).setTitle(R.string.wallpaper_data_sources)
+            .setMultiChoiceItems(sources.map{activity.getString(it.label)}.toTypedArray(),checked){_,i,on->
+                if(i in checked.indices)checked[i]=on
+            }.setNegativeButton(android.R.string.cancel,null)
+            .setPositiveButton(android.R.string.ok){_,_->if(!locked())save(sources.associateWith{checked[it.ordinal]})}.show()
+    }
+    fun notificationNotice(openSettings:()->Unit){
+        AlertDialog.Builder(activity).setTitle(R.string.wallpaper_data_notifications)
+            .setMessage(R.string.wallpaper_data_notice)
+            .setNegativeButton(android.R.string.cancel,null)
+            .setPositiveButton(android.R.string.ok){_,_->openSettings()}.show()
+    }
     fun manager(summary:String,scripts:()->Unit,videos:()->Unit,preview:()->FrameLayout,export:()->Unit,importArchive:()->Unit){
         val options=arrayOf(activity.getString(R.string.wallpaper_library_scripts),activity.getString(R.string.wallpaper_library_videos),
             activity.getString(R.string.wallpaper_preview),activity.getString(R.string.wallpaper_library_export),activity.getString(R.string.wallpaper_library_import))
