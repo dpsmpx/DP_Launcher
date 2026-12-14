@@ -1,5 +1,9 @@
 # DP Launcher changelog
 
+## 0.3.0-dev.199
+
+- Extract desktop and folder dialogs, typed actions and bounded panel-size choices; add regressions.
+
 ## 0.3.0-dev.198
 
 - Extract search settings and hidden-result dialogs, alias parsing and selection state; add regressions.
