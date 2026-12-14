@@ -83,9 +83,9 @@
 - [x] Dev.211: extract saved-video list, typed actions, sorting and delete confirmation; immutable row snapshots, bounded thumbnail dismissal, recheck lock/busy/lifecycle/file presence before action and nested callbacks, retain journal and durable selection protection, four Android regressions.
 - [ ] Dev.210 main b593d50 CI 49285381294 SUCCESS / Device QA 49285381212 FAIL (API26 DesktopBottomRowTest expected 72, got 78; API35 SUCCESS). Dev.211 PR #32 473c62d CI 49285627548 SUCCESS / Device QA 49285627598 FAIL (API26 same test expected 66, got 72; API35 SUCCESS). Do not merge until fixed.
 - [x] Dev.212: reconcile estimated workspace geometry with measured padded root, share inset padding, avoid transient IME padding on HOME, coalesce stale-root checks, retain genuine overflow and placements; three JVM regressions and real shortcut drag in one measured window, reopened actual geometry and overflow checks.
-- [ ] Dev.212 bb3c4d2: Android CI 49307356450 SUCCESS, Device QA 49307356512 running; do not merge until both APIs pass. Physical acceptance remains open.
+- [x] Dev.212 bb3c4d2: Android CI 49307356450 / Device QA 49307356512 SUCCESS; merged. Physical acceptance remains open.
 - [x] Dev.213: atomic recommendation archive with one validated transaction and one sparse slot index (both orientations), reject stale/hidden/duplicate/locked/full selections, keep HOME persistence rollback and stale confirmation checks. Six JVM regressions and disposable real settings/multi-choice test covering select/deselect, cancel, stale usage, lock, commit and empty state.
-- [ ] Verify dev.213 exact-SHA CI/QA; integrate after dev.212. Physical acceptance remains open.
+- [x] Dev.212 PR #32 CI/QA SUCCESS; merged c7d5e8c. Dev.213 integrated in stable 0.1.6 after fixes and exact-SHA CI/QA SUCCESS. Physical acceptance remains open.
 - [ ] Продолжить деление HomeActivity по функциональным границам: виджеты, документы, поиск, диалоги/редакторы обоев; не увеличивать область видимости приватного состояния без необходимости.
 - [ ] Проанализировать измеренный граф: Media3 10 модулей, Guava, AndroidX, Kotlin; измерить отдельный вклад Media3 в APK, сравнить платформенный fallback с основным путём на реальных кодеках/размерах/качестве/времени.
 - [ ] Отложено до нового доказанного выигрыша: интеграция Kotlin compact reader с verified extraction/metadata/fallback. Full equivalence confirmed, scattered batch still slower than SQLite; production migration not approved.
@@ -97,9 +97,14 @@
 - [x] Исправление выдачи Notification Listener на API26: dev.180 `7f6fea4`, оба CI SUCCESS, логи jobs 151055740648 и 151055740874 содержат DP_NOTIFICATION_FIXTURE_PASS и DP_USAGE_ACCESS_FIXTURE_PASS; dev.179 исторический FAIL сохранён в истории. Физическая приёмка отдельно.
 - [ ] Реальный UI-тест рекомендаций добавлен в dev.213; подтвердить исполнение на API26/35 и маркер DP_RECOMMENDATION_UI_PASS (выбор, отмена, устаревшие кандидаты, блокировка, атомарность, сохранность данных).
 - [ ] Оставшиеся критерии [QA_ACCEPTANCE](QA_ACCEPTANCE.md) и [PHYSICAL_QA](docs/PHYSICAL_QA.md): HyperOS/IME/Recents, защищённая блокировка и TalkBack, рабочие профили, сторонние виджеты, разрешения уведомлений и Usage Access, SAF/Doze, обновления, операторский HTTPS SearXNG и измерения.
-- [ ] Подписанный кандидат и production upgrade gate только по утверждённому процессу и разрешению; публикация не запрошена.
+- [x] Stable v0.1.6 (214) published from `801ec15`: Android CI 49342419411 SUCCESS, Device QA 49342419302 SUCCESS, release 49345341904 signing, API26/35 production upgrade and publish SUCCESS. Public assets: APK 50813191 bytes, SHA256 b88464674952899ca182774e06a8962aee19d5332d36f3297172760331c7e7b2; checksum and update.json present. Physical acceptance remains open.
+- [ ] Следующий подписанный выпуск только по отдельному разрешению.
 
 ## Отложено
 
 - 0.4.0 — [R40-01–R40-20](docs/ROADMAP_0_4_0.md): новый Recents, управление задачами, менеджер задач, Material 3. После стабилизации 0.3.0.
 - 0.9.0, 1.0.0 — [ROADMAP](ROADMAP.md). RuStore — после основной дорожной карты.
+
+## Dev.215
+
+- [x] Extract three system settings dialogs, immutable performance/cache/category projections, localized profile and sample formatting, bounded language choice, lifecycle guards, seven Android regression methods. CI pending.

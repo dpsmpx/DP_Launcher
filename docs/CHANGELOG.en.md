@@ -1,6 +1,10 @@
 # DP Launcher changelog
 
-## 0.1.6 (214) — stable release candidate
+## 0.3.0-dev.215
+
+- Extract profile, performance and language dialogs into read-only presentation with lifecycle-guarded callbacks; preserve all diagnostics.
+
+## 0.1.6 (214) — stable release
 
 - Consolidated search, catalog, backup, desktop, wallpaper and widget improvements since 0.1.5.
 - Fix unnecessary scrolling at the bottom of the desktop grid, including with the dock hidden; retain genuine overflow.

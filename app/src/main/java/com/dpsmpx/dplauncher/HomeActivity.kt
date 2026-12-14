@@ -2500,23 +2500,11 @@ class HomeActivity : Activity() {
             }
         }
     }
+    private val systemSettingsDialogs by lazy{SystemSettingsDialogs(this)}
     private fun showProfileStatus(){
-        val summary=profileSummary
-        val personal=when(summary.personal){
-            ProfileScanState.READY->R.string.profile_state_ready
-            ProfileScanState.EMPTY->R.string.profile_state_empty
-            ProfileScanState.QUIET,ProfileScanState.LOCKED->R.string.profile_state_paused
-            ProfileScanState.UNAVAILABLE->R.string.profile_state_unavailable
+        systemSettingsDialogs.profile(profileSummary,profileScanCompleted,prefs.getBoolean("otherProfiles",false)){
+            if(!isDestroyed&&!isFinishing){markCatalogDirty();hideSecondaryUntilScan();refresh()}
         }
-        val text=if(!profileScanCompleted)getString(R.string.profile_scan_pending) else
-            getString(R.string.profile_personal_status,getString(personal))+"\n\n"+
-            if(!prefs.getBoolean("otherProfiles",false))getString(R.string.profile_secondary_off) else
-                getString(R.string.profile_secondary_counts,summary.readyCount,summary.pausedCount,summary.unavailableCount)+
-                    (if(summary.enumerationFailed)"\n"+getString(R.string.profile_enumeration_failed) else "")
-        AlertDialog.Builder(this).setTitle(R.string.profile_status).setMessage(text)
-            .setPositiveButton(android.R.string.ok,null)
-            .setNeutralButton(R.string.profile_rescan){_,_->markCatalogDirty();hideSecondaryUntilScan();refresh()}
-            .show()
     }
     private fun applyAccessiblePreset(){
         if(workspace.locked){documentMessage(R.string.unlock_layout);return}
@@ -2528,49 +2516,30 @@ class HomeActivity : Activity() {
         showSettings()
     }
     private fun performanceDialog(){
-        fun sample(label:Int,data:PerfSamples):String{
-            val s=data.summary() ?: return getString(label)+": —"
-            return getString(label)+": "+getString(R.string.performance_sample,s.count,s.median,s.p95,s.maximum)
-        }
-        val visible=workspace.snapshot().count{it.kind==Kind.APP}
-        val lines=listOf(
-            getString(R.string.performance_catalog,visible),
-            getString(R.string.performance_pss,android.os.Debug.getPss()/1024.0),
-            getString(R.string.performance_cells,createdCells,reusedCells),
-            sample(R.string.performance_render,renderSamples),
-            sample(R.string.performance_folder_first,firstFolderSamples),
-            sample(R.string.performance_folder_repeat,repeatFolderSamples),
-            sample(R.string.performance_wallpaper_work,wallpaperTiming.work),
-            getString(R.string.performance_wallpaper_fps)+": "+(wallpaperTiming.fps()?.let{String.format(java.util.Locale.getDefault(),"%.1f",it)} ?: "—"),
-            sample(R.string.performance_search,searchSamples),
-            sample(R.string.performance_scan,scanSamples),
-            sample(R.string.performance_category_lookup,categoryLookupSamples),
-            lastCategoryLookup?.let{getString(R.string.performance_category_queries,it.packages,it.batchQueries,it.singleQueries)+
-                if(it.available)"" else " · "+getString(R.string.performance_category_unavailable)} ?: getString(R.string.performance_category_lookup)+": —",
-            sample(R.string.performance_reconcile,reconcileSamples),
-            getString(R.string.performance_reconcile_noops,reconcileNoOps),
-            getString(R.string.performance_icon_cache,iconCache.size(),
-                (iconCache.hitCount()-iconHitBaseline).coerceAtLeast(0),(iconCache.missCount()-iconMissBaseline).coerceAtLeast(0)),
-            getString(R.string.performance_pinned_cache,pinnedIconCache.size(),
-                (pinnedIconCache.hitCount()-pinnedHitBaseline).coerceAtLeast(0),(pinnedIconCache.missCount()-pinnedMissBaseline).coerceAtLeast(0)),
-            getString(R.string.performance_catalog_delta,catalogDeltaCount,iconSelectiveRemovals),
-            getString(R.string.performance_first_ready)+": "+(firstReadyMs?.let{"$it ms"} ?: "—"),
-            getString(R.string.performance_note)
+        val snapshot=PerformanceDiagnostic(
+            apps=workspace.snapshot().count{it.kind==Kind.APP},pssMiB=android.os.Debug.getPss()/1024.0,
+            created=createdCells,reused=reusedCells,render=renderSamples.summary(),folderFirst=firstFolderSamples.summary(),
+            folderRepeat=repeatFolderSamples.summary(),wallpaperWork=wallpaperTiming.work.summary(),wallpaperFps=wallpaperTiming.fps(),
+            search=searchSamples.summary(),scan=scanSamples.summary(),categoryLookup=categoryLookupSamples.summary(),
+            category=lastCategoryLookup?.let{CategoryDiagnostic(it.packages,it.batchQueries,it.singleQueries,it.available)},
+            reconcile=reconcileSamples.summary(),reconcileNoOps=reconcileNoOps,
+            icons=CacheDiagnostic.from(iconCache.size(),iconCache.hitCount(),iconCache.missCount(),iconHitBaseline,iconMissBaseline),
+            pinned=CacheDiagnostic.from(pinnedIconCache.size(),pinnedIconCache.hitCount(),pinnedIconCache.missCount(),pinnedHitBaseline,pinnedMissBaseline),
+            catalogDelta=catalogDeltaCount,selectiveRemovals=iconSelectiveRemovals,firstReadyMs=firstReadyMs
         )
-        AlertDialog.Builder(this).setTitle(R.string.performance_title).setMessage(lines.joinToString("\n\n"))
-            .setPositiveButton(android.R.string.ok,null).setNeutralButton(R.string.performance_reset){_,_->
+        systemSettingsDialogs.performance(snapshot){
+            if(!isDestroyed&&!isFinishing){
                 wallpaperTiming.clear();renderSamples.clear();firstFolderSamples.clear();repeatFolderSamples.clear();seenFolders.clear();lastRenderedFolder=null
                 searchSamples.clear();scanSamples.clear();categoryLookupSamples.clear();lastCategoryLookup=null;reconcileSamples.clear();reconcileNoOps=0;createdCells=0;reusedCells=0;resetIconDiagnostics()
-            }.show()
+            }
+        }
     }
     private fun languageMenu(){
-        val current=AppLanguage.selected(this)
-        val choices=AppLanguage.choices
-        val labels=arrayOf(getString(R.string.language_system),"Русский","English")
-        AlertDialog.Builder(this).setTitle(R.string.app_language).setSingleChoiceItems(labels,choices.indexOf(current)){d,i->
-            d.dismiss()
-            if(choices[i]!=current){AppLanguage.set(this,choices[i]);if(Build.VERSION.SDK_INT<33)recreate()}
-        }.setNegativeButton(android.R.string.cancel,null).show()
+        systemSettingsDialogs.language(AppLanguage.selected(this)){choice->
+            if(!isDestroyed&&!isFinishing&&AppLanguage.selected(this)!=choice){
+                AppLanguage.set(this,choice);if(Build.VERSION.SDK_INT<33)recreate()
+            }
+        }
     }
     private fun widgetMenu(){
         if(workspace.locked){documentMessage(R.string.backup_locked);return}
