@@ -1702,5 +1702,15 @@
     "ru": [
       "Единая сессия встроенного редактора: безопасное восстановление фокуса и прокрутки, защита от устаревших действий после закрытия."
     ]
+  },
+  {
+    "code": 222,
+    "version": "0.3.0-dev.222",
+    "en": [
+      "Optimize widget placement: reuse occupied slots during anchor enumeration, reduce intermediate collections and preserve folder panel protection."
+    ],
+    "ru": [
+      "Оптимизирован планировщик виджетов: общий снимок занятых ячеек при выборе позиции, меньше промежуточных коллекций, сохранена защита панелей папок."
+    ]
   }
 ]

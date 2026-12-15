@@ -55,4 +55,47 @@ class DesktopWidgetPlannerTest{
         assertFalse(p.changeAllowed(before,after,setOf(1,2),1))
         assertTrue(p.changeAllowed(before,before,setOf(1,2),1))
     }
+
+    @Test fun anchorEnumerationMatchesExhaustiveReferenceWithHiddenEntriesAndPanels(){
+        val workspace=Workspace()
+        val entries=workspace.snapshot()+listOf(
+            Entry("app:occupied",Kind.APP,"Occupied",Workspace.ROOT,6,9),
+            Entry("folder:panel",Kind.FOLDER,"Panel",Workspace.ROOT,24,30,
+                portraitPanel=FolderPanel(2,2),landscapePanel=FolderPanel(2,2)))
+        assertTrue(workspace.restore(entries,true))
+        workspace.showNew=false
+        val before=workspace.snapshot()
+        for(o in Orientation.values())for(fixed in listOf(false,true)){
+            val p=planner(workspace,fixed,o)
+            for(tiles in listOf(listOf(tile(1)),listOf(tile(1,12),tile(2,15)),listOf(tile(1),tile(2,15)))){
+                val baseline=p.desktop(288,384,tiles)
+                val expectedIds=tiles.map{it.id}.toSet()
+                val expected=(0 until 48).mapNotNull{slot->
+                    val plan=p.desktop(288,384,tiles.map{if(it.id==1)it.copy(anchor=slot)else it})
+                    val cell=plan.grid.firstOrNull{it.id==1&&it.anchor==slot} ?: return@mapNotNull null
+                    if(!p.changeAllowed(baseline,plan,expectedIds,1))return@mapNotNull null
+                    WidgetAnchorChoice(cell,plan.metrics.columns)
+                }
+                assertEquals(expected,p.anchors(288,384,tiles,1))
+            }
+        }
+        assertSame(before,workspace.snapshot())
+    }
+    @Test fun reusedPlannerReadsFreshWorkspaceAfterMutation(){
+        val workspace=Workspace()
+        val p=planner(workspace,false)
+        val tiles=listOf(tile(1))
+        assertTrue(p.anchors(288,384,tiles,1).any{it.cell.anchor==12})
+        assertTrue(workspace.restore(workspace.snapshot()+Entry("app:new",Kind.APP,"New",Workspace.ROOT,12,12),true))
+        assertFalse(p.anchors(288,384,tiles,1).any{it.cell.anchor==12})
+        assertTrue(p.desktop(288,384,listOf(tile(1,12))).grid.isEmpty())
+    }
+    @Test fun enumerationPreservesInputOrderAndTileInstances(){
+        val p=planner(fixed=false)
+        val a=tile(1,12);val b=tile(2,15)
+        val tiles=mutableListOf(a,b)
+        assertTrue(p.anchors(288,384,tiles,1).isNotEmpty())
+        assertEquals(listOf(a,b),tiles)
+        assertSame(a,tiles[0]);assertSame(b,tiles[1])
+    }
 }

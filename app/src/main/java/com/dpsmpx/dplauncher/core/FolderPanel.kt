@@ -55,7 +55,7 @@ object FolderPanelGeometry{
             }
             occupied.remove(e.slot(o))
             if(rect.free(metrics,occupied)){
-                expanded.add(FolderPanelPlacement(e.id,rect));occupied.addAll(rect.slots(metrics.columns))
+                expanded.add(FolderPanelPlacement(e.id,rect));rect.reserve(metrics.columns,occupied)
             }else{
                 collapsed.add(e.id);occupied.add(e.slot(o))
             }
