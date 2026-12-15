@@ -49,6 +49,40 @@ class OpenFolderPresentationTest{
         for(i in 0 until entries.length())entries.getJSONObject(i).remove("openStyle")
         assertNull(store.decodeWorkspace(legacy.toString()).get("folder:x")?.openStyle)
     }
+    @Test fun invalidFolderPositionCannotMutatePortableSettings(){
+        val ctx=InstrumentationRegistry.getInstrumentation().targetContext
+        val docs=BackupDocuments(ctx,WorkspaceStore(ctx))
+        val prefs=ctx.getSharedPreferences("qa-open-folder-position-"+java.util.UUID.randomUUID(),0)
+        try{
+            assertTrue(prefs.edit().putString("folderOpenPosition","TOP").commit())
+            val before=prefs.all
+            try{
+                docs.applySettings(prefs,mapOf("folderOpenPosition" to "UNKNOWN"))
+                fail("Invalid folder position accepted")
+            }catch(_:IllegalArgumentException){}
+            assertEquals(before,prefs.all)
+            assertTrue(docs.applySettings(prefs,mapOf("folderOpenPosition" to "CENTER")))
+            assertEquals("CENTER",prefs.getString("folderOpenPosition",null))
+            assertTrue(docs.applySettings(prefs,emptyMap()))
+            assertFalse(prefs.contains("folderOpenPosition"))
+        }finally{
+            prefs.edit().clear().commit()
+        }
+    }
+    @Test fun malformedFolderAppearanceIsRejectedBeforeRestore(){
+        val ctx=InstrumentationRegistry.getInstrumentation().targetContext
+        val store=WorkspaceStore(ctx)
+        val w=Workspace()
+        assertTrue(w.createFolder("folder:x","X",Workspace.ROOT))
+        val raw=org.json.JSONObject(store.encodeWorkspace(w))
+        val entries=raw.getJSONArray("entries")
+        val folder=(0 until entries.length()).map{entries.getJSONObject(it)}.single{it.getString("id")=="folder:x"}
+        folder.put("openStyle",org.json.JSONObject().put("color",0xff112233.toInt()).put("opacity",101).put("outline",true))
+        try{
+            store.decodeWorkspace(raw.toString())
+            fail("Invalid opacity accepted")
+        }catch(_:IllegalArgumentException){}
+    }
     @Test fun emptyMenuActionsAreOnlyForUnlockedOpenFolders(){
         val unlocked=WorkspaceMenuAction.available(false,false,false,true)
         assertTrue(WorkspaceMenuAction.OPEN_STYLE in unlocked)

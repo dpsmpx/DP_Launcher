@@ -111,6 +111,7 @@ class BackupDocuments(private val context:Context,private val store:WorkspaceSto
     /** Only the private undo journal can restore a local script ID. Portable backups never carry it. */
     internal fun applySettingsWithIdentity(prefs:SharedPreferences,values:Map<String,Any>,restoreIdentity:Boolean,activeId:String?):Boolean{
         require(values.all{(k,v)->(k in boolKeys&&v is Boolean)||(k in intKeys&&v is Int&&v in intKeys.getValue(k))||(k in stringKeys&&v is String)}){"Unsupported backup setting"}
+        require(values["folderOpenPosition"]==null||com.dpsmpx.dplauncher.core.FolderOpenPosition.entries.any{it.name==values["folderOpenPosition"]}){"Unsupported folder position"}
         require(activeId==null||(restoreIdentity&&activeId.matches(Regex("[0-9a-f]{32}"))&&values["dpWallpaperDsl"] is String))
         val before=prefs.all
         val source=values["dpWallpaperDsl"] as? String

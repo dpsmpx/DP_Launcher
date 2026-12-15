@@ -2,6 +2,8 @@
 import importlib.util
 from pathlib import Path
 import unittest
+import tempfile
+import hashlib
 from unittest.mock import patch
 
 spec = importlib.util.spec_from_file_location("compare",Path(__file__).with_name("compare-emulator-apks.py"))
@@ -88,6 +90,37 @@ class ComparisonTest(unittest.TestCase):
         self.assertEqual(8,len(compare.phase_values(log)))
         self.assertEqual(2,compare.phase_values(log)["startup_backup_schedule_ms"])
         self.assertNotIn("startup_update_history_ms",compare.phase_values(log.replace("startup_first_resume_ms=5","startup_first_resume_ms=-1")))
+
+    def test_pinned_input_identity_rejects_wrong_size_or_hash(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path=Path(directory)/"test.apk"
+            path.write_bytes(b"fixture")
+            expected=hashlib.sha256(b"fixture").hexdigest()
+            with patch.dict(compare.EXPECTED,{"A":(214,7,expected)}):
+                self.assertEqual(expected,compare.validate_apk(path,"A")["sha256"])
+                path.write_bytes(b"changed")
+                with self.assertRaises(ValueError):
+                    compare.validate_apk(path,"A")
+                path.write_bytes(b"short")
+                with self.assertRaises(ValueError):
+                    compare.validate_apk(path,"A")
+
+    def test_delta_preserves_direction_and_exact_bytes(self):
+        groups=compare.summarize(series())
+        groups["B"]["ready_median_ms"]=90
+        groups["B"]["pss_median_kib"]=350
+        result=compare.comparison_delta(groups,{"A":{"bytes":55996484},"B":{"bytes":56046816}})
+        self.assertEqual(50332,result["apk_bytes"]["difference"])
+        self.assertLess(result["ready_median_ms"]["percent"],0)
+        self.assertGreater(result["pss_median_kib"]["percent"],0)
+        self.assertEqual(0,result["host_wall_median_ms"]["difference"])
+
+    def test_delta_rejects_invalid_metrics(self):
+        for invalid in (0,-1,True,float("nan"),float("inf")):
+            groups=compare.summarize(series())
+            groups["A"]["ready_median_ms"]=invalid
+            with self.assertRaises(ValueError):
+                compare.comparison_delta(groups,{"A":{"bytes":1},"B":{"bytes":2}})
 
     def test_exact_package_presence(self):
         with patch.object(compare,"output",return_value="package:com.dpsmpx.dplauncher.other"):

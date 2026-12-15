@@ -1,12 +1,12 @@
 # Матрица приёмки DP Launcher
 
-Дата обновления: 15 декабря 2026. Последний опубликованный стабильный APK — 0.1.6 (214). Main dev.224 (`c2490d0`) Android CI и Device QA API26/35 SUCCESS; dev.225 pending. Не переносить PASS между APK.
+Дата обновления: 15 декабря 2026. Последний опубликованный стабильный APK — 0.1.6 (214). Main dev.225 (`cfe3c65`) Android CI и Device QA API26/35 SUCCESS; стабилизация 0.1.7 pending. Не переносить PASS между APK.
 
 ## Текущие критерии 0.3.0
 
 | Область | Автоматическое свидетельство / остаток |
 |---|---|
-| JVM/lint/build, Device QA | main dev.224 exact-SHA SUCCESS API26/35; dev.225 pending |
+| JVM/lint/build, Device QA | main dev.225 exact-SHA SUCCESS API26/35; стабилизация 0.1.7 pending |
 | Back/Home/Recents, IME, power cycle, пауза | Эмуляторные проверки; физический HyperOS, защищённый keyguard, TalkBack, штатный fallback |
 | Рабочие профили | Personal scan и policy regressions; реальный managed profile, quiet/unlock/removal, запуск и отсутствие утечек |
 | Виджеты | Восстановление debug fixture и provider metadata; внешний configure, обновление пакета, системное bind consent/отказ, обе ориентации |
@@ -123,3 +123,8 @@ Owner-requested next functional block (Dev.225, after green integration): ordina
 Main dev.224 `c2490d0af4325d0a9be47a6d1694e6858a4bf7b0`: Android CI 49578001497 / Device QA 49578001481 SUCCESS (API26/35), PR #44 integrated. Prior focus failure did not recur; exact external focus owner remains unverified.
 
 Dev.225: opened-folder style with backward-compatible workspace field, default translucent fill/subtle outline, RGB/opacity/outline/reset dialog via empty long press, compact active-orientation visible children in stable slot order reserving unavailable profile slots, global bottom/center/top half/full position with cramped-window fallback, backup compatibility, lock/stale folder checks, RU/EN, unchanged desktop folder-panel rendering. Seven JVM and three Android test methods; exact-SHA CI pending. No new dependencies, no physical acceptance claim. Integrate approved 0.4.0 documentation branch without separate build.
+
+
+Dev.225 PR #45 head `0db59f23e095acaad6efddf639676ad549ff052d`: Android CI 49587875151 / Device QA 49587875258 SUCCESS. Merge `cfe3c653b58b290c992f802f5862d9217d76ca98`: Android CI 49596298109 / Device QA 49596297932 SUCCESS API26/35. Physical acceptance pending.
+
+0.1.7 preparation / Dev.225 stabilization: compare already built exact debug APKs from stable 0.1.6 (214) and main dev.225 on a single API35 emulator with ABBA order, six cold samples per version, pinned successful CI runs, artifact and APK digests, installed APK verification, raw readiness/PSS and percentage deltas. Three host regressions for input integrity and delta validation; three JVM regressions for hidden-profile slots, idempotency and landscape compaction; two Android regressions for malformed style and portable position validation before settings mutation. Reject invalid folder position in direct backup application. Exact-SHA checks and paired run pending. Do not equate emulator performance to physical energy, graphics or user acceptance. No dependencies, no release authorization or publish marker. Version remains dev.225 until signed candidate is separately prepared.
