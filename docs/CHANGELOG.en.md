@@ -1,5 +1,9 @@
 # DP Launcher changelog
 
+## 0.3.0-dev.221
+
+- Unify inline editor sessions: restore focus and scroll safely and reject stale callbacks after closing.
+
 ## 0.3.0-dev.220
 
 - Share widget and folder panel editor presentation; reuse unchanged geometry snapshots while checking current window ancestry and clipping.
