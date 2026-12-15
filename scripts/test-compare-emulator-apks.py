@@ -122,6 +122,16 @@ class ComparisonTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 compare.comparison_delta(groups,{"A":{"bytes":1},"B":{"bytes":2}})
 
+    def test_block_medians_preserve_order_and_drift(self):
+        blocks=series()
+        blocks[3]["samples"][1]["ready_ms"]=1000
+        result=compare.block_medians(blocks)
+        self.assertEqual(list(compare.ORDER),[b["label"] for b in result])
+        self.assertEqual([1,2,3,4],[b["index"] for b in result])
+        self.assertEqual(101,result[0]["ready_ms"])
+        self.assertEqual(102,result[3]["ready_ms"])
+        self.assertEqual(301,result[3]["pss_kib"])
+
     def test_exact_package_presence(self):
         with patch.object(compare,"output",return_value="package:com.dpsmpx.dplauncher.other"):
             self.assertFalse(compare.installed())
