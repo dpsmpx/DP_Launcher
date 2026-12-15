@@ -1,12 +1,12 @@
 # Матрица приёмки DP Launcher
 
-Дата обновления: 15 декабря 2026. Последний опубликованный стабильный APK — 0.1.6 (214). Main dev.218 (`7f947a0`) Android CI и Device QA API26/35 SUCCESS; dev.219 pending. Не переносить PASS между APK.
+Дата обновления: 15 декабря 2026. Последний опубликованный стабильный APK — 0.1.6 (214). Main dev.219 (`c7f6162`) Android CI и Device QA API26/35 SUCCESS; dev.220 pending. Не переносить PASS между APK.
 
 ## Текущие критерии 0.3.0
 
 | Область | Автоматическое свидетельство / остаток |
 |---|---|
-| JVM/lint/build, Device QA | main dev.218 exact-SHA SUCCESS API26/35; dev.219 pending |
+| JVM/lint/build, Device QA | main dev.219 exact-SHA SUCCESS API26/35; dev.220 pending |
 | Back/Home/Recents, IME, power cycle, пауза | Эмуляторные проверки; физический HyperOS, защищённый keyguard, TalkBack, штатный fallback |
 | Рабочие профили | Personal scan и policy regressions; реальный managed profile, quiet/unlock/removal, запуск и отсутствие утечек |
 | Виджеты | Восстановление debug fixture и provider metadata; внешний configure, обновление пакета, системное bind consent/отказ, обе ориентации |
@@ -89,3 +89,7 @@ Dev.218: size-local square-cell projection, cached axis line coordinates and sor
 Dev.218 PR #37 `7d2864f`: Android CI 49375641395 / Device QA 49375641362 SUCCESS; merge `7f947a0`, main Android CI 49410373102 / Device QA 49410373039 SUCCESS, API26/35.
 
 Dev.219: reusable drawing/hit rectangles, allocation-free edge selection with stable tie order, no redundant validation/redraw on unchanged draft, cumulative fractional scrolling, no zero-pixel callbacks, live horizontal origin, cancel on missing/changed grid and clear gesture state, four Android regression methods. No new dependencies; exact-SHA CI pending, no measured performance claim or physical acceptance.
+
+Dev.219 PR #38 `e2db843`: Android CI 49458277920 / Device QA 49458277975 SUCCESS; merge `c7f6162`, main Android CI 49464320698 / Device QA 49464320714 SUCCESS API26/35.
+
+Dev.220: extract shared InlineEditorChrome (typed labels, status, apply enablement, toolbar positioning, margins, cancel/secondary callbacks); share session-local InlineEditorGeometry with reusable origin/clip scratch and unchanged snapshot reuse, reject detached/changed surface, keep all validation, persistence, focus restoration and refresh ownership in HOME. Four Android regression methods; no new dependencies. Exact-SHA CI pending; no measured CPU/RAM or physical acceptance claim.

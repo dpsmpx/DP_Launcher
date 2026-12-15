@@ -1,5 +1,9 @@
 # DP Launcher changelog
 
+## 0.3.0-dev.220
+
+- Share widget and folder panel editor presentation; reuse unchanged geometry snapshots while checking current window ancestry and clipping.
+
 ## 0.3.0-dev.219
 
 - Optimize inline widget and folder panel editing: fewer temporary objects, fractional scrolling and safe cancellation when grid geometry changes.
