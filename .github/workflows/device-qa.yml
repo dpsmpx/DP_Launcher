@@ -23,6 +23,8 @@ on:
       - 'gradle.properties'
       - 'gradle/**'
       - '.github/workflows/device-qa.yml'
+      - '.github/workflows/release.yml'
+      - '.github/workflows/paired-startup.yml'
       - 'scripts/**'
   push:
     branches: [main]
@@ -33,42 +35,8 @@ on:
       - 'gradle/**'
       - '.github/workflows/device-qa.yml'
       - '.github/workflows/release.yml'
-      - 'scripts/production-upgrade-qa.sh'
-      - 'scripts/production-upgrade-all.sh'
-      - 'scripts/test-production-upgrade-all.sh'
-      - 'scripts/test-production-upgrade-qa.sh'
-      - 'scripts/release_evidence.py'
-      - 'scripts/test-release-evidence.py'
-      - 'scripts/emulator-benchmark.sh'
-      - 'scripts/emulator-cpu-window.py'
-      - 'scripts/test-emulator-cpu-window.py'
-      - 'scripts/catalog-fixture.sh'
-      - 'scripts/catalog-scale-qa.sh'
-      - 'scripts/test-catalog-scale-qa.sh'
-      - 'scripts/fixtures/catalog/**'
-      - 'scripts/test-catalog-fixture.sh'
-      - 'scripts/gradle-ci.sh'
-      - 'scripts/test-gradle-ci.sh'
-      - 'scripts/device-qa-run.sh'
-      - 'scripts/compact-catalog-android-qa.sh'
-      - 'scripts/test-compact-catalog-android-qa.sh'
-      - 'scripts/prepare-compact-android-qa.py'
-      - 'scripts/test-prepare-compact-android-qa.py'
-      - 'scripts/category_compact_probe.py'
-      - 'scripts/category-page-probe.py'
-      - 'scripts/test-device-qa-run.sh'
-      - 'scripts/summarize-emulator-benchmark.py'
-      - 'scripts/test-emulator-benchmark.py'
-      - 'scripts/report-ui-scale.sh'
-      - 'scripts/test-report-ui-scale.sh'
-      - 'scripts/readme-screenshots.sh'
-      - 'scripts/crash-restore-qa.sh'
-      - 'scripts/backup-reboot-qa.sh'
-      - 'scripts/qa-adb-reboot.sh'
-      - 'scripts/test-qa-adb-reboot.sh'
-      - 'scripts/backup-execution-qa.sh'
-      - 'scripts/upgrade-qa.sh'
-      - 'scripts/searxng-lab/**'
+      - '.github/workflows/paired-startup.yml'
+      - 'scripts/**'
 permissions:
   contents: read
 concurrency:
@@ -132,6 +100,7 @@ jobs:
           bash scripts/test-gradle-ci.sh
           bash -n scripts/searxng-lab/run.sh
           python3 scripts/test-emulator-benchmark.py
+          python3 scripts/test-device-qa-triggers.py
           python3 scripts/test-emulator-cpu-window.py
           python3 scripts/test-release-evidence.py
           bash scripts/test-production-upgrade-all.sh
