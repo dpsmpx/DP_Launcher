@@ -1,5 +1,9 @@
 # DP Launcher changelog
 
+## 0.3.0-dev.219
+
+- Optimize inline widget and folder panel editing: fewer temporary objects, fractional scrolling and safe cancellation when grid geometry changes.
+
 ## 0.3.0-dev.218
 
 - Reuse static widget grid preview geometry and draw batched grid lines; eliminate per-cell object creation during redraw.

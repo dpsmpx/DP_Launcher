@@ -1,12 +1,12 @@
 # Матрица приёмки DP Launcher
 
-Дата обновления: 14 декабря 2026. Последний опубликованный стабильный APK — 0.1.5 (125). Main dev.210 CI SUCCESS, QA FAIL; dev.212 CI 49307356450 SUCCESS, QA 49307356512 running. Dev.213 — PR. Не переносить PASS между APK.
+Дата обновления: 15 декабря 2026. Последний опубликованный стабильный APK — 0.1.6 (214). Main dev.218 (`7f947a0`) Android CI и Device QA API26/35 SUCCESS; dev.219 pending. Не переносить PASS между APK.
 
 ## Текущие критерии 0.3.0
 
 | Область | Автоматическое свидетельство / остаток |
 |---|---|
-| JVM/lint/build, Device QA | main dev.210 API26 FAIL; PR dev.212 build SUCCESS, QA running; dev.213 pending |
+| JVM/lint/build, Device QA | main dev.218 exact-SHA SUCCESS API26/35; dev.219 pending |
 | Back/Home/Recents, IME, power cycle, пауза | Эмуляторные проверки; физический HyperOS, защищённый keyguard, TalkBack, штатный fallback |
 | Рабочие профили | Personal scan и policy regressions; реальный managed profile, quiet/unlock/removal, запуск и отсутствие утечек |
 | Виджеты | Восстановление debug fixture и provider metadata; внешний configure, обновление пакета, системное bind consent/отказ, обе ориентации |
@@ -85,3 +85,7 @@ Dev.217: extract widget grid and position dialogs, pure orientation-specific dra
 Dev.217 PR #36 7230bd3: Android CI 49359802204 / Device QA 49359802083 SUCCESS; merged 71982be. Main dev.216 CI 49359489631 / QA 49359489825 SUCCESS.
 
 Dev.218: size-local square-cell projection, cached axis line coordinates and sorted visible occupied rectangles, one batched grid-line draw, reusable draft RectF, no per-cell objects in onDraw, retained touch and accessibility validation. Eight JVM geometry regression methods; existing Android touch/accessibility tests retained. No bitmap or new dependency. CI pending. No measured CPU, memory or energy claim.
+
+Dev.218 PR #37 `7d2864f`: Android CI 49375641395 / Device QA 49375641362 SUCCESS; merge `7f947a0`, main Android CI 49410373102 / Device QA 49410373039 SUCCESS, API26/35.
+
+Dev.219: reusable drawing/hit rectangles, allocation-free edge selection with stable tie order, no redundant validation/redraw on unchanged draft, cumulative fractional scrolling, no zero-pixel callbacks, live horizontal origin, cancel on missing/changed grid and clear gesture state, four Android regression methods. No new dependencies; exact-SHA CI pending, no measured performance claim or physical acceptance.
