@@ -48,6 +48,9 @@ class HomeActivity : Activity() {
     private var pendingFormat=InventoryFormat.JSON
     private var pendingScriptImageId:String?=null
     private var updateResumed=false
+    private val homeNavigationBarDelegate=lazy{HomeNavigationBar(this,
+        {!loadFailed&&!setupPending&&::root.isInitialized&&!searching&&!settings})}
+    private val homeNavigationBar by homeNavigationBarDelegate
     private val updateControllerDelegate=lazy{LauncherUpdateController(this,{updateResumed},::documentMessage)}
     private val updateController by updateControllerDelegate
     private val autoPrefs by lazy{AutoBackup.config(this)}
@@ -613,6 +616,10 @@ class HomeActivity : Activity() {
         }else if(usageReturn&&refreshing)refresh()
             }
         }finally{
+            if(!loadFailed&&!setupPending){
+                NavigationGestureService.recoverAfterHomeReturn()
+                homeNavigationBar.resume()
+            }
             if(startupResumeMs==null)startupResumeMs=SystemClock.elapsedRealtime()-resumeStart
         }
     }
@@ -625,8 +632,13 @@ class HomeActivity : Activity() {
     override fun onNewIntent(intent:Intent){
         super.onNewIntent(intent)
         if(!loadFailed){finishGesture();returnHome();receivePin(intent)}
+        if(updateResumed&&homeNavigationBarDelegate.isInitialized())homeNavigationBar.sync(force=true)
     }
-    override fun onPause(){ cancelWidgetPress();widgetPressClaimed=false;flushFolderPanels();updateResumed=false;searchCancelSubmission?.invoke();cancelContactSearch();cancelEmbeddedWeb();closeInlineEditor(false);clearGesture(); super.onPause() }
+    override fun onWindowFocusChanged(hasFocus:Boolean){
+        super.onWindowFocusChanged(hasFocus)
+        if(homeNavigationBarDelegate.isInitialized())homeNavigationBar.sync(force=hasFocus)
+    }
+    override fun onPause(){ if(homeNavigationBarDelegate.isInitialized())homeNavigationBar.pause(); cancelWidgetPress();widgetPressClaimed=false;flushFolderPanels();updateResumed=false;searchCancelSubmission?.invoke();cancelContactSearch();cancelEmbeddedWeb();closeInlineEditor(false);clearGesture(); super.onPause() }
     // ConstantState cache is expendable; attached ImageViews retain their own drawables.
     // UI_HIDDEN alone is not memory pressure and should not penalize ordinary HOME return.
     private fun releaseSearchIndex(){
@@ -962,6 +974,7 @@ class HomeActivity : Activity() {
         fun applyStatusBar(){
             if(root!==currentRoot||isDestroyed||!currentRoot.isAttachedToWindow)return
             PlatformWindow.statusBar(this,currentRoot,desktop&&hideStatus())
+            if(updateResumed&&homeNavigationBarDelegate.isInitialized())homeNavigationBar.sync()
         }
         // PhoneWindow's controller may dereference a nonexistent DecorView during onCreate.
         // Resolve through the attached view instead; ignore callbacks from replaced roots.

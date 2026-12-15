@@ -1,5 +1,9 @@
 # DP Launcher changelog
 
+## 0.3.0-dev.223
+
+- Recover detached DP gesture windows and reassert hidden system gesture bar on the DP desktop when full DP navigation is available.
+
 ## 0.3.0-dev.222
 
 - Optimize widget placement: reuse occupied slots during anchor enumeration, reduce intermediate collections and preserve folder panel protection.
