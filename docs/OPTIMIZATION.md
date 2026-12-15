@@ -187,3 +187,7 @@ Dev.205: label retrieval dominates measured projection (62/111 ms vs grouping <1
 Dev.206: [actual dev.200/204 paired result](PERFORMANCE_DEV180_200.md): ready 424→345.5 ms (-18.51%), metadata 50.5→33.5 ms, PSS +1.36%. Single run; no general causal claim. Fix dev.205 compile and host stub failures before evaluating two-worker label trial. Production unchanged.
 
 Dev.207: [real dev.206 experiment](PERFORMANCE_DEV180_200.md): two workers slower on API26 and API35; retain serial. Repeated dev.200/204 ABBA reverses ready/metadata gain; do not claim reproducible improvement. Continue modularity and stabilization rather than speculative concurrency/caching.
+
+Dev.218 PR #37 `7d2864f`: Android CI 49375641395 / Device QA 49375641362 SUCCESS; merge `7f947a0`, main Android CI 49410373102 / Device QA 49410373039 SUCCESS, API26/35.
+
+Dev.219: reusable drawing/hit rectangles, allocation-free edge selection with stable tie order, no redundant validation/redraw on unchanged draft, cumulative fractional scrolling, no zero-pixel callbacks, live horizontal origin, cancel on missing/changed grid and clear gesture state, four Android regression methods. No new dependencies; exact-SHA CI pending, no measured performance claim or physical acceptance.

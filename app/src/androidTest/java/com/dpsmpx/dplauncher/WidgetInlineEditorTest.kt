@@ -143,4 +143,106 @@ class WidgetInlineEditorTest{
             assertEquals(20,view.draft.anchor)
         }
     }
+
+    @Test fun fractionalScrollAccumulatesAndNewGestureResetsRemainder(){
+        val inst=InstrumentationRegistry.getInstrumentation()
+        inst.runOnMainSync{
+            val initial=WidgetGridCell(1,13,3,2)
+            val metrics=GridMetrics(6,30,50,0)
+            var top=0f
+            val deltas=mutableListOf<Int>()
+            val view=WidgetInlineEditorView(inst.targetContext,initial,true,true,
+                {WidgetInlineGeometry(0f,top,600f,RectF(0f,0f,600f,400f),metrics)},
+                {delta->deltas.add(delta);top-=delta}){true}
+            view.layout(0,0,600,400)
+            val down=SystemClock.uptimeMillis()
+            fun event(action:Int,y:Float){
+                val ev=MotionEvent.obtain(down,SystemClock.uptimeMillis(),action,50f,y,0)
+                try{assertTrue(view.dispatchTouchEvent(ev))}finally{ev.recycle()}
+            }
+            event(MotionEvent.ACTION_DOWN,350f)
+            repeat(10){event(MotionEvent.ACTION_MOVE,350f-(it+1)*.2f)}
+            event(MotionEvent.ACTION_UP,348f)
+            assertEquals(2,deltas.sum())
+            assertTrue(deltas.all{it!=0})
+            assertEquals(initial,view.draft)
+            event(MotionEvent.ACTION_DOWN,350f)
+            event(MotionEvent.ACTION_MOVE,349.6f)
+            event(MotionEvent.ACTION_CANCEL,349.6f)
+            event(MotionEvent.ACTION_DOWN,350f)
+            event(MotionEvent.ACTION_UP,349.6f)
+            assertEquals(2,deltas.sum())
+        }
+    }
+    @Test fun changedGridRollsBackAndIgnoresRestOfGesture(){
+        val inst=InstrumentationRegistry.getInstrumentation()
+        inst.runOnMainSync{
+            val initial=WidgetGridCell(1,13,3,2)
+            var metrics=GridMetrics(6,30,50,0)
+            var width=600f
+            var validations=0
+            val view=WidgetInlineEditorView(inst.targetContext,initial,true,true,
+                {WidgetInlineGeometry(0f,0f,width,RectF(0f,0f,width,400f),metrics)},
+                {}){validations++;true}
+            view.layout(0,0,600,400)
+            val down=SystemClock.uptimeMillis()
+            fun event(action:Int,x:Float){
+                val ev=MotionEvent.obtain(down,SystemClock.uptimeMillis(),action,x,150f,0)
+                try{assertTrue(view.dispatchTouchEvent(ev))}finally{ev.recycle()}
+            }
+            event(MotionEvent.ACTION_DOWN,250f)
+            event(MotionEvent.ACTION_MOVE,350f)
+            assertEquals(14,view.draft.anchor)
+            event(MotionEvent.ACTION_MOVE,351f)
+            assertEquals(2,validations)
+            width=660f
+            event(MotionEvent.ACTION_MOVE,450f)
+            assertEquals(initial,view.draft)
+            event(MotionEvent.ACTION_UP,450f)
+            assertEquals(3,validations)
+            width=600f
+            event(MotionEvent.ACTION_DOWN,250f)
+            event(MotionEvent.ACTION_MOVE,350f)
+            metrics=GridMetrics(6,31,50,0)
+            event(MotionEvent.ACTION_UP,350f)
+            assertEquals(initial,view.draft)
+            assertEquals(5,validations)
+        }
+    }
+    @Test fun liveHorizontalOriginAndMissingGeometryCancelSafely(){
+        val inst=InstrumentationRegistry.getInstrumentation()
+        inst.runOnMainSync{
+            val initial=WidgetGridCell(1,13,3,2)
+            val metrics=GridMetrics(6,30,50,0)
+            var left=0f
+            var available=true
+            val view=WidgetInlineEditorView(inst.targetContext,initial,true,true,
+                {if(available)WidgetInlineGeometry(left,0f,600f,RectF(0f,0f,600f,400f),metrics)else null},
+                {}){true}
+            view.layout(0,0,600,400)
+            val down=SystemClock.uptimeMillis()
+            fun event(action:Int,x:Float){
+                val ev=MotionEvent.obtain(down,SystemClock.uptimeMillis(),action,x,150f,0)
+                try{assertTrue(view.dispatchTouchEvent(ev))}finally{ev.recycle()}
+            }
+            event(MotionEvent.ACTION_DOWN,250f)
+            left=-100f
+            event(MotionEvent.ACTION_MOVE,250f)
+            assertEquals(14,view.draft.anchor)
+            available=false
+            event(MotionEvent.ACTION_MOVE,350f)
+            assertEquals(initial,view.draft)
+            available=true
+            event(MotionEvent.ACTION_UP,350f)
+            assertEquals(initial,view.draft)
+        }
+    }
+    @Test fun reusableGeometryRetainsLastRowRemainder(){
+        val geometry=WidgetInlineGeometry(10f,20f,600f,RectF(0f,0f,640f,440f),GridMetrics(6,8,50,3))
+        val scratch=RectF()
+        assertSame(scratch,geometry.rect(WidgetGridCell(1,42,2,1),scratch))
+        assertEquals(RectF(10f,370f,210f,423f),scratch)
+        assertSame(scratch,geometry.rect(WidgetGridCell(1,0,1,1),scratch))
+        assertEquals(RectF(10f,20f,110f,70f),scratch)
+    }
 }
