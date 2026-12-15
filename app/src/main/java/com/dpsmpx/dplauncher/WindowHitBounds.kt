@@ -2,6 +2,7 @@
 package com.dpsmpx.dplauncher
 
 import android.graphics.RectF
+import android.graphics.PointF
 import android.view.View
 import android.view.ViewGroup
 
@@ -18,6 +19,19 @@ internal object WindowHitBounds{
             node=parent
         }
         return x to y
+    }
+    fun originInto(decor:View,view:View,out:PointF):Boolean{
+        out.set(0f,0f)
+        var node=view
+        var x=0f;var y=0f
+        while(node!==decor){
+            val parent=node.parent as? ViewGroup ?: return false
+            x+=node.left+node.translationX-parent.scrollX
+            y+=node.top+node.translationY-parent.scrollY
+            node=parent
+        }
+        out.set(x,y)
+        return true
     }
     fun visible(decor:View,view:View):RectF?{
         val out=RectF()

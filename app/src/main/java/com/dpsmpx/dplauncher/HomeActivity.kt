@@ -2747,28 +2747,11 @@ class HomeActivity : Activity() {
             val plan=widgetDesktop(w,h,cell,tiles.map{if(it.id==id)widgetTile(next,info,cell)else it})
             return next.takeIf{widgetChangeAllowed(layout,plan,layout.ids(),id)&&plan.grid.firstOrNull{it.id==id}==rect&&plan.metrics==layout.metrics}
         }
-        fun geometry():WidgetInlineGeometry?{
-            if(host.parent!==content||content.width<=0)return null
-            val (sx,sy)=WindowHitBounds.origin(window.decorView,surface) ?: return null
-            val (x,y)=WindowHitBounds.origin(window.decorView,content) ?: return null
-            val bounds=WindowHitBounds.visible(window.decorView,viewport) ?: return null
-            bounds.offset(-sx,-sy)
-            return WidgetInlineGeometry(x-sx,y-sy,content.width.toFloat(),bounds,logical)
-        }
+        val editorSurface=surface
+        val geometry=InlineEditorGeometry(window.decorView,editorSurface,host,content,viewport,logical)
         clearGesture()
-        val layer=FrameLayout(this)
-        val bar=LinearLayout(this).apply{
-            orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL
-            setBackgroundColor(0xe6203039.toInt())
-        }
-        val cancel=Button(this).apply{setText(android.R.string.cancel);isAllCaps=false}
-        val apply=Button(this).apply{setText(R.string.widget_inline_apply);isAllCaps=false}
-        val status=TextView(this).apply{setTextColor(Color.WHITE);textSize=12f;gravity=Gravity.CENTER}
-        fun describe(rect:WidgetGridCell,valid:Boolean){
-            status.text=if(valid)getString(R.string.widget_grid_coordinates,rect.anchor/logical.columns+1,
-                rect.anchor%logical.columns+1,rect.columns,rect.rows) else getString(R.string.widget_no_space)
-            apply.isEnabled=valid
-        }
+        val chrome=InlineEditorChrome(this,logical,R.string.widget_inline_hint,R.string.widget_remove)
+        val layer=chrome.layer
         val removeAction:()->Unit={
             AlertDialog.Builder(this).setMessage(R.string.widget_remove_confirm)
                 .setPositiveButton(android.R.string.ok){_,_->
@@ -2778,9 +2761,9 @@ class HomeActivity : Activity() {
                     else {closeInlineEditor(false);render();if(refreshAfterGesture){refreshAfterGesture=false;refresh()}}
                 }.setNegativeButton(android.R.string.cancel,null).show()
         }
-        val editor=WidgetInlineEditorView(this,initial,horizontal,vertical,::geometry,
+        val editor=WidgetInlineEditorView(this,initial,horizontal,vertical,{if(surface===editorSurface)geometry.current() else null},
             {delta->scroll?.scrollBy(0,delta)},remove=removeAction){rect->
-            val valid=candidate(rect)!=null;describe(rect,valid);valid
+            val valid=candidate(rect)!=null;chrome.describe(rect,valid);valid
         }
         inlineEditLayer=layer;inlineEditor=editor
         inlineRootAccessibility=root.importantForAccessibility
@@ -2789,22 +2772,9 @@ class HomeActivity : Activity() {
         root.findFocus()?.clearFocus()
         root.descendantFocusability=ViewGroup.FOCUS_BLOCK_DESCENDANTS
         root.importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-        editor.contentDescription=getString(R.string.widget_inline_hint)+" "+getString(R.string.widget_keyboard_hint)
-        layer.addView(editor,FrameLayout.LayoutParams(-1,-1))
-        bar.addView(cancel,LinearLayout.LayoutParams(-2,-2))
-        bar.addView(status,LinearLayout.LayoutParams(0,-2,1f))
-        bar.addView(Button(this).apply{setText(R.string.widget_remove);isAllCaps=false;setOnClickListener{removeAction()}},LinearLayout.LayoutParams(-2,-2))
-        bar.addView(apply,LinearLayout.LayoutParams(-2,-2))
-        val bounds=WindowHitBounds.visible(window.decorView,host)
-        val vp=WindowHitBounds.visible(window.decorView,viewport)
-        val toolbarTop=bounds!=null&&vp!=null&&bounds.centerY()>vp.centerY()
-        layer.addView(bar,FrameLayout.LayoutParams(-1,-2,if(toolbarTop)Gravity.TOP else Gravity.BOTTOM).apply{
-            topMargin=root.paddingTop
-            bottomMargin=root.paddingBottom
-        })
-        describe(initial,editor.valid)
-        cancel.setOnClickListener{closeInlineEditor()}
-        apply.setOnClickListener{
+        chrome.populate(editor,root,window.decorView,host,viewport,
+            cancel={closeInlineEditor()},secondary=removeAction)
+        chrome.applyButton.setOnClickListener{
             val rect=editor.draft
             val (nowW,nowH)=workspaceArea(cellDp())
             val current=widgetShelf.records()
@@ -2819,7 +2789,7 @@ class HomeActivity : Activity() {
                 plan.grid.firstOrNull{it.id==id}==rect&&widgetChangeAllowed(layout,plan,layout.ids(),id)&&plan.metrics==layout.metrics
             }else false
             if(next==null||!live||!widgetShelf.update(next)){
-                describe(rect,false);documentMessage(R.string.widget_no_space);return@setOnClickListener
+                chrome.describe(rect,false);documentMessage(R.string.widget_no_space);return@setOnClickListener
             }
             val offset=scroll?.scrollY ?: 0
             closeInlineEditor(false,restoreScroll=false)
@@ -4128,14 +4098,8 @@ class HomeActivity : Activity() {
         inlineScrollOffset=scroll?.scrollY
         if(scroll!=null&&WindowHitBounds.visible(window.decorView,host)==null)scroll.scrollTo(0,host.top)
         fun candidate(rect:WidgetGridCell)=FolderPanelGeometry.proposed(baseline,id,o,rect.rectangle(),logical,reserved)!=null
-        fun geometry():WidgetInlineGeometry?{
-            if(host.parent!==content||content.width<=0)return null
-            val (sx,sy)=WindowHitBounds.origin(window.decorView,surface) ?: return null
-            val (x,y)=WindowHitBounds.origin(window.decorView,content) ?: return null
-            val bounds=WindowHitBounds.visible(window.decorView,viewport) ?: return null
-            bounds.offset(-sx,-sy)
-            return WidgetInlineGeometry(x-sx,y-sy,content.width.toFloat(),bounds,logical)
-        }
+        val editorSurface=surface
+        val geometry=InlineEditorGeometry(window.decorView,editorSurface,host,content,viewport,logical)
         fun commit(rect:WidgetGridCell):Boolean{
             val (nowW,nowH)=workspaceArea(cellDp())
             if(workspace.locked||orientation()!=o||fixedRequested()!=fixed||cellDp()!=cell||
@@ -4149,26 +4113,15 @@ class HomeActivity : Activity() {
             return true
         }
         clearGesture()
-        val layer=FrameLayout(this)
-        val bar=LinearLayout(this).apply{
-            orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL;setBackgroundColor(0xe6203039.toInt())
-        }
-        val cancel=Button(this).apply{setText(android.R.string.cancel);isAllCaps=false}
-        val apply=Button(this).apply{setText(R.string.widget_inline_apply);isAllCaps=false}
-        val collapse=Button(this).apply{setText(R.string.folder_panel_collapse);isAllCaps=false}
-        val status=TextView(this).apply{setTextColor(Color.WHITE);textSize=12f;gravity=Gravity.CENTER}
-        fun describe(rect:WidgetGridCell,valid:Boolean){
-            status.text=if(valid)getString(R.string.widget_grid_coordinates,rect.anchor/logical.columns+1,
-                rect.anchor%logical.columns+1,rect.columns,rect.rows) else getString(R.string.widget_no_space)
-            apply.isEnabled=valid
-        }
+        val chrome=InlineEditorChrome(this,logical,R.string.folder_panel_editor_hint,R.string.folder_panel_collapse)
+        val layer=chrome.layer
         val collapseAction:()->Unit={
             // Collapse at the original position, not an uncommitted draft.
             if(!commit(initial.copy(columns=1,rows=1)))documentMessage(R.string.widget_no_space)
         }
-        val editor=WidgetInlineEditorView(this,initial,true,true,::geometry,
+        val editor=WidgetInlineEditorView(this,initial,true,true,{if(surface===editorSurface)geometry.current() else null},
             {delta->scroll?.scrollBy(0,delta)},remove=collapseAction){rect->
-            val valid=candidate(rect);describe(rect,valid);valid
+            val valid=candidate(rect);chrome.describe(rect,valid);valid
         }
         inlineEditLayer=layer;inlineEditor=editor
         inlineRootAccessibility=root.importantForAccessibility
@@ -4177,22 +4130,9 @@ class HomeActivity : Activity() {
         root.findFocus()?.clearFocus()
         root.descendantFocusability=ViewGroup.FOCUS_BLOCK_DESCENDANTS
         root.importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-        editor.contentDescription=getString(R.string.folder_panel_editor_hint)+" "+getString(R.string.widget_keyboard_hint)
-        layer.addView(editor,FrameLayout.LayoutParams(-1,-1))
-        bar.addView(cancel,LinearLayout.LayoutParams(-2,-2))
-        bar.addView(status,LinearLayout.LayoutParams(0,-2,1f))
-        bar.addView(collapse,LinearLayout.LayoutParams(-2,-2))
-        bar.addView(apply,LinearLayout.LayoutParams(-2,-2))
-        val bounds=WindowHitBounds.visible(window.decorView,host)
-        val vp=WindowHitBounds.visible(window.decorView,viewport)
-        val toolbarTop=bounds!=null&&vp!=null&&bounds.centerY()>vp.centerY()
-        layer.addView(bar,FrameLayout.LayoutParams(-1,-2,if(toolbarTop)Gravity.TOP else Gravity.BOTTOM).apply{
-            topMargin=root.paddingTop;bottomMargin=root.paddingBottom
-        })
-        describe(initial,editor.valid)
-        cancel.setOnClickListener{closeInlineEditor()}
-        collapse.setOnClickListener{collapseAction()}
-        apply.setOnClickListener{if(!editor.valid||!commit(editor.draft))documentMessage(R.string.widget_no_space)}
+        chrome.populate(editor,root,window.decorView,host,viewport,
+            cancel={closeInlineEditor()},secondary=collapseAction)
+        chrome.applyButton.setOnClickListener{if(!editor.valid||!commit(editor.draft))documentMessage(R.string.widget_no_space)}
         surface.addView(layer,FrameLayout.LayoutParams(-1,-1))
         editor.requestFocus()
         return true
