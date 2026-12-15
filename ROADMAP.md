@@ -15,7 +15,7 @@
 | 0.1.2, код 59 | Интегрировать исправления PR #2, ограниченный повтор сетевого запроса, выбор поисковой системы, обновление документации; выпуск без prerelease | Android CI, Device QA и production upgrades с пяти публичных версий на API26/35; публикация точного подписанного APK |
 | 0.2.0 | Расширение веб-, контактного и командного поиска; встроенная выдача только после выбора разрешённого API и оценки приватности/лимитов | Проверка источников, UI, отказов, отсутствия фоновой отправки запросов |
 | 0.3.0 | Системная интеграция: OEM/HyperOS, Recents, IME, lock screen, рабочие профили, сторонние виджеты, TalkBack | Реальные сценарии на поддерживаемых устройствах, доступность и безопасный выход к системной навигации |
-| 0.4.0 | Новое окно открытых задач вместо карусели, интерактивное закрытие/завершение приложений, менеджер задач, весь UI Material 3. [Требования R40-01–R40-20](docs/ROADMAP_0_4_0.md) | После стабилизации 0.3.0; подтверждённые возможности Android, реальные операции, доступность, сохранность данных и регрессии |
+| 0.4.0 | Новое окно открытых задач вместо карусели, интерактивное закрытие/завершение приложений, менеджер задач, системный свайп HOME/PiP, плавающие окна и split-screen, весь UI Material 3. [Требования R40-01–R40-26](docs/ROADMAP_0_4_0.md) | После стабилизации 0.3.0; подтверждённые возможности Android, реальные операции, доступность, сохранность данных и регрессии |
 | 0.9.0 | Финальная стабилизация: реальные каталоги 50/200/500/2000 приложений, холодный/тёплый старт, кадры, память, батарея, SAF/Doze/перенос данных | Измерения по ТЗ, устранение блокирующих дефектов, регрессии |
 | 1.0.0 | Первый полноценный стабильный выпуск | Полная согласованная приёмка, подписанное обновление, документация и отсутствие известных блокеров |
 
@@ -23,7 +23,7 @@
 
 ## Следующий этап: 0.4.0 (отложен до стабилизации 0.3.0)
 
-Решение владельца от 13 декабря 2026: заменить карусель полным вертикальным списком открытых задач (одна строка на приложение, последние снизу), предусмотреть HOME снизу, прокрутку, зоны отмены и закрепления окна. В закреплённом режиме — два разных действия закрытия/завершения, закрытие всех задач без принудительной остановки фоновых процессов, отдельный менеджер задач. Весь интерфейс перевести на Material 3. [Подробное ТЗ, ограничения платформы и приёмка](docs/ROADMAP_0_4_0.md). Не начинать работы 0.4.0 и не менять текущую карусель ради них до стабилизации 0.3.0.
+Решение владельца от 13 декабря 2026: заменить карусель полным вертикальным списком открытых задач (одна строка на приложение, последние снизу), предусмотреть HOME снизу, прокрутку, зоны отмены и закрепления окна. В закреплённом режиме — два разных действия закрытия/завершения, закрытие всех задач без принудительной остановки фоновых процессов, отдельный менеджер задач. Весь интерфейс перевести на Material 3. Дополнение владельца 15 декабря 2026: настоящий системный переход HOME свайпом снизу вверх с PiP, плавающие миниокна как в MIUI и разделение экрана; приоритет штатных возможностей, собственная оркестрация DP только при подтверждённой поддержке, честные ограничения. [Подробное ТЗ, ограничения платформы и приёмка](docs/ROADMAP_0_4_0.md). Не начинать работы 0.4.0 и не менять текущую карусель ради них до стабилизации 0.3.0.
 
 ## Отложенный этап: RuStore
 
@@ -102,3 +102,8 @@ Main dev.224 `3939107876971301fca62f1453b0c4a4b0f5dec4`: Android CI 49558567537 
 Dev.224 QA follow-up: wait for actual singleTask HOME destruction before relaunch; retain strict real window focus, geometry and drag assertions and original 15-second grid deadline. Reuse existing disposable-emulator-only recovery of specifically identified external Pixel Launcher ANR (not observed in this failure; no general dialog dismissal); record window focus owner if failure persists; restore fixture even on teardown failure. No production code, dependency or workflow changes. Exact-SHA CI pending, root cause of focus loss not yet verified.
 
 Owner-requested next functional block (Dev.225, after green integration): ordinary open-folder translucent background and subtle outline by default, per-folder appearance via empty-cell long press, compact slots preserving order, global content position default bottom 50% with alternatives; keep desktop folder-widget panels unaffected. Persist settings with backup compatibility and regression tests. Stop broad decomposition; extract modules only for concrete feature, defect or demonstrated resource improvement.
+
+
+Main dev.224 `c2490d0af4325d0a9be47a6d1694e6858a4bf7b0`: Android CI 49578001497 / Device QA 49578001481 SUCCESS (API26/35), PR #44 integrated. Prior focus failure did not recur; exact external focus owner remains unverified.
+
+Dev.225: opened-folder style with backward-compatible workspace field, default translucent fill/subtle outline, RGB/opacity/outline/reset dialog via empty long press, compact active-orientation visible children in stable slot order reserving unavailable profile slots, global bottom/center/top half/full position with cramped-window fallback, backup compatibility, lock/stale folder checks, RU/EN, unchanged desktop folder-panel rendering. Seven JVM and three Android test methods; exact-SHA CI pending. No new dependencies, no physical acceptance claim. Integrate approved 0.4.0 documentation branch without separate build.

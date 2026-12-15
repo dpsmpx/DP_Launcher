@@ -696,4 +696,16 @@
     <string name="search_embedded_copied">Ссылка скопирована.</string>
     <string name="search_embedded_exists">Такой веб-ярлык уже существует.</string>
     <string name="search_embedded_save_failed">Не удалось сохранить ярлык. Проверьте блокировку рабочего стола и доступное место.</string>
+    <string name="folder_open_style">Подложка открытой папки</string>
+    <string name="folder_open_color">Цвет подложки (#RRGGBB)</string>
+    <string name="folder_open_color_invalid">Введите шесть шестнадцатеричных цифр</string>
+    <string name="folder_open_opacity">Непрозрачность подложки: %1$d%%</string>
+    <string name="folder_open_outline">Лёгкая обводка</string>
+    <string name="folder_open_reset">По умолчанию</string>
+    <string name="folder_compact">Заполнить пустые ячейки</string>
+    <string name="folder_open_position">Положение содержимого открытой папки</string>
+    <string name="folder_position_bottom">Нижние 50%</string>
+    <string name="folder_position_center">Центральные 50%</string>
+    <string name="folder_position_top">Верхние 50%</string>
+    <string name="folder_position_full">Весь экран</string>
 </resources>

@@ -1,5 +1,9 @@
 # DP Launcher changelog
 
+## 0.3.0-dev.225
+
+- Opened folders: translucent background and outline, individual color and opacity, compact empty slots and configurable content position (bottom half by default).
+
 ## 0.3.0-dev.224
 
 - Extract the local prepared search index owner from HomeActivity; atomically retain matching configuration and explicitly release it under memory pressure, preserving ranking and modes.

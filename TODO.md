@@ -172,3 +172,13 @@ Main dev.224 `3939107876971301fca62f1453b0c4a4b0f5dec4`: Android CI 49558567537 
 Dev.224 QA follow-up: wait for actual singleTask HOME destruction before relaunch; retain strict real window focus, geometry and drag assertions and original 15-second grid deadline. Reuse existing disposable-emulator-only recovery of specifically identified external Pixel Launcher ANR (not observed in this failure; no general dialog dismissal); record window focus owner if failure persists; restore fixture even on teardown failure. No production code, dependency or workflow changes. Exact-SHA CI pending, root cause of focus loss not yet verified.
 
 Owner-requested next functional block (Dev.225, after green integration): ordinary open-folder translucent background and subtle outline by default, per-folder appearance via empty-cell long press, compact slots preserving order, global content position default bottom 50% with alternatives; keep desktop folder-widget panels unaffected. Persist settings with backup compatibility and regression tests. Stop broad decomposition; extract modules only for concrete feature, defect or demonstrated resource improvement.
+
+
+## Отложено до стабилизации 0.3.0 — расширение 0.4.0
+
+- [ ] R40-21–26: исследовать и реализовать системный HOME-свайп, настоящий PiP, плавающие окна MIUI/HyperOS и разделение экрана в пределах подтверждённых возможностей Android. См. [подробное ТЗ](docs/ROADMAP_0_4_0.md#4a-системный-жест-home-pip-и-многооконность-добавлено-владельцем-15-декабря-2026). Не начинать реализацию до стабилизации 0.3.0; ближайший функциональный блок остаётся Dev.225.
+
+
+Main dev.224 `c2490d0af4325d0a9be47a6d1694e6858a4bf7b0`: Android CI 49578001497 / Device QA 49578001481 SUCCESS (API26/35), PR #44 integrated. Prior focus failure did not recur; exact external focus owner remains unverified.
+
+Dev.225: opened-folder style with backward-compatible workspace field, default translucent fill/subtle outline, RGB/opacity/outline/reset dialog via empty long press, compact active-orientation visible children in stable slot order reserving unavailable profile slots, global bottom/center/top half/full position with cramped-window fallback, backup compatibility, lock/stale folder checks, RU/EN, unchanged desktop folder-panel rendering. Seven JVM and three Android test methods; exact-SHA CI pending. No new dependencies, no physical acceptance claim. Integrate approved 0.4.0 documentation branch without separate build.

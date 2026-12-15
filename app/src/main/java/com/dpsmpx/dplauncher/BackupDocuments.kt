@@ -20,7 +20,7 @@ class BackupDocuments(private val context:Context,private val store:WorkspaceSto
         // Permission-dependent settings and search/usage history are deliberately excluded.
         private val boolKeys=setOf("autoCategories","quickEnabled","flatFolder","quickRow","fixedDesktop","independentLayout","extendedSearch","recommendUnused","edgeAuto","hideStatus","dockEnabled","dpWallpaperInside","dpWallpaperStill")
         private val intKeys=mapOf("cellDp" to 40..72,"iconDp" to 20..40,"unusedDays" to 1..365,"edgeLeft" to 0..48,"edgeRight" to 0..48,"wallpaperDim" to 0..100,"dpWallpaperVideoTint" to 0..100,"dpWallpaperFps" to 5..30,"dpWallpaperSpeed" to 0..200,"dpWallpaperIntensity" to 0..100)
-        private val stringKeys=setOf("webSearchEngine","searchOrder","emptySearch","aliases","workspaceTint","orientationMode","dockMode","dockIds","uiTheme","iconPack","iconOverrides","dpWallpaperPreset","dpWallpaperPalette","dpWallpaperDsl","dpWallpaperSolid")
+        private val stringKeys=setOf("webSearchEngine","searchOrder","emptySearch","aliases","workspaceTint","orientationMode","dockMode","dockIds","uiTheme","iconPack","iconOverrides","dpWallpaperPreset","dpWallpaperPalette","dpWallpaperDsl","dpWallpaperSolid","folderOpenPosition")
         internal fun isPortableSetting(key:String?)=key!=null&&(key in boolKeys||key in intKeys||key in stringKeys)
     }
     data class Decoded(val workspace:Workspace,val settings:Map<String,Any>)
@@ -57,6 +57,11 @@ class BackupDocuments(private val context:Context,private val store:WorkspaceSto
         }
         if(data.has("webSearchEngine")){
             val v=string("webSearchEngine");require(com.dpsmpx.dplauncher.core.WebSearchEngine.entries.any{it.name==v});settings["webSearchEngine"]=v
+        }
+        if(data.has("folderOpenPosition")){
+            val v=string("folderOpenPosition")
+            require(com.dpsmpx.dplauncher.core.FolderOpenPosition.entries.any{it.name==v})
+            settings["folderOpenPosition"]=v
         }
         if(data.has("uiTheme")){val v=string("uiTheme");require(v in listOf("DARK","LIGHT"));settings["uiTheme"]=v}
         if(data.has("dpWallpaperPreset")){
