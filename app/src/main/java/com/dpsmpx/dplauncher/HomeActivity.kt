@@ -97,10 +97,7 @@ class HomeActivity : Activity() {
     private fun searchOrderLabel(order:SearchOrder)=searchDialogs.orderLabel(order)
     private val searchDialogs by lazy{SearchSettingsDialogs(this,::dp,::text)}
     private val recommendationDialogs by lazy{RecommendationDialogs(this)}
-    private var searchIndex:SearchMatcher.Prepared?=null
-    private var searchIndexEntries=emptyList<Entry>()
-    private var searchIndexAliases=""
-    private var searchIndexExtended=true
+    private val localSearchIndex=LocalSearchIndex()
     private val activityCreatedAt=SystemClock.elapsedRealtime()
     private var startupStorageMs=0L
     private var startupInitialUiMs=0L
@@ -665,7 +662,7 @@ class HomeActivity : Activity() {
     // ConstantState cache is expendable; attached ImageViews retain their own drawables.
     // UI_HIDDEN alone is not memory pressure and should not penalize ordinary HOME return.
     private fun releaseSearchIndex(){
-        searchIndex=null;searchIndexEntries=emptyList();searchIndexAliases=""
+        localSearchIndex.clear()
         usageStore.clearCaches();usageMergeCache.clear()
         searchStore.clearCaches()
         dockIdsPreference.clear();dockModePreference.clear();badgeModePreference.clear()
@@ -690,7 +687,7 @@ class HomeActivity : Activity() {
             // New Android versions primarily deliver UI_HIDDEN. Release only a
             // large, inactive search index; retain icon cache for normal HOME return.
             level==android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN&&
-                !searching&&searchIndexEntries.size>=500 -> releaseSearchIndex()
+                !searching&&localSearchIndex.entryCount>=500 -> releaseSearchIndex()
         }
     }
     @Suppress("DEPRECATION")
@@ -1520,15 +1517,7 @@ class HomeActivity : Activity() {
         val entries=workspace.searchEntries()
         val raw=prefs.getString("aliases","{}").orEmpty()
         val extended=prefs.getBoolean("extendedSearch",true)
-        // Workspace returns the same immutable projection until a committed
-        // change. An identity fast path avoids a full catalog comparison per query.
-        if(searchIndex==null||raw!=searchIndexAliases||extended!=searchIndexExtended||
-            (entries!==searchIndexEntries&&entries!=searchIndexEntries)){
-            searchIndex=SearchMatcher.prepare(entries,aliases(raw),extended)
-            searchIndexAliases=raw;searchIndexExtended=extended
-        }
-        searchIndexEntries=entries
-        return searchIndex!!.searchMode(q,mode)
+        return localSearchIndex.search(entries,raw,extended,q,mode,::aliases)
     }
     private fun currentRecommendations():List<Entry>{
         if(!prefs.getBoolean("recommendUnused",false))return emptyList()

@@ -1722,5 +1722,15 @@
     "ru": [
       "Восстановление жестовых окон после системных изменений; автоматическое повторное скрытие системной полоски в окне рабочего стола при активных полных жестах DP."
     ]
+  },
+  {
+    "code": 224,
+    "version": "0.3.0-dev.224",
+    "en": [
+      "Extract the local prepared search index owner from HomeActivity; atomically retain matching configuration and explicitly release it under memory pressure, preserving ranking and modes."
+    ],
+    "ru": [
+      "Выделен кеш локального поискового индекса из HomeActivity; единый снимок конфигурации и явное освобождение при нехватке памяти, сохранены ранжирование и режимы."
+    ]
   }
 ]

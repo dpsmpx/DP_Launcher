@@ -1,12 +1,12 @@
 # Матрица приёмки DP Launcher
 
-Дата обновления: 15 декабря 2026. Последний опубликованный стабильный APK — 0.1.6 (214). Main dev.222 (`764cdb3`) Android CI и Device QA API26/35 SUCCESS; dev.223 pending. Не переносить PASS между APK.
+Дата обновления: 15 декабря 2026. Последний опубликованный стабильный APK — 0.1.6 (214). Main dev.223 (`b198c99`) Android CI и Device QA API26/35 SUCCESS; dev.224 pending. Не переносить PASS между APK.
 
 ## Текущие критерии 0.3.0
 
 | Область | Автоматическое свидетельство / остаток |
 |---|---|
-| JVM/lint/build, Device QA | main dev.222 exact-SHA SUCCESS API26/35; dev.223 pending |
+| JVM/lint/build, Device QA | main dev.223 exact-SHA SUCCESS API26/35; dev.224 pending |
 | Back/Home/Recents, IME, power cycle, пауза | Эмуляторные проверки; физический HyperOS, защищённый keyguard, TalkBack, штатный fallback |
 | Рабочие профили | Personal scan и policy regressions; реальный managed profile, quiet/unlock/removal, запуск и отсутствие утечек |
 | Виджеты | Восстановление debug fixture и provider metadata; внешний configure, обновление пакета, системное bind consent/отказ, обе ориентации |
@@ -107,3 +107,7 @@ Dev.222 PR #41 `3cb6845`: Android CI 49502295678 / Device QA 49502295682 SUCCESS
 Dev.223 (owner-reported system gesture strip returning after system wallpaper changes): bounded recovery of unexpectedly detached gesture overlays, wallpaper/HOME lifecycle recovery, read-only reported navigation mode, activity-scoped navigation bar hide/reassert only with full active DP profile and known gestural mode, restore on pause/focus loss/incomplete profile/buttons/multi-window, preserve transient native swipe, RU/EN diagnostics and independent decoration control. Four JVM regressions and disposable emulator real overlay loss / actual API35 insets scenarios. No global setting writes, new permissions or dependencies. Exact-SHA CI pending; HyperOS physical reproduction and global bar behavior remain unverified.
 
 Dev.223 follow-up: initial SHA b569665 Android CI 49512597255 SUCCESS; device QA 49512597250 API26 SUCCESS, API35 FAILURE (152430934298): DesktopBottomRowTest first launch wait at line 115, startup/catalog ready frame logged; NavigationServiceTest passed. Report artifact 16865971232. Missing per-predicate diagnostics prevent identifying the exact failed readiness condition. Correct a concrete viewport race (first post before valid layout/insets; same-size relayout may not emit another callback) with four bounded frame retries and focus-triggered check, log exact readiness predicates on failure without weakening the assertion/deadline. Register platform bar observers only for active full DP navigation and enabled preference; no controller/secure-mode query in normal disabled path; close on destroy. New CI pending; do not claim confirmed root cause or HyperOS fix.
+
+Main dev.223 `b198c997200d08e38580accef2820ff34f807b8b`: Android CI 49525641248 / Device QA 49525641321 SUCCESS, emulator jobs API26 and API35 SUCCESS. PR #42 merged; physical HyperOS acceptance remains open.
+
+Dev.224: isolate LocalSearchIndex, unify prepared index and its keys in one snapshot, preserve identity/equality fast paths, adopt equal replacement projection identity, publish only after successful preparation, retain alias/extended invalidation, mode filters and bounded query cache, keep existing memory-pressure thresholds and other cache clearing in HOME. Nine JVM regression methods; no new dependencies. Exact-SHA CI pending; no measured performance or physical acceptance claim.

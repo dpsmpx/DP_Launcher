@@ -1,5 +1,9 @@
 # DP Launcher changelog
 
+## 0.3.0-dev.224
+
+- Extract the local prepared search index owner from HomeActivity; atomically retain matching configuration and explicitly release it under memory pressure, preserving ranking and modes.
+
 ## 0.3.0-dev.223
 
 - Recover detached DP gesture windows and reassert hidden system gesture bar on the DP desktop when full DP navigation is available.
