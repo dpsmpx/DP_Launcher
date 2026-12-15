@@ -16,7 +16,7 @@ ORDER = ("A", "B", "B", "A")
 SAMPLES = 3
 EXPECTED = {
     "A": (214, 55996484, "9456b8d49a780b87108ce82653be8ee8a01cfdba68a6e534731b65a4d9379f46"),
-    "B": (225, 56046816, "62d47796c02a7f5c600e57719bcc916c54e814675a5d481f8215e2f4bc0ed539"),
+    "B": (221, 56015652, "d964473079b72f1158b73086d847c5919c24a2deb351cae9cc4ce3749b37c644"),
 }
 
 
@@ -225,6 +225,15 @@ def summarize(blocks):
     return groups
 
 
+def block_medians(blocks):
+    """Expose block-level drift instead of hiding it in pooled medians."""
+    return [dict(label=b["label"], index=i+1,
+                 ready_ms=statistics.median(s["ready_ms"] for s in b["samples"]),
+                 pss_kib=statistics.median(s["pss_kib"] for s in b["samples"]),
+                 host_wall_ms=statistics.median(s["host_wall_ns"] for s in b["samples"])/1e6)
+            for i,b in enumerate(blocks)]
+
+
 def comparison_delta(groups, identities):
     """Report observed differences, not statistical significance or a pass threshold."""
     pairs = {
@@ -287,6 +296,8 @@ def main():
                         raise ValueError("failed to remove owned test installation")
             time.sleep(2)
         report["summary"] = summarize(report["blocks"])
+        report["block_medians"] = block_medians(report["blocks"])
+        print("DP_PAIRED_STARTUP_BLOCKS "+json.dumps(report["block_medians"],sort_keys=True))
         report["delta"] = comparison_delta(report["summary"], identities)
         report["status"] = "observed"
         save()
