@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dplauncher
 
+import android.app.UiAutomation
 import android.content.Intent
 import android.content.pm.LauncherApps
 import android.os.Build
@@ -24,6 +25,7 @@ class DesktopBottomRowTest{
         assertTrue(Build.HARDWARE in listOf("ranchu","goldfish")||Build.FINGERPRINT.startsWith("generic"))
         val inst=InstrumentationRegistry.getInstrumentation()
         val ctx=inst.targetContext
+        val automation=inst.getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES)
         val prefs=ctx.getSharedPreferences("ui",android.content.Context.MODE_PRIVATE)
         val keys=listOf("fixedDesktop","dockEnabled","independentLayout","cellDp","orientationMode","autoCategories")
         val old=prefs.all.filterKeys{it in keys}
@@ -35,23 +37,51 @@ class DesktopBottomRowTest{
             if(v is ViewGroup)for(i in 0 until v.childCount)find(v.getChildAt(i))?.let{return it}
             return null
         }
+        fun windowDiagnostic():String=runCatching{
+            android.os.ParcelFileDescriptor.AutoCloseInputStream(automation.executeShellCommand("dumpsys window windows"))
+                .bufferedReader().useLines{lines->lines.filter{
+                    it.contains("mCurrentFocus=")||it.contains("mFocusedApp=")
+                }.take(8).joinToString(" | ")}
+        }.getOrElse{"window diagnostic unavailable: "+it.javaClass.simpleName}
         fun close(){
-            inst.runOnMainSync{activity?.finish()}
-            inst.waitForIdleSync()
-            activity=null
+            val closing=activity ?: return
+            inst.runOnMainSync{closing.finish()}
+            // HOME is singleTask. waitForIdleSync alone does not guarantee
+            // the asynchronous finish has reached onDestroy before relaunch.
+            val deadline=SystemClock.uptimeMillis()+5000
+            do{
+                inst.waitForIdleSync()
+                var destroyed=false
+                inst.runOnMainSync{destroyed=closing.isDestroyed}
+                if(destroyed){activity=null;return}
+                SystemClock.sleep(50)
+            }while(SystemClock.uptimeMillis()<deadline)
+            error("Previous HOME instance not destroyed before relaunch: "+windowDiagnostic())
         }
         fun awaitGrid(home:HomeActivity,previous:GridView?=null):GridView{
             val deadline=SystemClock.uptimeMillis()+15000
+            var recoveredExternalAnr=false
+            var nextWindowCheck=SystemClock.uptimeMillis()+1000
             do{
                 inst.waitForIdleSync()
                 var result:GridView?=null
+                var focused=false
                 inst.runOnMainSync{
                     val grid=find(home.window.decorView)
-                    if(home.hasWindowFocus()&&home.catalogSettledForTest()&&home.desktopViewportSettledForTest()&&
+                    focused=home.hasWindowFocus()
+                    if(focused&&home.catalogSettledForTest()&&home.desktopViewportSettledForTest()&&
                         grid!=null&&grid!==previous&&grid.isLaidOut&&!grid.isLayoutRequested&&grid.childCount>0)
                         result=grid
                 }
                 result?.let{return it}
+                // Reuse the same narrowly scoped recovery already used by
+                // HomeGestureTest. Never dismiss DP Launcher ANRs or arbitrary
+                // system dialogs; the real HOME focus assertion still applies.
+                val now=SystemClock.uptimeMillis()
+                if(!focused&&!recoveredExternalAnr&&now>=nextWindowCheck){
+                    nextWindowCheck=now+500
+                    recoveredExternalAnr=QaWindows.closeStockLauncherAnr(automation)
+                }
                 SystemClock.sleep(50)
             }while(SystemClock.uptimeMillis()<deadline)
             var diagnostic=""
@@ -62,7 +92,8 @@ class DesktopBottomRowTest{
                     "laidOut=${grid?.isLaidOut} requested=${grid?.isLayoutRequested} children=${grid?.childCount} "+
                     home.desktopViewportDiagnosticForTest()
             }
-            error("Desktop grid not ready with measured viewport: $diagnostic")
+            error("Desktop grid not ready with measured viewport: $diagnostic "+
+                "externalAnrRecovered=$recoveredExternalAnr "+windowDiagnostic())
         }
         fun launch():GridView{
             val home=inst.startActivitySync(Intent(ctx,HomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as HomeActivity
@@ -176,7 +207,7 @@ class DesktopBottomRowTest{
                 android.util.Log.i("DPDesktopQA","DP_DESKTOP_BOTTOM_ROW_PASS dock=$dock slots=$slots overflow_slot=$overflowSlot")
             }
         }finally{
-            close()
+            try{close()}finally{
             store.save(original)
             check(prefs.edit().apply{
                 for(key in keys){
@@ -188,6 +219,7 @@ class DesktopBottomRowTest{
                     }
                 }
             }.commit())
+            }
         }
     }
 }
