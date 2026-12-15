@@ -18,13 +18,22 @@ REQUIRED = {
 
 def event_paths(source, event):
     triggers = source.split("\non:\n", 1)[1].split("\npermissions:", 1)[0]
-    match = re.search(
-        rf"(?m)^  {event}:\n    branches: \[main\]\n    paths:\n"
-        r"((?:      - '[^'\n]+'\n)+)", triggers
-    )
-    if match is None:
+    lines = triggers.splitlines()
+    try:
+        start = lines.index(f"  {event}:")
+    except ValueError as exc:
+        raise ValueError(f"{event}: main path block missing") from exc
+    end = next((i for i in range(start + 1, len(lines))
+                if re.match(r"^  \S", lines[i])), len(lines))
+    block = lines[start + 1:end]
+    if block[:2] != ["    branches: [main]", "    paths:"] or len(block) < 3:
         raise ValueError(f"{event}: main path block missing")
-    paths = re.findall(r"(?m)^      - '([^']+)'$", match.group(1))
+    paths = []
+    for line in block[2:]:
+        match = re.fullmatch(r"      - '([^']+)'", line)
+        if match is None:
+            raise ValueError(f"{event}: unsupported path syntax")
+        paths.append(match.group(1))
     if len(set(paths)) != len(paths):
         raise ValueError(f"{event}: duplicate paths")
     return set(paths)
@@ -61,6 +70,16 @@ class DeviceQaTriggersTest(unittest.TestCase):
     def test_missing_main(self):
         altered = self.source.replace("    branches: [main]", "    branches: [dev]", 1)
         with self.assertRaisesRegex(ValueError, "main path block missing"):
+            validate(altered)
+
+    def test_final_path_before_permissions(self):
+        self.assertIn("scripts/**", event_paths(self.source, "push"))
+        self.assertEqual(event_paths(self.source, "push"),
+                         event_paths(self.source, "pull_request"))
+
+    def test_unsupported_path_syntax(self):
+        altered = self.source.replace("      - 'scripts/**'", "      - scripts/**", 1)
+        with self.assertRaisesRegex(ValueError, "unsupported path syntax"):
             validate(altered)
 
     def test_duplicate_path(self):
