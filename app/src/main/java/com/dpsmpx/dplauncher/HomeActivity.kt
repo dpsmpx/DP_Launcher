@@ -248,23 +248,45 @@ class HomeActivity : Activity() {
     private fun scheduleViewportCheck(view:LinearLayout){
         if(view!==root||renderedDesktopArea==null||viewportCheckPending===view)return
         viewportCheckPending=view
-        view.post{
-            if(viewportCheckPending===view)viewportCheckPending=null
-            if(isDestroyed||isFinishing||view!==root||searching||settings||currentFolder!=Workspace.ROOT)return@post
-            val planned=renderedDesktopArea ?: return@post
-            val actual=measuredWorkspace(view) ?: return@post
+        fun check(framesLeft:Int){
+            // A replaced root may still have a posted callback. Never clear
+            // another root's pending measurement or render from its geometry.
+            if(viewportCheckPending!==view)return
+            if(isDestroyed||isFinishing||view!==root||searching||settings||currentFolder!=Workspace.ROOT){
+                viewportCheckPending=null;return
+            }
+            val planned=renderedDesktopArea
+            val actual=measuredWorkspace(view)
+            if(planned!=null&&actual==null&&framesLeft>0){
+                // Insets/layout may still be pending when the first post runs.
+                // A same-size relayout does not guarantee another layout callback.
+                if(view.rootWindowInsets==null)view.requestApplyInsets()
+                view.postOnAnimation{check(framesLeft-1)}
+                return
+            }
+            viewportCheckPending=null
+            if(planned==null||actual==null)return
             val estimate=workspaceEstimate()
             workspaceViewport.observe(estimate,actual)
             val corrected=actual.first to actual.second-dockHeight()
-            if(corrected==planned||drag!=null||inlineSession.active)return@post
+            if(corrected==planned||drag!=null||inlineSession.active)return
             android.util.Log.i("DPLauncherPerf","desktop_viewport planned=${planned.first}x${planned.second} actual=${corrected.first}x${corrected.second}")
             render(true)
         }
+        view.post{check(4)}
     }
     internal fun desktopViewportSettledForTest():Boolean{
         if(!::root.isInitialized||viewportCheckPending===root)return false
         val actual=measuredWorkspace(root) ?: return false
         return renderedDesktopArea==(actual.first to actual.second-dockHeight())
+    }
+    internal fun desktopViewportDiagnosticForTest():String{
+        if(!::root.isInitialized)return "no root"
+        return "planned=$renderedDesktopArea measured=${measuredWorkspace(root)} estimate=${workspaceEstimate()} "+
+            "root=${root.width}x${root.height} padding=${root.paddingLeft},${root.paddingTop},${root.paddingRight},${root.paddingBottom} "+
+            "laidOut=${root.isLaidOut} layoutRequested=${root.isLayoutRequested} insets=${root.rootWindowInsets!=null} "+
+            "pending=${viewportCheckPending===root} dock=${dockHeight()} folder=$currentFolder searching=$searching settings=$settings "+
+            "ready=$ready refreshing=$refreshing dirty=$catalogDirty"
     }
     private fun widgetTile(record:WidgetRecord,info:android.appwidget.AppWidgetProviderInfo,cell:Int):WidgetTile{
         val targetWidth=if(Build.VERSION.SDK_INT>=31&&info.targetCellWidth>0)dp(cell)*info.targetCellWidth.coerceAtMost(100) else 0
@@ -637,6 +659,7 @@ class HomeActivity : Activity() {
     override fun onWindowFocusChanged(hasFocus:Boolean){
         super.onWindowFocusChanged(hasFocus)
         if(homeNavigationBarDelegate.isInitialized())homeNavigationBar.sync(force=hasFocus)
+        if(hasFocus&&::root.isInitialized)scheduleViewportCheck(root)
     }
     override fun onPause(){ if(homeNavigationBarDelegate.isInitialized())homeNavigationBar.pause(); cancelWidgetPress();widgetPressClaimed=false;flushFolderPanels();updateResumed=false;searchCancelSubmission?.invoke();cancelContactSearch();cancelEmbeddedWeb();closeInlineEditor(false);clearGesture(); super.onPause() }
     // ConstantState cache is expendable; attached ImageViews retain their own drawables.
@@ -675,7 +698,7 @@ class HomeActivity : Activity() {
         super.onLowMemory()
         iconCache.evictAll();pinnedIconCache.evictAll();releaseSearchIndex();releaseWorkspaceProjections();OfflineCategories.clearCache()
     }
-    override fun onDestroy(){ closeInlineEditor(false);cancelPackageRefresh();widgetScrollGrid?.releasePool();cancelContactSearch();cancelEmbeddedWeb();webWorker.shutdownNow();videoConversion?.close();videoConversion=null; if(profileReceiverRegistered)unregisterReceiver(profileReceiver); NotificationBadges.unobserve(badgeObserver); if(Build.VERSION.SDK_INT>=33)platformBack?.let{onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it)}; handler.removeCallbacksAndMessages(null); if(callbackRegistered){launcher.unregisterCallback(callback);prefs.unregisterOnSharedPreferenceChangeListener(backupSettingsListener)}; worker.shutdownNow(); contactWorker.shutdownNow(); documentWorker.shutdownNow();if(updateControllerDelegate.isInitialized())updateController.close(); super.onDestroy() }
+    override fun onDestroy(){ if(homeNavigationBarDelegate.isInitialized())homeNavigationBar.pause();closeInlineEditor(false);cancelPackageRefresh();widgetScrollGrid?.releasePool();cancelContactSearch();cancelEmbeddedWeb();webWorker.shutdownNow();videoConversion?.close();videoConversion=null; if(profileReceiverRegistered)unregisterReceiver(profileReceiver); NotificationBadges.unobserve(badgeObserver); if(Build.VERSION.SDK_INT>=33)platformBack?.let{onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it)}; handler.removeCallbacksAndMessages(null); if(callbackRegistered){launcher.unregisterCallback(callback);prefs.unregisterOnSharedPreferenceChangeListener(backupSettingsListener)}; worker.shutdownNow(); contactWorker.shutdownNow(); documentWorker.shutdownNow();if(updateControllerDelegate.isInitialized())updateController.close(); super.onDestroy() }
 
     private var refreshing=false
     private var lastCatalogScan=0L

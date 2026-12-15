@@ -40,6 +40,7 @@ internal class HomeNavigationBar(private val activity:Activity,private val deskt
     private var oldLegacyBits=0
     private var registeredWallpaper=false
     private var registeredMode=false
+    private var observingPlatform=false
     private var controller:WindowInsetsController?=null
     private val legacyMask=View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
     private val settled=Runnable{sync(force=true)}
@@ -70,6 +71,13 @@ internal class HomeNavigationBar(private val activity:Activity,private val deskt
             resumed=true
             prefs.registerOnSharedPreferenceChangeListener(preferenceObserver)
             NavigationGestureService.observeHomeReadiness(readyObserver)
+        }
+        sync(force=true)
+    }
+    private fun observePlatform(wanted:Boolean){
+        if(observingPlatform==wanted)return
+        observingPlatform=wanted
+        if(wanted){
             registeredMode=runCatching{
                 activity.contentResolver.registerContentObserver(Settings.Secure.getUriFor(NavigationSystemMode.KEY),false,modeObserver)
             }.isSuccess
@@ -78,26 +86,33 @@ internal class HomeNavigationBar(private val activity:Activity,private val deskt
                 if(Build.VERSION.SDK_INT>=33)activity.registerReceiver(wallpaper,filter,Context.RECEIVER_NOT_EXPORTED)
                 else activity.registerReceiver(wallpaper,filter)
             }.isSuccess
+        }else{
+            handler.removeCallbacks(settled)
+            if(registeredMode){activity.contentResolver.unregisterContentObserver(modeObserver);registeredMode=false}
+            if(registeredWallpaper){activity.unregisterReceiver(wallpaper);registeredWallpaper=false}
+            if(Build.VERSION.SDK_INT>=30){
+                controllable?.let{controller?.removeOnControllableInsetsChangedListener(it)}
+                controller=null
+            }
         }
-        sync(force=true)
     }
     fun pause(){
+        if(!resumed)return
         resumed=false
-        handler.removeCallbacks(settled)
         prefs.unregisterOnSharedPreferenceChangeListener(preferenceObserver)
         NavigationGestureService.removeHomeObserver(readyObserver)
-        if(registeredMode){activity.contentResolver.unregisterContentObserver(modeObserver);registeredMode=false}
-        if(registeredWallpaper){activity.unregisterReceiver(wallpaper);registeredWallpaper=false}
         sync()
-        if(Build.VERSION.SDK_INT>=30){
-            controllable?.let{controller?.removeOnControllableInsetsChangedListener(it)}
-            controller=null
-        }
     }
     fun sync(force:Boolean=false){
         if(Build.VERSION.SDK_INT<29)return
+        val preferred=prefs.getBoolean("hideHomeSystemBar",true)
+        val ready=resumed&&preferred&&NavigationGestureService.homeNavigationReady()
+        observePlatform(ready)
+        // The default (no active DP service) must not even obtain a controller
+        // or query the OEM setting during ordinary HOME startup/layout.
+        if(!ready&&!hiddenByUs)return
         val decor=activity.window.decorView
-        if(Build.VERSION.SDK_INT>=30&&resumed&&decor.isAttachedToWindow){
+        if(Build.VERSION.SDK_INT>=30&&ready&&decor.isAttachedToWindow){
             val next=decor.windowInsetsController
             if(next!==controller){
                 controllable?.let{controller?.removeOnControllableInsetsChangedListener(it)}
@@ -105,8 +120,8 @@ internal class HomeNavigationBar(private val activity:Activity,private val deskt
                 controllable?.let{next?.addOnControllableInsetsChangedListener(it)}
             }
         }
-        val want=HomeNavigationPolicy.hide(prefs.getBoolean("hideHomeSystemBar",true),mode(),
-            NavigationGestureService.homeNavigationReady(),resumed,activity.hasWindowFocus(),
+        val want=HomeNavigationPolicy.hide(preferred,if(ready)mode() else null,
+            ready,resumed,activity.hasWindowFocus(),
             desktop(),activity.isInMultiWindowMode)
         if(want==hiddenByUs&&(!want||!force))return
         if(!decor.isAttachedToWindow){if(!want)hiddenByUs=false;return}
