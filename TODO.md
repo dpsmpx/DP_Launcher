@@ -159,3 +159,9 @@
 - [ ] Physical acceptance: change static/system/live wallpaper, return HOME, open another app, lock/unlock and pause DP; report whether Android bar or DP handle returns and whether system mode changes. Do not mark OEM fix PASS on emulator evidence alone.
 
 Dev.223 follow-up: initial SHA b569665 Android CI 49512597255 SUCCESS; device QA 49512597250 API26 SUCCESS, API35 FAILURE (152430934298): DesktopBottomRowTest first launch wait at line 115, startup/catalog ready frame logged; NavigationServiceTest passed. Report artifact 16865971232. Missing per-predicate diagnostics prevent identifying the exact failed readiness condition. Correct a concrete viewport race (first post before valid layout/insets; same-size relayout may not emit another callback) with four bounded frame retries and focus-triggered check, log exact readiness predicates on failure without weakening the assertion/deadline. Register platform bar observers only for active full DP navigation and enabled preference; no controller/secure-mode query in normal disabled path; close on destroy. New CI pending; do not claim confirmed root cause or HyperOS fix.
+
+Main dev.223 `b198c997200d08e38580accef2820ff34f807b8b`: Android CI 49525641248 / Device QA 49525641321 SUCCESS, emulator jobs API26 and API35 SUCCESS. PR #42 merged; physical HyperOS acceptance remains open.
+
+## Dev.224
+
+- [x] Dev.224: isolate LocalSearchIndex, unify prepared index and its keys in one snapshot, preserve identity/equality fast paths, adopt equal replacement projection identity, publish only after successful preparation, retain alias/extended invalidation, mode filters and bounded query cache, keep existing memory-pressure thresholds and other cache clearing in HOME. Nine JVM regression methods; no new dependencies. Exact-SHA CI pending; no measured performance or physical acceptance claim.
