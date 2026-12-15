@@ -15,8 +15,8 @@ COMPONENT = PACKAGE + "/.HomeActivity"
 ORDER = ("A", "B", "B", "A")
 SAMPLES = 3
 EXPECTED = {
-    "A": (200, 55970452, "210ae01ea832efd48bcd0b696161c880b3004e28300c289c5acfd0e26bf04232"),
-    "B": (204, 55975852, "3e63f4d869ba585736c64daca15d4ac58e0e336236fa56aa9d327645d34e08bf"),
+    "A": (214, 55996484, "9456b8d49a780b87108ce82653be8ee8a01cfdba68a6e534731b65a4d9379f46"),
+    "B": (225, 56046816, "62d47796c02a7f5c600e57719bcc916c54e814675a5d481f8215e2f4bc0ed539"),
 }
 
 
@@ -28,7 +28,7 @@ def digest(path):
 def validate_apk(path, label):
     code, size, expected_hash = EXPECTED[label]
     actual = digest(path)
-    if path.stat().st_size != size or (expected_hash and actual != expected_hash):
+    if path.stat().st_size != size or actual != expected_hash:
         raise ValueError(f"{label}: wrong APK size or digest")
     return dict(version_code=code, bytes=size, sha256=actual)
 
@@ -225,6 +225,24 @@ def summarize(blocks):
     return groups
 
 
+def comparison_delta(groups, identities):
+    """Report observed differences, not statistical significance or a pass threshold."""
+    pairs = {
+        "apk_bytes": (identities["A"]["bytes"], identities["B"]["bytes"]),
+        **{key: (groups["A"][key], groups["B"][key])
+           for key in ("ready_median_ms", "host_wall_median_ms", "pss_median_kib")},
+    }
+    result = {}
+    for key, (baseline, candidate) in pairs.items():
+        if any(not isinstance(value, (int, float)) or isinstance(value, bool) or
+               not (0 < value < float("inf")) for value in (baseline, candidate)):
+            raise ValueError("invalid comparison metric: "+key)
+        result[key] = dict(baseline=baseline, candidate=candidate,
+                           difference=candidate-baseline,
+                           percent=(candidate-baseline)*100/baseline)
+    return result
+
+
 def main():
     if len(sys.argv) != 4:
         raise SystemExit("usage: compare-emulator-apks.py A.apk B.apk NEW_REPORT_DIR")
@@ -269,12 +287,14 @@ def main():
                         raise ValueError("failed to remove owned test installation")
             time.sleep(2)
         report["summary"] = summarize(report["blocks"])
+        report["delta"] = comparison_delta(report["summary"], identities)
         report["status"] = "observed"
         save()
         # Keep the original marker compatible; expose phase medians/counts separately.
         headline={label:{key:value for key,value in group.items() if key!="phases"}
                   for label,group in report["summary"].items()}
         print("DP_PAIRED_STARTUP_OBSERVED "+json.dumps(headline,sort_keys=True))
+        print("DP_PAIRED_STARTUP_DELTA "+json.dumps(report["delta"],sort_keys=True))
         print("DP_PAIRED_STARTUP_PHASES "+json.dumps({label:group["phases"] for label,group in report["summary"].items()},sort_keys=True))
     except Exception as error:
         report["error"] = str(error)[:1000]

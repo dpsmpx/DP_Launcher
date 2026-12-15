@@ -70,6 +70,37 @@ class FolderOpenStyleTest{
         assertTrue(w.compactFolder("folder:x",p))
         assertFalse(w.compactFolder(Workspace.ROOT,l))
     }
+    @Test fun compactionReservesInvisibleProfileSlotsAndRetainsProfileIdentity(){
+        val w=workspace()
+        val hidden=Entry("profile:12345678-1234-1234-1234-123456789abc:10:com.example",Kind.APP,
+            "Work","folder:x",0,6)
+        assertTrue(w.restore(w.snapshot()+hidden,true))
+        assertFalse(w.visible(hidden))
+        assertTrue(w.compactFolder("folder:x",p))
+        assertEquals(hidden,w.get(hidden.id))
+        assertEquals(listOf(1,2),w.children("folder:x",p).map{it.portrait})
+        w.visibleProfileApps=setOf(hidden.id)
+        assertEquals(listOf(hidden.id,"app:b","app:a"),w.children("folder:x",p).map{it.id})
+    }
+    @Test fun emptyAndAlreadyCompactFoldersAreIdempotent(){
+        val w=workspace()
+        assertTrue(w.createFolder("folder:empty","Empty",Workspace.ROOT))
+        val before=w.snapshot()
+        assertTrue(w.compactFolder("folder:empty",p))
+        assertSame(before,w.snapshot())
+        assertTrue(w.compactFolder("folder:x",p))
+        val packed=w.snapshot()
+        assertTrue(w.compactFolder("folder:x",p))
+        assertSame(packed,w.snapshot())
+    }
+    @Test fun landscapeCompactionDoesNotMovePortraitSlots(){
+        val w=workspace()
+        assertTrue(w.place("app:b","folder:x",9,l))
+        val before=w.snapshot().associateBy{it.id}
+        assertTrue(w.compactFolder("folder:x",l))
+        assertEquals(listOf(0,1),w.children("folder:x",l).map{it.landscape})
+        assertTrue(w.snapshot().all{it.portrait==before.getValue(it.id).portrait})
+    }
     @Test fun invalidStyleOnNonFolderCannotBeRestored(){
         val w=workspace();val before=w.snapshot()
         assertFalse(w.restore(before.map{if(it.id=="app:a")it.copy(openStyle=FolderOpenStyle.DEFAULT)else it},true))

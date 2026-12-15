@@ -212,3 +212,13 @@ Dev.223 (owner-reported system gesture strip returning after system wallpaper ch
 ### Dev.224: local search index ownership
 
 `core/LocalSearchIndex.kt` owns the prepared index and its workspace/alias/extended-search identity. HomeActivity still owns preferences, authoritative workspace and memory-pressure policy. Nine JVM regressions cover normalized queries, equal projections, rename/removal, aliases, transliteration, release, mode isolation and failed preparation. No measured latency or memory claim.
+
+
+### Парное сравнение 0.1.6 / dev.225 (подготовка 0.1.7)
+
+| APK debug | CI run | Artifact ID | APK bytes | APK SHA-256 |
+|---|---:|---:|---:|---|
+| 0.1.6 (214), `801ec155b593e8e50045eff16ce85ddce7eeee69` | 49342419411 | 16785721185 | 55996484 | `9456b8d49a780b87108ce82653be8ee8a01cfdba68a6e534731b65a4d9379f46` |
+| dev.225, `cfe3c653b58b290c992f802f5862d9217d76ca98` | 49596298109 | 16907893176 | 56046816 | `62d47796c02a7f5c600e57719bcc916c54e814675a5d481f8215e2f4bc0ed539` |
+
+Размеры и SHA получены из логов Android CI: +50 332 байта (+0,090%) у debug APK. Это не сравнение подписанных release APK. Новый парный запуск использует исходные артефакты без Gradle-сборки; проверяет SHA CI, digest архива, размер/хеш APK и установленные байты, собирает 6+6 cold startup/PSS samples на одной API35 VM. Результаты времени и памяти пока не получены. CPU/GPU, батарея и физические кадры этим экспериментом не измеряются.
