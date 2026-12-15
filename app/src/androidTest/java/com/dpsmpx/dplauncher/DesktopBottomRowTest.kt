@@ -54,7 +54,15 @@ class DesktopBottomRowTest{
                 result?.let{return it}
                 SystemClock.sleep(50)
             }while(SystemClock.uptimeMillis()<deadline)
-            error("Desktop grid not ready with measured viewport")
+            var diagnostic=""
+            inst.runOnMainSync{
+                val grid=find(home.window.decorView)
+                diagnostic="focus=${home.hasWindowFocus()} catalog=${home.catalogSettledForTest()} "+
+                    "viewport=${home.desktopViewportSettledForTest()} grid=${grid!=null} sameGrid=${grid===previous} "+
+                    "laidOut=${grid?.isLaidOut} requested=${grid?.isLayoutRequested} children=${grid?.childCount} "+
+                    home.desktopViewportDiagnosticForTest()
+            }
+            error("Desktop grid not ready with measured viewport: $diagnostic")
         }
         fun launch():GridView{
             val home=inst.startActivitySync(Intent(ctx,HomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as HomeActivity

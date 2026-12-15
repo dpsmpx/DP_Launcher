@@ -53,6 +53,8 @@ import com.dpsmpx.dplauncher.core.NavGesture
 import com.dpsmpx.dplauncher.core.NavigationProfile
 import com.dpsmpx.dplauncher.core.NavigationAvailability
 import com.dpsmpx.dplauncher.core.NavigationScreenPolicy
+import com.dpsmpx.dplauncher.core.NavigationOverlayRecovery
+import com.dpsmpx.dplauncher.core.HomeNavigationPolicy
 import com.dpsmpx.dplauncher.core.NavigationTuning
 import com.dpsmpx.dplauncher.core.BottomMode
 import com.dpsmpx.dplauncher.core.SideMode
@@ -63,6 +65,7 @@ internal object NavigationPrefs {
     fun enabled(context:Context)=prefs(context).getBoolean("enabled",false)
     fun setEnabled(context:Context,value:Boolean){prefs(context).edit().putBoolean("enabled",value).apply()}
     fun refreshTile(context:Context){
+        NavigationGestureService.publishHomeReadiness()
         NavigationGestureTile.refreshListeningTile()
         runCatching{TileService.requestListeningState(context,ComponentName(context,NavigationGestureTile::class.java))}
     }
@@ -109,7 +112,10 @@ class NavigationGestureService:AccessibilityService(){
             if(screenReady()!=lastScreenReady){
                 refresh()
                 NavigationPrefs.refreshTile(this@NavigationGestureService)
-            }else scheduleScreenObservation()
+            }else{
+                scheduleRepair()
+                scheduleScreenObservation()
+            }
         }
     }
     private fun scheduleScreenObservation(){
@@ -225,7 +231,35 @@ class NavigationGestureService:AccessibilityService(){
     }
     private var applied:Geometry?=null
     private var attachDeadline=0L
-    private val attachRetry=Runnable{if(ownsService())refresh(reason="attach deadline")}
+    private val recovery=NavigationOverlayRecovery()
+    private var repairScheduled=false
+    private val repair=Runnable{
+        repairScheduled=false
+        if(ownsService()&&usable()&&!active)refresh(reason="overlay recovery")
+    }
+    private fun cancelRepair(){
+        handler.removeCallbacks(repair)
+        repairScheduled=false
+    }
+    private fun scheduleRepair(){
+        if(!ownsService()||!usable()||active||repairScheduled||attachDeadline>SystemClock.uptimeMillis())return
+        val delay=recovery.nextDelay() ?: return
+        repairScheduled=true
+        handler.postDelayed(repair,delay)
+    }
+    private val attachRetry=Runnable{
+        if(ownsService()){
+            attachDeadline=0L
+            scheduleRepair()
+        }
+    }
+    private fun externalRecovery(reason:String){
+        if(!ownsService()||!usable()||active)return
+        if(!repairScheduled&&attachDeadline<=SystemClock.uptimeMillis()){
+            recovery.reset()
+            refresh(reason=reason)
+        }
+    }
     private val displayListener=object:DisplayManager.DisplayListener{
         override fun onDisplayAdded(displayId:Int){if(displayId==Display.DEFAULT_DISPLAY&&ownsService())refreshAfterGeometryChange()}
         override fun onDisplayRemoved(displayId:Int){
@@ -243,7 +277,9 @@ class NavigationGestureService:AccessibilityService(){
     private val listener=SharedPreferences.OnSharedPreferenceChangeListener{_,key->
         if(!ownsService())return@OnSharedPreferenceChangeListener
         // Haptic and unrelated preferences must not cancel an ongoing swipe.
-        if(key==null||key in setOf("enabled","leftAction","rightAction","bottomMode","edgeDp","rightEdgeDp","leftHeight","rightHeight","thresholdDp","rightDistance","homeHeight","homeDistance","recentsHeight","recentsDistance","carouselHeight","carouselDistance","holdMs","carouselEnabled"))refresh()
+        if(key==null||key in setOf("enabled","leftAction","rightAction","bottomMode","edgeDp","rightEdgeDp","leftHeight","rightHeight","thresholdDp","rightDistance","homeHeight","homeDistance","recentsHeight","recentsDistance","carouselHeight","carouselDistance","holdMs","carouselEnabled")){
+            recovery.reset();refresh()
+        }
         if(key==null||key=="indicator")updateIndicator()
         if(key=="feedback"&&!config.getBoolean("feedback",true))hideHint()
         if(key==null||key in setOf("enabled","leftAction","rightAction","bottomMode"))NavigationPrefs.refreshTile(this)
@@ -251,6 +287,10 @@ class NavigationGestureService:AccessibilityService(){
     private val screen=object:BroadcastReceiver(){
         override fun onReceive(context:Context?,intent:Intent?){
             if(!ownsService())return
+            if(intent?.action==Intent.ACTION_WALLPAPER_CHANGED){
+                externalRecovery("wallpaper changed")
+                return
+            }
             handler.removeCallbacks(retry)
             when(intent?.action){
                 Intent.ACTION_SCREEN_OFF->{
@@ -258,7 +298,7 @@ class NavigationGestureService:AccessibilityService(){
                     handler.removeCallbacks(screenObserver);updateTapEvents();removeStrips()
                 }
                 Intent.ACTION_SCREEN_ON,Intent.ACTION_USER_PRESENT->{
-                    screenAllowed=true;refresh()
+                    screenAllowed=true;recovery.reset();refresh()
                     // Screen and keyguard state may settle just after the broadcast.
                     handler.postDelayed(retry,250)
                 }
@@ -274,12 +314,14 @@ class NavigationGestureService:AccessibilityService(){
         connected=true
         lastScreenReady=null
         screenAllowed=interactive()
+        recovery.reset()
         if(!registered){
             config.registerOnSharedPreferenceChangeListener(listener)
             val filter=IntentFilter().apply{
                 addAction(Intent.ACTION_SCREEN_OFF)
                 addAction(Intent.ACTION_SCREEN_ON)
                 addAction(Intent.ACTION_USER_PRESENT)
+                addAction(Intent.ACTION_WALLPAPER_CHANGED)
             }
             if(Build.VERSION.SDK_INT>=33)registerReceiver(screen,filter,Context.RECEIVER_NOT_EXPORTED)
             else registerReceiver(screen,filter)
@@ -310,7 +352,10 @@ class NavigationGestureService:AccessibilityService(){
         if(previous!=tapEventsReady)windowEpoch++
     }
     override fun onAccessibilityEvent(event:AccessibilityEvent?){
-        if(ownsService()&&event?.eventType==AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED)windowEpoch++
+        if(ownsService()&&event?.eventType==AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED){
+            windowEpoch++
+            scheduleRepair()
+        }
     }
     override fun onInterrupt(){
         if(!ownsService())return
@@ -325,6 +370,7 @@ class NavigationGestureService:AccessibilityService(){
     }
     private fun refreshAfterGeometryChange(){
         if(!ownsService())return
+        recovery.reset()
         refresh(reason="display/configuration")
         handler.removeCallbacks(retry)
         handler.postDelayed(retry,300)
@@ -349,13 +395,14 @@ class NavigationGestureService:AccessibilityService(){
     }
     private fun removeStrips(){
         handler.removeCallbacks(attachRetry);attachDeadline=0L
+        cancelRepair()
         replayToken++;replaying=false;replayTimeout?.let{handler.removeCallbacks(it)};replayTimeout=null;touchOwnership.reset()
         stopFeedback()
         val old=strips.values.toList()
         strips.clear()
         bottomIndicator=null
         applied=null
-        if(owner===this){attachedZoneCount=0;zoneBounds=emptyMap()}
+        if(owner===this){attachedZoneCount=0;zoneBounds=emptyMap();publishHomeReadiness()}
         for(view in old)runCatching{wm.removeViewImmediate(view)}
     }
     private fun screenReady()=NavigationScreenPolicy.ready(screenAllowed,interactive(),unlocked(),displayOn())
@@ -454,15 +501,15 @@ class NavigationGestureService:AccessibilityService(){
         lastScreenReady=screenReady()
         updateTapEvents()
         scheduleScreenObservation()
-        if(!usable()){removeStrips();return}
-        val next=geometry() ?: run{removeStrips();return}
+        if(!usable()){recovery.reset();removeStrips();return}
+        val next=geometry() ?: run{removeStrips();scheduleRepair();return}
         val same=applied==next&&strips.keys==next.profile.edges()
         val laidOut=same&&strips.values.all{screenBounds(it)!=null}
         val now=SystemClock.uptimeMillis()
         // addView is asynchronous. A duplicate display/screen callback must not
         // remove an identical generation before WindowManager has attached it.
         if(NavigationScreenPolicy.keepWindows(force,same,laidOut,now,attachDeadline)){
-            if(laidOut){handler.removeCallbacks(attachRetry);attachDeadline=0L}
+            if(laidOut){handler.removeCallbacks(attachRetry);attachDeadline=0L;cancelRepair();recovery.reset()}
             return
         }
         android.util.Log.i("DPNavigation","Rebuild zones reason=$reason force=$force same=$same ready=$laidOut generation=$zoneGeneration")
@@ -492,6 +539,7 @@ class NavigationGestureService:AccessibilityService(){
         }catch(e:RuntimeException){
             removeStrips()
             android.util.Log.w("DPNavigation","Navigation overlay unavailable",e)
+            scheduleRepair()
         }
     }
     private fun updateAttachedCount(){
@@ -503,7 +551,9 @@ class NavigationGestureService:AccessibilityService(){
         if(previousCount!=attachedZoneCount)NavigationPrefs.refreshTile(this)
         if(applied!=null&&zoneBounds.keys==applied?.profile?.edges()&&attachedZoneCount==zoneBounds.size){
             handler.removeCallbacks(attachRetry);attachDeadline=0L
+            cancelRepair();recovery.reset()
         }
+        publishHomeReadiness()
     }
     private fun addStrip(edge:NavEdge,width:Int,height:Int,gravity:Int,geometry:Geometry){
         val view=FrameLayout(this).apply{
@@ -679,17 +729,50 @@ class NavigationGestureService:AccessibilityService(){
         }
         view.addOnAttachStateChangeListener(object:View.OnAttachStateChangeListener{
             override fun onViewAttachedToWindow(v:View){updateAttachedCount()}
-            override fun onViewDetachedFromWindow(v:View){finishStream();updateAttachedCount()}
+            override fun onViewDetachedFromWindow(v:View){
+                finishStream()
+                // AttachInfo may still be populated during this callback.
+                handler.post{
+                    if(strips[edge]===v&&ownsService()){
+                        updateAttachedCount()
+                        scheduleRepair()
+                    }
+                }
+            }
         })
         view.addOnLayoutChangeListener{_,_,_,_,_,_,_,_,_->
             if(pointer>=0&&!sameTouchBounds())invalidateStream()
             updateAttachedCount()
+            scheduleRepair()
         }
         strips[edge]=view
         wm.addView(view,params)
     }
     companion object{
         private var owner:NavigationGestureService?=null
+        private val homeObservers=linkedSetOf<()->Unit>()
+        private var publishedHomeReady=false
+        internal fun homeNavigationReady()=owner?.let{
+            active&&HomeNavigationPolicy.complete(NavigationPrefs.profile(it))
+        }==true
+        internal fun observeHomeReadiness(observer:()->Unit){
+            if(homeObservers.isEmpty())publishedHomeReady=homeNavigationReady()
+            homeObservers.add(observer)
+        }
+        internal fun removeHomeObserver(observer:()->Unit){homeObservers.remove(observer)}
+        internal fun publishHomeReadiness(){
+            if(homeObservers.isEmpty())return
+            val next=homeNavigationReady()
+            if(next==publishedHomeReady)return
+            publishedHomeReady=next
+            homeObservers.toList().forEach{it()}
+        }
+        internal fun recoverAfterHomeReturn(){owner?.externalRecovery("HOME returned")}
+        // Instrumentation uses this to reproduce WindowManager losing one real overlay.
+        internal fun detachZoneForQa(edge:NavEdge):Boolean=owner?.let{service->
+            val view=service.strips[edge] ?: return@let false
+            runCatching{service.wm.removeViewImmediate(view)}.isSuccess
+        }==true
         internal var zoneGeneration=0L;private set
         internal var interruptSequence=0L;private set
         internal var touchDownSequence=0L;private set

@@ -148,6 +148,20 @@ internal object NavigationSettings{
         text(R.string.nav_modes_help)
         button(R.string.nav_accessibility){open(Settings.ACTION_ACCESSIBILITY_SETTINGS)}
         text(R.string.nav_manual)
+        toggle(R.string.nav_hide_home_bar,"hideHomeSystemBar",true)
+        text(R.string.nav_hide_home_bar_help)
+        val systemMode=text(R.string.nav_system_mode_unknown)
+        fun updateSystemMode(){
+            val label=when(NavigationSystemMode.read(activity)){
+                0->R.string.nav_system_mode_buttons
+                1->R.string.nav_system_mode_two
+                2->R.string.nav_system_mode_gestures
+                else->R.string.nav_system_mode_unknown
+            }
+            val value=activity.getString(label)
+            if(systemMode.text.toString()!=value)systemMode.text=value
+        }
+        updateSystemMode()
         button(R.string.nav_system_settings){open("com.android.settings.NAVIGATION_MODE_SETTINGS", "android.settings.GESTURE_NAVIGATION_SETTINGS",Settings.ACTION_SETTINGS)}
         val leftControls=group{
             text(R.string.nav_preview_left_title)
@@ -232,6 +246,7 @@ internal object NavigationSettings{
                 val next=statusId()
                 if(last!=next){status.setText(next);last=next}
                 updateMock()
+                updateSystemMode()
                 tuningRefresh.forEach{it()}
                 refreshSections()
                 val availability=when{

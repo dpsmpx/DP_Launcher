@@ -299,6 +299,16 @@ class NavigationServiceTest{
             waitFor("All three real overlay windows must attach"){
                 NavigationGestureService.availability()==NavigationAvailability.ACTIVE&&NavigationGestureService.active&&NavigationGestureService.attachedZoneCount==3
             }
+            var lostGeneration=0L
+            inst.runOnMainSync{
+                lostGeneration=NavigationGestureService.zoneGeneration
+                assertTrue("Remove a real overlay without changing the user preference",
+                    NavigationGestureService.detachZoneForQa(NavEdge.BOTTOM))
+            }
+            waitFor("Detached overlay must recover without switching navigation off/on"){
+                NavigationGestureService.active&&NavigationGestureService.zoneGeneration>lostGeneration&&
+                    NavigationGestureService.currentZoneBounds().size==3&&NavigationPrefs.enabled(context)
+            }
             // Unrelated changes and haptic feedback must not recreate live windows.
             var generation=0L
             var previousWidth=0
@@ -324,6 +334,42 @@ class NavigationServiceTest{
             launchProbe()
             waitFor("Probe has fully laid-out gesture zones"){
                 NavigationGestureService.currentGeometryReady()&&NavigationProbeActivity.instance?.let{zonesFitDisplay(it)}==true
+            }
+            if(Build.VERSION.SDK_INT>=30){
+                // Exercise the real window-insets path with an injected reported mode;
+                // do not mutate the emulator's global navigation settings.
+                var reportedMode=2
+                var desktop=true
+                var bars:HomeNavigationBar?=null
+                try{
+                    inst.runOnMainSync{
+                        val probe=requireNotNull(NavigationProbeActivity.instance)
+                        bars=HomeNavigationBar(probe,{desktop},{reportedMode})
+                        bars!!.resume()
+                    }
+                    waitFor("HOME policy hides the actual window navigation bar"){
+                        NavigationProbeActivity.instance?.window?.decorView?.rootWindowInsets
+                            ?.isVisible(WindowInsets.Type.navigationBars())==false
+                    }
+                    inst.runOnMainSync{reportedMode=0;bars!!.sync(force=true)}
+                    waitFor("Three-button or unknown mode keeps the native bar visible"){
+                        NavigationProbeActivity.instance?.window?.decorView?.rootWindowInsets
+                            ?.isVisible(WindowInsets.Type.navigationBars())==true
+                    }
+                    inst.runOnMainSync{reportedMode=2;bars!!.sync(force=true)}
+                    waitFor("Gesture mode reasserts the window hide request"){
+                        NavigationProbeActivity.instance?.window?.decorView?.rootWindowInsets
+                            ?.isVisible(WindowInsets.Type.navigationBars())==false
+                    }
+                    inst.runOnMainSync{desktop=false;bars!!.sync()}
+                    waitFor("Leaving the DP desktop restores the native bar"){
+                        NavigationProbeActivity.instance?.window?.decorView?.rootWindowInsets
+                            ?.isVisible(WindowInsets.Type.navigationBars())==true
+                    }
+                }finally{inst.runOnMainSync{bars?.pause()}}
+                waitFor("Probe navigation windows settle after bar test"){
+                    NavigationGestureService.currentGeometryReady()&&NavigationProbeActivity.instance?.let{zonesFitDisplay(it)}==true
+                }
             }
             var interruptBefore=0L
             inst.runOnMainSync{

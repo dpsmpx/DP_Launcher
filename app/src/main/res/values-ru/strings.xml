@@ -346,6 +346,12 @@
     <string name="nav_settings_unavailable">Настройки навигации недоступны</string>
     <string name="nav_edge_width">Ширина боковой зоны касания</string>
     <string name="nav_distance">Длина свайпа (чувствительность)</string>
+    <string name="nav_hide_home_bar">Восстанавливать скрытие системной полоски на рабочем столе DP</string>
+    <string name="nav_hide_home_bar_help">Только в окне рабочего стола DP, когда Android сообщает о жестовом режиме и доступны жесты DP «Домой», «Недавние» и «Назад». Штатную панель можно вызвать системным свайпом; при паузе DP она возвращается. В других приложениях и глобальных настройках HyperOS панель контролирует Android. Декоративная полоска DP настраивается отдельно.</string>
+    <string name="nav_system_mode_buttons">Режим навигации по данным Android: три кнопки.</string>
+    <string name="nav_system_mode_two">Режим навигации по данным Android: две кнопки.</string>
+    <string name="nav_system_mode_gestures">Режим навигации по данным Android: жесты.</string>
+    <string name="nav_system_mode_unknown">Режим навигации по данным Android неизвестен или недоступен.</string>
     <string name="nav_indicator">Показывать декоративную нижнюю полоску</string>
     <string name="nav_haptic">Виброотклик</string>
     <string name="nav_pause_hint">Добавьте плитку жестов DP в быстрые настройки для паузы. Можно выключить жесты здесь или отозвать службу Android. Короткие нажатия в активных зонах по возможности передаются; при необходимости уменьшите зоны. Не включайте DP-жесты, если штатные уже работают.</string>

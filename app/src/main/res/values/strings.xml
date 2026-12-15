@@ -346,6 +346,12 @@
     <string name="nav_settings_unavailable">Navigation settings unavailable</string>
     <string name="nav_edge_width">Side touch-zone width</string>
     <string name="nav_distance">Swipe distance (sensitivity)</string>
+    <string name="nav_hide_home_bar">Restore hidden system gesture bar on DP desktop</string>
+    <string name="nav_hide_home_bar_help">Only the DP desktop window, only when Android reports gesture mode and DP Home, Recents and Back are available. The native bar remains available by system swipe and returns when DP pauses. Other apps and HyperOS global navigation settings remain controlled by Android. The DP decorative handle is a separate setting.</string>
+    <string name="nav_system_mode_buttons">Reported Android navigation mode: three buttons.</string>
+    <string name="nav_system_mode_two">Reported Android navigation mode: two buttons.</string>
+    <string name="nav_system_mode_gestures">Reported Android navigation mode: gestures.</string>
+    <string name="nav_system_mode_unknown">Reported Android navigation mode: unavailable or unknown.</string>
     <string name="nav_indicator">Show decorative bottom handle</string>
     <string name="nav_haptic">Haptic feedback</string>
     <string name="nav_pause_hint">Add the DP navigation tile to Quick Settings to pause gestures. You can also switch them off here or revoke the Android accessibility service. Short taps in active zones are replayed when possible; use narrower zones if needed. Avoid enabling DP gestures if native gestures already work.</string>

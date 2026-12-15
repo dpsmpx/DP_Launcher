@@ -1,12 +1,12 @@
 # Матрица приёмки DP Launcher
 
-Дата обновления: 15 декабря 2026. Последний опубликованный стабильный APK — 0.1.6 (214). Main dev.221 (`85c683c`) Android CI и Device QA API26/35 SUCCESS; dev.222 pending. Не переносить PASS между APK.
+Дата обновления: 15 декабря 2026. Последний опубликованный стабильный APK — 0.1.6 (214). Main dev.222 (`764cdb3`) Android CI и Device QA API26/35 SUCCESS; dev.223 pending. Не переносить PASS между APK.
 
 ## Текущие критерии 0.3.0
 
 | Область | Автоматическое свидетельство / остаток |
 |---|---|
-| JVM/lint/build, Device QA | main dev.221 exact-SHA SUCCESS API26/35; dev.222 pending |
+| JVM/lint/build, Device QA | main dev.222 exact-SHA SUCCESS API26/35; dev.223 pending |
 | Back/Home/Recents, IME, power cycle, пауза | Эмуляторные проверки; физический HyperOS, защищённый keyguard, TalkBack, штатный fallback |
 | Рабочие профили | Personal scan и policy regressions; реальный managed profile, quiet/unlock/removal, запуск и отсутствие утечек |
 | Виджеты | Восстановление debug fixture и provider metadata; внешний configure, обновление пакета, системное bind consent/отказ, обе ориентации |
@@ -101,3 +101,9 @@ Dev.221: replace six independent editor fields with one InlineEditorSession; sin
 Dev.221 PR #40 `27af5e9`: Android CI 49488583670 / Device QA 49488583713 SUCCESS; merge `85c683c`, main Android CI 49491689373 / Device QA 49491689319 SUCCESS API26/35.
 
 Dev.222: one synchronous occupied-slot and visible-tail projection per anchor enumeration, skip already occupied anchors, reuse candidate tile list and lazily compute baseline panel protection, no persistent workspace cache; direct rectangle membership/reservation loops, one ID set per layout comparison, early grid area limit, retain ordered IDs and full provider/hidden-slot/panel checks. Six JVM regression methods (exhaustive anchor equivalence, fresh state, input immutability, rectangle parity, limits and ID order). No new dependencies; exact-SHA CI pending, no measured speed or physical acceptance claim.
+
+Dev.222 PR #41 `3cb6845`: Android CI 49502295678 / Device QA 49502295682 SUCCESS; merge `764cdb3`, main Android CI 49506655145 / Device QA 49506655253 SUCCESS API26/35.
+
+Dev.223 (owner-reported system gesture strip returning after system wallpaper changes): bounded recovery of unexpectedly detached gesture overlays, wallpaper/HOME lifecycle recovery, read-only reported navigation mode, activity-scoped navigation bar hide/reassert only with full active DP profile and known gestural mode, restore on pause/focus loss/incomplete profile/buttons/multi-window, preserve transient native swipe, RU/EN diagnostics and independent decoration control. Four JVM regressions and disposable emulator real overlay loss / actual API35 insets scenarios. No global setting writes, new permissions or dependencies. Exact-SHA CI pending; HyperOS physical reproduction and global bar behavior remain unverified.
+
+Dev.223 follow-up: initial SHA b569665 Android CI 49512597255 SUCCESS; device QA 49512597250 API26 SUCCESS, API35 FAILURE (152430934298): DesktopBottomRowTest first launch wait at line 115, startup/catalog ready frame logged; NavigationServiceTest passed. Report artifact 16865971232. Missing per-predicate diagnostics prevent identifying the exact failed readiness condition. Correct a concrete viewport race (first post before valid layout/insets; same-size relayout may not emit another callback) with four bounded frame retries and focus-triggered check, log exact readiness predicates on failure without weakening the assertion/deadline. Register platform bar observers only for active full DP navigation and enabled preference; no controller/secure-mode query in normal disabled path; close on destroy. New CI pending; do not claim confirmed root cause or HyperOS fix.
