@@ -1170,7 +1170,15 @@ class HomeActivity : Activity() {
         val cols=metrics.columns
         val physicalCapacity=metrics.capacity
         if(atRoot)rootCapacity=if(fixedRequested()&&workspace.fitsRoot(orientation(),physicalCapacity))physicalCapacity else Int.MAX_VALUE
-        if(currentFolder!=Workspace.ROOT) root.addView(text(workspace.get(currentFolder)?.let(::label)?: "").apply{
+        val folderContent=if(atRoot)root else{
+            val position=FolderOpenPosition.fromStored(prefs.getString("folderOpenPosition",null))
+            val access=folderAccess(currentFolder)
+            val minimum=dp(48+cellDp()+if(access.flat||access.row)maxOf(48,cellDp())else 0)
+            OpenFolderPresentation.attach(root,position.fitting(workspaceEstimate().second,minimum),
+                workspace.get(currentFolder)?.openStyle ?: FolderOpenStyle.DEFAULT,uiTextColor(),::emptyMenu)
+        }
+        if(currentFolder!=Workspace.ROOT) folderContent.addView(text(workspace.get(currentFolder)?.let(::label)?: "").apply{
+            setOnLongClickListener{emptyMenu();true}
             if(Build.VERSION.SDK_INT>=28)isAccessibilityHeading=true;minHeight=dp(48);contentDescription=getString(R.string.folder_back,text.toString())
             setOnClickListener{currentFolder=workspace.get(currentFolder)?.parent?:Workspace.ROOT;render()}
         })
@@ -1221,7 +1229,8 @@ class HomeActivity : Activity() {
                                 for(i in 0 until cols){
                                     val frame=container.getChildAt(i) as FrameLayout
                                     val entry=row.entries.getOrNull(i)
-                                    if(entry==null){frame.removeAllViews();continue}
+                                    if(entry==null){frame.removeAllViews();frame.setOnLongClickListener{emptyMenu();true};continue}
+                                    frame.setOnLongClickListener(null);frame.isLongClickable=false
                                     val old=frame.getChildAt(0) as? BadgeIcon
                                     val v=icon(entry,old).apply{setOnClickListener{open(entry)}}
                                     if(old==null){frame.removeAllViews();frame.addView(v,FrameLayout.LayoutParams(-1,-1))}
@@ -1232,14 +1241,15 @@ class HomeActivity : Activity() {
                     }
                 }
             }
-            root.addView(list,LinearLayout.LayoutParams(-1,0,1f))
-            root.addView(Button(this).apply{text=getString(R.string.normal_folder);setOnClickListener{normalFolderOverride=currentFolder;render()}})
+            list.setOnLongClickListener{emptyMenu();true}
+            folderContent.addView(list,LinearLayout.LayoutParams(-1,0,1f))
+            folderContent.addView(Button(this).apply{text=getString(R.string.normal_folder);setOnClickListener{normalFolderOverride=currentFolder;render()}})
             recordGridPreparation(renderStart)
             return
         }
         if(currentFolder!=Workspace.ROOT&&folderAccess(currentFolder).row){
             val ranked=UsageRanking.rank(workspace.folderApps(currentFolder,orientation(),true),stats(),true,cols)
-            if(ranked.isNotEmpty())root.addView(virtualGrid(ranked,cols))
+            if(ranked.isNotEmpty())folderContent.addView(virtualGrid(ranked,cols))
         }
         cellParent=currentFolder
         val o=orientation()
@@ -1351,8 +1361,9 @@ class HomeActivity : Activity() {
                     if(bySlot[slot]==null){emptyMenu();true}else false
                 }
             }
+            if(!desktop)grid.setOnLongClickListener{emptyMenu();true}
             recycledGrid=grid
-            root.addView(grid,LinearLayout.LayoutParams(-1,0,1f))
+            folderContent.addView(grid,LinearLayout.LayoutParams(-1,0,1f))
             restoreGridAnchor(grid,gridAnchor)
         }
         if(desktop&&dockEnabled()){
@@ -2361,6 +2372,11 @@ class HomeActivity : Activity() {
                 }
             }
             SettingsPage.FOLDERS->{
+                button(R.string.folder_open_position){
+                    workspaceDialogs.openFolderPosition(FolderOpenPosition.fromStored(prefs.getString("folderOpenPosition",null))){position->
+                        if(!isDestroyed&&!isFinishing){prefs.edit().putString("folderOpenPosition",position.name).apply();showSettings()}
+                    }
+                }
                 toggle(R.string.quick_enabled,prefs.getBoolean("quickEnabled",true)){prefs.edit().putBoolean("quickEnabled",it).apply()}
                 toggle(R.string.flat_folder,prefs.getBoolean("flatFolder",false)){prefs.edit().putBoolean("flatFolder",it).apply()}
                 toggle(R.string.quick_row,prefs.getBoolean("quickRow",false)){prefs.edit().putBoolean("quickRow",it).apply()}
@@ -3752,9 +3768,11 @@ class HomeActivity : Activity() {
     private val workspaceDialogs by lazy{WorkspaceDialogs(this,::text)}
     private fun nameDialog(initial:String="",action:(String)->Unit)=workspaceDialogs.name(initial,action)
     private fun emptyMenu(){
-        val isRoot=currentFolder==Workspace.ROOT
-        val canExtract=!isRoot&&!workspace.locked&&workspace.extractableApps(currentFolder).isNotEmpty()
-        workspaceDialogs.emptyMenu(isRoot,workspace.locked,canExtract){action->
+        val folderId=currentFolder
+        val isRoot=folderId==Workspace.ROOT
+        val canExtract=!isRoot&&!workspace.locked&&workspace.extractableApps(folderId).isNotEmpty()
+        fun canEditFolder()=!isDestroyed&&!isFinishing&&!workspace.locked&&currentFolder==folderId&&workspace.get(folderId)?.kind==Kind.FOLDER
+        workspaceDialogs.emptyMenu(isRoot,workspace.locked,canExtract,!isRoot){action->
             when(action){
                 WorkspaceMenuAction.SETTINGS->showSettings()
                 WorkspaceMenuAction.WALLPAPER->wallpaper()
@@ -3764,6 +3782,14 @@ class HomeActivity : Activity() {
                 WorkspaceMenuAction.EXTRACT->if(currentFolder!=Workspace.ROOT)extractFolderDialog(currentFolder)
                 WorkspaceMenuAction.SORT->if(currentFolder==Workspace.ROOT)sortDesktopDialog()
                 WorkspaceMenuAction.WIDGETS->if(currentFolder==Workspace.ROOT&&!workspace.locked)widgetMenu()
+                WorkspaceMenuAction.OPEN_STYLE->if(canEditFolder()){
+                    workspaceDialogs.openFolderStyle(workspace.get(folderId)?.openStyle ?: FolderOpenStyle.DEFAULT){style->
+                        if(canEditFolder()&&mutate{workspace.setFolderOpenStyle(folderId,style)})render()
+                    }
+                }
+                WorkspaceMenuAction.COMPACT->if(canEditFolder()){
+                    if(mutate{workspace.compactFolder(folderId,orientation())})render()
+                }
             }
         }
     }

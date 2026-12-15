@@ -3,12 +3,14 @@ package com.dpsmpx.dplauncher
 
 internal enum class WorkspaceMenuAction(val label:Int){
     SETTINGS(R.string.settings),WALLPAPER(R.string.wallpaper),CREATE_FOLDER(R.string.create_folder),
-    SORT(R.string.sort_desktop_apps),WIDGETS(R.string.widgets),EXTRACT(R.string.extract_folder_apps);
+    SORT(R.string.sort_desktop_apps),WIDGETS(R.string.widgets),EXTRACT(R.string.extract_folder_apps),
+    OPEN_STYLE(R.string.folder_open_style),COMPACT(R.string.folder_compact);
     companion object{
-        fun available(root:Boolean,locked:Boolean,canExtract:Boolean):List<WorkspaceMenuAction>{
+        fun available(root:Boolean,locked:Boolean,canExtract:Boolean,openFolder:Boolean=false):List<WorkspaceMenuAction>{
             val common=listOf(SETTINGS,WALLPAPER)
             return if(locked)common else if(root)common+listOf(CREATE_FOLDER,SORT,WIDGETS)
-                else if(canExtract)common+EXTRACT else common
+                else common+(if(canExtract)listOf(EXTRACT)else emptyList())+
+                    (if(openFolder)listOf(OPEN_STYLE,COMPACT)else emptyList())
         }
     }
 }

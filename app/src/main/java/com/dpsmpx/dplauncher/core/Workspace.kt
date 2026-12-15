@@ -5,7 +5,7 @@ enum class Orientation { PORTRAIT, LANDSCAPE }
 enum class Collision { SWAP, APPEND_DISPLACED, SHIFT }
 enum class Kind { APP, FOLDER, WEB, PINNED }
 data class Entry(val id: String, val kind: Kind, val label: String, val parent: String,
-                 val portrait: Int, val landscape: Int, val folderColor: Int = 0xff80cbc4.toInt(), val folderIcon: String? = null, val payload: String? = null, val publisher: String? = null, val folderModes:Int?=null, val unopened:Boolean=false, val folderSymbol:String?=null, val portraitPanel:FolderPanel?=null, val landscapePanel:FolderPanel?=null) {
+                 val portrait: Int, val landscape: Int, val folderColor: Int = 0xff80cbc4.toInt(), val folderIcon: String? = null, val payload: String? = null, val publisher: String? = null, val folderModes:Int?=null, val unopened:Boolean=false, val folderSymbol:String?=null, val portraitPanel:FolderPanel?=null, val landscapePanel:FolderPanel?=null, val openStyle:FolderOpenStyle?=null) {
     fun panel(o:Orientation)=if(o==Orientation.PORTRAIT)portraitPanel else landscapePanel
     fun withPanel(o:Orientation,value:FolderPanel?)=if(o==Orientation.PORTRAIT)copy(portraitPanel=value)else copy(landscapePanel=value)
     fun slot(o: Orientation) = if (o == Orientation.PORTRAIT) portrait else landscape
@@ -220,6 +220,7 @@ class Workspace {
         }
         val slots=SlotOccupancy()
         for (e in map.values) {
+            if(e.openStyle!=null&&(e.kind!=Kind.FOLDER||!e.openStyle.valid()))return false
             if(e.folderModes!=null&&(e.kind!=Kind.FOLDER||e.folderModes !in 0..7))return false
             if(e.folderSymbol!=null&&(e.kind!=Kind.FOLDER||!FolderSymbols.valid(e.folderSymbol)))return false
             if(e.portraitPanel?.let{e.kind!=Kind.FOLDER||e.id==ARCHIVE||!it.valid()}==true||
@@ -426,6 +427,32 @@ class Workspace {
             if(entry.kind!=Kind.FOLDER)return@transaction false
             map[id]=entry.copy(folderModes=mask);true
         }
+    }
+    fun setFolderOpenStyle(id:String,style:FolderOpenStyle?):Boolean{
+        if(locked||style?.valid()==false)return false
+        return transaction{map->
+            val entry=map[id] ?: return@transaction false
+            if(entry.kind!=Kind.FOLDER)return@transaction false
+            map[id]=entry.copy(openStyle=style?.takeUnless{it==FolderOpenStyle.DEFAULT});true
+        }
+    }
+    /** Pack visible children in the active layout, in existing slot order.
+     * Reserve unavailable profile slots; never change other folders or orientation. */
+    fun compactFolder(id:String,o:Orientation):Boolean{
+        if(locked||entries[id]?.kind!=Kind.FOLDER)return false
+        val children=children(id,o,false)
+        val reserved=children.filterNot(::visible).mapTo(hashSetOf()){it.slot(o)}
+        var next=0
+        val changes=ArrayList<Entry>()
+        for(entry in children){
+            if(!visible(entry))continue
+            while(next in reserved)next++
+            if(next>MAX_SLOT)return false
+            if(entry.slot(o)!=next)changes.add(entry.at(o,next))
+            next++
+        }
+        if(changes.isEmpty())return true
+        return transaction{map->changes.forEach{map[it.id]=it};true}
     }
     fun setFolderSymbol(id:String,key:String?):Boolean{
         if(locked||(key!=null&&!FolderSymbols.valid(key)))return false

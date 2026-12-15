@@ -696,4 +696,16 @@
     <string name="search_embedded_copied">Link copied.</string>
     <string name="search_embedded_exists">This web shortcut already exists.</string>
     <string name="search_embedded_save_failed">Could not save the shortcut. Check the workspace lock and available space.</string>
+    <string name="folder_open_style">Open folder background</string>
+    <string name="folder_open_color">Background color (#RRGGBB)</string>
+    <string name="folder_open_color_invalid">Enter six hexadecimal digits</string>
+    <string name="folder_open_opacity">Background opacity: %1$d%%</string>
+    <string name="folder_open_outline">Subtle outline</string>
+    <string name="folder_open_reset">Default</string>
+    <string name="folder_compact">Fill empty slots</string>
+    <string name="folder_open_position">Open folder content position</string>
+    <string name="folder_position_bottom">Bottom half</string>
+    <string name="folder_position_center">Center half</string>
+    <string name="folder_position_top">Top half</string>
+    <string name="folder_position_full">Full screen</string>
 </resources>

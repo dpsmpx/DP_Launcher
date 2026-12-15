@@ -1732,5 +1732,15 @@
     "ru": [
       "Выделен кеш локального поискового индекса из HomeActivity; единый снимок конфигурации и явное освобождение при нехватке памяти, сохранены ранжирование и режимы."
     ]
+  },
+  {
+    "code": 225,
+    "version": "0.3.0-dev.225",
+    "en": [
+      "Opened folders: translucent background and outline, individual color and opacity, compact empty slots and configurable content position (bottom half by default)."
+    ],
+    "ru": [
+      "Обычные открытые папки: полупрозрачная подложка и обводка, индивидуальный цвет и прозрачность, заполнение свободных ячеек и положение содержимого (по умолчанию нижняя половина)."
+    ]
   }
 ]
