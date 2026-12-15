@@ -1,5 +1,9 @@
 # DP Launcher changelog
 
+## 0.3.0-dev.222
+
+- Optimize widget placement: reuse occupied slots during anchor enumeration, reduce intermediate collections and preserve folder panel protection.
+
 ## 0.3.0-dev.221
 
 - Unify inline editor sessions: restore focus and scroll safely and reject stale callbacks after closing.

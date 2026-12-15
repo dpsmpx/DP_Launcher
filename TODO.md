@@ -144,3 +144,9 @@
 ## Dev.221
 
 - [x] Dev.221: replace six independent editor fields with one InlineEditorSession; single active layer, original-root accessibility/focus snapshot, scroll-owner identity, idempotent close with invalidation before detach, guarded cancel/apply/remove confirmation/folder collapse callbacks, teardown on destroy, stale posted scroll guard. HOME retains workspace validation, storage and refresh. Four Android regression methods. No new dependencies, exact-SHA CI pending; no physical acceptance or measured speed claim.
+
+- [x] Dev.221 PR #40 `27af5e9`: Android CI 49488583670 / Device QA 49488583713 SUCCESS; merge `85c683c`, main Android CI 49491689373 / Device QA 49491689319 SUCCESS API26/35.
+
+## Dev.222
+
+- [x] Dev.222: one synchronous occupied-slot and visible-tail projection per anchor enumeration, skip already occupied anchors, reuse candidate tile list and lazily compute baseline panel protection, no persistent workspace cache; direct rectangle membership/reservation loops, one ID set per layout comparison, early grid area limit, retain ordered IDs and full provider/hidden-slot/panel checks. Six JVM regression methods (exhaustive anchor equivalence, fresh state, input immutability, rectangle parity, limits and ID order). No new dependencies; exact-SHA CI pending, no measured speed or physical acceptance claim.

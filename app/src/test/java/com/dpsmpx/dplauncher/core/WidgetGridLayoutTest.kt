@@ -61,4 +61,38 @@ class WidgetGridLayoutTest{
         assertNull(plan(emptySet(),tile(1,0,false),tile(2,12,false),tile(3,24,false),tile(4,36,false)))
         assertTrue(plan(emptySet())!!.isEmpty())
     }
+
+    @Test fun directRectangleTraversalMatchesSlotReferenceAcrossBoundaries(){
+        val m=GridMetrics(6,8,48,0)
+        val patterns=listOf(emptySet(),setOf(0,7,18,47), (0 until 48 step 3).toSet())
+        for(anchor in -1..48)for(columns in 0..7)for(rows in 0..9){
+            val r=GridRectangle(anchor,columns,rows)
+            for(occupied in patterns){
+                val expected=r.fits(m)&&r.slots(m.columns).none{it in occupied}
+                assertEquals(expected,r.free(m,occupied))
+                if(expected){
+                    val result=occupied.toMutableSet()
+                    r.reserve(m.columns,result)
+                    assertEquals(occupied+r.slots(m.columns),result)
+                }
+            }
+        }
+    }
+    @Test fun logicalLastSlotCannotBeExceededAndReservationsStayLocal(){
+        val m=GridMetrics(6,1667,48,0)
+        val last=GridRectangle(Workspace.MAX_SLOT,1,1)
+        assertTrue(last.free(m,emptySet()))
+        assertFalse(last.copy(columns=2).free(m,emptySet()))
+        assertFalse(last.copy(rows=2).free(m,emptySet()))
+        val occupied=mutableSetOf(0,1,7)
+        val before=occupied.toSet()
+        assertNotNull(WidgetGridLayout.plan(288,metrics,96,320,occupied,listOf(tile(1,12))))
+        assertNull(WidgetGridLayout.plan(288,metrics,96,320,occupied,listOf(tile(1,12),tile(2,13))))
+        assertEquals(before,occupied)
+    }
+    @Test fun idsPreserveShelfThenGridOrderAndDeduplicate(){
+        val layout=WidgetDesktopLayout(listOf(WidgetRow(listOf(WidgetCell(3,1),WidgetCell(2,1)),96)),
+            listOf(WidgetGridCell(2,12,3,2),WidgetGridCell(1,15,3,2)),metrics)
+        assertEquals(listOf(3,2,1),layout.ids().toList())
+    }
 }

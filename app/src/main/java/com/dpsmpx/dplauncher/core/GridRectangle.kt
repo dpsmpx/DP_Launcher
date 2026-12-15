@@ -11,7 +11,21 @@ data class GridRectangle(val anchor:Int,val columns:Int,val rows:Int){
         val last=anchor.toLong()+(rows.toLong()-1)*metrics.columns+columns-1
         return last<=Workspace.MAX_SLOT&&last<metrics.columns.toLong()*metrics.rows
     }
-    fun free(metrics:GridMetrics,occupied:Set<Int>)=fits(metrics)&&slots(metrics.columns).none{it in occupied}
+    fun free(metrics:GridMetrics,occupied:Set<Int>):Boolean{
+        if(!fits(metrics))return false
+        for(y in 0 until rows){
+            val start=anchor+y*metrics.columns
+            for(x in 0 until columns)if(start+x in occupied)return false
+        }
+        return true
+    }
+    /** Caller must first verify that this rectangle fits and is free. */
+    internal fun reserve(gridColumns:Int,occupied:MutableSet<Int>){
+        for(y in 0 until rows){
+            val start=anchor+y*gridColumns
+            for(x in 0 until columns)occupied.add(start+x)
+        }
+    }
 }
 enum class GridEdge { LEFT, TOP, RIGHT, BOTTOM }
 
