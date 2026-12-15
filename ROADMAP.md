@@ -79,3 +79,7 @@ Dev.219: reusable drawing/hit rectangles, allocation-free edge selection with st
 Dev.219 PR #38 `e2db843`: Android CI 49458277920 / Device QA 49458277975 SUCCESS; merge `c7f6162`, main Android CI 49464320698 / Device QA 49464320714 SUCCESS API26/35.
 
 Dev.220: extract shared InlineEditorChrome (typed labels, status, apply enablement, toolbar positioning, margins, cancel/secondary callbacks); share session-local InlineEditorGeometry with reusable origin/clip scratch and unchanged snapshot reuse, reject detached/changed surface, keep all validation, persistence, focus restoration and refresh ownership in HOME. Four Android regression methods; no new dependencies. Exact-SHA CI pending; no measured CPU/RAM or physical acceptance claim.
+
+Dev.220 PR #39 `f9f7cc7`: Android CI 49475076529 / Device QA 49475076542 SUCCESS; merge `d28ca7c`, main Android CI 49480620419 / Device QA 49480620422 SUCCESS API26/35.
+
+Dev.221: replace six independent editor fields with one InlineEditorSession; single active layer, original-root accessibility/focus snapshot, scroll-owner identity, idempotent close with invalidation before detach, guarded cancel/apply/remove confirmation/folder collapse callbacks, teardown on destroy, stale posted scroll guard. HOME retains workspace validation, storage and refresh. Four Android regression methods. No new dependencies, exact-SHA CI pending; no physical acceptance or measured speed claim.

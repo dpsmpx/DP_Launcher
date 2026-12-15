@@ -199,7 +199,7 @@ class HomeActivity : Activity() {
             searching||settings||currentFolder!=Workspace.ROOT)return@Runnable
         val live=widgetShelf.presentation()
         if(live==renderedWidgets)return@Runnable
-        if(tracking||drag!=null||quickFolder!=null||inlineEditLayer!=null){
+        if(tracking||drag!=null||quickFolder!=null||inlineSession.active){
             // Preserve a live editor/gesture; its existing deferred refresh will render.
             markCatalogDirty();refreshAfterGesture=true
         }else render(preserveGrid=true)
@@ -217,12 +217,7 @@ class HomeActivity : Activity() {
     private var widgetPressY=0f
     private var widgetPressClaimed=false
     private fun cancelWidgetPress(){widgetPress?.let{handler.removeCallbacks(it)};widgetPress=null}
-    private var inlineEditLayer:FrameLayout?=null
-    private var inlineEditor:WidgetInlineEditorView?=null
-    private var inlineRootAccessibility:Int?=null
-    private var inlineRootFocusability:Int?=null
-    private var inlinePreviousFocus:View?=null
-    private var inlineScrollOffset:Int?=null
+    private val inlineSession=InlineEditorSession()
     private var activityStarted=false
     private fun contentPadding(insets:WindowInsets?,desktop:Boolean):Rect{
         val bars=displayInsets(insets,desktop)
@@ -258,7 +253,7 @@ class HomeActivity : Activity() {
             val estimate=workspaceEstimate()
             workspaceViewport.observe(estimate,actual)
             val corrected=actual.first to actual.second-dockHeight()
-            if(corrected==planned||drag!=null||inlineEditLayer!=null)return@post
+            if(corrected==planned||drag!=null||inlineSession.active)return@post
             android.util.Log.i("DPLauncherPerf","desktop_viewport planned=${planned.first}x${planned.second} actual=${corrected.first}x${corrected.second}")
             render(true)
         }
@@ -668,7 +663,7 @@ class HomeActivity : Activity() {
         super.onLowMemory()
         iconCache.evictAll();pinnedIconCache.evictAll();releaseSearchIndex();releaseWorkspaceProjections();OfflineCategories.clearCache()
     }
-    override fun onDestroy(){ cancelPackageRefresh();widgetScrollGrid?.releasePool();cancelContactSearch();cancelEmbeddedWeb();webWorker.shutdownNow();videoConversion?.close();videoConversion=null; if(profileReceiverRegistered)unregisterReceiver(profileReceiver); NotificationBadges.unobserve(badgeObserver); if(Build.VERSION.SDK_INT>=33)platformBack?.let{onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it)}; handler.removeCallbacksAndMessages(null); if(callbackRegistered){launcher.unregisterCallback(callback);prefs.unregisterOnSharedPreferenceChangeListener(backupSettingsListener)}; worker.shutdownNow(); contactWorker.shutdownNow(); documentWorker.shutdownNow();if(updateControllerDelegate.isInitialized())updateController.close(); super.onDestroy() }
+    override fun onDestroy(){ closeInlineEditor(false);cancelPackageRefresh();widgetScrollGrid?.releasePool();cancelContactSearch();cancelEmbeddedWeb();webWorker.shutdownNow();videoConversion?.close();videoConversion=null; if(profileReceiverRegistered)unregisterReceiver(profileReceiver); NotificationBadges.unobserve(badgeObserver); if(Build.VERSION.SDK_INT>=33)platformBack?.let{onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it)}; handler.removeCallbacksAndMessages(null); if(callbackRegistered){launcher.unregisterCallback(callback);prefs.unregisterOnSharedPreferenceChangeListener(backupSettingsListener)}; worker.shutdownNow(); contactWorker.shutdownNow(); documentWorker.shutdownNow();if(updateControllerDelegate.isInitialized())updateController.close(); super.onDestroy() }
 
     private var refreshing=false
     private var lastCatalogScan=0L
@@ -677,7 +672,7 @@ class HomeActivity : Activity() {
         // gesture or in-flight scan will defer its actual work.
         cancelPackageRefresh()
         if(loadFailed||isDestroyed||!callbackRegistered||setupPending)return
-        if(tracking||drag!=null||quickFolder!=null||inlineEditLayer!=null){refreshAfterGesture=true;return}
+        if(tracking||drag!=null||quickFolder!=null||inlineSession.active){refreshAfterGesture=true;return}
         if(refreshing){packageRefreshBatch.deferRefresh();return}
         packageRefreshBatch.consumeDeferredRefresh()
         refreshing=true
@@ -778,7 +773,7 @@ class HomeActivity : Activity() {
                     trace?.earlyAborted()
                     if(!scanInvoked)trace?.preScanSkipped()
                 }
-                if(tracking||drag!=null||quickFolder!=null||inlineEditLayer!=null){
+                if(tracking||drag!=null||quickFolder!=null||inlineSession.active){
                     trace?.discarded()
                     catalogDirty=catalogDirty||forced;iconChanges=iconChanges.merge(changes)
                     refreshAfterGesture=true;return@runOnUiThread
@@ -2560,7 +2555,7 @@ class HomeActivity : Activity() {
     private fun widgetHealthDialog(){
         widgetDialogs.health(widgetShelf.bindings(),widgetShelf.isListening()){
             if(activityStarted&&widgetShelf.hasWork())widgetShelf.start()
-            if(!searching&&!settings&&inlineEditLayer==null&&!tracking&&drag==null&&quickFolder==null)render(preserveGrid=true)
+            if(!searching&&!settings&&!inlineSession.active&&!tracking&&drag==null&&quickFolder==null)render(preserveGrid=true)
             widgetHealthDialog()
         }
     }
@@ -2681,19 +2676,7 @@ class HomeActivity : Activity() {
         return true
     }
     private fun closeInlineEditor(resumeRefresh:Boolean=true,restoreScroll:Boolean=true){
-        inlineEditLayer?.let{layer->(layer.parent as? ViewGroup)?.removeView(layer)}
-        if(::root.isInitialized){
-            inlineRootAccessibility?.let{root.importantForAccessibility=it}
-            inlineRootFocusability?.let{root.descendantFocusability=it}
-        }
-        if(restoreScroll)inlineScrollOffset?.let{widgetScrollGrid?.scrollTo(0,it)}
-        inlinePreviousFocus?.takeIf{it.isAttachedToWindow&&it.isShown}?.requestFocus()
-        inlineRootAccessibility=null
-        inlineRootFocusability=null
-        inlinePreviousFocus=null
-        inlineScrollOffset=null
-        inlineEditLayer=null
-        inlineEditor=null
+        inlineSession.close(if(::root.isInitialized)root else null,widgetScrollGrid,restoreScroll)
         if(resumeRefresh&&refreshAfterGesture){refreshAfterGesture=false;refresh()}
     }
     private fun openInlineWidgetEdit(id:Int){
@@ -2715,7 +2698,7 @@ class HomeActivity : Activity() {
         })
     }
     internal fun startInlineWidgetEdit(id:Int):Boolean{
-        if(workspace.locked||searching||settings||!ready||currentFolder!=Workspace.ROOT||inlineEditLayer!=null)return false
+        if(workspace.locked||searching||settings||!ready||currentFolder!=Workspace.ROOT||inlineSession.active)return false
         val host=inlineWidgetHosts[id] ?: return false
         val content=host.parent as? ViewGroup ?: return false
         if(content.width<=0||host.width<=0||host.height<=0)return false
@@ -2736,7 +2719,7 @@ class HomeActivity : Activity() {
         if(initial.slots(logical.columns).last()>=logical.capacity)return false
         val horizontal=info.resizeMode and android.appwidget.AppWidgetProviderInfo.RESIZE_HORIZONTAL!=0
         val vertical=info.resizeMode and android.appwidget.AppWidgetProviderInfo.RESIZE_VERTICAL!=0
-        inlineScrollOffset=scroll?.scrollY
+        val originalScroll=scroll?.scrollY
         if(scroll!=null&&WindowHitBounds.visible(window.decorView,host)==null)
             scroll.scrollTo(0,host.top)
         fun candidate(rect:WidgetGridCell):WidgetRecord?{
@@ -2752,9 +2735,11 @@ class HomeActivity : Activity() {
         clearGesture()
         val chrome=InlineEditorChrome(this,logical,R.string.widget_inline_hint,R.string.widget_remove)
         val layer=chrome.layer
-        val removeAction:()->Unit={
+        val removeAction:()->Unit=removeAction@{
+            if(!inlineSession.isCurrent(layer))return@removeAction
             AlertDialog.Builder(this).setMessage(R.string.widget_remove_confirm)
                 .setPositiveButton(android.R.string.ok){_,_->
+                    if(!inlineSession.isCurrent(layer))return@setPositiveButton
                     val live=widgetShelf.records().firstOrNull{it.id==id}
                     if(workspace.locked||live!=record||widgetShelf.info(id)?.provider!=info.provider||
                         !widgetShelf.remove(id))documentMessage(R.string.widget_failed)
@@ -2765,16 +2750,10 @@ class HomeActivity : Activity() {
             {delta->scroll?.scrollBy(0,delta)},remove=removeAction){rect->
             val valid=candidate(rect)!=null;chrome.describe(rect,valid);valid
         }
-        inlineEditLayer=layer;inlineEditor=editor
-        inlineRootAccessibility=root.importantForAccessibility
-        inlineRootFocusability=root.descendantFocusability
-        inlinePreviousFocus=root.findFocus()
-        root.findFocus()?.clearFocus()
-        root.descendantFocusability=ViewGroup.FOCUS_BLOCK_DESCENDANTS
-        root.importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         chrome.populate(editor,root,window.decorView,host,viewport,
-            cancel={closeInlineEditor()},secondary=removeAction)
+            cancel={if(inlineSession.isCurrent(layer))closeInlineEditor()},secondary=removeAction)
         chrome.applyButton.setOnClickListener{
+            if(!inlineSession.isCurrent(layer))return@setOnClickListener
             val rect=editor.draft
             val (nowW,nowH)=workspaceArea(cellDp())
             val current=widgetShelf.records()
@@ -2794,12 +2773,10 @@ class HomeActivity : Activity() {
             val offset=scroll?.scrollY ?: 0
             closeInlineEditor(false,restoreScroll=false)
             render()
-            widgetScrollGrid?.let{grid->grid.post{grid.scrollTo(0,offset)}}
+            widgetScrollGrid?.let{grid->grid.post{if(widgetScrollGrid===grid)grid.scrollTo(0,offset)}}
             if(refreshAfterGesture){refreshAfterGesture=false;refresh()}
         }
-        surface.addView(layer,FrameLayout.LayoutParams(-1,-1))
-        editor.requestFocus()
-        return true
+        return inlineSession.open(root,editorSurface,layer,editor,scroll,originalScroll)
     }
     private val widgetPlacementDialogs by lazy{WidgetPlacementDialogs(this,::dp)}
     private fun editWidgetGrid(id:Int){
@@ -4075,7 +4052,7 @@ class HomeActivity : Activity() {
         }
     }
     internal fun startInlineFolderEdit(id:String):Boolean{
-        if(workspace.locked||searching||settings||!ready||currentFolder!=Workspace.ROOT||inlineEditLayer!=null)return false
+        if(workspace.locked||searching||settings||!ready||currentFolder!=Workspace.ROOT||inlineSession.active)return false
         val host=folderPanelViews[id] ?: return false
         val content=host.parent as? ViewGroup ?: return false
         if(content.width<=0||host.width<=0||host.height<=0)return false
@@ -4095,7 +4072,7 @@ class HomeActivity : Activity() {
         val initial=WidgetGridCell(-2,initialRect.anchor,initialRect.columns,initialRect.rows)
         val reserved=layout.grid.flatMap{it.slots(logical.columns)}.toSet()
         val baseline=workspace.snapshot()
-        inlineScrollOffset=scroll?.scrollY
+        val originalScroll=scroll?.scrollY
         if(scroll!=null&&WindowHitBounds.visible(window.decorView,host)==null)scroll.scrollTo(0,host.top)
         fun candidate(rect:WidgetGridCell)=FolderPanelGeometry.proposed(baseline,id,o,rect.rectangle(),logical,reserved)!=null
         val editorSurface=surface
@@ -4115,7 +4092,8 @@ class HomeActivity : Activity() {
         clearGesture()
         val chrome=InlineEditorChrome(this,logical,R.string.folder_panel_editor_hint,R.string.folder_panel_collapse)
         val layer=chrome.layer
-        val collapseAction:()->Unit={
+        val collapseAction:()->Unit=collapseAction@{
+            if(!inlineSession.isCurrent(layer))return@collapseAction
             // Collapse at the original position, not an uncommitted draft.
             if(!commit(initial.copy(columns=1,rows=1)))documentMessage(R.string.widget_no_space)
         }
@@ -4123,19 +4101,13 @@ class HomeActivity : Activity() {
             {delta->scroll?.scrollBy(0,delta)},remove=collapseAction){rect->
             val valid=candidate(rect);chrome.describe(rect,valid);valid
         }
-        inlineEditLayer=layer;inlineEditor=editor
-        inlineRootAccessibility=root.importantForAccessibility
-        inlineRootFocusability=root.descendantFocusability
-        inlinePreviousFocus=root.findFocus()
-        root.findFocus()?.clearFocus()
-        root.descendantFocusability=ViewGroup.FOCUS_BLOCK_DESCENDANTS
-        root.importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         chrome.populate(editor,root,window.decorView,host,viewport,
-            cancel={closeInlineEditor()},secondary=collapseAction)
-        chrome.applyButton.setOnClickListener{if(!editor.valid||!commit(editor.draft))documentMessage(R.string.widget_no_space)}
-        surface.addView(layer,FrameLayout.LayoutParams(-1,-1))
-        editor.requestFocus()
-        return true
+            cancel={if(inlineSession.isCurrent(layer))closeInlineEditor()},secondary=collapseAction)
+        chrome.applyButton.setOnClickListener{
+            if(!inlineSession.isCurrent(layer))return@setOnClickListener
+            if(!editor.valid||!commit(editor.draft))documentMessage(R.string.widget_no_space)
+        }
+        return inlineSession.open(root,editorSurface,layer,editor,scroll,originalScroll)
     }
     internal fun resizeFolderPanel(id:String,columns:Int,rows:Int):Boolean{
         if(workspace.locked||!ready)return false
@@ -4237,14 +4209,14 @@ class HomeActivity : Activity() {
     override fun dispatchTouchEvent(ev:MotionEvent):Boolean{
         if(ev.actionMasked==MotionEvent.ACTION_DOWN){
             cancelWidgetPress();widgetPressClaimed=false
-            if(!loadFailed&&::root.isInitialized&&inlineEditLayer==null&&!workspace.locked&&!settings&&!searching){
+            if(!loadFailed&&::root.isInitialized&&!inlineSession.active&&!workspace.locked&&!settings&&!searching){
                 val hit=inlineWidgetHosts.entries.firstOrNull{visibleAt(it.value,ev.x,ev.y)}
                 if(hit!=null){
                     val id=hit.key;val view=hit.value;val downTime=ev.downTime
                     widgetPressX=ev.x;widgetPressY=ev.y
                     widgetPress=Runnable{
                         widgetPress=null
-                        if(!updateResumed||inlineWidgetHosts[id]!==view||workspace.locked||inlineEditLayer!=null)return@Runnable
+                        if(!updateResumed||inlineWidgetHosts[id]!==view||workspace.locked||inlineSession.active)return@Runnable
                         val now=SystemClock.uptimeMillis()
                         val cancel=MotionEvent.obtain(downTime.coerceAtMost(now),now,MotionEvent.ACTION_CANCEL,widgetPressX,widgetPressY,0)
                         try{super.dispatchTouchEvent(cancel)}finally{cancel.recycle()}
@@ -4259,7 +4231,7 @@ class HomeActivity : Activity() {
             val slop=ViewConfiguration.get(this).scaledTouchSlop
             if(ev.actionMasked!=MotionEvent.ACTION_MOVE||kotlin.math.abs(ev.x-widgetPressX)>slop||kotlin.math.abs(ev.y-widgetPressY)>slop)cancelWidgetPress()
         }
-        if(loadFailed||!::root.isInitialized||inlineEditLayer!=null)return super.dispatchTouchEvent(ev)
+        if(loadFailed||!::root.isInitialized||inlineSession.active)return super.dispatchTouchEvent(ev)
         if(ev.actionMasked==MotionEvent.ACTION_DOWN){
             clearGesture();swallowGestureTail=false
             if(searching||settings||!ready||widgetView?.let{visibleAt(it,ev.x,ev.y)}==true||
@@ -4335,7 +4307,7 @@ class HomeActivity : Activity() {
     override fun onBackPressed(){ if(Build.VERSION.SDK_INT<33)handleBack() }
     private fun handleBack(){
         if(loadFailed){finish();return}
-        if(inlineEditLayer!=null){closeInlineEditor();return}
+        if(inlineSession.active){closeInlineEditor();return}
         if(drag!=null||quickFolder!=null){finishGesture();return}
         if(settings&&settingsPage!=null){settingsPage=null;showSettings();return}
         if(searching||settings){render();return}
