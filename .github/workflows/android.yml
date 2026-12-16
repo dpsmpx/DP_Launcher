@@ -19,6 +19,7 @@ jobs:
       - name: Validate web integration QA before Android build
         run: |
           bash -n scripts/device-qa-run.sh
+          python3 scripts/test-device-qa-triggers.py
           bash -n scripts/test-device-qa-run.sh
           bash -n scripts/searxng-lab/run.sh
           bash -n scripts/searxng-lab/operator-android.sh
