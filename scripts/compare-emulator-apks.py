@@ -15,8 +15,8 @@ COMPONENT = PACKAGE + "/.HomeActivity"
 ORDER = ("A", "B", "B", "A")
 SAMPLES = 3
 EXPECTED = {
-    "A": (214, 55996484, "9456b8d49a780b87108ce82653be8ee8a01cfdba68a6e534731b65a4d9379f46"),
-    "B": (221, 56015652, "d964473079b72f1158b73086d847c5919c24a2deb351cae9cc4ce3749b37c644"),
+    "A": (221, 56015652, "d964473079b72f1158b73086d847c5919c24a2deb351cae9cc4ce3749b37c644"),
+    "B": (225, 56046816, "62d47796c02a7f5c600e57719bcc916c54e814675a5d481f8215e2f4bc0ed539"),
 }
 
 
@@ -234,6 +234,21 @@ def block_medians(blocks):
             for i,b in enumerate(blocks)]
 
 
+def phase_deltas(groups):
+    """Only compare complete six-sample phases; zero baselines have no percent."""
+    result = {}
+    for key in PHASE_KEYS:
+        a = groups["A"]["phases"].get(key)
+        b = groups["B"]["phases"].get(key)
+        if not a or not b or a["n"] != 2*SAMPLES or b["n"] != 2*SAMPLES:
+            continue
+        baseline, candidate = a["median_ms"], b["median_ms"]
+        result[key] = dict(baseline=baseline, candidate=candidate,
+                           difference=candidate-baseline,
+                           percent=(candidate-baseline)*100/baseline if baseline else None)
+    return result
+
+
 def comparison_delta(groups, identities):
     """Report observed differences, not statistical significance or a pass threshold."""
     pairs = {
@@ -299,6 +314,7 @@ def main():
         report["block_medians"] = block_medians(report["blocks"])
         print("DP_PAIRED_STARTUP_BLOCKS "+json.dumps(report["block_medians"],sort_keys=True))
         report["delta"] = comparison_delta(report["summary"], identities)
+        report["phase_deltas"] = phase_deltas(report["summary"])
         report["status"] = "observed"
         save()
         # Keep the original marker compatible; expose phase medians/counts separately.
@@ -306,6 +322,7 @@ def main():
                   for label,group in report["summary"].items()}
         print("DP_PAIRED_STARTUP_OBSERVED "+json.dumps(headline,sort_keys=True))
         print("DP_PAIRED_STARTUP_DELTA "+json.dumps(report["delta"],sort_keys=True))
+        print("DP_PAIRED_STARTUP_PHASE_DELTAS "+json.dumps(report["phase_deltas"],sort_keys=True))
         print("DP_PAIRED_STARTUP_PHASES "+json.dumps({label:group["phases"] for label,group in report["summary"].items()},sort_keys=True))
     except Exception as error:
         report["error"] = str(error)[:1000]
