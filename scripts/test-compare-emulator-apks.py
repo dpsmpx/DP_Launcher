@@ -132,6 +132,23 @@ class ComparisonTest(unittest.TestCase):
         self.assertEqual(102,result[3]["ready_ms"])
         self.assertEqual(301,result[3]["pss_kib"])
 
+    def test_current_pinned_versions(self):
+        self.assertEqual((221, 225), tuple(compare.EXPECTED[k][0] for k in ("A","B")))
+        self.assertEqual(31164, compare.EXPECTED["B"][1]-compare.EXPECTED["A"][1])
+
+    def test_phase_deltas_require_complete_samples(self):
+        blocks=series()
+        for block in blocks:
+            for sample in block["samples"]:
+                sample["phases"]={"category_label_ms": 10 if block["label"]=="A" else 15,
+                                  "category_group_ms": 0}
+        groups=compare.summarize(blocks)
+        result=compare.phase_deltas(groups)
+        self.assertEqual(50,result["category_label_ms"]["percent"])
+        self.assertIsNone(result["category_group_ms"]["percent"])
+        blocks[0]["samples"][0]["phases"].pop("category_label_ms")
+        self.assertNotIn("category_label_ms",compare.phase_deltas(compare.summarize(blocks)))
+
     def test_exact_package_presence(self):
         with patch.object(compare,"output",return_value="package:com.dpsmpx.dplauncher.other"):
             self.assertFalse(compare.installed())
