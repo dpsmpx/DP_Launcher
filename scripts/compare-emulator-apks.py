@@ -12,7 +12,8 @@ import time
 
 PACKAGE = "com.dpsmpx.dplauncher"
 COMPONENT = PACKAGE + "/.HomeActivity"
-ORDER = ("A", "B", "B", "A")
+CYCLE_ORDERS = (("A", "B", "B", "A"), ("B", "A", "A", "B"))
+ORDER = tuple(label for cycle in CYCLE_ORDERS for label in cycle)
 SAMPLES = 3
 EXPECTED = {
     "A": (221, 56015652, "d964473079b72f1158b73086d847c5919c24a2deb351cae9cc4ce3749b37c644"),
@@ -204,8 +205,10 @@ def launch(directory, name, prime=False):
                 total_time_consistent=total is not None and 0 < total <= wall/1e6+100)
 
 
-def summarize(blocks):
-    if tuple(b["label"] for b in blocks) != ORDER:
+def summarize(blocks, order=ORDER):
+    if order != ORDER and order not in CYCLE_ORDERS:
+        raise ValueError("unsupported comparison order")
+    if tuple(b["label"] for b in blocks) != order:
         raise ValueError("incomplete or misordered blocks")
     if any(len(b["samples"]) != SAMPLES for b in blocks):
         raise ValueError("incomplete sample series")
@@ -235,12 +238,12 @@ def block_medians(blocks):
 
 
 def phase_deltas(groups):
-    """Only compare complete six-sample phases; zero baselines have no percent."""
+    """Only compare complete phases in this summary; zero baseline has no percent."""
     result = {}
     for key in PHASE_KEYS:
         a = groups["A"]["phases"].get(key)
         b = groups["B"]["phases"].get(key)
-        if not a or not b or a["n"] != 2*SAMPLES or b["n"] != 2*SAMPLES:
+        if not a or not b or a["n"] != groups["A"]["n"] or b["n"] != groups["B"]["n"]:
             continue
         baseline, candidate = a["median_ms"], b["median_ms"]
         result[key] = dict(baseline=baseline, candidate=candidate,
@@ -267,6 +270,47 @@ def comparison_delta(groups, identities):
     return result
 
 
+def cycle_comparisons(blocks, identities):
+    """Retain order-specific results separately from the pooled 12+12 samples."""
+    summarize(blocks)  # Reject a partial or misordered run before publishing any cycle.
+    cycles = []
+    offset = 0
+    for order in CYCLE_ORDERS:
+        end = offset + len(order)
+        groups = summarize(blocks[offset:end], order)
+        cycles.append(dict(order=list(order), block_indices=list(range(offset+1,end+1)),
+            summary=groups, delta=comparison_delta(groups, identities),
+            phase_deltas=phase_deltas(groups)))
+        offset = end
+    return cycles
+
+
+def cycle_agreement(cycles):
+    """Describe direction across both orders, not significance or a release gate."""
+    if tuple(tuple(cycle["order"]) for cycle in cycles) != CYCLE_ORDERS:
+        raise ValueError("incomplete or misordered cycle comparisons")
+    result = {}
+    for key in ("ready_median_ms", "host_wall_median_ms", "pss_median_kib"):
+        differences = [cycle["delta"][key]["difference"] for cycle in cycles]
+        if all(value > 0 for value in differences):
+            direction = "higher_in_both"
+        elif all(value < 0 for value in differences):
+            direction = "lower_in_both"
+        elif all(value == 0 for value in differences):
+            direction = "equal_in_both"
+        else:
+            direction = "mixed_or_tied"
+        result[key] = dict(direction=direction, differences=differences)
+    return result
+
+
+def require_api35():
+    sdk = output("shell", "getprop", "ro.build.version.sdk")
+    if sdk != "35":
+        raise ValueError("expected disposable API35 emulator")
+    return sdk
+
+
 def main():
     if len(sys.argv) != 4:
         raise SystemExit("usage: compare-emulator-apks.py A.apk B.apk NEW_REPORT_DIR")
@@ -275,11 +319,13 @@ def main():
     root.mkdir(parents=True, exist_ok=False)
     identities = {label:validate_apk(path,label) for label,path in apks.items()}
     serial = require_disposable()
+    sdk = require_api35()
     if installed():
         raise ValueError("refusing emulator with pre-existing DP Launcher")
-    report = dict(schema=1, serial=serial, fingerprint=output("shell","getprop","ro.build.fingerprint"),
-                  sdk=output("shell","getprop","ro.build.version.sdk"), host_cpu_count=os.cpu_count(),
-                  apks=identities, order=list(ORDER), blocks=[], status="incomplete")
+    report = dict(schema=2, serial=serial, fingerprint=output("shell","getprop","ro.build.fingerprint"),
+                  sdk=sdk, host_cpu_count=os.cpu_count(),
+                  apks=identities, order=list(ORDER), cycle_orders=[list(cycle) for cycle in CYCLE_ORDERS],
+                  samples_per_block=SAMPLES, blocks=[], status="incomplete")
     path = root/"comparison.json"
     def save():
         path.write_text(json.dumps(report,indent=2)+"\n")
@@ -315,6 +361,8 @@ def main():
         print("DP_PAIRED_STARTUP_BLOCKS "+json.dumps(report["block_medians"],sort_keys=True))
         report["delta"] = comparison_delta(report["summary"], identities)
         report["phase_deltas"] = phase_deltas(report["summary"])
+        report["cycles"] = cycle_comparisons(report["blocks"], identities)
+        report["cycle_agreement"] = cycle_agreement(report["cycles"])
         report["status"] = "observed"
         save()
         # Keep the original marker compatible; expose phase medians/counts separately.
@@ -324,6 +372,10 @@ def main():
         print("DP_PAIRED_STARTUP_DELTA "+json.dumps(report["delta"],sort_keys=True))
         print("DP_PAIRED_STARTUP_PHASE_DELTAS "+json.dumps(report["phase_deltas"],sort_keys=True))
         print("DP_PAIRED_STARTUP_PHASES "+json.dumps({label:group["phases"] for label,group in report["summary"].items()},sort_keys=True))
+        print("DP_PAIRED_STARTUP_CYCLES "+json.dumps([
+            {key: cycle[key] for key in ("order", "block_indices", "delta", "phase_deltas")}
+            for cycle in report["cycles"]],sort_keys=True))
+        print("DP_PAIRED_STARTUP_CYCLE_AGREEMENT "+json.dumps(report["cycle_agreement"],sort_keys=True))
     except Exception as error:
         report["error"] = str(error)[:1000]
         save()
