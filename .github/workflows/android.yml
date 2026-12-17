@@ -32,6 +32,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - uses: ./.github/actions/izzy-index-cache
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.13'
@@ -56,6 +57,7 @@ jobs:
       - name: Test category database generator and folder symbols
         run: |
           python3 scripts/test-app-categories.py
+          python3 scripts/test-izzy-index.py
           python3 scripts/test-folder-symbols.py
           python3 scripts/test-apk-composition.py
           python3 scripts/test-dex-attribution.py

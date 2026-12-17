@@ -11,7 +11,7 @@ val categoryAssets = layout.buildDirectory.dir("generated/dpCategoryAssets")
 val generateCategories = tasks.register<Exec>("generateCategories") {
     val script = rootProject.file("scripts/package_app_categories.py")
     val builder = rootProject.file("scripts/build_app_categories.py")
-    inputs.files(script,builder)
+    inputs.files(script,builder,rootProject.file("scripts/VerifyIzzyIndex.java"))
     outputs.dir(categoryAssets)
     workingDir(rootProject.projectDir)
     val python = System.getenv("DP_PYTHON") ?: if (System.getProperty("os.name").startsWith("Windows",true)) "python" else "python3"

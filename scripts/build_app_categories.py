@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """DP Launcher standalone Android package/category database builder.
-Python 3.10+ standard library only. Generates a standalone database at the requested output path.
+Python 3.10+ standard library. --foss also requires JDK 17+ to verify the IzzyOnDroid signed index.
 Default: fetch public datasets, merge, verify, atomically write SQLite. --foss adds F-Droid and IzzyOnDroid plus exact Komi repository matches.
 --seed-db: reuse the supplied verified starter database. --seed-only: no large archives.
 --local-appgoblin: optionally supply a more recent licensed .tsv.xz export.
 """
-import argparse, csv, gzip, hashlib, io, json, lzma, os, re, shutil, sqlite3, tarfile, urllib.request, zipfile, time
+import argparse, csv, gzip, hashlib, io, json, lzma, os, re, shutil, sqlite3, subprocess, tarfile, urllib.request, zipfile, time
 from collections import Counter
 from functools import lru_cache
 from pathlib import Path
@@ -102,17 +102,33 @@ class Loader:
         print(f'{SOURCES[source][0]}: {count:,} classified rows; {unknown:,} uncategorized rows skipped; {invalid:,} invalid IDs',flush=True)
         return count
 
-def download(url,cache):
-    name=hashlib.sha256(url.encode()).hexdigest()[:16]+'-'+url.rsplit('/',1)[-1]; path=cache/name
-    if path.exists() and path.stat().st_size>0:return path
+def download_cache_path(url,cache):
+    return cache/(hashlib.sha256(url.encode()).hexdigest()[:16]+'-'+url.rsplit('/',1)[-1])
+
+def download(url,cache,validate=None,max_bytes=None):
+    path=download_cache_path(url,cache)
+    if path.exists() and path.stat().st_size>0:
+        try:
+            if max_bytes is not None and path.stat().st_size>max_bytes:raise ValueError('oversized cached input')
+            if validate is not None:validate(path)
+            return path
+        except (OSError,ValueError) as exc:
+            print(f'Rejecting cached input {path.name}: {exc}',flush=True)
     temp=path.with_suffix(path.suffix+'.part')
     print('Downloading',url,flush=True)
     for attempt in range(3):
         try:
             req=urllib.request.Request(url,headers={'User-Agent':'DP-App-Categories-Builder/1.0'})
             with urllib.request.urlopen(req,timeout=60) as response,temp.open('wb') as out:
-                shutil.copyfileobj(response,out,1024*1024)
+                if max_bytes is None:shutil.copyfileobj(response,out,1024*1024)
+                else:
+                    total=0
+                    for chunk in iter(lambda:response.read(1024*1024),b''):
+                        total+=len(chunk)
+                        if total>max_bytes:raise ValueError('oversized download')
+                        out.write(chunk)
             if temp.stat().st_size==0:raise ValueError('empty download')
+            if validate is not None:validate(temp)
             temp.replace(path)
             break
         except (OSError,ValueError):
@@ -175,6 +191,16 @@ def appgoblin(path,allow_uncategorized=False):
 FDROID_URL='https://f-droid.org/repo/index-v1.jar'
 FDROID_ARCHIVE_URL='https://f-droid.org/archive/index-v1.jar'
 IZZY_URL='https://apt.izzysoft.de/fdroid/repo/index-v1.jar'
+# Primary rsync mirror documented by https://izzyondroid.org/docs/general/Mirrors/.
+IZZY_MIRROR_URL='https://izzy.zw.is/fdroid/repo/index-v1.jar'
+IZZY_URLS=(IZZY_URL,IZZY_MIRROR_URL)
+IZZY_SIGNER_SHA256='3bf0d6abfeae2f401707b6d966be743bf0eee49c2561b9ba39073711f628937a'
+IZZY_MAX_BYTES=64*1024*1024
+def validate_izzy_metadata(meta):
+    if (meta.get('izzy_index_url') not in IZZY_URLS or
+        meta.get('izzy_index_signer_sha256')!=IZZY_SIGNER_SHA256 or
+        not re.fullmatch(r'[0-9a-f]{64}',meta.get('izzy_index_sha256',''))):
+        raise ValueError('Missing or invalid verified Izzy index provenance')
 KOMI_BASE='https://raw.githubusercontent.com/komi-store/komi-store-backend-data/main/cached-data/'
 FD_MAP={
  'connectivity':'communication','development':'development','games':'games','graphics':'art_design',
@@ -204,6 +230,44 @@ def fdroid_category(app):
 def fdroid_rows(apps):
     for app in apps:
         if isinstance(app,dict):yield app.get('packageName'),fdroid_category(app)
+
+def verify_izzy_signature(path):
+    java=(str(Path(os.environ['JAVA_HOME'])/'bin'/('java.exe' if os.name=='nt' else 'java'))
+          if os.environ.get('JAVA_HOME') else 'java')
+    verifier=Path(__file__).with_name('VerifyIzzyIndex.java')
+    try:
+        result=subprocess.run([java,str(verifier),str(path),IZZY_SIGNER_SHA256],
+                              capture_output=True,text=True,timeout=60)
+    except (OSError,subprocess.TimeoutExpired) as exc:
+        raise ValueError(f'Izzy index signature verifier unavailable: {exc}') from exc
+    if result.returncode!=0:raise ValueError('Izzy index signature verification failed: '+result.stderr.strip()[-600:])
+
+def izzy_index(cache,minimum):
+    """Use a complete, signed primary or official mirror index. Never merge partial indexes."""
+    rejected=[]
+    # A cached mirror is equally authentic after signature verification, so do not
+    # hit the unavailable primary on every build while a valid snapshot is cached.
+    urls=sorted(IZZY_URLS,key=lambda url:not download_cache_path(url,cache).is_file())
+    for url in urls:
+        rows=None
+        def validate(path):
+            nonlocal rows
+            verify_izzy_signature(path)
+            try:apps=fdroid_apps(path)
+            except (OSError,ValueError,KeyError,zipfile.BadZipFile) as exc:
+                raise ValueError('invalid signed Izzy index structure') from exc
+            classified={str(p or '').strip() for p,c in fdroid_rows(apps)
+                        if len(str(p or '').strip())<=255 and PACKAGE.fullmatch(str(p or '').strip()) and category(c)}
+            if len(classified)<minimum:raise ValueError(f'Incomplete signed Izzy index: {len(classified)} unique classified IDs < {minimum}')
+            rows=apps
+        try:
+            path=download(url,cache,validate=validate,max_bytes=IZZY_MAX_BYTES)
+        except (OSError,ValueError) as exc:
+            rejected.append(f'{url}: {exc}');continue
+        if rows is None:raise ValueError('Izzy index returned without validation')
+        return rows,url,file_sha256(path),rejected
+    raise ValueError('No verified complete IzzyOnDroid index: '+'; '.join(rejected))
+
 def github_repo(url):
     from urllib.parse import urlparse
     try:p=urlparse(str(url or ''))
@@ -231,8 +295,15 @@ def add_foss(loader,cache,run):
     identities=set()
     for sid,url,minimum in ((8,IZZY_URL,100),(9,FDROID_URL,1000),(10,FDROID_ARCHIVE_URL,100)):
         def load(sid=sid,url=url,minimum=minimum):
-            rows=fdroid_apps(download(url,cache))
+            if sid==8:rows,endpoint,digest,rejected=izzy_index(cache,minimum)
+            else:rows=fdroid_apps(download(url,cache))
             count=loader.add(fdroid_rows(rows),sid,min_rows=minimum)
+            if sid==8:
+                loader.db.executemany('INSERT INTO metadata VALUES(?,?)',[
+                    ('izzy_index_url',endpoint),('izzy_index_sha256',digest),
+                    ('izzy_index_signer_sha256',IZZY_SIGNER_SHA256),
+                    ('izzy_index_rejected_endpoints',json.dumps(rejected))])
+                loader.db.commit()
             if sid!=10:
                 for a in rows:
                     if not isinstance(a,dict):continue
