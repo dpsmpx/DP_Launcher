@@ -38,3 +38,23 @@
 Schema 2 сохраняет raw files, order, cycle_orders, samples_per_block, pooled summary, block_medians и phases. Новые order-specific cycles (6+6) сохраняют summary, абсолютные/процентные delta и полные phase_deltas; согласованность направления для ready/host wall/PSS выводится отдельным marker, не gate и не статистическая значимость. Неполные фазы не получают delta; их n виден; нулевой baseline — percent=null. Неполный/неправильно упорядоченный эксперимент не публикует observed. Явная проверка API35 до операций с пакетом, прежние QEMU/disposable/empty/package SHA/unique PID guards сохранены.
 
 27 host tests (16 прежних + 11 новых) проверены локально; orchestration fixtures доказывают control flow и cleanup, не реальные замеры. Android CI, Device QA и реальный новый paired run ожидаются; версия приложения не меняется. Если PSS или ready остаются направленно хуже в обоих циклах, следующий шаг — повтор на независимом стенде и pinned midpoint dev.223, либо phase-specific диагностика по результатам; если направление расходится, сохранить сырые данные и не делать причинного вывода. Публикация 0.1.7 и переход к 0.4.0 не разрешены этой итерацией.
+
+## Подтверждённый повтор ABBA+BAAB — PR #50
+
+[Run 50162304253](https://github.com/dpsmpx/DP_Launcher/actions/runs/50162304253), job 154688291146, artifact 17167265159 (ZIP SHA256 `cd1c1696089c6a9d6e7cbb5d2f73e8bdcca66b079fa1fedc0eb3f35a24773e83`), exact SHA `d33e94a83290fad7dc2742284a17f209e6c98913`, SUCCESS. Real markers DP_PAIRED_STARTUP_OBSERVED, CYCLES, CYCLE_AGREEMENT, PHASES. Same original pinned APKs, 12+12 cold samples, 0 inconsistent am samples, all phase counts 12/12.
+
+| Metric | A dev.221 | B dev.225 | Difference |
+|---|---:|---:|---:|
+| Ready pre-draw, ms | 368.5 | 372.5 | +1.09% |
+| Host am wall, ms | 603.135 | 601.954 | −0.20% |
+| PSS, KiB | 82128 | 79803 | −2.83% |
+| Label retrieval, ms | 69 | 78 | +13.04% |
+| Catalog metadata, ms | 106.5 | 90.5 | −15.02% |
+| Startup first resume, ms | 1 | 4 | +3 ms |
+
+| Cycle | Ready B−A, ms | Host wall B−A, ms | PSS B−A, KiB |
+|---|---:|---:|---:|
+| ABBA (6+6) | +4.5 | −36.98 | −3513 |
+| BAAB (6+6) | +1 | −3.05 | +4035 |
+
+Order-specific PSS is mixed; ready direction is positive in both but only 1–4.5 ms in this run. Previous +13.77% PSS not reproduced. Phase label direction is higher in both (+29 and +4 ms), yet broader metadata reverses and readiness is virtually flat on this host. All phase medians diagnostic, not additive. First/second cycle A ready 474.5/358 ms; host drift remains. No proven causal or physical regression; do not revert features, claim performance gain or introduce cross-scan label cache. Next: restore mandatory category build gate, then repeat against stable 0.1.6 using balanced order or independent physical-device measurements; avoid speculative midpoint changes while PSS direction mixed. Signed release still held.

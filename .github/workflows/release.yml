@@ -77,6 +77,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - uses: ./.github/actions/izzy-index-cache
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.13'

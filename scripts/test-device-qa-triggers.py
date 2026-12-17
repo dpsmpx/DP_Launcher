@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 REQUIRED = {
     "app/**", "**.gradle.kts", "gradle.properties", "gradle/**",
     ".github/workflows/device-qa.yml", ".github/workflows/release.yml",
-    ".github/workflows/paired-startup.yml", "scripts/**",
+    ".github/workflows/paired-startup.yml", ".github/actions/**", "scripts/**",
 }
 
 
