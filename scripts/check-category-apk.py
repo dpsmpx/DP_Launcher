@@ -2,6 +2,7 @@
 """Verify the bundled database, its compression, integrity and classified coverage."""
 import hashlib, json, pathlib, sqlite3, sys, tempfile, zipfile
 from contextlib import closing
+from build_app_categories import validate_izzy_metadata
 with zipfile.ZipFile(sys.argv[1]) as apk:
     name='assets/dp_app_categories.sqlite'
     entry=apk.getinfo(name)
@@ -25,5 +26,8 @@ with zipfile.ZipFile(sys.argv[1]) as apk:
             assert con.execute("SELECT 1 FROM categories WHERE key='unknown'").fetchone() is None
             assert not con.execute('PRAGMA foreign_key_check').fetchone()
             assert con.execute("SELECT 1 FROM apps WHERE package_name='org.fdroid.fdroid'").fetchone()
+            sources=dict(con.execute('SELECT source_id,accepted_rows FROM sources'))
+            assert sources.get(8,0)>=100 and sources.get(9,0)>=1000,'Incomplete FOSS catalog'
+            validate_izzy_metadata(dict(con.execute('SELECT key,value FROM metadata')))
             print(f'Classified packages verified in APK: {count}')
     print(f'Category DB bytes: {entry.file_size}; compressed in APK: {entry.compress_size}; ratio: {entry.compress_size/entry.file_size:.3f}')

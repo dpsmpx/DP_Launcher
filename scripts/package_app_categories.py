@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build a compact read-only offline database for the APK. No APK downloads."""
 import argparse, hashlib, json, pathlib, sqlite3, subprocess, sys
-from build_app_categories import download
+from build_app_categories import download,validate_izzy_metadata
 
 LICENSES={
  1:'https://raw.githubusercontent.com/heysupratim/android-app-categories/master/UNLICENSE.txt',
@@ -36,6 +36,7 @@ def main():
         plan=con.execute("EXPLAIN QUERY PLAN SELECT c.folder_key,c.label_en,c.label_ru FROM apps a JOIN categories c USING(category_id) WHERE a.package_name=?",('org.fdroid.fdroid',)).fetchall()
         assert any('SEARCH a USING PRIMARY KEY' in row[3] for row in plan),plan
         meta=dict(con.execute('SELECT key,value FROM metadata'))
+        validate_izzy_metadata(meta)
         completed=set(json.loads(meta['completed_inputs']))
         required={f'Part{i}.csv.tar.gz' for i in (1,2,3)}
         if not required.issubset(completed):raise SystemExit('Missing full input: '+str(sorted(required-completed)))
@@ -61,6 +62,14 @@ def main():
     for name,row in sorted(details.items()):
         lines.append(f"{name}: {row['valid']:,} valid IDs; {row['classified']:,} classified rows; {row['unknown']:,} uncategorized; {row['invalid']:,} invalid IDs")
     lines.append(f'F-Droid archive accepted rows: {counts.get(10,0):,} (optional; active classifications take precedence).')
+    lines.extend(['Verified IzzyOnDroid index: '+meta['izzy_index_url'],
+                  'Index SHA-256: '+meta['izzy_index_sha256'],
+                  'Signed entry: '+meta['izzy_entry_url'],
+                  'Entry SHA-256: '+meta['izzy_entry_sha256'],
+                  'Index size (bytes): '+meta['izzy_index_size'],
+                  'Index timestamp (ms): '+meta['izzy_index_timestamp'],
+                  'Index signer SHA-256: '+meta['izzy_index_signer_sha256'],
+                  'Rejected Izzy endpoints: '+meta.get('izzy_index_rejected_endpoints','[]')])
     lines.extend(['Komi Store cached data — Apache-2.0 (repository matching only; no guessed package IDs)',
                   'https://github.com/komi-store/komi-store-backend-data',
                   'https://www.apache.org/licenses/LICENSE-2.0',

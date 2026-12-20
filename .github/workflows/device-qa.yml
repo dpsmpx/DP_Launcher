@@ -25,6 +25,7 @@ on:
       - '.github/workflows/device-qa.yml'
       - '.github/workflows/release.yml'
       - '.github/workflows/paired-startup.yml'
+      - '.github/actions/**'
       - 'scripts/**'
   push:
     branches: [main]
@@ -36,6 +37,7 @@ on:
       - '.github/workflows/device-qa.yml'
       - '.github/workflows/release.yml'
       - '.github/workflows/paired-startup.yml'
+      - '.github/actions/**'
       - 'scripts/**'
 permissions:
   contents: read
@@ -56,6 +58,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - uses: ./.github/actions/izzy-index-cache
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.13'

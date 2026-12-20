@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """DP Launcher standalone Android package/category database builder.
-Python 3.10+ standard library only. Generates a standalone database at the requested output path.
+Python 3.10+ standard library. --foss also requires JDK 17+ to verify the IzzyOnDroid signed index.
 Default: fetch public datasets, merge, verify, atomically write SQLite. --foss adds F-Droid and IzzyOnDroid plus exact Komi repository matches.
 --seed-db: reuse the supplied verified starter database. --seed-only: no large archives.
 --local-appgoblin: optionally supply a more recent licensed .tsv.xz export.
 """
-import argparse, csv, gzip, hashlib, io, json, lzma, os, re, shutil, sqlite3, tarfile, urllib.request, zipfile, time
+import argparse, csv, gzip, hashlib, io, json, lzma, os, re, shutil, sqlite3, subprocess, tarfile, tempfile, urllib.request, zipfile, time
 from collections import Counter
 from functools import lru_cache
 from pathlib import Path
@@ -102,17 +102,33 @@ class Loader:
         print(f'{SOURCES[source][0]}: {count:,} classified rows; {unknown:,} uncategorized rows skipped; {invalid:,} invalid IDs',flush=True)
         return count
 
-def download(url,cache):
-    name=hashlib.sha256(url.encode()).hexdigest()[:16]+'-'+url.rsplit('/',1)[-1]; path=cache/name
-    if path.exists() and path.stat().st_size>0:return path
+def download_cache_path(url,cache):
+    return cache/(hashlib.sha256(url.encode()).hexdigest()[:16]+'-'+url.rsplit('/',1)[-1])
+
+def download(url,cache,validate=None,max_bytes=None):
+    path=download_cache_path(url,cache)
+    if path.exists() and path.stat().st_size>0:
+        try:
+            if max_bytes is not None and path.stat().st_size>max_bytes:raise ValueError('oversized cached input')
+            if validate is not None:validate(path)
+            return path
+        except (OSError,ValueError) as exc:
+            print(f'Rejecting cached input {path.name}: {exc}',flush=True)
     temp=path.with_suffix(path.suffix+'.part')
     print('Downloading',url,flush=True)
     for attempt in range(3):
         try:
             req=urllib.request.Request(url,headers={'User-Agent':'DP-App-Categories-Builder/1.0'})
             with urllib.request.urlopen(req,timeout=60) as response,temp.open('wb') as out:
-                shutil.copyfileobj(response,out,1024*1024)
+                if max_bytes is None:shutil.copyfileobj(response,out,1024*1024)
+                else:
+                    total=0
+                    for chunk in iter(lambda:response.read(1024*1024),b''):
+                        total+=len(chunk)
+                        if total>max_bytes:raise ValueError('oversized download')
+                        out.write(chunk)
             if temp.stat().st_size==0:raise ValueError('empty download')
+            if validate is not None:validate(temp)
             temp.replace(path)
             break
         except (OSError,ValueError):
@@ -174,7 +190,31 @@ def appgoblin(path,allow_uncategorized=False):
 
 FDROID_URL='https://f-droid.org/repo/index-v1.jar'
 FDROID_ARCHIVE_URL='https://f-droid.org/archive/index-v1.jar'
-IZZY_URL='https://apt.izzysoft.de/fdroid/repo/index-v1.jar'
+IZZY_BASE='https://apt.izzysoft.de/fdroid/repo'
+# Primary rsync mirror documented by https://izzyondroid.org/docs/general/Mirrors/.
+IZZY_BASES=(IZZY_BASE,'https://izzy.zw.is/fdroid/repo')
+IZZY_SIGNER_SHA256='3bf0d6abfeae2f401707b6d966be743bf0eee49c2561b9ba39073711f628937a'
+IZZY_MAX_BYTES=64*1024*1024
+IZZY_ENTRY_MAX_BYTES=4*1024*1024
+IZZY_BUNDLE_MAX_BYTES=IZZY_MAX_BYTES+IZZY_ENTRY_MAX_BYTES+4096
+
+def izzy_cache_path(base,cache):
+    return cache/(hashlib.sha256(base.encode()).hexdigest()[:16]+'-izzy-v2.zip')
+
+def validate_izzy_metadata(meta):
+    def hex_digest(key):
+        value=meta.get(key,'')
+        return isinstance(value,str) and re.fullmatch(r'[0-9a-f]{64}',value)
+    def positive_decimal(key,limit):
+        value=meta.get(key,'')
+        return isinstance(value,str) and re.fullmatch(r'[1-9][0-9]{0,18}',value) and int(value)<=limit
+    if (not any(meta.get('izzy_index_url')==base+'/index-v2.json' and
+                meta.get('izzy_entry_url')==base+'/entry.jar' for base in IZZY_BASES) or
+        meta.get('izzy_index_signer_sha256')!=IZZY_SIGNER_SHA256 or
+        not hex_digest('izzy_index_sha256') or not hex_digest('izzy_entry_sha256') or
+        not positive_decimal('izzy_index_size',IZZY_MAX_BYTES) or
+        not positive_decimal('izzy_index_timestamp',2**63-1)):
+        raise ValueError('Missing or invalid verified Izzy v2 index provenance')
 KOMI_BASE='https://raw.githubusercontent.com/komi-store/komi-store-backend-data/main/cached-data/'
 FD_MAP={
  'connectivity':'communication','development':'development','games':'games','graphics':'art_design',
@@ -204,6 +244,144 @@ def fdroid_category(app):
 def fdroid_rows(apps):
     for app in apps:
         if isinstance(app,dict):yield app.get('packageName'),fdroid_category(app)
+
+def verify_izzy_signature(path):
+    java=(str(Path(os.environ['JAVA_HOME'])/'bin'/('java.exe' if os.name=='nt' else 'java'))
+          if os.environ.get('JAVA_HOME') else 'java')
+    verifier=Path(__file__).with_name('VerifyIzzyIndex.java')
+    try:
+        result=subprocess.run([java,str(verifier),str(path),IZZY_SIGNER_SHA256],
+                              capture_output=True,text=True,timeout=60)
+    except (OSError,subprocess.TimeoutExpired) as exc:
+        raise ValueError(f'Izzy index signature verifier unavailable: {exc}') from exc
+    if result.returncode!=0:raise ValueError('Izzy index signature verification failed: '+result.stderr.strip()[-600:])
+
+def unique_json_pairs(pairs):
+    result={}
+    for key,value in pairs:
+        if key in result:raise ValueError('duplicate JSON key: '+key)
+        result[key]=value
+    return result
+
+def izzy_json(raw):
+    return json.loads(raw,object_pairs_hook=unique_json_pairs)
+
+def izzy_manifest(path):
+    if not 0<path.stat().st_size<=IZZY_ENTRY_MAX_BYTES:raise ValueError('invalid entry.jar size')
+    verify_izzy_signature(path)
+    with zipfile.ZipFile(path) as archive:
+        info=archive.getinfo('entry.json')
+        if not 0<info.file_size<=IZZY_ENTRY_MAX_BYTES:raise ValueError('invalid entry.json size')
+        data=izzy_json(archive.read(info))
+    entry=data.get('index') if isinstance(data,dict) else None
+    if not isinstance(entry,dict):raise ValueError('missing signed index descriptor')
+    def positive(value,limit):return type(value) is int and 0<value<=limit
+    if (entry.get('name') not in ('index-v2.json','/index-v2.json') or
+        not isinstance(entry.get('sha256'),str) or not re.fullmatch(r'[0-9a-f]{64}',entry['sha256']) or
+        not positive(entry.get('size'),IZZY_MAX_BYTES) or
+        not positive(entry.get('numPackages'),2**31-1) or
+        not positive(data.get('timestamp'),2**63-1)):
+        raise ValueError('invalid signed index descriptor')
+    return entry,data['timestamp']
+
+class IzzySnapshotMismatch(ValueError):
+    """A mirror may have advanced between entry.jar and index-v2.json."""
+
+def izzy_rows(path,manifest,minimum):
+    entry,timestamp=manifest
+    if path.stat().st_size!=entry['size'] or file_sha256(path)!=entry['sha256']:
+        raise IzzySnapshotMismatch('index-v2 size or SHA-256 differs from signed entry')
+    with path.open('rb') as binary:data=izzy_json(binary.read())
+    packages=data.get('packages') if isinstance(data,dict) else None
+    repo=data.get('repo') if isinstance(data,dict) else None
+    if (not isinstance(packages,dict) or len(packages)!=entry['numPackages'] or
+        not isinstance(repo,dict) or type(repo.get('timestamp')) is not int or repo['timestamp']!=timestamp):
+        raise ValueError('index-v2 package count or repo timestamp differs from signed entry')
+    rows=[]
+    for package,app in packages.items():
+        metadata=app.get('metadata') if isinstance(app,dict) else None
+        if not isinstance(metadata,dict):continue
+        rows.append({'packageName':package,'categories':metadata.get('categories',[]),
+                     'sourceCode':metadata.get('sourceCode')})
+    classified={p for p,c in fdroid_rows(rows) if len(p)<=255 and PACKAGE.fullmatch(p) and category(c)}
+    if len(classified)<minimum:raise ValueError(f'Incomplete signed Izzy index: {len(classified)} unique classified IDs < {minimum}')
+    return rows
+
+def izzy_provenance(base,entry_path,manifest):
+    descriptor,timestamp=manifest
+    return {'izzy_index_url':base+'/index-v2.json','izzy_entry_url':base+'/entry.jar',
+            'izzy_index_sha256':descriptor['sha256'],'izzy_entry_sha256':file_sha256(entry_path),
+            'izzy_index_signer_sha256':IZZY_SIGNER_SHA256,
+            'izzy_index_size':str(descriptor['size']),'izzy_index_timestamp':str(timestamp)}
+
+def izzy_cached(base,cache,minimum):
+    path=izzy_cache_path(base,cache)
+    if not 0<path.stat().st_size<=IZZY_BUNDLE_MAX_BYTES:raise ValueError('invalid cached Izzy bundle size')
+    limits={'entry.jar':IZZY_ENTRY_MAX_BYTES,'index-v2.json':IZZY_MAX_BYTES}
+    with tempfile.TemporaryDirectory(dir=cache) as temp,zipfile.ZipFile(path) as archive:
+        root=Path(temp)
+        if sorted(archive.namelist())!=sorted(limits):raise ValueError('invalid cached Izzy bundle members')
+        for name,limit in limits.items():
+            info=archive.getinfo(name)
+            if info.is_dir() or not 0<info.file_size<=limit:raise ValueError('invalid cached Izzy member size')
+            # Fixed filenames only; never extract a path supplied by the archive.
+            with archive.open(info) as source,(root/name).open('wb') as out:
+                total=0
+                for chunk in iter(lambda:source.read(1024*1024),b''):
+                    total+=len(chunk)
+                    if total>limit:raise ValueError('oversized cached Izzy member')
+                    out.write(chunk)
+                if total!=info.file_size:raise ValueError('invalid cached Izzy member length')
+        entry_path=root/'entry.jar'
+        manifest=izzy_manifest(entry_path)
+        return izzy_rows(root/'index-v2.json',manifest,minimum),izzy_provenance(base,entry_path,manifest)
+
+def izzy_fetch(base,cache,minimum):
+    for attempt in range(2):
+        with tempfile.TemporaryDirectory(dir=cache) as temp:
+            root=Path(temp)
+            manifest=None
+            rows=None
+            def validate_entry(path):
+                nonlocal manifest
+                manifest=izzy_manifest(path)
+            def validate_index(path):
+                nonlocal rows
+                rows=izzy_rows(path,manifest,minimum)
+            entry_path=download(base+'/entry.jar',root,validate=validate_entry,max_bytes=IZZY_ENTRY_MAX_BYTES)
+            try:
+                index_path=download(base+'/index-v2.json',root,validate=validate_index,max_bytes=IZZY_MAX_BYTES)
+            except IzzySnapshotMismatch:
+                if attempt==0:continue
+                raise
+            if rows is None:raise ValueError('Izzy index returned without validation')
+            provenance=izzy_provenance(base,entry_path,manifest)
+            bundle=root/'snapshot.zip'
+            with zipfile.ZipFile(bundle,'w',compression=zipfile.ZIP_STORED) as archive:
+                archive.write(entry_path,'entry.jar')
+                archive.write(index_path,'index-v2.json')
+            # Publish the entire verified pair in one rename; never mix generations.
+            bundle.replace(izzy_cache_path(base,cache))
+            return rows,provenance
+    raise ValueError('Izzy snapshot changed during download')
+
+def izzy_index(cache,minimum):
+    """Accept only a complete pinned signed v2 snapshot from one known endpoint."""
+    rejected=[]
+    errors=(OSError,ValueError,KeyError,zipfile.BadZipFile,RuntimeError,NotImplementedError)
+    for base in IZZY_BASES:
+        if not izzy_cache_path(base,cache).is_file():continue
+        try:
+            rows,provenance=izzy_cached(base,cache,minimum)
+            return rows,provenance,rejected
+        except errors as exc:rejected.append(f'{base} cache: {exc}')
+    for base in IZZY_BASES:
+        try:
+            rows,provenance=izzy_fetch(base,cache,minimum)
+            return rows,provenance,rejected
+        except errors as exc:rejected.append(f'{base}: {exc}')
+    raise ValueError('No verified complete IzzyOnDroid index: '+'; '.join(rejected))
+
 def github_repo(url):
     from urllib.parse import urlparse
     try:p=urlparse(str(url or ''))
@@ -229,10 +407,16 @@ def komi_repos(cache):
 def add_foss(loader,cache,run):
     # Retain only repository/package identities, not the full parsed active indexes.
     identities=set()
-    for sid,url,minimum in ((8,IZZY_URL,100),(9,FDROID_URL,1000),(10,FDROID_ARCHIVE_URL,100)):
+    for sid,url,minimum in ((8,IZZY_BASE,100),(9,FDROID_URL,1000),(10,FDROID_ARCHIVE_URL,100)):
         def load(sid=sid,url=url,minimum=minimum):
-            rows=fdroid_apps(download(url,cache))
+            if sid==8:rows,provenance,rejected=izzy_index(cache,minimum)
+            else:rows=fdroid_apps(download(url,cache))
             count=loader.add(fdroid_rows(rows),sid,min_rows=minimum)
+            if sid==8:
+                loader.db.executemany('INSERT INTO metadata VALUES(?,?)',[
+                    *provenance.items(),
+                    ('izzy_index_rejected_endpoints',json.dumps(rejected))])
+                loader.db.commit()
             if sid!=10:
                 for a in rows:
                     if not isinstance(a,dict):continue

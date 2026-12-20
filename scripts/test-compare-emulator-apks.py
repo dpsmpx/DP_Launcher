@@ -4,6 +4,9 @@ from pathlib import Path
 import unittest
 import tempfile
 import hashlib
+import json
+import io
+import contextlib
 from unittest.mock import patch
 
 spec = importlib.util.spec_from_file_location("compare",Path(__file__).with_name("compare-emulator-apks.py"))
@@ -16,13 +19,24 @@ def series():
         pss_kib=300+i,total_time_consistent=True) for i in range(3)]) for label in compare.ORDER]
 
 
+def identities():
+    return {label: {"bytes": values[1]} for label, values in compare.EXPECTED.items()}
+
+
 class ComparisonTest(unittest.TestCase):
     def test_exact_counterbalanced_order(self):
-        self.assertEqual(("A","B","B","A"),compare.ORDER)
+        self.assertEqual(("A","B","B","A","B","A","A","B"),compare.ORDER)
         result=compare.summarize(series())
-        self.assertEqual(6,result["A"]["n"])
+        self.assertEqual(12,result["A"]["n"])
+        self.assertEqual(12,result["B"]["n"])
         self.assertEqual(101,result["B"]["ready_median_ms"])
         self.assertEqual(301,result["B"]["pss_median_kib"])
+
+    def test_orders_balance_each_position_and_first_install(self):
+        for labels in zip(*compare.CYCLE_ORDERS):
+            self.assertEqual({"A","B"},set(labels))
+        self.assertEqual(4,compare.ORDER.count("A"))
+        self.assertEqual(4,compare.ORDER.count("B"))
 
     def test_no_partial_series(self):
         for blocks in (series()[:-1],list(reversed(series()[:3]))):
@@ -127,7 +141,7 @@ class ComparisonTest(unittest.TestCase):
         blocks[3]["samples"][1]["ready_ms"]=1000
         result=compare.block_medians(blocks)
         self.assertEqual(list(compare.ORDER),[b["label"] for b in result])
-        self.assertEqual([1,2,3,4],[b["index"] for b in result])
+        self.assertEqual(list(range(1,9)),[b["index"] for b in result])
         self.assertEqual(101,result[0]["ready_ms"])
         self.assertEqual(102,result[3]["ready_ms"])
         self.assertEqual(301,result[3]["pss_kib"])
@@ -148,6 +162,133 @@ class ComparisonTest(unittest.TestCase):
         self.assertIsNone(result["category_group_ms"]["percent"])
         blocks[0]["samples"][0]["phases"].pop("category_label_ms")
         self.assertNotIn("category_label_ms",compare.phase_deltas(compare.summarize(blocks)))
+
+    def test_cycles_keep_six_per_version_and_original_block_indices(self):
+        blocks=series()
+        cycles=compare.cycle_comparisons(blocks,identities())
+        self.assertEqual([list(order) for order in compare.CYCLE_ORDERS],
+                         [cycle["order"] for cycle in cycles])
+        self.assertEqual([[1,2,3,4],[5,6,7,8]],[cycle["block_indices"] for cycle in cycles])
+        for cycle in cycles:
+            self.assertEqual(6,cycle["summary"]["A"]["n"])
+            self.assertEqual(6,cycle["summary"]["B"]["n"])
+            self.assertEqual(31164,cycle["delta"]["apk_bytes"]["difference"])
+
+    def test_cycle_deltas_do_not_hide_opposite_results(self):
+        blocks=series()
+        for i,block in enumerate(blocks):
+            for sample in block["samples"]:
+                sample["ready_ms"] = 100 if block["label"]=="A" else (120 if i<4 else 80)
+                sample["pss_kib"] = 100 if block["label"]=="A" else 150
+                sample["host_wall_ns"] = 200000000 if block["label"]=="A" else 100000000
+        cycles=compare.cycle_comparisons(blocks,identities())
+        result=compare.cycle_agreement(cycles)
+        self.assertEqual(0,compare.comparison_delta(compare.summarize(blocks),identities())
+                         ["ready_median_ms"]["difference"])
+        self.assertEqual({"direction":"mixed_or_tied","differences":[20,-20]},result["ready_median_ms"])
+        self.assertEqual("higher_in_both",result["pss_median_kib"]["direction"])
+        self.assertEqual("lower_in_both",result["host_wall_median_ms"]["direction"])
+
+    def test_cycle_agreement_rejects_missing_or_swapped_cycle(self):
+        cycles=compare.cycle_comparisons(series(),identities())
+        for invalid in (cycles[:1],cycles[::-1],cycles+cycles):
+            with self.assertRaises(ValueError):
+                compare.cycle_agreement(invalid)
+        self.assertEqual("equal_in_both",compare.cycle_agreement(cycles)["ready_median_ms"]["direction"])
+
+    def test_cycle_comparisons_reject_partial_or_misordered_blocks(self):
+        blocks=series()
+        for invalid in (blocks[:4],blocks[:-1],blocks[4:]+blocks[:4]):
+            with self.assertRaises(ValueError):
+                compare.cycle_comparisons(invalid,identities())
+
+    def test_cycle_rejects_unsupported_order(self):
+        with self.assertRaises(ValueError):
+            compare.summarize(series(),("A","A","B","B"))
+
+    def test_missing_phase_is_visible_per_cycle_and_in_pool(self):
+        blocks=series()
+        for block in blocks:
+            for sample in block["samples"]:
+                sample["phases"]={"category_label_ms": 10 if block["label"]=="A" else 15}
+        blocks[-1]["samples"][0]["phases"].clear()
+        cycles=compare.cycle_comparisons(blocks,identities())
+        self.assertEqual(50,cycles[0]["phase_deltas"]["category_label_ms"]["percent"])
+        self.assertNotIn("category_label_ms",cycles[1]["phase_deltas"])
+        self.assertEqual(5,cycles[1]["summary"]["B"]["phases"]["category_label_ms"]["n"])
+        self.assertNotIn("category_label_ms",compare.phase_deltas(compare.summarize(blocks)))
+
+    def test_api35_guard_rejects_other_or_invalid_sdk(self):
+        with patch.object(compare,"output",return_value="35") as read:
+            self.assertEqual("35",compare.require_api35())
+            read.assert_called_once_with("shell","getprop","ro.build.version.sdk")
+        for invalid in ("26","36","","35\n35"):
+            with patch.object(compare,"output",return_value=invalid):
+                with self.assertRaises(ValueError):
+                    compare.require_api35()
+
+    def exercise_main(self, fail_at=None, preexisting=False):
+        # Host orchestration fixture only; never invokes adb or measures a device.
+        commands=[]
+        labels=[]
+        launches=0
+
+        def fake_output(*args, **kwargs):
+            commands.append(args)
+            return "fingerprint" if args[0]=="shell" else "Success"
+
+        def fake_launch(directory, name, prime=False):
+            nonlocal launches
+            launches+=1
+            if launches==fail_at:
+                raise ValueError("fixture failure")
+            return dict(ready_ms=101,host_wall_ns=200000000,pss_kib=301,
+                        total_time_consistent=True,phases={})
+
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory)/"report"
+            with patch.object(compare.sys,"argv",["compare","a.apk","b.apk",str(root)]), \
+                 patch.object(compare,"validate_apk",side_effect=lambda p,l:identities()[l]), \
+                 patch.object(compare,"require_disposable",return_value="emulator-5554"), \
+                 patch.object(compare,"require_api35",return_value="35"), \
+                 patch.object(compare,"installed",return_value=preexisting), \
+                 patch.object(compare,"output",side_effect=fake_output), \
+                 patch.object(compare,"verify_install",side_effect=lambda p,l,d,i:labels.append(l)), \
+                 patch.object(compare,"launch",side_effect=fake_launch), \
+                 patch.object(compare.time,"sleep"), contextlib.redirect_stdout(io.StringIO()):
+                if fail_at or preexisting:
+                    with self.assertRaises(ValueError):
+                        compare.main()
+                else:
+                    compare.main()
+            path=root/"comparison.json"
+            report=json.loads(path.read_text()) if path.exists() else None
+        return report,commands,labels,launches
+
+    def test_orchestration_runs_all_blocks_and_removes_owned_installations(self):
+        report,commands,labels,launches=self.exercise_main()
+        self.assertEqual(list(compare.ORDER),labels)
+        self.assertEqual(32,launches)  # 8 prime + 24 measured
+        self.assertEqual(8,sum(command[0]=="uninstall" for command in commands))
+        self.assertEqual(2,report["schema"])
+        self.assertEqual("observed",report["status"])
+        self.assertEqual(12,report["summary"]["A"]["n"])
+        self.assertEqual(2,len(report["cycles"]))
+
+    def test_orchestration_failure_retains_partial_report_and_cleans_owned_package(self):
+        report,commands,labels,launches=self.exercise_main(fail_at=20)
+        self.assertEqual("incomplete",report["status"])
+        self.assertNotIn("cycles",report)
+        self.assertEqual("fixture failure",report["error"])
+        self.assertEqual(5,sum(command[0]=="uninstall" for command in commands))
+        self.assertEqual(20,launches)
+
+    def test_orchestration_never_removes_preexisting_package(self):
+        report,commands,labels,launches=self.exercise_main(preexisting=True)
+        self.assertIsNone(report)
+        self.assertEqual([],commands)
+        self.assertEqual([],labels)
+        self.assertEqual(0,launches)
 
     def test_exact_package_presence(self):
         with patch.object(compare,"output",return_value="package:com.dpsmpx.dplauncher.other"):
