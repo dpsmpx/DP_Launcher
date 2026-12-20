@@ -16,7 +16,7 @@ CYCLE_ORDERS = (("A", "B", "B", "A"), ("B", "A", "A", "B"))
 ORDER = tuple(label for cycle in CYCLE_ORDERS for label in cycle)
 SAMPLES = 3
 EXPECTED = {
-    "A": (221, 56015652, "d964473079b72f1158b73086d847c5919c24a2deb351cae9cc4ce3749b37c644"),
+    "A": (214, 55996484, "9456b8d49a780b87108ce82653be8ee8a01cfdba68a6e534731b65a4d9379f46"),
     "B": (225, 56046816, "62d47796c02a7f5c600e57719bcc916c54e814675a5d481f8215e2f4bc0ed539"),
 }
 
@@ -237,6 +237,33 @@ def block_medians(blocks):
             for i,b in enumerate(blocks)]
 
 
+def adjacent_comparisons(blocks):
+    """Compare local block medians, always B minus A regardless of run order."""
+    summarize(blocks)
+    medians = block_medians(blocks)
+    keys = ("ready_ms", "host_wall_ms", "pss_kib")
+    pairs = []
+    for i in range(0, len(medians), 2):
+        first, second = medians[i:i+2]
+        order = first["label"] + second["label"]
+        a, b = (first, second) if order == "AB" else (second, first)
+        pairs.append(dict(order=order, block_indices=[i+1, i+2],
+                          difference={k: b[k]-a[k] for k in keys}))
+    summary = {}
+    for key in keys:
+        by_order = {order: [p["difference"][key] for p in pairs if p["order"] == order]
+                    for order in ("AB", "BA")}
+        if any(len(values) != 2 for values in by_order.values()):
+            raise ValueError("unbalanced adjacent pairs")
+        ab, ba = (statistics.mean(by_order[order]) for order in ("AB", "BA"))
+        values = by_order["AB"] + by_order["BA"]
+        summary[key] = dict(ab_mean=ab, ba_mean=ba, balanced_mean=(ab+ba)/2,
+                            order_gap=ab-ba, minimum=min(values), maximum=max(values),
+                            higher=sum(v > 0 for v in values), lower=sum(v < 0 for v in values),
+                            equal=values.count(0))
+    return dict(pairs=pairs, summary=summary)
+
+
 def phase_deltas(groups):
     """Only compare complete phases in this summary; zero baseline has no percent."""
     result = {}
@@ -363,11 +390,13 @@ def main():
         report["phase_deltas"] = phase_deltas(report["summary"])
         report["cycles"] = cycle_comparisons(report["blocks"], identities)
         report["cycle_agreement"] = cycle_agreement(report["cycles"])
+        report["adjacent"] = adjacent_comparisons(report["blocks"])
         report["status"] = "observed"
         save()
         # Keep the original marker compatible; expose phase medians/counts separately.
         headline={label:{key:value for key,value in group.items() if key!="phases"}
                   for label,group in report["summary"].items()}
+        print("DP_PAIRED_STARTUP_ADJACENT "+json.dumps(report["adjacent"],sort_keys=True))
         print("DP_PAIRED_STARTUP_OBSERVED "+json.dumps(headline,sort_keys=True))
         print("DP_PAIRED_STARTUP_DELTA "+json.dumps(report["delta"],sort_keys=True))
         print("DP_PAIRED_STARTUP_PHASE_DELTAS "+json.dumps(report["phase_deltas"],sort_keys=True))
