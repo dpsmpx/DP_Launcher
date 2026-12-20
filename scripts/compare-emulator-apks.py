@@ -55,12 +55,14 @@ def output(*args, **kwargs):
     return adb(*args, **kwargs).stdout.strip()
 
 
-def require_disposable():
+def require_disposable(expected_serial=None):
     if os.environ.get("DP_DISPOSABLE_EMULATOR") != "true":
         raise ValueError("explicit disposable flag required")
     serial = output("get-serialno")
     if not re.fullmatch(r"emulator-\d+", serial):
         raise ValueError("not a single emulator")
+    if expected_serial is not None and serial != expected_serial:
+        raise ValueError("emulator changed during comparison")
     if output("shell", "getprop", "ro.kernel.qemu") != "1" and output("shell", "getprop", "ro.boot.qemu") != "1":
         raise ValueError("not QEMU")
     # Pin all later calls, even if another device is connected.
@@ -146,24 +148,51 @@ def total_pss(text):
     return None
 
 
-def verify_install(path, label, directory, identity):
+def failure_detail(error):
+    detail = str(error)[:700]
+    if isinstance(error, subprocess.CalledProcessError) and error.stderr:
+        detail += " | " + " ".join(error.stderr.split())[:290]
+    return detail
+
+
+def installed_path(directory, identity):
     package_info = output("shell", "dumpsys", "package", PACKAGE)
-    (directory/"package.txt").write_text(package_info+"\n")
+    if not (directory/"package.txt").exists():
+        (directory/"package.txt").write_text(package_info+"\n")
     code = re.search(r"\bversionCode=(\d+)\b", package_info)
     if not code or int(code[1]) != identity["version_code"]:
         raise ValueError("installed version mismatch")
     paths = output("shell", "pm", "path", PACKAGE).splitlines()
-    if len(paths) != 1 or not paths[0].startswith("package:"):
+    # adb shell joins its arguments into a shell command. Only accept one
+    # absolute base APK in the API 35 package directory, with literal segments.
+    if len(paths) != 1 or not re.fullmatch(
+            r"package:/data/app/(?:[\w~][\w~.+=-]*/)+base\.apk", paths[0], re.ASCII):
         raise ValueError("expected one installed APK")
-    pulled = directory/"installed.apk"
-    try:
-        adb("pull", paths[0].removeprefix("package:"), str(pulled), timeout=120)
-        actual = digest(pulled)
-        if actual != identity["sha256"]:
-            raise ValueError("installed APK hash mismatch")
-        (directory/"installed-sha256.txt").write_text(actual+"\n")
-    finally:
-        pulled.unlink(missing_ok=True)
+    return paths[0].removeprefix("package:")
+
+
+def verify_install(remote, directory, identity):
+    # Hash the actual installed bytes on the disposable emulator. Transferring
+    # eight complete APKs over adb sync is unnecessary and failed mid-series.
+    size = output("shell", "toybox", "stat", "-c", "%s", remote)
+    if size != str(identity["bytes"]):
+        raise ValueError("installed APK size mismatch")
+    raw = output("shell", "toybox", "sha256sum", remote, timeout=120)
+    (directory/"installed-sha256sum.txt").write_text(raw+"\n")
+    record = re.fullmatch(r"([0-9a-f]{64})[ \t]+" + re.escape(remote), raw)
+    if not record or record[1] != identity["sha256"]:
+        raise ValueError("installed APK hash mismatch")
+    (directory/"installed-sha256.txt").write_text(record[1]+"\n")
+
+
+def remove_owned_installation(serial, directory, identity, remote):
+    require_disposable(serial)
+    require_api35()
+    if remote is None or installed_path(directory, identity) != remote:
+        raise ValueError("refusing cleanup of changed installation")
+    removed = output("uninstall", PACKAGE, timeout=120)
+    if not removed or removed.splitlines()[-1].strip() != "Success":
+        raise ValueError("failed to remove owned test installation")
 
 
 def launch(directory, name, prime=False):
@@ -397,22 +426,32 @@ def main():
             # Uninstall only the package this script successfully installed on the
             # originally empty disposable emulator, never use pm clear.
             owned = False
+            remote = None
             try:
                 result = output("install", str(apks[label]), timeout=120)
-                if result.splitlines()[-1].strip() != "Success":
+                if not result or result.splitlines()[-1].strip() != "Success":
                     raise ValueError("install unsuccessful")
                 owned = True
-                verify_install(apks[label],label,directory,identities[label])
+                remote = installed_path(directory, identities[label])
+                verify_install(remote, directory, identities[label])
                 block = dict(label=label, index=index, prime=launch(directory,"prime",prime=True), samples=[])
                 report["blocks"].append(block)
                 save()
                 for sample in range(1,SAMPLES+1):
                     block["samples"].append(launch(directory,f"cold-{sample}"))
                     save()
+            except Exception as error:
+                report["error"] = failure_detail(error)
+                save()
+                raise
             finally:
                 if owned:
-                    if output("uninstall", PACKAGE, timeout=120).splitlines()[-1].strip() != "Success":
-                        raise ValueError("failed to remove owned test installation")
+                    try:
+                        remove_owned_installation(serial, directory, identities[label], remote)
+                    except Exception as cleanup:
+                        if "error" not in report:
+                            raise
+                        report["cleanup_error"] = failure_detail(cleanup)
             time.sleep(2)
         report["summary"] = summarize(report["blocks"])
         report["block_medians"] = block_medians(report["blocks"])
@@ -447,7 +486,7 @@ def main():
             for cycle in report["cycles"]],sort_keys=True))
         print("DP_PAIRED_STARTUP_CYCLE_AGREEMENT "+json.dumps(report["cycle_agreement"],sort_keys=True))
     except Exception as error:
-        report["error"] = str(error)[:1000]
+        report.setdefault("error", failure_detail(error))
         save()
         raise
 

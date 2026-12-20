@@ -33,6 +33,8 @@
 
 ## Текущая итерация
 
+На `cb4a2f8` [Device QA](https://github.com/dpsmpx/DP_Launcher/actions/runs/50678621028) API 26/35 прошла с проверкой 5/5 записей каталога и 4/4 сценариев сетки на каждом API. Артефакты 17387039313 и 17388031243. Сборка прошла, при повторном парном сравнении две попытки прерваны на передаче установленного APK. Проверить [обновлённую сверку размера, пути и SHA-256](docs/PERFORMANCE_DEV229.md) в обоих заданиях сравнения до слияния.
+
 На `5bbdc3e` прошли [Android CI](https://github.com/dpsmpx/DP_Launcher/actions/runs/50599063698) и [Device QA](https://github.com/dpsmpx/DP_Launcher/actions/runs/50599063692). В обоих заданиях получены 5/5 записей готовности с неизменным PID. Захват DPRecommendationQA тогда отсутствовал.
 
 На `7ba446f` в [Device QA 50642957182](https://github.com/dpsmpx/DP_Launcher/actions/runs/50642957182) обе серии содержат успешные DesktopBottomRowTest, NavigationServiceTest, RecommendationUiTest и маркер DP_RECOMMENDATION_UI_PASS. Артефакты 17372928347 и 17373446450 содержат commit.txt и benchmark-complete.txt с SHA слияния.

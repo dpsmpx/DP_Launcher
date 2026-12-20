@@ -412,7 +412,65 @@ class ComparisonTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     compare.require_api35()
 
-    def exercise_main(self, fail_at=None, preexisting=False):
+    def test_serial_mismatch_never_repins_device(self):
+        with patch.dict(compare.os.environ,{"DP_DISPOSABLE_EMULATOR":"true","ANDROID_SERIAL":"emulator-5554"}), \
+             patch.object(compare,"output",return_value="emulator-5556"):
+            with self.assertRaisesRegex(ValueError,"emulator changed"):
+                compare.require_disposable("emulator-5554")
+            self.assertEqual("emulator-5554",compare.os.environ["ANDROID_SERIAL"])
+
+    def test_installed_path_revalidates_and_preserves_original_evidence(self):
+        identity={"version_code":229}
+        remote="/data/app/~~xk_2Qx==/com.dpsmpx.dplauncher-Hrsk-_4==/base.apk"
+        with tempfile.TemporaryDirectory() as tmp:
+            folder=Path(tmp)
+            with patch.object(compare,"output",side_effect=["versionCode=229","package:"+remote]):
+                self.assertEqual(remote,compare.installed_path(folder,identity))
+            for package,paths in [("versionCode=228","package:"+remote),
+                                  ("versionCode=229","package:"+remote+"\npackage:"+remote),
+                                  ("versionCode=229","package:base.apk")]:
+                with patch.object(compare,"output",side_effect=[package,paths]),self.assertRaises(ValueError):
+                    compare.installed_path(folder,identity)
+            self.assertEqual("versionCode=229\n",(folder/"package.txt").read_text())
+
+    def test_shell_metacharacters_and_parent_paths_never_reach_device_hash(self):
+        for segment in ("..",".","a;id","a b","a$(id)","x|echo","x'","bad\nname","a*"):
+            path="package:/data/app/"+segment+"/base.apk"
+            with tempfile.TemporaryDirectory() as tmp, \
+                 patch.object(compare,"output",side_effect=["versionCode=229",path]), \
+                 self.assertRaises(ValueError):
+                compare.installed_path(Path(tmp),{"version_code":229})
+
+    def test_installed_apk_size_and_digest_come_from_same_device_file(self):
+        identity={"bytes":42,"sha256":"a"*64}
+        remote="/data/app/test/base.apk"
+        reply=identity["sha256"]+"  "+remote
+        with tempfile.TemporaryDirectory() as tmp, \
+             patch.object(compare,"output",side_effect=["42",reply]) as read:
+            folder=Path(tmp)
+            compare.verify_install(remote,folder,identity)
+            self.assertEqual([("shell","toybox","stat","-c","%s",remote),
+                              ("shell","toybox","sha256sum",remote)],
+                             [c.args for c in read.call_args_list])
+            self.assertEqual(reply+"\n",(folder/"installed-sha256sum.txt").read_text())
+            self.assertEqual(identity["sha256"]+"\n",(folder/"installed-sha256.txt").read_text())
+
+    def test_bad_or_ambiguous_installed_digest_is_fatal(self):
+        identity={"bytes":42,"sha256":"a"*64}
+        remote="/data/app/test/base.apk"
+        reply=identity["sha256"]+"  "+remote
+        for size,raw in [("41",reply),("42",""),("42",reply+"\n"+reply),
+                         ("42",reply.replace("test","other")),("42","b"*64+"  "+remote),
+                         ("42",identity["sha256"]),("42",reply+" extra")]:
+            with tempfile.TemporaryDirectory() as tmp, \
+                 patch.object(compare,"output",side_effect=[size,raw]) as read:
+                folder=Path(tmp)
+                with self.assertRaises(ValueError):
+                    compare.verify_install(remote,folder,identity)
+                self.assertFalse((folder/"installed-sha256.txt").exists())
+                self.assertEqual(1 if size=="41" else 2,read.call_count)
+
+    def exercise_main(self, fail_at=None, preexisting=False, cleanup_fails=False, replaced=False):
         # Host orchestration fixture only; never invokes adb or measures a device.
         commands=[]
         labels=[]
@@ -420,6 +478,8 @@ class ComparisonTest(unittest.TestCase):
 
         def fake_output(*args, **kwargs):
             commands.append(args)
+            if args[0]=="uninstall" and cleanup_fails:
+                raise compare.subprocess.CalledProcessError(1,["adb","uninstall"],stderr="cleanup offline")
             return "fingerprint" if args[0]=="shell" else "Success"
 
         def fake_launch(directory, name, prime=False):
@@ -433,16 +493,17 @@ class ComparisonTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root=Path(directory)/"report"
             with patch.object(compare.sys,"argv",["compare","a.apk","b.apk",str(root)]), \
-                 patch.object(compare,"validate_apk",side_effect=lambda p,l,expected:identities()[l]), \
+                 patch.object(compare,"validate_apk",side_effect=lambda p,l,expected:dict(identities()[l],label=l)), \
                  patch.object(compare,"require_disposable",return_value="emulator-5554"), \
                  patch.object(compare,"require_api35",return_value="35"), \
                  patch.object(compare,"installed",return_value=preexisting), \
                  patch.object(compare,"output",side_effect=fake_output), \
-                 patch.object(compare,"verify_install",side_effect=lambda p,l,d,i:labels.append(l)), \
+                 patch.object(compare,"installed_path",side_effect=lambda d,i:"other" if replaced and launches else "base"), \
+                 patch.object(compare,"verify_install",side_effect=lambda p,d,i:labels.append(i["label"])), \
                  patch.object(compare,"launch",side_effect=fake_launch), \
                  patch.object(compare.time,"sleep"), contextlib.redirect_stdout(io.StringIO()):
-                if fail_at or preexisting:
-                    with self.assertRaises(ValueError):
+                if fail_at or preexisting or cleanup_fails:
+                    with self.assertRaises(ValueError if fail_at or preexisting else compare.subprocess.CalledProcessError):
                         compare.main()
                 else:
                     compare.main()
@@ -476,6 +537,26 @@ class ComparisonTest(unittest.TestCase):
         self.assertEqual([],commands)
         self.assertEqual([],labels)
         self.assertEqual(0,launches)
+
+    def test_cleanup_error_preserves_first_failure_and_partial_report(self):
+        report,_,_,count=self.exercise_main(fail_at=1,cleanup_fails=True)
+        self.assertEqual("incomplete",report["status"])
+        self.assertEqual("fixture failure",report["error"])
+        self.assertIn("cleanup offline",report["cleanup_error"])
+        self.assertEqual(1,count)
+        self.assertEqual([],report["blocks"])
+
+    def test_cleanup_failure_alone_fails_the_series(self):
+        report,_,_,count=self.exercise_main(cleanup_fails=True)
+        self.assertEqual("incomplete",report["status"])
+        self.assertIn("cleanup offline",report["error"])
+        self.assertEqual(4,count)
+
+    def test_replaced_installation_is_never_uninstalled_after_failure(self):
+        report,commands,_,_=self.exercise_main(fail_at=1,replaced=True)
+        self.assertNotIn("uninstall",[command[0] for command in commands])
+        self.assertIn("refusing cleanup",report["cleanup_error"])
+        self.assertEqual("fixture failure",report["error"])
 
     def test_exact_package_presence(self):
         with patch.object(compare,"output",return_value="package:com.dpsmpx.dplauncher.other"):
