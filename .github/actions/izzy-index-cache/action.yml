@@ -1,5 +1,5 @@
-name: Cache signed IzzyOnDroid index
-description: Reuse the two known index paths within the current UTC week; verify on every use.
+name: Cache signed IzzyOnDroid v2 snapshot
+description: Reuse the two known snapshot bundle paths within the current UTC week; verify on every use.
 runs:
   using: composite
   steps:
@@ -15,13 +15,13 @@ runs:
         import sys
         from pathlib import Path
         sys.path.insert(0, "scripts")
-        from build_app_categories import IZZY_URLS, download_cache_path
-        for url in IZZY_URLS:
-            print(download_cache_path(url, Path(".gradle/dp-category-downloads")).as_posix())
+        from build_app_categories import IZZY_BASES, izzy_cache_path
+        for base in IZZY_BASES:
+            print(izzy_cache_path(base, Path(".gradle/dp-category-downloads")).as_posix())
         PY
           echo 'DP_IZZY_PATHS'
         } >> "$GITHUB_OUTPUT"
     - uses: actions/cache@v4
       with:
         path: ${{ steps.index.outputs.paths }}
-        key: dp-izzy-signed-index-v1-${{ runner.os }}-${{ steps.index.outputs.week }}
+        key: dp-izzy-signed-index-v2-${{ runner.os }}-${{ steps.index.outputs.week }}

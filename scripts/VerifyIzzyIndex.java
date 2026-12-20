@@ -10,8 +10,8 @@ import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 
 class VerifyIzzyIndex {
-    private static final String ENTRY = "index-v1.json";
-    private static final long MAX_BYTES = 256L * 1024 * 1024;
+    private static final String ENTRY = "entry.json";
+    private static final long MAX_BYTES = 4L * 1024 * 1024;
 
     public static void main(String[] args) throws Exception {
         if (args.length != 2 || !args[1].matches("[0-9a-f]{64}")) {

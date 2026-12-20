@@ -64,6 +64,10 @@ def main():
     lines.append(f'F-Droid archive accepted rows: {counts.get(10,0):,} (optional; active classifications take precedence).')
     lines.extend(['Verified IzzyOnDroid index: '+meta['izzy_index_url'],
                   'Index SHA-256: '+meta['izzy_index_sha256'],
+                  'Signed entry: '+meta['izzy_entry_url'],
+                  'Entry SHA-256: '+meta['izzy_entry_sha256'],
+                  'Index size (bytes): '+meta['izzy_index_size'],
+                  'Index timestamp (ms): '+meta['izzy_index_timestamp'],
                   'Index signer SHA-256: '+meta['izzy_index_signer_sha256'],
                   'Rejected Izzy endpoints: '+meta.get('izzy_index_rejected_endpoints','[]')])
     lines.extend(['Komi Store cached data — Apache-2.0 (repository matching only; no guessed package IDs)',

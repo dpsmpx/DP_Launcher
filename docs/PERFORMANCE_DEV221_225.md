@@ -58,3 +58,21 @@ Schema 2 сохраняет raw files, order, cycle_orders, samples_per_block, p
 | BAAB (6+6) | +1 | −3.05 | +4035 |
 
 Order-specific PSS is mixed; ready direction is positive in both but only 1–4.5 ms in this run. Previous +13.77% PSS not reproduced. Phase label direction is higher in both (+29 and +4 ms), yet broader metadata reverses and readiness is virtually flat on this host. All phase medians diagnostic, not additive. First/second cycle A ready 474.5/358 ms; host drift remains. No proven causal or physical regression; do not revert features, claim performance gain or introduce cross-scan label cache. Next: restore mandatory category build gate, then repeat against stable 0.1.6 using balanced order or independent physical-device measurements; avoid speculative midpoint changes while PSS direction mixed. Signed release still held.
+
+
+## 20 Dec — independent balanced repeat (same pinned inputs)
+
+PR #50 `8238809303284eefb5e4b236f2f690acf281f3d7`; [paired run 50165833339](https://github.com/dpsmpx/DP_Launcher/actions/runs/50165833339) SUCCESS, job 154700664553, artifact 17166614857, ZIP SHA-256 `aa4a37d65a164328ff1a6b4df80e8c920b9768f1d18687ad91274cb0d7b6e11d`. Values from actual runner observation/cycle markers, 12 cold samples per version:
+
+| Metric | A dev.221 | B dev.225 | Difference |
+|---|---:|---:|---:|
+| Ready pre-draw, ms | 585.5 | 694.5 | +18.62% |
+| Host am wall, ms | 996.700703 | 1088.22663 | +9.18% |
+| PSS, KiB | 79350 | 80971.5 | +2.04% |
+
+| Cycle | Ready B−A, ms | Host wall B−A, ms | PSS B−A, KiB |
+|---|---:|---:|---:|
+| ABBA (6+6) | +302.5 | +145.24046 | +8480.5 |
+| BAAB (6+6) | +9 | +10.7648 | +427.5 |
+
+The readiness increase is much larger in ABBA; pooled PSS direction differs from the previous balanced run (−2.83%). Treat the repeated measurements as evidence of variability, not proof of causal or physical regression. Neither an isolated optimization nor a release is justified from these measurements alone. Android CI 50165833235 and Device QA 50165833122 failed in category generation (legacy signed v1 mirror rejected); migrate to pinned v2 before resuming the stable 0.1.6→225 comparison, keep 0.1.7 held and 0.4.0 deferred.
