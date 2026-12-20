@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Same-emulator startup comparison using historical debug APKs, never a user's device."""
 import desktop_render
+import catalog_startup
 import hashlib
 import json
 import os
@@ -18,7 +19,7 @@ ORDER = tuple(label for cycle in CYCLE_ORDERS for label in cycle)
 SAMPLES = 3
 EXPECTED = {
     "A": (214, 55996484, "9456b8d49a780b87108ce82653be8ee8a01cfdba68a6e534731b65a4d9379f46"),
-    "B": (227, 56053096, "e7d42593e2f27ebcd8111fc842bb44090201175cc14cf11495fc08ae035b38b9"),
+    "B": (228, 56053476, "c7e35b1f10a4e0ea44f593e1890bb391612ad8c6305e7f598f51589ab71b1bfe"),
 }
 
 
@@ -213,6 +214,7 @@ def launch(directory, name, prime=False):
     total = int(raw_total) if raw_total and raw_total.isdigit() else None
     return dict(pid=process, ready_ms=ready, host_wall_ns=wall,
                 total_time_ms=total, pss_kib=pss, phases=phase_values(log),
+                catalog_start=catalog_startup.parse(log, ready),
                 desktop_render=desktop_render.parse(log, ready),
                 total_time_consistent=total is not None and 0 < total <= wall/1e6+100)
 
@@ -333,7 +335,8 @@ def cycle_comparisons(blocks, identities):
         groups = summarize(blocks[offset:end], order)
         cycles.append(dict(order=list(order), block_indices=list(range(offset+1,end+1)),
             summary=groups, delta=comparison_delta(groups, identities),
-            phase_deltas=phase_deltas(groups), **render_comparison(blocks[offset:end])))
+            phase_deltas=phase_deltas(groups), **render_comparison(blocks[offset:end]),
+            **catalog_startup.compare(blocks[offset:end])))
         offset = end
     return cycles
 
@@ -420,6 +423,7 @@ def main():
         report["cycle_agreement"] = cycle_agreement(report["cycles"])
         report["adjacent"] = adjacent_comparisons(report["blocks"])
         report.update(render_comparison(report["blocks"]))
+        report.update(catalog_startup.compare(report["blocks"]))
         report["status"] = "observed"
         save()
         # Keep the original marker compatible; expose phase medians/counts separately.
@@ -428,6 +432,9 @@ def main():
         print("DP_PAIRED_STARTUP_ADJACENT "+json.dumps(report["adjacent"],sort_keys=True))
         print("DP_PAIRED_STARTUP_RENDER "+json.dumps(report["desktop_render"], sort_keys=True))
         print("DP_PAIRED_STARTUP_RENDER_DELTAS "+json.dumps(report["render_deltas"], sort_keys=True))
+        if "catalog_start" in report:
+            print("DP_PAIRED_STARTUP_CATALOG "+json.dumps({
+                key: report[key] for key in ("catalog_start", "catalog_start_deltas")}, sort_keys=True))
         for cycle in report["cycles"]:
             print("DP_PAIRED_STARTUP_RENDER_CYCLE "+json.dumps({
                 key: cycle[key] for key in ("order", "desktop_render", "render_deltas")}, sort_keys=True))

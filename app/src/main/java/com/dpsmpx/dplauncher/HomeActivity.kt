@@ -110,6 +110,7 @@ class HomeActivity : Activity() {
     private var startupBackupScheduleMs=0L
     private var startupResumeMs:Long?=null
     private var startupCatalogDetail=LongArray(5)
+    private var startupCatalogTiming:CatalogStartupTiming?=null
     private var lastCategoryLookup:OfflineCategories.LookupStats?=null
     private val categoryLookupSamples=PerfSamples()
     private var firstReadyMs:Long?=null
@@ -779,7 +780,8 @@ class HomeActivity : Activity() {
                 val labels=CatalogCategoryLabels(resources.configuration.locales[0].language=="ru",::getString)
                 val projected=CatalogMetadataProjection.project(scan.apps,lookup.matches,labels,
                     {it.componentName.packageName},{it.label.toString()},{it.applicationInfo.category},
-                    {catalogEpoch.requireCurrent(epoch)},measureProjection)
+                    {catalogEpoch.requireCurrent(epoch)},measureProjection,
+                    cpu=if(measureProjection)CatalogMetadataProjection.CpuClock{android.os.Debug.threadCpuTimeNanos()}else null)
                 catalogEpoch.requireCurrent(epoch)
                 trace?.metadataCompleted()
                 Triple(scan,projected.items,lookup.stats.copy(projectionMs=SystemClock.elapsedRealtime()-projectionStart,
@@ -793,13 +795,14 @@ class HomeActivity : Activity() {
                 catalogEpoch.requireCurrent(epoch)
                 Triple(validated,if(validated===scan)metadata else metadata.filter{it.id in validated.apps},stats)
             }
-            val workerEnd=SystemClock.elapsedRealtime()
             if(trace!=null){
                 val cpuEnd=android.os.Debug.threadCpuTimeNanos()
                 val cpuNs=if(cpuStart>=0&&cpuEnd>=cpuStart)cpuEnd-cpuStart else null
                 trace.workerCompleted(cpuNs,SystemClock.elapsedRealtimeNanos()-wallStart)
             }
+            val workerEnd=SystemClock.elapsedRealtime()
             runOnUiThread {
+                val uiEntered=if(measureProjection)SystemClock.elapsedRealtime()else 0L
                 refreshing=false
                 if(isDestroyed||loadFailed||!callbackRegistered)return@runOnUiThread
                 val superseded=loaded.exceptionOrNull() is CatalogScanEpoch.Superseded
@@ -844,20 +847,19 @@ class HomeActivity : Activity() {
                     if(resetAllIcons||changes.affectsPersonal())pinnedIconCache.evictAll()
                     individualIcons=overrides;individualPacks=packs
                     val reconcileStart=SystemClock.elapsedRealtime()
+                    val reconcileCpuStart=if(!ready)android.os.Debug.threadCpuTimeNanos()else -1L
                     if(!ready){
                         startupCatalogMs=reconcileStart-scanStart
                         startupCatalogDetail=longArrayOf(packEnd-workerStart,scanEnd-packEnd,
                             metadataEnd-scanEnd,workerEnd-metadataEnd,reconcileStart-workerEnd)
                     }
                     val next=ProfileScanPolicy.merge(scanned.apps,catalog,scanned.summary.personal,temporarilyUnavailable)
-                    val mergedMetadata=buildList{
-                        for(item in catalogMetadata)if(item.id in next&&item.id !in scanned.apps)add(item)
-                        for(item in metadata)if(item.id in next)add(item)
-                    }
+                    val mergedMetadata=ProfileScanPolicy.metadata(scanned.apps.keys,next.keys,metadata,catalogMetadata)
                     profileSummary=scanned.summary;profileScanCompleted=true
                     val oldVisible=workspace.visibleProfileApps
                     scanScopes=scanned.authoritativeScopes
-                    workspace.visibleProfileApps=next.keys.filter(ProfileIdentity::secondary).toSet()
+                    workspace.visibleProfileApps=if(scanned.summary.secondaryEnabled)
+                        next.keys.filterTo(linkedSetOf(),ProfileIdentity::secondary) else emptySet()
                     val wasReady=ready
                     val oldUsage=usageSnapshot
                     val changedIcons=ProfileScanPolicy.changedKeys(catalog,next,::primaryCatalogIconSame)
@@ -874,9 +876,7 @@ class HomeActivity : Activity() {
                     usageConsent.publish(usageEpoch,currentConsent,usage)
                     if(!currentConsent||usageSnapshot.isEmpty())usageMergeCache.clear()
                     val before=workspace.snapshot(); val wasInitialized=workspace.initialized
-                    val observedIds=LinkedHashSet(next.keys)
-                    for(e in before)if(e.kind==Kind.APP&&e.id !in next&&!ProfileIdentity.removable(e.id,scanScopes,temporarilyUnavailable))observedIds.add(e.id)
-                    recordObserved(observedIds)
+                    recordObserved(ProfileScanPolicy.observedIds(next.keys,before,scanScopes,temporarilyUnavailable))
                     val beforeRemoved=workspace.removedSnapshot()
                     val reconcileBegin=SystemClock.elapsedRealtime()
                     val changed=workspace.reconcile(mergedMetadata,orientation=orientation(),authoritativeScopes=scanScopes,preserveIds=temporarilyUnavailable,autoCategories=prefs.getBoolean("autoCategories",true),rootReservationProvider=::categoryRootReservations,rootCapacityProvider=::batchRootCapacity)
@@ -888,7 +888,12 @@ class HomeActivity : Activity() {
                         workspace.restore(before,wasInitialized);workspace.restoreRemoved(beforeRemoved)
                         layoutChanged=false
                     }
-                    if(!wasReady)startupReconcileMs=SystemClock.elapsedRealtime()-reconcileStart
+                    if(!wasReady){
+                        val reconcileCpuEnd=android.os.Debug.threadCpuTimeNanos()
+                        startupReconcileMs=SystemClock.elapsedRealtime()-reconcileStart
+                        startupCatalogTiming=CatalogStartupTiming(scanStart,workerStart,workerEnd,uiEntered,
+                            reconcileStart,lookup.first.projectionDetail?.labelCpuNs,reconcileCpuStart,reconcileCpuEnd)
+                    }
                     ready=true
                     lastCatalogScan=SystemClock.elapsedRealtime()
                     trace?.published()
@@ -900,7 +905,9 @@ class HomeActivity : Activity() {
                         render(preserveGrid=wasReady,timing=timing)
                         timing?.finish()
                         if(!wasReady){
-                            startupRenderMs=SystemClock.elapsedRealtime()-renderStart
+                            val renderEnd=SystemClock.elapsedRealtime()
+                            startupRenderMs=renderEnd-renderStart
+                            if(timing!=null)startupCatalogTiming?.rendered(renderEnd)
                             startupRenderTiming=timing
                         }
                     }
@@ -971,6 +978,7 @@ class HomeActivity : Activity() {
     // Use the same window and padding for this synchronous layout. Insets and
     // post-layout viewport checks still remeasure after the window changes.
     private fun resetRoot():Pair<Int,Int>{
+        startupCatalogTiming?.rootReplaced()
         cancelWidgetPress();flushFolderPanels();folderPanelViews.clear()
         closeInlineEditor(false)
         overlay?.let{if(::surface.isInitialized)surface.removeView(it)}
@@ -1421,7 +1429,10 @@ class HomeActivity : Activity() {
                 val current=frameRoot.viewTreeObserver
                 if(current.isAlive)current.removeOnPreDrawListener(this)
                 if(frameRoot===root&&ready&&!searching&&!settings&&currentFolder==Workspace.ROOT&&firstReadyMs==null){
-                    firstReadyMs=SystemClock.elapsedRealtime()-activityCreatedAt
+                    val readyAt=SystemClock.elapsedRealtime()
+                    firstReadyMs=readyAt-activityCreatedAt
+                    startupCatalogTiming?.record(readyAt)?.let{android.util.Log.i("DPLauncherPerf",it)}
+                    startupCatalogTiming=null
                     startupRenderTiming?.let{timing->
                         timing.gridRecord()?.let{android.util.Log.i("DPLauncherPerf",it)}
                         android.util.Log.i("DPLauncherPerf",timing.record())

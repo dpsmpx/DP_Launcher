@@ -89,8 +89,55 @@ class DesktopRenderTest(unittest.TestCase):
             for run in (1,2,3,4):
                 (directory/f"startup-log-{run}.txt").write_text(self.log)
             rows=[row(1),dict(row(2),pid_after="19"),dict(row(3),ready_pre_draw_ms="333"),row(4),row(4),row(5)]
-            report=benchmark.desktop_render_summary(directory,rows)
+            report,_=benchmark.startup_details(directory,rows)
             self.assertEqual((1,6),(report["observed"],report["expected"]))
+
+
+class CatalogStartupTest(unittest.TestCase):
+    log = ("I DPLauncherPerf: catalog_start_v1 schedule_ms=2 dispatch_ms=20 prepare_ms=3 "
+           "labels_cpu_us=2000 reconcile_cpu_us=500 predraw_tail_ms=7\n"
+           "I DPLauncherPerf: startup_storage_ms=5 startup_initial_ui_ms=3 startup_catalog_ms=55 "
+           "startup_reconcile_ms=5 startup_render_ms=9 ready_pre_draw_ms=99\n"
+           "I DPLauncherPerf: catalog_pack_ms=1 catalog_scan_ms=4 catalog_metadata_ms=25 "
+           "catalog_usage_ms=0 catalog_ui_queue_ms=23\n")
+
+    def test_existing_totals_preserved_and_zero_is_measured(self):
+        row = benchmark.catalog_startup.parse(self.log.replace("labels_cpu_us=2000","labels_cpu_us=0"),99)
+        self.assertEqual((20,3,7,0),tuple(row[k] for k in ("dispatch_ms","prepare_ms","predraw_tail_ms","labels_cpu_us")))
+        self.assertIsNone(benchmark.catalog_startup.parse(self.log,98))
+        self.assertIsNone(benchmark.catalog_startup.parse(self.log,True))
+
+    def test_missing_repeated_or_mismatched_logs_are_rejected(self):
+        for log in (self.log+self.log,self.log+"catalog_start_v1",self.log+"catalog_pack_ms=",
+                    self.log.replace("dispatch_ms=20","dispatch_ms=21"),
+                    self.log.replace("catalog_pack_ms=1","catalog_pack_ms=2"),
+                    self.log.replace("schedule_ms=2","schedule_ms=-1"),
+                    self.log.replace("prepare_ms=3 ",""),
+                    self.log.replace("labels_cpu_us=2000","labels_cpu_us=-2"),
+                    self.log.replace("predraw_tail_ms=7","predraw_tail_ms=31"),
+                    "\n".join(reversed(self.log.splitlines()))):
+            self.assertIsNone(benchmark.catalog_startup.parse(log,99),log)
+
+    def test_unavailable_cpu_or_replaced_root_does_not_inflate_coverage(self):
+        full = benchmark.catalog_startup.parse(self.log,99)
+        partial = benchmark.catalog_startup.parse(self.log.replace("labels_cpu_us=2000","labels_cpu_us=-1")
+                                                   .replace("predraw_tail_ms=7","predraw_tail_ms=-1"),99)
+        result = benchmark.catalog_startup.summarize([full,partial,None])
+        self.assertEqual((2,3),(result["observed"],result["expected"]))
+        self.assertEqual(1,result["metrics"]["labels_cpu_us"]["n"])
+        self.assertEqual(1,result["metrics"]["predraw_tail_ms"]["n"])
+        self.assertEqual(2,result["metrics"]["reconcile_cpu_us"]["n"])
+
+    def test_csv_rows_with_restart_or_duplicate_run_are_not_joined(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            for run in (1,2,3):
+                (directory/f"startup-log-{run}.txt").write_text(self.log)
+            def row(i):
+                return dict(run=str(i),status="ok",pid_before="12",pid_after="12",
+                            ready_records="1",ready_pre_draw_ms="99")
+            _,result = benchmark.startup_details(directory, [row(1),row(2),row(2),dict(row(3),pid_after="13")])
+            self.assertEqual((1,4),(result["observed"],result["expected"]))
 
 
 class GridBindingTest(unittest.TestCase):
