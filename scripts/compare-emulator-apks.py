@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Same-emulator startup comparison using historical debug APKs, never a user's device."""
+import desktop_render
 import hashlib
 import json
 import os
@@ -26,8 +27,18 @@ def digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def validate_apk(path, label):
-    code, size, expected_hash = EXPECTED[label]
+def expected_builds(candidate):
+    """Default to the two historical pins. The opt-in CI job supplies a build output."""
+    if candidate == "":
+        return EXPECTED
+    match = re.fullmatch(r"current:([1-9][0-9]{0,9}):([1-9][0-9]{0,9}):([a-f0-9]{64})", candidate)
+    if not match or not EXPECTED["B"][0] < int(match[1]) <= 2147483647:
+        raise ValueError("invalid current build identity")
+    return {"A": EXPECTED["B"], "B": (int(match[1]), int(match[2]), match[3])}
+
+
+def validate_apk(path, label, expected=EXPECTED):
+    code, size, expected_hash = expected[label]
     actual = digest(path)
     if path.stat().st_size != size or actual != expected_hash:
         raise ValueError(f"{label}: wrong APK size or digest")
@@ -138,7 +149,7 @@ def verify_install(path, label, directory, identity):
     package_info = output("shell", "dumpsys", "package", PACKAGE)
     (directory/"package.txt").write_text(package_info+"\n")
     code = re.search(r"\bversionCode=(\d+)\b", package_info)
-    if not code or int(code[1]) != EXPECTED[label][0]:
+    if not code or int(code[1]) != identity["version_code"]:
         raise ValueError("installed version mismatch")
     paths = output("shell", "pm", "path", PACKAGE).splitlines()
     if len(paths) != 1 or not paths[0].startswith("package:"):
@@ -202,6 +213,7 @@ def launch(directory, name, prime=False):
     total = int(raw_total) if raw_total and raw_total.isdigit() else None
     return dict(pid=process, ready_ms=ready, host_wall_ns=wall,
                 total_time_ms=total, pss_kib=pss, phases=phase_values(log),
+                desktop_render=desktop_render.parse(log, ready),
                 total_time_consistent=total is not None and 0 < total <= wall/1e6+100)
 
 
@@ -239,9 +251,15 @@ def block_medians(blocks):
 
 def adjacent_comparisons(blocks):
     """Compare local block medians, always B minus A regardless of run order."""
-    summarize(blocks)
+    groups = summarize(blocks)
     medians = block_medians(blocks)
-    keys = ("ready_ms", "host_wall_ms", "pss_kib")
+    keys = ["ready_ms", "host_wall_ms", "pss_kib"]
+    complete = phase_deltas(groups)
+    for key in ("startup_render_ms", "startup_first_resume_ms"):
+        if key in complete:
+            keys.append(key)
+            for block, row in zip(blocks, medians):
+                row[key] = statistics.median(s["phases"][key] for s in block["samples"])
     pairs = []
     for i in range(0, len(medians), 2):
         first, second = medians[i:i+2]
@@ -344,7 +362,9 @@ def main():
     apks = dict(zip(("A","B"),map(Path,sys.argv[1:3])))
     root = Path(sys.argv[3])
     root.mkdir(parents=True, exist_ok=False)
-    identities = {label:validate_apk(path,label) for label,path in apks.items()}
+    expected = expected_builds(os.environ.get("DP_COMPARE_CANDIDATE", ""))
+    identities = {label:validate_apk(path,label,expected) for label,path in apks.items()}
+    print("DP_PAIRED_STARTUP_INPUTS "+json.dumps(identities,sort_keys=True))
     serial = require_disposable()
     sdk = require_api35()
     if installed():
@@ -391,12 +411,18 @@ def main():
         report["cycles"] = cycle_comparisons(report["blocks"], identities)
         report["cycle_agreement"] = cycle_agreement(report["cycles"])
         report["adjacent"] = adjacent_comparisons(report["blocks"])
+        report["desktop_render"] = {
+            label: desktop_render.summarize([sample.get("desktop_render")
+                for block in report["blocks"] if block["label"] == label for sample in block["samples"]])
+            for label in apks
+        }
         report["status"] = "observed"
         save()
         # Keep the original marker compatible; expose phase medians/counts separately.
         headline={label:{key:value for key,value in group.items() if key!="phases"}
                   for label,group in report["summary"].items()}
         print("DP_PAIRED_STARTUP_ADJACENT "+json.dumps(report["adjacent"],sort_keys=True))
+        print("DP_PAIRED_STARTUP_RENDER "+json.dumps(report["desktop_render"], sort_keys=True))
         print("DP_PAIRED_STARTUP_OBSERVED "+json.dumps(headline,sort_keys=True))
         print("DP_PAIRED_STARTUP_DELTA "+json.dumps(report["delta"],sort_keys=True))
         print("DP_PAIRED_STARTUP_PHASE_DELTAS "+json.dumps(report["phase_deltas"],sort_keys=True))

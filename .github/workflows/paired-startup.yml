@@ -1,22 +1,31 @@
 name: Paired emulator startup comparison
 on:
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      candidate:
+        description: Same-run debug APK identity from the successful Android build
+        required: true
+        type: string
   pull_request:
     branches: [main]
     paths:
       - '.github/workflows/paired-startup.yml'
       - 'scripts/compare-emulator-apks.py'
+      - 'scripts/desktop_render.py'
       - 'scripts/test-compare-emulator-apks.py'
 permissions:
   contents: read
   actions: read
 concurrency:
-  group: dp-paired-startup-${{ github.ref }}
+  group: dp-paired-startup-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   compare:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    env:
+      DP_COMPARE_CANDIDATE: ${{ inputs.candidate || '' }}
     steps:
       - uses: actions/checkout@v4
       - name: Validate comparison tooling
@@ -32,9 +41,12 @@ jobs:
             gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg sha "$sha" '.head_sha == $sha and .conclusion == "success"'
             gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact" | jq -e --arg digest "$digest" --argjson run "$run" '.name == "dp-launcher-debug" and .expired == false and .workflow_run.id == $run and .digest == $digest'
           }
-          verify 49342419411 801ec155b593e8e50045eff16ce85ddce7eeee69 16785721185 sha256:5d1845a6ad94fdd65dc9e8ff6767b91db983bcc572cfd96a1e553f1e81551b5e
+          if [[ -z "$DP_COMPARE_CANDIDATE" ]]; then
+            verify 49342419411 801ec155b593e8e50045eff16ce85ddce7eeee69 16785721185 sha256:5d1845a6ad94fdd65dc9e8ff6767b91db983bcc572cfd96a1e553f1e81551b5e
+          fi
           verify 49596298109 cfe3c653b58b290c992f802f5862d9217d76ca98 16907893176 sha256:63291555a4e8733b0fa05f971a3eac46df80fa64bdb3ad07905300b2a4b19878
       - uses: actions/download-artifact@v4
+        if: inputs.candidate == ''
         with:
           name: dp-launcher-debug
           run-id: 49342419411
@@ -46,6 +58,12 @@ jobs:
           run-id: 49596298109
           github-token: ${{ github.token }}
           path: paired-input/B
+      - name: Download candidate from this workflow run
+        if: inputs.candidate != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: dp-launcher-debug
+          path: current-input
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -58,11 +76,14 @@ jobs:
           arch: x86_64
           target: google_apis
           disable-animations: true
-          script: DP_DISPOSABLE_EMULATOR=true python3 scripts/compare-emulator-apks.py paired-input/A/app-debug.apk paired-input/B/app-debug.apk paired-report
+          script: >-
+            DP_DISPOSABLE_EMULATOR=true python3 scripts/compare-emulator-apks.py
+            ${{ inputs.candidate && 'paired-input/B/app-debug.apk current-input/app-debug.apk' || 'paired-input/A/app-debug.apk paired-input/B/app-debug.apk' }}
+            paired-report
       - name: Upload raw paired measurements
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: dp-paired-startup-api35
+          name: ${{ inputs.candidate && 'dp-paired-current-api35' || 'dp-paired-startup-api35' }}
           path: paired-report/
           if-no-files-found: warn

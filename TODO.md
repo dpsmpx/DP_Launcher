@@ -1,6 +1,15 @@
 # DP Launcher — текущие задачи
 
-Обновлено: 14 декабря 2026. По указанию владельца сначала оптимизация, затем продолжение стабилизации 0.3.0. Не переходить к 0.4.0 до стабилизации текущего этапа.
+Обновлено 20 декабря 2026. Сначала оптимизация и проверка запуска, затем стабилизация 0.3.0. Выпуск 0.1.7 отложен. К 0.4.0 не переходить.
+
+## Текущая работа над dev.226
+
+- [x] Сверены PR #50 и #51, обе проверки main после слияния и [результаты холодного запуска](docs/PERFORMANCE_DEV226.md).
+- [x] Убрать повторное измерение окна, лишнее планирование виджетов и сортировку обычных значков при расчёте панелей. Сохранить резервирование скрытых ячеек.
+- [x] Отложить чтение настроек скрытия панели до готовности жестов DP. Добавить проверку отключения и возврата активной службы в одном окне.
+- [x] Разделить время первого построения рабочего стола на пять этапов, измерить CPU потока UI и сохранять результаты отдельно для каждого типа сетки.
+- [x] Добавить сравнение текущего APK из Android CI с контрольным dev.225 по запросу в заголовке PR. Проверять идентичность установленных APK и полноту рядов.
+- [ ] Проверить CI и Device QA API 26/35 для dev.226, маркеры рекомендаций, два порядка сравнения 225→226, интервалы подготовки сетки и первого onResume. Зафиксировать конкретные запуски и ограничения. При расхождении порядков повторить сравнение до следующего изменения кода.
 
 ## Активно: оптимизация и модульность
 
@@ -202,8 +211,8 @@ PR #48 initial `35ec0cb`: Android CI 49641474896 and Device QA 49641474846 FAIL 
 - [x] PR #49 `ef0ccfc`: Android CI 49736319777 / Device QA 49736319732 / paired run 49736319805 SUCCESS; merged `23b4ff9ecae5918a66f2aa2a554aaa768025ab62`, main CI 49745218092 / QA 49745218101 (API26/35) SUCCESS. No open PR, all 51 non-main branches 0 ahead at inspection.
 - [x] Record actual dev.221→225 paired result in [PERFORMANCE_DEV221_225](docs/PERFORMANCE_DEV221_225.md): ready 726→780 ms (+7.44%), PSS 82075.5→93376.5 KiB (+13.77%), host wall 1534.90→1377.66 ms (−10.24%); A first/last block ready 1256/466 ms, strong drift. Label retrieval 102.5→91 ms; no evidence here of a label-specific slowdown.
 - [x] Extend same-emulator experiment: exact historical inputs, ABBA+BAAB, 12 cold samples per version, per-cycle six-sample metrics and phase completeness, pooled twelve-sample results, block indexes/order/schema 2, descriptive directional agreement, API35 guard, retain raw and partial evidence, cleanup and original APK/QA protections. 27 host tests passed locally (11 new).
-- [ ] Verify new exact-SHA Android CI, Device QA API26/35 and actual eight-block paired run; record artifact and per-cycle/pooled evidence. No APK/dependency/version change, no release marker.
-- [ ] Decide next diagnostic/optimization from observed order-specific outcomes (repeat on independent host or narrow to dev.223 midpoint if warranted). Hold 0.1.7; physical QA open; do not start 0.4.0.
+- [x] Verify new exact-SHA Android CI, Device QA API26/35 and actual eight-block paired run; record artifact and per-cycle/pooled evidence. No APK/dependency/version change, no release marker.
+- [x] Decide next diagnostic/optimization from observed order-specific outcomes (repeat on independent host or narrow to dev.223 midpoint if warranted). Hold 0.1.7; physical QA open; do not start 0.4.0.
 
 18 Dec 2026 — PR #50 `d33e94a`: paired run 50162304253 SUCCESS, actual artifact 17167265159; pooled ready 368.5→372.5 ms (+1.09%), host wall 603.135→601.954 ms (−0.20%), PSS 82128→79803 KiB (−2.83%); PSS −3513/+4035 KiB in ABBA/BAAB; previous increase not reproduced. [Full evidence](docs/PERFORMANCE_DEV221_225.md). Android CI 50162304259 and Device QA 50162304106 both API jobs FAILED at generateCategories due to IzzyOnDroid connection refusal and mandatory coverage rejection (not an Android product-test failure); fixture failure lines are expected negative host-test cases, not the terminal error.
 
@@ -212,4 +221,4 @@ PR #48 initial `35ec0cb`: Android CI 49641474896 and Device QA 49641474846 FAIL 
 - [x] Replace Izzy v1 with pinned modern signed v2 entry; validate exact index path, signed SHA-256/size/count/timestamp; reject duplicate JSON keys, insufficient classified IDs and mismatched pairs; only retain category facts and repository identity; atomic validated snapshot bundle, bounded rollover refresh, verified cache first, no legacy cache reuse, strict paired provenance in SQLite/APK/report. Required count/license gates unchanged. 24 Izzy + 13 category + 7 trigger + 27 paired host tests PASS; cache action shell verified.
 - [x] PR #50 integrated at a4e2b186ca3a1d0dc2fdb7b3200e4e59cde5e259. Head 0497bc7 passed Android CI 50593509690, Device QA 50593509680 (26/35), paired 50593509704. Primary Izzy v2 supplied 1,375 classified IDs. Mirror failover covered offline.
 - [x] Prepare balanced 214→225 comparison, verify both historical run and archive identities, report adjacent block differences and order sensitivity alongside raw samples and existing pooled medians. Local 32 paired and 7 trigger tests passed.
-- [ ] Check main 50597223351 / 50597223370 and new PR CI, both emulator jobs and actual paired artifact. Compare order-specific deltas and phase coverage against 49601975070 before selecting any optimization. Keep 0.1.7 held and 0.4.0 deferred. Physical acceptance pending.
+- [x] Check main 50597223351 / 50597223370 and new PR CI, both emulator jobs and actual paired artifact. Compare order-specific deltas and phase coverage against 49601975070 before selecting any optimization. Keep 0.1.7 held and 0.4.0 deferred. Physical acceptance pending.

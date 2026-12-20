@@ -19,6 +19,7 @@ data class FolderPanelPlan(val expanded:List<FolderPanelPlacement>,val collapsed
     fun reserved(gridColumns:Int)=expanded.flatMap{it.rectangle.slots(gridColumns)}.toSet()
 }
 object FolderPanelGeometry{
+    private val emptyPlan=FolderPanelPlan(emptyList(),emptySet())
     /** A preview is pure: do not modify workspace, or write to storage, on each drag. */
     fun proposed(entries:List<Entry>,id:String,o:Orientation,rect:GridRectangle,metrics:GridMetrics,
                  widgetSlots:Set<Int> = emptySet()):Entry?{
@@ -41,12 +42,17 @@ object FolderPanelGeometry{
      * without mutating their persisted size; later geometry may restore expansion.
      */
     fun plan(entries:List<Entry>,o:Orientation,metrics:GridMetrics,widgetSlots:Set<Int> = emptySet(), hidden:Set<String> = emptySet()):FolderPanelPlan{
-        val root=entries.filter{it.parent==Workspace.ROOT&&it.id!=Workspace.ARCHIVE}
-        val occupied=root.mapTo(hashSetOf()){it.slot(o)}.apply{addAll(widgetSlots)}
+        // Ordinary desktops need no occupancy set or sort. With panels, sort
+        // only candidates but reserve every root anchor, including hidden ones.
+        val candidates=entries.filter{it.parent==Workspace.ROOT&&it.id!=Workspace.ARCHIVE&&
+            it.panel(o)!=null&&it.id !in hidden}
+        if(candidates.isEmpty())return emptyPlan
+        val occupied=hashSetOf<Int>()
+        occupied.addAll(widgetSlots)
+        for(e in entries)if(e.parent==Workspace.ROOT&&e.id!=Workspace.ARCHIVE)occupied.add(e.slot(o))
         val expanded=mutableListOf<FolderPanelPlacement>()
         val collapsed=linkedSetOf<String>()
-        for(e in root.sortedWith(compareBy<Entry>{it.slot(o)}.thenBy{it.id})){
-            if(e.id in hidden)continue
+        for(e in candidates.sortedWith(compareBy<Entry>{it.slot(o)}.thenBy{it.id})){
             val panel=e.panel(o) ?: continue
             val rect=panel.rect(e.slot(o))
             // Allow precisely this entry's own anchor, unless a widget also claims it.

@@ -33,7 +33,7 @@ internal object NavigationSystemMode{
 internal class HomeNavigationBar(private val activity:Activity,private val desktop:()->Boolean,
     private val mode:()->Int?={NavigationSystemMode.read(activity)}){
     private val handler=Handler(Looper.getMainLooper())
-    private val prefs=NavigationPrefs.prefs(activity)
+    private var prefs:SharedPreferences?=null
     private var resumed=false
     private var hiddenByUs=false
     private var oldBehavior:Int?=null
@@ -69,7 +69,6 @@ internal class HomeNavigationBar(private val activity:Activity,private val deskt
         if(Build.VERSION.SDK_INT<29)return
         if(!resumed){
             resumed=true
-            prefs.registerOnSharedPreferenceChangeListener(preferenceObserver)
             NavigationGestureService.observeHomeReadiness(readyObserver)
         }
         sync(force=true)
@@ -99,14 +98,23 @@ internal class HomeNavigationBar(private val activity:Activity,private val deskt
     fun pause(){
         if(!resumed)return
         resumed=false
-        prefs.unregisterOnSharedPreferenceChangeListener(preferenceObserver)
         NavigationGestureService.removeHomeObserver(readyObserver)
         sync()
     }
     fun sync(force:Boolean=false){
         if(Build.VERSION.SDK_INT<29)return
-        val preferred=prefs.getBoolean("hideHomeSystemBar",true)
-        val ready=resumed&&preferred&&NavigationGestureService.homeNavigationReady()
+        // Observe service readiness even when disconnected, but avoid loading
+        // navigation_gestures.xml or waiting on its disk read on ordinary HOME.
+        val available=resumed&&NavigationGestureService.homeNavigationReady()
+        if(available&&prefs==null){
+            prefs=NavigationPrefs.prefs(activity)
+            prefs?.registerOnSharedPreferenceChangeListener(preferenceObserver)
+        }else if(!available&&prefs!=null){
+            prefs?.unregisterOnSharedPreferenceChangeListener(preferenceObserver)
+            prefs=null
+        }
+        val preferred=prefs?.getBoolean("hideHomeSystemBar",true)==true
+        val ready=available&&preferred
         observePlatform(ready)
         // The default (no active DP service) must not even obtain a controller
         // or query the OEM setting during ordinary HOME startup/layout.

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Summarize disposable emulator measurements, without physical-device SLA claims."""
 import csv
+import desktop_render
 import math
 import pathlib
 import re
@@ -339,6 +340,21 @@ def lifecycle_memory(directory):
     return result
 
 
+def desktop_render_summary(directory, cold):
+    # Read individual logs, never zip independently filtered lists of phases.
+    samples = []
+    for row in cold:
+        run = row.get("run")
+        detail = None
+        if (run in ("1", "2", "3", "4", "5") and sum(r.get("run") == run for r in cold) == 1
+                and "pid_before" in row and valid_ready(row)):
+            path = directory / f"startup-log-{run}.txt"
+            if path.is_file():
+                detail = desktop_render.parse(path.read_text(), positive(row, "ready_pre_draw_ms"))
+        samples.append(detail)
+    return desktop_render.summarize(samples)
+
+
 def summarize(directory):
     cold = rows(directory, "launch.csv")
     returns = rows(directory, "return.csv")
@@ -470,6 +486,12 @@ def summarize(directory):
         for index, label in enumerate(labels):
             result.append(stats(label, [row[index] for row in phases]))
         result.append("Startup phase durations are diagnostic, not an additive decomposition of total launch time.")
+    if cold:
+        details = desktop_render_summary(directory, cold)
+        result.append(f"- Desktop construction detail: {details['observed']}/{details['expected']} valid cold samples.")
+        for kind, group in details["groups"].items():
+            values = " ".join(f"{key}={value}" for key, value in group["median_us"].items())
+            result.append(f"- Desktop {kind} medians (n={group['n']}, UI thread CPU n={group['cpu_n']}): {values}")
     # Optional main-thread startup tail (new APKs only), reported separately.
     tail_pattern = re.compile(r"startup_update_history_ms=(\d+) startup_pin_ms=(\d+) startup_backup_schedule_ms=(\d+) startup_first_resume_ms=(-?\d+)\b")
     tail = [tuple(map(int,row)) for row in tail_pattern.findall(phase_text)]

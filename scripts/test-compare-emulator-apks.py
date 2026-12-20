@@ -196,6 +196,19 @@ class ComparisonTest(unittest.TestCase):
         self.assertEqual(["paired-input/A","paired-input/B"],
                          [line.split()[1] for line in lines if line.startswith("path: paired-input/")])
 
+    def test_current_run_uses_build_output_and_distinct_concurrency(self):
+        workflows=Path(__file__).resolve().parents[1]/".github/workflows"
+        paired=(workflows/"paired-startup.yml").read_text()
+        android=(workflows/"android.yml").read_text()
+        self.assertIn("needs: build",android)
+        self.assertIn("candidate: current:${{ needs.build.outputs.debug-identity }}",android)
+        self.assertIn("DP_COMPARE_CANDIDATE: ${{ inputs.candidate || '' }}",paired)
+        self.assertIn("paired-input/B/app-debug.apk current-input/app-debug.apk",paired)
+        self.assertIn("paired-input/A/app-debug.apk paired-input/B/app-debug.apk",paired)
+        self.assertIn("dp-paired-startup-${{ github.workflow }}-${{ github.ref }}",paired)
+        self.assertIn("DP_DISPOSABLE_EMULATOR=true",paired)
+        self.assertIn("dp-paired-current-api35",paired)
+
     def test_phase_deltas_require_complete_samples(self):
         blocks=series()
         for block in blocks:
@@ -264,6 +277,41 @@ class ComparisonTest(unittest.TestCase):
         self.assertEqual(5,cycles[1]["summary"]["B"]["phases"]["category_label_ms"]["n"])
         self.assertNotIn("category_label_ms",compare.phase_deltas(compare.summarize(blocks)))
 
+    def test_current_build_is_bound_to_prior_pin_and_fresh_digest(self):
+        digest=hashlib.sha256(b"current").hexdigest()
+        expected=compare.expected_builds("current:226:7:"+digest)
+        self.assertEqual(compare.EXPECTED["B"],expected["A"])
+        self.assertEqual((226,7,digest),expected["B"])
+        with tempfile.TemporaryDirectory() as directory:
+            apk=Path(directory)/"candidate.apk"
+            apk.write_bytes(b"current")
+            self.assertEqual(226,compare.validate_apk(apk,"B",expected)["version_code"])
+            apk.write_bytes(b"changed")
+            with self.assertRaises(ValueError):
+                compare.validate_apk(apk,"B",expected)
+        self.assertEqual(214,compare.expected_builds("")["A"][0])
+
+    def test_malformed_or_stale_current_build_is_rejected(self):
+        for value in ("current:", "current:226:1:", "current:226:0:"+"e"*64,
+                      "current:225:20:"+"e"*64, "current:226:2:"+"e"*63,
+                      "current:226:2:"+"x"*64, "current:226:2:"+"e"*64+"\n"):
+            with self.assertRaises(ValueError):
+                compare.expected_builds(value)
+
+    def test_adjacent_render_requires_each_sample_and_keeps_real_zero(self):
+        blocks=series()
+        for block in blocks:
+            for sample in block["samples"]:
+                sample["phases"]={"startup_render_ms":10 if block["label"]=="A" else 7,
+                                  "startup_first_resume_ms":0}
+        summary=compare.adjacent_comparisons(blocks)["summary"]
+        self.assertEqual(-3,summary["startup_render_ms"]["balanced_mean"])
+        self.assertEqual(4,summary["startup_first_resume_ms"]["equal"])
+        blocks[-1]["samples"][0]["phases"]["startup_render_ms"]=True
+        result=compare.adjacent_comparisons(blocks)
+        self.assertNotIn("startup_render_ms",result["summary"])
+        self.assertTrue(all("startup_render_ms" not in p["difference"] for p in result["pairs"]))
+
     def test_api35_guard_rejects_other_or_invalid_sdk(self):
         with patch.object(compare,"output",return_value="35") as read:
             self.assertEqual("35",compare.require_api35())
@@ -294,7 +342,7 @@ class ComparisonTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root=Path(directory)/"report"
             with patch.object(compare.sys,"argv",["compare","a.apk","b.apk",str(root)]), \
-                 patch.object(compare,"validate_apk",side_effect=lambda p,l:identities()[l]), \
+                 patch.object(compare,"validate_apk",side_effect=lambda p,l,expected:identities()[l]), \
                  patch.object(compare,"require_disposable",return_value="emulator-5554"), \
                  patch.object(compare,"require_api35",return_value="35"), \
                  patch.object(compare,"installed",return_value=preexisting), \
