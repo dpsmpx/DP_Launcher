@@ -104,6 +104,7 @@ class HomeActivity : Activity() {
     private var startupCatalogMs=0L
     private var startupReconcileMs=0L
     private var startupRenderMs=0L
+    private var startupRenderTiming:DesktopRenderTiming?=null
     private var startupUpdateHistoryMs=0L
     private var startupPinMs=0L
     private var startupBackupScheduleMs=0L
@@ -227,13 +228,14 @@ class HomeActivity : Activity() {
         val bottom=if(desktop)bars.bottom else maxOf(bars.bottom,insets?.let(PlatformWindow::keyboardBottom) ?: 0)
         return Rect(left,bars.top+dp(6),right,bottom+dp(6))
     }
+    private fun paddedArea(metrics:PlatformWindow.Geometry,pad:Rect)=
+        metrics.bounds.width()-pad.left-pad.right to metrics.bounds.height()-pad.top-pad.bottom
     private fun workspaceEstimate():Pair<Int,Int>{
         val metrics=PlatformWindow.current(this)
-        val pad=contentPadding(metrics.insets,true)
-        return metrics.bounds.width()-pad.left-pad.right to metrics.bounds.height()-pad.top-pad.bottom
+        return paddedArea(metrics,contentPadding(metrics.insets,true))
     }
-    private fun workspaceArea(cell:Int):Pair<Int,Int>{
-        val (w,h)=workspaceViewport.resolve(workspaceEstimate())
+    private fun workspaceArea(cell:Int,estimate:Pair<Int,Int> = workspaceEstimate()):Pair<Int,Int>{
+        val (w,h)=workspaceViewport.resolve(estimate)
         return w to h-dockHeight(cell)
     }
     private fun measuredWorkspace(view:LinearLayout):Pair<Int,Int>?{
@@ -637,7 +639,7 @@ class HomeActivity : Activity() {
         }finally{
             if(!loadFailed&&!setupPending){
                 NavigationGestureService.recoverAfterHomeReturn()
-                homeNavigationBar.resume()
+                if(Build.VERSION.SDK_INT>=29)homeNavigationBar.resume()
             }
             if(startupResumeMs==null)startupResumeMs=SystemClock.elapsedRealtime()-resumeStart
         }
@@ -892,9 +894,15 @@ class HomeActivity : Activity() {
                     trace?.published()
                     if(workspace.get(currentFolder)==null && currentFolder!=Workspace.ROOT) currentFolder=Workspace.ROOT
                     if(!searching&&!settings&&(!wasReady||forced||catalogPresentationChanged||oldVisible!=workspace.visibleProfileApps||layoutChanged||oldUsage!=usageSnapshot&&dockEnabled()&&dockMode()!=DockMode.MANUAL)){
+                        val timing=if(!wasReady&&currentFolder==Workspace.ROOT)DesktopRenderTiming() else null
                         val renderStart=SystemClock.elapsedRealtime()
-                        render(preserveGrid=wasReady)
-                        if(!wasReady)startupRenderMs=SystemClock.elapsedRealtime()-renderStart
+                        timing?.start()
+                        render(preserveGrid=wasReady,timing=timing)
+                        timing?.finish()
+                        if(!wasReady){
+                            startupRenderMs=SystemClock.elapsedRealtime()-renderStart
+                            startupRenderTiming=timing
+                        }
                     }
                     else if(searching&&(!wasReady||forced||catalogPresentationChanged||oldVisible!=workspace.visibleProfileApps||layoutChanged||oldUsage!=usageSnapshot||resetAllIcons)){
                         val searchIcons=if(resetAllIcons)CatalogIconChanges.FULL else changes.merge(CatalogIconChanges.forIds(changedIcons))
@@ -960,7 +968,9 @@ class HomeActivity : Activity() {
         finally{collectedFolderScrolls=null}
         if(batch.isNotEmpty())FolderScrollCommit.apply(workspace,batch,::persist)
     }
-    private fun resetRoot(){
+    // Use the same window and padding for this synchronous layout. Insets and
+    // post-layout viewport checks still remeasure after the window changes.
+    private fun resetRoot():Pair<Int,Int>{
         cancelWidgetPress();flushFolderPanels();folderPanelViews.clear()
         closeInlineEditor(false)
         overlay?.let{if(::surface.isInitialized)surface.removeView(it)}
@@ -984,8 +994,9 @@ class HomeActivity : Activity() {
         }else if(::root.isInitialized)surface.removeView(root)
         syncHomeWallpaper(desktop)
         val video=if(desktop)wallpaperKey?.video else null
+        val metrics=PlatformWindow.current(this)
+        val pad=contentPadding(metrics.insets,desktop)
         root=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setBackgroundColor(if(desktop)if(activeSolid()!=null||video!=null)Color.TRANSPARENT else backgroundTint() else if(lightUi())0xfff5f7fa.toInt() else 0xff202A34.toInt())
-            val pad=contentPadding(PlatformWindow.current(this@HomeActivity).insets,desktop)
             setPadding(pad.left,pad.top,pad.right,pad.bottom) }
         surface.addView(root,FrameLayout.LayoutParams(-1,-1))
         cells.clear();cellEntries=emptyMap();gridScroll=null;widgetScrollGrid=null;recycledGrid=null;settingsBody=null;dockView=null;widgetView=null;inlineWidgetViews.clear();inlineWidgetHosts.clear()
@@ -1015,6 +1026,7 @@ class HomeActivity : Activity() {
         }
         if(desktop)currentRoot.addOnLayoutChangeListener{_,_,_,_,_,_,_,_,_->scheduleViewportCheck(currentRoot)}
         root.requestApplyInsets()
+        return paddedArea(metrics,pad)
     }
     private fun appDrawable(id:String):Drawable? {
         iconCache.get(id)?.let{return it.newDrawable(resources).mutate()}
@@ -1141,30 +1153,35 @@ class HomeActivity : Activity() {
         inlineWidgetViews.add(view)
         return view
     }
-    private fun render(preserveGrid:Boolean=false){
+    private fun render(preserveGrid:Boolean=false,timing:DesktopRenderTiming?=null){
         val renderStart=SystemClock.elapsedRealtime()
         val gridAnchor=if(preserveGrid)captureGridAnchor()else null
         val scrollOffset=if(preserveGrid&&currentFolder==Workspace.ROOT)widgetScrollGrid?.scrollY else null
-        searching=false;settings=false;resetRoot()
+        searching=false;settings=false
+        val estimate=resetRoot()
+        timing?.rootReady()
         // The first loading frame does not contain a grid or a widget host.
         // Do not query providers or calculate workspace geometry just to discard it.
         if(!ready&&catalog.isEmpty()){
             root.addView(text(getString(R.string.loading)))
             return
         }
-        val (areaWidth,areaHeight)=workspaceArea(cellDp())
+        val cellSize=cellDp()
+        val (areaWidth,areaHeight)=workspaceArea(cellSize,estimate)
         // Folders have no desktop widget shelf/grid: skip provider lookups and root planning.
         val atRoot=currentFolder==Workspace.ROOT
         if(atRoot)renderedDesktopArea=areaWidth to areaHeight
-        val widgetLayout=if(atRoot){
+        val planner=if(atRoot)widgetPlanner(cellSize) else null
+        val widgetLayout=if(planner!=null){
             // One binding snapshot supplies both the layout and the comparison baseline.
             val bindings=widgetShelf.bindings()
-            renderedWidgets=widgetShelf.presentation(bindings)
-            widgetDesktop(areaWidth,areaHeight,cellDp(),bindings.mapNotNull{binding->
-                binding.info?.let{widgetTile(binding.record,it,cellDp())}
-            })
-        }else WidgetDesktopLayout(emptyList(),emptyList(),WorkspaceGeometry.measure(areaWidth,areaHeight,dp(cellDp())))
-        val panels=if(atRoot)panelPlan(widgetLayout).expanded else emptyList()
+            renderedWidgets=if(bindings.isEmpty())emptyMap() else widgetShelf.presentation(bindings)
+            val tiles=if(bindings.isEmpty())emptyList() else bindings.mapNotNull{binding->
+                binding.info?.let{widgetTile(binding.record,it,cellSize)}
+            }
+            planner.desktop(areaWidth,areaHeight,tiles)
+        }else WidgetDesktopLayout(emptyList(),emptyList(),WorkspaceGeometry.measure(areaWidth,areaHeight,dp(cellSize)))
+        val panels=planner?.panelPlan(widgetLayout)?.expanded ?: emptyList()
         val widgetRowsForRender=widgetLayout.shelf
         val metrics=widgetLayout.metrics
         val cols=metrics.columns
@@ -1173,8 +1190,8 @@ class HomeActivity : Activity() {
         val folderContent=if(atRoot)root else{
             val position=FolderOpenPosition.fromStored(prefs.getString("folderOpenPosition",null))
             val access=folderAccess(currentFolder)
-            val minimum=dp(48+cellDp()+if(access.flat||access.row)maxOf(48,cellDp())else 0)
-            OpenFolderPresentation.attach(root,position.fitting(workspaceEstimate().second,minimum),
+            val minimum=dp(48+cellSize+if(access.flat||access.row)maxOf(48,cellSize)else 0)
+            OpenFolderPresentation.attach(root,position.fitting(estimate.second,minimum),
                 workspace.get(currentFolder)?.openStyle ?: FolderOpenStyle.DEFAULT,uiTextColor(),::emptyMenu)
         }
         if(currentFolder!=Workspace.ROOT) folderContent.addView(text(workspace.get(currentFolder)?.let(::label)?: "").apply{
@@ -1251,10 +1268,11 @@ class HomeActivity : Activity() {
             val ranked=UsageRanking.rank(workspace.folderApps(currentFolder,orientation(),true),stats(),true,cols)
             if(ranked.isNotEmpty())folderContent.addView(virtualGrid(ranked,cols))
         }
+        timing?.layoutReady()
         cellParent=currentFolder
         val o=orientation()
         val items=workspace.children(currentFolder,o)
-        val panelIds=panels.mapTo(hashSetOf()){it.id}
+        val panelIds:Set<String> = if(panels.isEmpty())emptySet() else panels.mapTo(hashSetOf()){it.id}
         val bySlot=LinkedHashMap<Int,Entry>()
         var last=0
         for(item in items){
@@ -1266,6 +1284,8 @@ class HomeActivity : Activity() {
         val desktop=currentFolder==Workspace.ROOT
         val fixed=desktop&&rootCapacity!=Int.MAX_VALUE
         val count=if(desktop)metrics.count(last,fixed) else GridSlots.count(cols,2,last)
+        val hasSpans=desktop&&(widgetLayout.grid.isNotEmpty()||panels.isNotEmpty())
+        timing?.slotsReady(if(fixed)"fixed" else if(hasSpans)"spans" else "grid")
         if(fixed){
             val grid=GridLayout(this).apply{columnCount=cols}
             val anchors=widgetLayout.grid.associateBy{it.anchor}
@@ -1304,7 +1324,7 @@ class HomeActivity : Activity() {
             }
             grid.setOnLongClickListener{emptyMenu();true}
             root.addView(grid,LinearLayout.LayoutParams(-1,0,1f))
-        }else if(desktop&&(widgetLayout.grid.isNotEmpty()||panels.isNotEmpty())){
+        }else if(hasSpans){
             val lastWidget=(widgetLayout.grid.flatMap{it.slots(cols)}+panels.flatMap{it.rectangle.slots(cols)}).maxOrNull()?.plus(1) ?: 0
             val rows=WidgetScrollWindow.rows(cols,metrics.rows,maxOf(last,lastWidget))
             val widgets=widgetLayout.grid.map{rect->
@@ -1366,6 +1386,7 @@ class HomeActivity : Activity() {
             folderContent.addView(grid,LinearLayout.LayoutParams(-1,0,1f))
             restoreGridAnchor(grid,gridAnchor)
         }
+        timing?.gridReady()
         if(desktop&&dockEnabled()){
             val dock=LinearLayout(this).apply{
                 orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER
@@ -1406,6 +1427,8 @@ class HomeActivity : Activity() {
                 if(current.isAlive)current.removeOnPreDrawListener(this)
                 if(frameRoot===root&&ready&&!searching&&!settings&&currentFolder==Workspace.ROOT&&firstReadyMs==null){
                     firstReadyMs=SystemClock.elapsedRealtime()-activityCreatedAt
+                    startupRenderTiming?.let{android.util.Log.i("DPLauncherPerf",it.record())}
+                    startupRenderTiming=null
                     android.util.Log.i("DPLauncherPerf","startup_storage_ms=$startupStorageMs startup_initial_ui_ms=$startupInitialUiMs startup_catalog_ms=$startupCatalogMs startup_reconcile_ms=$startupReconcileMs startup_render_ms=$startupRenderMs ready_pre_draw_ms=$firstReadyMs")
                     android.util.Log.i("DPLauncherPerf","catalog_pack_ms=${startupCatalogDetail[0]} catalog_scan_ms=${startupCatalogDetail[1]} catalog_metadata_ms=${startupCatalogDetail[2]} catalog_usage_ms=${startupCatalogDetail[3]} catalog_ui_queue_ms=${startupCatalogDetail[4]}")
                     android.util.Log.i("DPLauncherPerf","startup_update_history_ms=$startupUpdateHistoryMs startup_pin_ms=$startupPinMs startup_backup_schedule_ms=$startupBackupScheduleMs startup_first_resume_ms=${startupResumeMs ?: -1L}")

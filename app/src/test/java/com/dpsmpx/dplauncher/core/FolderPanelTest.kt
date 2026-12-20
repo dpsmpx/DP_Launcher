@@ -114,4 +114,36 @@ class FolderPanelTest {
         assertFalse(rect.rectangle().free(grid,setOf(12)))
         assertFalse(GridRectangle(10000,2,2).fits(GridMetrics(5,3000,48,0)))
     }
+    @Test fun noActivePanelsSkipOccupancyForPlainHiddenAndOtherOrientationEntries(){
+        val ordinary=(1..2000).map{Entry("app:$it",Kind.APP,"App",ROOT,it,it)}
+        val folder=Entry("folder:x",Kind.FOLDER,"Panel",ROOT,0,0,portraitPanel=FolderPanel(2,2))
+        val entries=ordinary+folder+folder.copy(id="nested",parent=folder.id,landscapePanel=FolderPanel(2,2))
+        val empty=FolderPanelGeometry.plan(ordinary,p,grid)
+        assertTrue(empty.expanded.isEmpty()&&empty.collapsed.isEmpty())
+        assertSame(empty,FolderPanelGeometry.plan(entries,l,grid))
+        assertSame(empty,FolderPanelGeometry.plan(entries,p,grid,hidden=setOf(folder.id)))
+        assertEquals(setOf(folder.id),FolderPanelGeometry.plan(entries,p,grid).collapsed)
+    }
+
+    @Test fun onlyCandidatesAreSortedButAllRootSlotsAndWidgetCellsBlockPanels(){
+        val first=Entry("folder:first",Kind.FOLDER,"First",ROOT,1,1,portraitPanel=FolderPanel(2,2))
+        val later=first.copy(id="folder:later",portrait=5)
+        val other=first.copy(id="folder:other",portrait=13)
+        val entries=listOf(other,later,first)
+        val plan=FolderPanelGeometry.plan(entries,p,grid,widgetSlots=setOf(19))
+        assertEquals(listOf(first.id),plan.expanded.map{it.id})
+        assertEquals(setOf(later.id,other.id),plan.collapsed)
+        val hidden=Entry(Workspace.NEW,Kind.FOLDER,"New",ROOT,2,2,portraitPanel=FolderPanel(2,2))
+        val blocked=FolderPanelGeometry.plan(entries+hidden,p,grid,hidden=setOf(Workspace.NEW))
+        assertEquals(listOf(later.id,other.id),blocked.expanded.map{it.id})
+        assertEquals(setOf(first.id),blocked.collapsed)
+    }
+    @Test fun invalidDesiredPanelsStillCollapseAndArchiveNeverReservesSpace(){
+        val e=Entry("folder:x",Kind.FOLDER,"Panel",ROOT,0,0,portraitPanel=FolderPanel(2,1))
+        val archive=e.copy(id=Workspace.ARCHIVE,portrait=1)
+        val invalid=e.copy(id="not-folder",kind=Kind.APP,portrait=4)
+        val plan=FolderPanelGeometry.plan(listOf(archive,invalid,e),p,grid)
+        assertEquals(listOf(e.id),plan.expanded.map{it.id})
+        assertEquals(setOf(invalid.id),plan.collapsed)
+    }
 }

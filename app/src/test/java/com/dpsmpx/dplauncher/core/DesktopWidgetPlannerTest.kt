@@ -98,4 +98,20 @@ class DesktopWidgetPlannerTest{
         assertEquals(listOf(a,b),tiles)
         assertSame(a,tiles[0]);assertSame(b,tiles[1])
     }
+    @Test fun emptyWidgetLayoutPreservesRemainderAndDoesNotMaskFolderPanels(){
+        val w=Workspace()
+        val panel=Entry("folder:x",Kind.FOLDER,"Panel",Workspace.ROOT,1,1,portraitPanel=FolderPanel(2,2))
+        assertTrue(w.restore(w.snapshot()+panel,true))
+        val before=w.snapshot()
+        for(fixed in listOf(false,true))for(o in Orientation.values()){
+            val p=planner(w,fixed,o)
+            val layout=p.desktop(288,401,emptyList())
+            assertEquals(GridMetrics(6,8,48,17),layout.metrics)
+            assertTrue(layout.grid.isEmpty()&&layout.shelf.isEmpty())
+            assertEquals(if(o==Orientation.PORTRAIT)listOf(panel.id) else emptyList(),
+                p.panelPlan(layout).expanded.map{it.id})
+            assertEquals(WorkspaceGeometry.measure(1,-5,48),p.desktop(1,-5,emptyList()).metrics)
+        }
+        assertSame(before,w.snapshot())
+    }
 }

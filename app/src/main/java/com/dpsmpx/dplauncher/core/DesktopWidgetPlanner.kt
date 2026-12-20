@@ -22,7 +22,8 @@ internal class DesktopWidgetPlanner(
         return WidgetShelfLayout.plan(w,budget,floorPx,ceilingPx,tiles)
     }
     fun desktop(w:Int,h:Int,tiles:List<WidgetTile>):WidgetDesktopLayout=
-        desktop(w,h,tiles,if(tiles.isEmpty())-1 else lastVisibleSlot(),null)
+        if(tiles.isEmpty())WidgetDesktopLayout(emptyList(),emptyList(),WorkspaceGeometry.measure(w,h,cellPx))
+        else desktop(w,h,tiles,lastVisibleSlot(),null)
     private fun desktop(w:Int,h:Int,tiles:List<WidgetTile>,lastVisible:Int,
         occupiedSnapshot:Set<Int>?):WidgetDesktopLayout{
         fun withShelf(rows:List<WidgetRow>)=WorkspaceGeometry.measure(w,h-rows.sumOf{it.height},cellPx)

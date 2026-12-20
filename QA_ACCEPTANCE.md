@@ -1,12 +1,12 @@
 # Матрица приёмки DP Launcher
 
-Дата обновления: 15 декабря 2026. Последний опубликованный стабильный APK — 0.1.6 (214). Main dev.225 (`cfe3c65`) Android CI и Device QA API26/35 SUCCESS; стабилизация 0.1.7 pending. Не переносить PASS между APK.
+Обновлено 20 декабря 2026. Стабильный APK 0.1.6 (214). Последний проверенный main `5bbdc3e` прошёл Android CI и Device QA на API 26/35. Для dev.226 требуется отдельная проверка. Выпуск 0.1.7 отложен.
 
 ## Текущие критерии 0.3.0
 
 | Область | Автоматическое свидетельство / остаток |
 |---|---|
-| JVM/lint/build, Device QA | main dev.225 exact-SHA SUCCESS API26/35; стабилизация 0.1.7 pending |
+| JVM/lint/build, Device QA | main `5bbdc3e` прошёл CI и API 26/35. Результат dev.226 проверяется отдельно |
 | Back/Home/Recents, IME, power cycle, пауза | Эмуляторные проверки; физический HyperOS, защищённый keyguard, TalkBack, штатный fallback |
 | Рабочие профили | Personal scan и policy regressions; реальный managed profile, quiet/unlock/removal, запуск и отсутствие утечек |
 | Виджеты | Восстановление debug fixture и provider metadata; внешний configure, обновление пакета, системное bind consent/отказ, обе ориентации |
@@ -32,6 +32,12 @@
 
 
 ## Текущая итерация
+
+На `5bbdc3e` прошли [Android CI](https://github.com/dpsmpx/DP_Launcher/actions/runs/50599063698) и [Device QA](https://github.com/dpsmpx/DP_Launcher/actions/runs/50599063692). В обоих заданиях получены 5/5 записей готовности с неизменным PID. Захват DPRecommendationQA тогда отсутствовал.
+
+Для dev.226 проверить нижнюю строку при включённом и выключенном доке, коллизии панелей и скрытых значков, а на API 35 ещё и возврат системной панели при паузе службы с повторным скрытием после восстановления. Проверить DP_RECOMMENDATION_UI_PASS в обоих логах. В [протоколе измерений](docs/PERFORMANCE_DEV226.md) учитывать число полных запусков и вид сетки. Проверка HyperOS после смены обоев остаётся открытой.
+
+### Предыдущие итерации
 
 - Dev.193: точное I420/SDR equality, bulk UV подтверждён повторными измерениями; minute 600 frames / 60 s API26/35. [Медиадоказательства](docs/MEDIA_ENCODING_OPTIMIZATION.md).
 - Dev.194: выделение WallpaperMediaDialogs и WallpaperMenuLabels, три Android-регрессии локализации, порядка действий и независимости статусов. Историческая матрица архивирована без потери записей. CI/QA SUCCESS.

@@ -10,6 +10,49 @@ benchmark = module_from_spec(spec)
 spec.loader.exec_module(benchmark)
 
 
+class DesktopRenderTest(unittest.TestCase):
+    log = ("I DPLauncherPerf: desktop_render_v1 grid=grid root_us=500 layout_us=200 slots_us=0 "
+           "grid_us=4000 finish_us=100 total_us=4800 cpu_us=3300\n"
+           "I DPLauncherPerf: startup_render_ms=5 ready_pre_draw_ms=341\n")
+
+    def test_complete_detail_and_zero_elapsed(self):
+        row=benchmark.desktop_render.parse(self.log,341)
+        self.assertEqual(4800,row["total_us"])
+        self.assertEqual(0,row["slots_us"])
+        self.assertEqual(3300,row["cpu_us"])
+
+    def test_ambiguous_or_unassociated_record_is_not_a_sample(self):
+        for log in ("",self.log+self.log,self.log+"desktop_render_v1",self.log+"ready_pre_draw_ms=341",
+                    self.log.replace("slots_us=0 ",""),self.log.replace("root_us=500","root_us=-5"),
+                    self.log.replace("grid=grid","grid=unknown"),self.log.replace("total_us=4800","total_us=9999"),
+                    self.log.replace("render_ms=5","render_ms=3"),self.log.replace("cpu_us=3300","cpu_us=-2")):
+            self.assertIsNone(benchmark.desktop_render.parse(log,341))
+        self.assertIsNone(benchmark.desktop_render.parse(self.log,340))
+
+    def test_grid_kinds_cpu_coverage_and_partial_runs_stay_separate(self):
+        rows=[benchmark.desktop_render.parse(self.log.replace("grid=grid","grid="+kind)
+              .replace("cpu_us=3300","cpu_us="+str(cpu)),341)
+              for kind,cpu in (("fixed",0),("grid",-1),("fixed",-1),("spans",505))]
+        data=benchmark.desktop_render.summarize(rows+[None])
+        self.assertEqual((4,5),(data["observed"],data["expected"]))
+        fixed=data["groups"]["fixed"]
+        self.assertEqual((2,1,0),(fixed["n"],fixed["cpu_n"],fixed["median_us"]["cpu_us"]))
+        self.assertNotIn("cpu_us",data["groups"]["grid"]["median_us"])
+        self.assertEqual(505,data["groups"]["spans"]["median_us"]["cpu_us"])
+
+    def test_csv_and_individual_logs_must_agree_without_duplicate_runs(self):
+        def row(run):
+            return dict(run=str(run),status="ok",pid_before="18",pid_after="18",
+                        ready_records="1",ready_pre_draw_ms="341")
+        with tempfile.TemporaryDirectory() as tmp:
+            directory=Path(tmp)
+            for run in (1,2,3,4):
+                (directory/f"startup-log-{run}.txt").write_text(self.log)
+            rows=[row(1),dict(row(2),pid_after="19"),dict(row(3),ready_pre_draw_ms="333"),row(4),row(4),row(5)]
+            report=benchmark.desktop_render_summary(directory,rows)
+            self.assertEqual((1,6),(report["observed"],report["expected"]))
+
+
 class BenchmarkSummaryTest(unittest.TestCase):
     def test_command_capture_preserves_output_status_and_independent_wall(self):
         with tempfile.TemporaryDirectory() as temp:

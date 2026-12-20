@@ -1,5 +1,9 @@
 # DP Launcher changelog
 
+## 0.3.0-dev.226
+
+- The home screen reuses window measurements and skips unnecessary work for empty widget layouts and ordinary folders. Gesture settings load when DP navigation becomes available.
+
 ## 0.3.0-dev.225
 
 - Opened folders: translucent background and outline, individual color and opacity, compact empty slots and configurable content position (bottom half by default).

@@ -37,6 +37,8 @@ grep -q 'DPWidgetRecovery' "$TRACE"
 test -f app/build/reports/emulator-benchmark/widget-recovery.txt
 grep -q 'DPNotificationQA' "$TRACE"
 grep -q 'DPUsageQA' "$TRACE"
+grep -q 'DPRecommendationQA:I' "$TRACE"
+test -f app/build/reports/emulator-benchmark/recommendation-qa.txt
 grep -q 'DPMediaQA' "$TRACE"
 test -f app/build/reports/emulator-benchmark/media-qa.txt
 test -f app/build/reports/emulator-benchmark/notification-qa.txt
@@ -60,7 +62,10 @@ test -f app/build/reports/emulator-benchmark/category-io-trials.txt
 run false false 50
 test ! -e app/build/reports/emulator-benchmark/category-io-trials.txt
 : > "$TRACE"
+echo stale > app/build/reports/emulator-benchmark/recommendation-qa.txt
 if GRADLE_RC=1 run false false 50; then exit 1; fi
+grep -q 'DPRecommendationQA:I' "$TRACE"
+test ! -s app/build/reports/emulator-benchmark/recommendation-qa.txt
 grep -q '^report-ui-scale' "$TRACE"
 grep -q '^catalog-fixture cleanup$' "$TRACE"
 ! grep -q '^crash-restore-qa\|^upgrade-qa' "$TRACE"

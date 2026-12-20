@@ -351,6 +351,16 @@ class NavigationServiceTest{
                         NavigationProbeActivity.instance?.window?.decorView?.rootWindowInsets
                             ?.isVisible(WindowInsets.Type.navigationBars())==false
                     }
+                    setEnabled(false)
+                    waitFor("Pausing DP restores native navigation while HOME remains resumed"){
+                        !NavigationGestureService.active&&NavigationProbeActivity.instance?.window
+                            ?.decorView?.rootWindowInsets?.isVisible(WindowInsets.Type.navigationBars())==true
+                    }
+                    setEnabled(true)
+                    waitFor("Late readiness reattaches HOME bar policy without recreating the activity"){
+                        NavigationGestureService.active&&NavigationProbeActivity.instance?.window
+                            ?.decorView?.rootWindowInsets?.isVisible(WindowInsets.Type.navigationBars())==false
+                    }
                     inst.runOnMainSync{reportedMode=0;bars!!.sync(force=true)}
                     waitFor("Three-button or unknown mode keeps the native bar visible"){
                         NavigationProbeActivity.instance?.window?.decorView?.rootWindowInsets

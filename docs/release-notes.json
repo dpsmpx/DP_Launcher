@@ -1742,5 +1742,15 @@
     "ru": [
       "Обычные открытые папки: полупрозрачная подложка и обводка, индивидуальный цвет и прозрачность, заполнение свободных ячеек и положение содержимого (по умолчанию нижняя половина)."
     ]
+  },
+  {
+    "code": 226,
+    "version": "0.3.0-dev.226",
+    "en": [
+      "The home screen reuses window measurements and skips unnecessary work for empty widget layouts and ordinary folders. Gesture settings load when DP navigation becomes available."
+    ],
+    "ru": [
+      "Рабочий стол использует один замер окна при построении сетки и пропускает лишние расчёты для обычных папок и пустой панели виджетов. Настройки жестов загружаются при готовности навигации DP."
+    ]
   }
 ]
