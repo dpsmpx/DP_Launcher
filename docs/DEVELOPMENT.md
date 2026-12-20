@@ -19,6 +19,8 @@ gradle :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArgumen
 | Компонент | Файлы |
 |---|---|
 | HOME, жесты, настройки | HomeActivity.kt, PlatformWindow.kt, WindowHitBounds.kt, SystemSettingsDialogs.kt |
+| Прокручиваемые сетки | WorkspaceGridAdapter.kt, core/GridSlots.kt, core/WorkspaceGeometry.kt. Адаптер хранит только данные одного построения |
+| Холодный запуск | DesktopRenderTiming.kt, scripts/desktop_render.py, scripts/compare-emulator-apks.py, [методика](PERFORMANCE_DEV226.md) |
 | Каталог и данные | OfflineCategories.kt, OfflineCategoryCache.kt, ProfileCatalog.kt, WorkspaceStore.kt, core/Workspace.kt, core/Inventory.kt |
 | Поиск и размещение | EmbeddedSearchSettings.kt, EmbeddedFilterDialogs.kt, SearchSettingsDialogs.kt, core/SearchDialogDraft.kt, LauncherSearchStore.kt, LauncherUsageStore.kt, core/SearchMatcher.kt, core/SearchSources.kt, core/DropPlan.kt, core/WorkspaceGeometry.kt, core/FolderAccess.kt, WorkspaceDialogs.kt, WorkspaceDialogChoices.kt, IconSettingsDialogs.kt, IconDialogChoices.kt |
 | Виджеты, иконки, badges | core/DesktopWidgetPlanner.kt, WidgetShelf.kt, WidgetDialogs.kt, WidgetEditChoices.kt, WidgetPlacementDialogs.kt, core/WidgetPlacementDraft.kt, core/WidgetGridPreviewGeometry.kt, WidgetDialogLabels.kt, IconPack.kt, IconOverride.kt, NotificationBadges.kt |

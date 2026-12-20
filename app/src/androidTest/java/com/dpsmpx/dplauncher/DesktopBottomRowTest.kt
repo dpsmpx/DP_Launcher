@@ -9,7 +9,9 @@ import android.os.SystemClock
 import android.view.View
 import android.view.MotionEvent
 import android.view.ViewGroup
+import android.widget.AbsListView
 import android.widget.GridView
+import android.widget.ImageView
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.dpsmpx.dplauncher.core.*
@@ -20,6 +22,64 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class DesktopBottomRowTest{
+    @Test fun onlyLastDesktopRowGetsTheRemainderAcrossRebinds(){
+        val inst=InstrumentationRegistry.getInstrumentation()
+        inst.runOnMainSync{
+            val parent=GridView(inst.targetContext)
+            for(desktop in listOf(true,false)){
+                val adapter=object:WorkspaceGridAdapter(emptyMap(),9,GridMetrics(3,2,47,5),desktop,"empty"){
+                    override fun bindIcon(entry:Entry,recycled:View?):View=error("Unexpected icon")
+                    override fun recordReuse(reused:Boolean){}
+                }
+                val cell=adapter.getView(0,null,parent)
+                for(slot in listOf(1,3,5,6,4,0)){
+                    assertSame(cell,adapter.getView(slot,cell,parent))
+                    assertEquals(if(desktop&&slot in 3..5)52 else 47,cell.layoutParams.height)
+                }
+            }
+        }
+    }
+
+    /** Exercise the live adapter with detached cells so we never mutate an
+     * attached child behind GridView's recycler. Called on the UI thread. */
+    private fun verifyRecycling(grid:GridView,emptySlot:Int,appSlot:Int){
+        val adapter=requireNotNull(grid.adapter)
+        assertEquals(0,adapter.getItemViewType(emptySlot))
+        assertEquals(1,adapter.getItemViewType(appSlot))
+        val empty=adapter.getView(emptySlot,null,grid)
+        val params=empty.layoutParams
+        assertTrue(params is AbsListView.LayoutParams)
+        assertEquals(requireNotNull(grid.getChildAt(emptySlot-grid.firstVisiblePosition)).height,params.height)
+        empty.setBackgroundColor(android.graphics.Color.RED)
+        empty.alpha=.5f
+        empty.contentDescription="stale"
+        empty.isClickable=true
+        empty.isLongClickable=true
+        empty.isFocusable=true
+        assertSame(empty,adapter.getView(emptySlot,empty,grid))
+        assertSame(params,empty.layoutParams)
+        assertFalse(empty.isClickable||empty.isLongClickable||empty.isFocusable)
+        assertNull(empty.background)
+        assertEquals(1f,empty.alpha,0f)
+        assertEquals(grid.context.getString(R.string.empty_cell),empty.contentDescription)
+
+        val icon=adapter.getView(appSlot,empty,grid)
+        assertNotSame(empty,icon)
+        assertTrue(icon is ImageView)
+        val original=icon.contentDescription
+        assertFalse(original.isNullOrEmpty())
+        icon.contentDescription="stale"
+        icon.layoutParams=AbsListView.LayoutParams(1,1)
+        assertSame(icon,adapter.getView(appSlot,icon,grid))
+        assertEquals(original,icon.contentDescription)
+        assertEquals(-1,icon.layoutParams.width)
+        assertEquals(requireNotNull(grid.getChildAt(appSlot-grid.firstVisiblePosition)).height,icon.layoutParams.height)
+        val corrected=icon.layoutParams
+        assertSame(icon,adapter.getView(appSlot,icon,grid))
+        assertSame(corrected,icon.layoutParams)
+        assertNotSame(icon,adapter.getView(emptySlot,icon,grid))
+    }
+
     @Test fun realLastRowFitsWithAndWithoutDockAndOverflowRemainsAccessible(){
         assumeTrue(InstrumentationRegistry.getArguments().getString("dpDisposable")=="true")
         assertTrue(Build.HARDWARE in listOf("ranchu","goldfish")||Build.FINGERPRINT.startsWith("generic"))
@@ -175,6 +235,7 @@ class DesktopBottomRowTest{
                     assertEquals(slots-1,full.getPositionForView(child))
                     assertTrue("Bottom shortcut must fit",child.bottom<=full.height-full.paddingBottom)
                     assertTrue(child.height>0)
+                    verifyRecycling(full,source,slots-1)
                 }
                 close()
                 val saved=store.load()

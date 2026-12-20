@@ -492,6 +492,10 @@ def summarize(directory):
         for kind, group in details["groups"].items():
             values = " ".join(f"{key}={value}" for key, value in group["median_us"].items())
             result.append(f"- Desktop {kind} medians (n={group['n']}, UI thread CPU n={group['cpu_n']}): {values}")
+            grid = group.get("grid_detail")
+            if grid:
+                values = " ".join(f"{key}={value}" for key, value in grid["median_us"].items())
+                result.append(f"- GridView medians (n={grid['n']}/{group['n']}, UI thread CPU n={grid['cpu_n']}): {values}")
     # Optional main-thread startup tail (new APKs only), reported separately.
     tail_pattern = re.compile(r"startup_update_history_ms=(\d+) startup_pin_ms=(\d+) startup_backup_schedule_ms=(\d+) startup_first_resume_ms=(-?\d+)\b")
     tail = [tuple(map(int,row)) for row in tail_pattern.findall(phase_text)]
