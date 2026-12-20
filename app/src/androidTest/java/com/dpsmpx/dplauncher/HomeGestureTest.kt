@@ -1573,6 +1573,16 @@ class HomeGestureTest{
                         "catalog_scale=$size items=$size adapter_count=$adapterCount attached=$attached "+
                         "open_folder_us=$openFolderUs scroll_request_us=$scrollRequestUs "+
                         "process_pss_kib=$pss last_bound=$lastBound selection_requests=$selectionRequests")
+                    if(size==2000){
+                        var measured:GridView?=null
+                        await("Settled 2000-item grid before paced scrolling"){
+                            val grid=find(activity.window.decorView,GridView::class.java)?:return@await false
+                            if(!targetGrid(grid)||!activity.catalogSettledForTest())return@await false
+                            measured=grid
+                            true
+                        }
+                        WorkspaceGridProbe(activity.window,requireNotNull(measured)).measure(folder=true)
+                    }
                     inst.runOnMainSync{
                         inst.callActivityOnNewIntent(activity,Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME))
                     }

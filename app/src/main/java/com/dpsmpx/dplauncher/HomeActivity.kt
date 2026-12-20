@@ -1353,15 +1353,14 @@ class HomeActivity : Activity() {
             root.addView(grid,LinearLayout.LayoutParams(-1,0,1f))
             scrollOffset?.let{offset->grid.post{if(widgetScrollGrid===grid)grid.scrollTo(0,offset)}}
         }else{
-            val grid=GridView(this)
+            val grid=newWorkspaceGrid(this)
             timing?.gridCreated()
             grid.apply{
                 numColumns=cols;stretchMode=GridView.STRETCH_COLUMN_WIDTH
                 horizontalSpacing=0;verticalSpacing=0
                 // The outer root already owns system and edge padding.
                 if(desktop)setPadding(0,0,0,0)
-                clipToPadding=true;isVerticalScrollBarEnabled=false
-                setSelector(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+                clipToPadding=true
                 timing?.gridConfigured()
                 val pad=iconPadding(cellSize)
                 adapter=object:WorkspaceGridAdapter(bySlot,count,metrics,desktop,getString(R.string.empty_cell)){

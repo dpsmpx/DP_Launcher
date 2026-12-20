@@ -263,6 +263,7 @@ class DesktopBottomRowTest{
                     assertTrue("Actual overflow must remain scrollable",overflow.canScrollVertically(1))
                     assertTrue(overflow.count>overflowSlot)
                 }
+                if(!dock)WorkspaceGridProbe(requireNotNull(activity).window,overflow).measure(folder=false)
                 close()
                 assertEquals(overflowSlot,store.load().get(app)?.portrait)
                 android.util.Log.i("DPDesktopQA","DP_DESKTOP_BOTTOM_ROW_PASS dock=$dock slots=$slots overflow_slot=$overflowSlot")
