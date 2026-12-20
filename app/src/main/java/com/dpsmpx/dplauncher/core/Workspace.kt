@@ -296,9 +296,12 @@ class Workspace {
                   rootReservationProvider:(()->Map<Orientation,Set<Int>>)?=null,rootCapacityProvider:(()->Int)?=null): Boolean {
         if (!authoritative) return false
         val ids=HashSet<String>()
+        var labelsCurrent=initialized
         for(app in catalog){
             if(!ids.add(app.id))return false
-            if(entries[app.id]?.kind?.let{it!=Kind.APP}==true)return false
+            val current=entries[app.id]
+            if(current!=null&&current.kind!=Kind.APP)return false
+            if(labelsCurrent&&current?.label!=app.label)labelsCurrent=false
         }
         fun shouldRemove(e:Entry)=e.kind==Kind.APP&&e.id !in ids&&e.id !in preserveIds&&
             (authoritativeScopes==null||ProfileIdentity.removable(e.id,authoritativeScopes,preserveIds))
@@ -307,8 +310,7 @@ class Workspace {
         // slots, validate the entire hierarchy or invalidate the prepared search.
         // Initial reconciliation and changes in authoritative scope still follow
         // the transaction path whenever an entry actually needs to change.
-        if(initialized&&catalog.all{app->entries[app.id]?.let{it.kind==Kind.APP&&it.label==app.label}==true}&&
-            entries.values.none(::shouldRemove))return true
+        if(labelsCurrent&&entries.values.none(::shouldRemove))return true
         val first = !initialized
         // Only new entries require sorted slot allocation. Updating existing labels
         // does not change order or geometry; preserve the first-install path.

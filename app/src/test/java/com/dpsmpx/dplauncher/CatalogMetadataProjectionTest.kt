@@ -12,8 +12,37 @@ class CatalogMetadataProjectionTest{
     }
     private fun project(apps:Map<String,List<App>>,matches:Map<String,OfflineCategory> = emptyMap(),
         label:(App)->String={it.label},category:(App)->Int={it.category},
-        check:()->Unit={},measure:Boolean=false,clock:()->Long={error("unexpected timing read")},ru:Boolean=false)=
-        CatalogMetadataProjection.project(apps,matches,labels(ru),{it.pkg},label,category,check,measure,clock)
+        check:()->Unit={},measure:Boolean=false,clock:()->Long={error("unexpected timing read")},ru:Boolean=false,
+        cpu:CatalogMetadataProjection.CpuClock?=null)=
+        CatalogMetadataProjection.project(apps,matches,labels(ru),{it.pkg},label,category,check,measure,clock,cpu)
+
+    @Test fun startupCountsOnlyLabelCpuAndIncludesLabelFallback(){
+        val app=App("org.example","Example")
+        val times=listOf(40L,50L,200L,212L).iterator()
+        val output=project(linkedMapOf("app:one" to listOf(app),"app:two" to listOf(app)),
+            label={error("fallback")},measure=true,clock={0},cpu={times.next()})
+        assertEquals(22L,output.detail?.labelCpuNs)
+        assertEquals(2,output.detail?.labelFailures)
+        assertFalse(times.hasNext())
+    }
+
+    @Test fun invalidLabelCpuDropsTheEntireAggregate(){
+        val app=App("org.example","Example")
+        for(last in listOf(59L,-1L)){
+            val times=listOf(40L,50L,60L,last).iterator()
+            val output=project(linkedMapOf("app:one" to listOf(app),"app:two" to listOf(app)),
+                measure=true,clock={0},cpu={times.next()})
+            assertNull(output.detail?.labelCpuNs)
+            assertEquals(2,output.items.size)
+        }
+    }
+
+    @Test fun ordinaryRefreshAndEmptyScanSkipCpuReads(){
+        val never=CatalogMetadataProjection.CpuClock{error("unwanted CPU read")}
+        val app=App("org.example","Example")
+        assertNull(project(mapOf("app:one" to listOf(app)),cpu=never).detail)
+        assertNull(project(emptyMap(),measure=true,cpu=never).detail?.labelCpuNs)
+    }
 
     @Test fun offlineMatchSkipsPlatformCategoryRead(){
         val app=App("org.example","Example")

@@ -7,6 +7,56 @@ import org.junit.Test
 class ProfileScanPolicyTest{
     private val personal="app:com.test"
     private val work=ProfileIdentity.scope("12345678-1234-1234-1234-123456789abc",12)+"com.test"
+    @Test fun readyPublicationReusesFinishedSnapshotsAndKeepsScanOrder(){
+        for(n in listOf(50,200,500,2000)){
+            val apps=(0 until n).associate{"app:package.$it" to it}
+            val fresh=apps.keys.map{CatalogItem(it,it,null)}
+            val next=ProfileScanPolicy.merge(apps,mapOf(work to -1),ProfileScanState.READY,emptySet())
+            assertSame(apps,next)
+            assertSame(fresh,ProfileScanPolicy.metadata(apps.keys,next.keys,fresh,listOf(CatalogItem(work,"Old",null))))
+            assertSame(next.keys,ProfileScanPolicy.changedKeys(emptyMap(),next){_,_->error("no previous key")})
+            assertSame(next.keys,ProfileScanPolicy.observedIds(next.keys,emptyList(),emptySet(),emptySet()))
+        }
+    }
+
+    @Test fun retainedLabelsArePersonalAndFreshLabelsTakePriority(){
+        val old=listOf(CatalogItem(personal,"Keep",null),CatalogItem(work,"Hidden",null),
+            CatalogItem("app:changed","Old",null),CatalogItem("app:gone","Gone",null))
+        val fresh=listOf(CatalogItem("app:changed","New",null))
+        val scan=mapOf("app:changed" to 3)
+        val next=ProfileScanPolicy.merge(scan,old.associate{it.id to 1},ProfileScanState.UNAVAILABLE,setOf("app:gone"))
+        assertEquals(listOf(old.first(),fresh.single()),ProfileScanPolicy.metadata(scan.keys,next.keys,fresh,old))
+        assertEquals(listOf(personal,"app:changed"),next.keys.toList())
+    }
+
+    @Test fun rejectedMetadataCannotBypassVisibilityOnFastPath(){
+        val ids=setOf(personal)
+        val fresh=listOf(CatalogItem(work,"Hidden",null),CatalogItem(personal,"Visible",null))
+        assertEquals(listOf(fresh.last()),ProfileScanPolicy.metadata(ids,ids,fresh,emptyList()))
+    }
+
+    @Test fun unavailableShortcutsAndUnconfirmedProfilesRetainObservationOnly(){
+        val live=setOf(personal)
+        val stale=listOf("app:gone","app:busy",work).mapIndexed{i,id->Entry(id,Kind.APP,id,Workspace.ROOT,i,i)}
+        val observed=ProfileScanPolicy.observedIds(live,stale+Entry("local",Kind.FOLDER,"Folder",Workspace.ROOT,4,4),
+            setOf(ProfileIdentity.PERSONAL),setOf("app:busy"))
+        assertEquals(listOf(personal,"app:busy",work),observed.toList())
+        assertEquals(setOf(personal),live)
+    }
+
+    @Test fun unchangedWorkspaceSkipsGeometryButStillRejectsDuplicateAndReservedIds(){
+        val w=Workspace()
+        val apps=listOf(CatalogItem(personal,"Original",null))
+        assertTrue(w.reconcile(apps,autoCategories=false))
+        val before=w.snapshot()
+        assertTrue(w.reconcile(apps,rootCapacityProvider={error("unexpected geometry")}))
+        assertSame(before,w.snapshot())
+        assertFalse(w.reconcile(apps+apps))
+        assertFalse(w.reconcile(apps+CatalogItem(Workspace.ARCHIVE,"Invalid",null)))
+        assertSame(before,w.snapshot())
+        assertTrue(w.reconcile(listOf(apps.first().copy(label="Renamed"))))
+        assertEquals("Renamed",w.get(personal)?.label)
+    }
     @Test fun secondaryRevalidationRequiresSameScopeAndLiveReadiness(){
         val scope=work.substringBeforeLast(':')+":"
         for(before in ProfileScanState.entries)for(live in ProfileScanState.entries){

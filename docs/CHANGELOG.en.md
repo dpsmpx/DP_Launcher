@@ -1,5 +1,9 @@
 # DP Launcher changelog
 
+## 0.3.0-dev.229
+
+- Refreshing the app catalog now reuses the scan results and skips redundant checks when app names have not changed.
+
 ## 0.3.0-dev.228
 
 - The home screen and open folders now create scrollable grids with the final selection and scrollbar settings in place.

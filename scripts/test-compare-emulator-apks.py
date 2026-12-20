@@ -37,6 +37,33 @@ def render_series():
 
 
 class ComparisonTest(unittest.TestCase):
+    def test_catalog_handoff_old_and_new_builds_do_not_invent_deltas(self):
+        blocks = series()
+        self.assertEqual({}, compare.catalog_startup.compare(blocks))
+        for block in blocks:
+            if block["label"] == "B":
+                for sample in block["samples"]:
+                    sample["catalog_start"] = dict(schedule_ms=2,dispatch_ms=20,prepare_ms=4)
+        result = compare.catalog_startup.compare(blocks)
+        self.assertFalse(result["catalog_start_deltas"])
+        self.assertEqual(0,result["catalog_start"]["A"]["observed"])
+        self.assertEqual(12,result["catalog_start"]["B"]["observed"])
+        for cycle in compare.cycle_comparisons(blocks,identities()):
+            self.assertEqual(6,cycle["catalog_start"]["B"]["metrics"]["dispatch_ms"]["n"])
+
+    def test_catalog_cpu_deltas_require_complete_series_per_order(self):
+        blocks = series()
+        for block in blocks:
+            for sample in block["samples"]:
+                sample["catalog_start"] = dict(dispatch_ms=0,labels_cpu_us=50 if block["label"] == "A" else 40)
+        del blocks[-1]["samples"][0]["catalog_start"]["labels_cpu_us"]
+        report = compare.catalog_startup.compare(blocks)
+        self.assertNotIn("labels_cpu_us",report["catalog_start_deltas"])
+        self.assertIsNone(report["catalog_start_deltas"]["dispatch_ms"]["percent"])
+        a,b = compare.cycle_comparisons(blocks,identities())
+        self.assertEqual(-20,a["catalog_start_deltas"]["labels_cpu_us"]["percent"])
+        self.assertNotIn("labels_cpu_us",b["catalog_start_deltas"])
+
     def test_grid_cpu_and_wall_in_both_orders_and_pool(self):
         blocks = render_series()
         pooled = compare.render_comparison(blocks)["render_deltas"]
@@ -187,8 +214,8 @@ class ComparisonTest(unittest.TestCase):
         groups=compare.summarize(series())
         groups["B"]["ready_median_ms"]=90
         groups["B"]["pss_median_kib"]=350
-        result=compare.comparison_delta(groups,{"A":{"bytes":55996484},"B":{"bytes":56053096}})
-        self.assertEqual(56612,result["apk_bytes"]["difference"])
+        result=compare.comparison_delta(groups,{"A":{"bytes":55996484},"B":{"bytes":56053476}})
+        self.assertEqual(56992,result["apk_bytes"]["difference"])
         self.assertLess(result["ready_median_ms"]["percent"],0)
         self.assertGreater(result["pss_median_kib"]["percent"],0)
         self.assertEqual(0,result["host_wall_median_ms"]["difference"])
@@ -211,8 +238,8 @@ class ComparisonTest(unittest.TestCase):
         self.assertEqual(301,result[3]["pss_kib"])
 
     def test_current_pinned_versions(self):
-        self.assertEqual((214, 227), tuple(compare.EXPECTED[k][0] for k in ("A","B")))
-        self.assertEqual(56612, compare.EXPECTED["B"][1]-compare.EXPECTED["A"][1])
+        self.assertEqual((214, 228), tuple(compare.EXPECTED[k][0] for k in ("A","B")))
+        self.assertEqual(56992, compare.EXPECTED["B"][1]-compare.EXPECTED["A"][1])
 
     def test_adjacent_pairs_preserve_order_and_indices(self):
         pairs=compare.adjacent_comparisons(series())["pairs"]
@@ -254,7 +281,7 @@ class ComparisonTest(unittest.TestCase):
     def test_workflow_uses_verified_stable_and_candidate_runs(self):
         workflow=Path(__file__).resolve().parents[1]/".github/workflows/paired-startup.yml"
         lines=[line.strip() for line in workflow.read_text().splitlines()]
-        expected=["49342419411","50648431855"]
+        expected=["49342419411","50676654330"]
         self.assertEqual(expected,[line.split()[1] for line in lines if line.startswith("verify ")])
         self.assertEqual(expected,[line.split()[1] for line in lines if line.startswith("run-id: ")])
         self.assertEqual(["paired-input/A","paired-input/B"],
@@ -295,7 +322,7 @@ class ComparisonTest(unittest.TestCase):
         for cycle in cycles:
             self.assertEqual(6,cycle["summary"]["A"]["n"])
             self.assertEqual(6,cycle["summary"]["B"]["n"])
-            self.assertEqual(56612,cycle["delta"]["apk_bytes"]["difference"])
+            self.assertEqual(56992,cycle["delta"]["apk_bytes"]["difference"])
 
     def test_cycle_deltas_do_not_hide_opposite_results(self):
         blocks=series()
@@ -343,22 +370,22 @@ class ComparisonTest(unittest.TestCase):
 
     def test_current_build_is_bound_to_prior_pin_and_fresh_digest(self):
         digest=hashlib.sha256(b"current").hexdigest()
-        expected=compare.expected_builds("current:228:7:"+digest)
+        expected=compare.expected_builds("current:229:7:"+digest)
         self.assertEqual(compare.EXPECTED["B"],expected["A"])
-        self.assertEqual((228,7,digest),expected["B"])
+        self.assertEqual((229,7,digest),expected["B"])
         with tempfile.TemporaryDirectory() as directory:
             apk=Path(directory)/"candidate.apk"
             apk.write_bytes(b"current")
-            self.assertEqual(228,compare.validate_apk(apk,"B",expected)["version_code"])
+            self.assertEqual(229,compare.validate_apk(apk,"B",expected)["version_code"])
             apk.write_bytes(b"changed")
             with self.assertRaises(ValueError):
                 compare.validate_apk(apk,"B",expected)
         self.assertEqual(214,compare.expected_builds("")["A"][0])
 
     def test_malformed_or_stale_current_build_is_rejected(self):
-        for value in ("current:", "current:228:1:", "current:228:0:"+"e"*64,
-                      "current:227:20:"+"e"*64, "current:228:2:"+"e"*63,
-                      "current:228:2:"+"x"*64, "current:228:2:"+"e"*64+"\n"):
+        for value in ("current:", "current:229:1:", "current:229:0:"+"e"*64,
+                      "current:228:20:"+"e"*64, "current:229:2:"+"e"*63,
+                      "current:229:2:"+"x"*64, "current:229:2:"+"e"*64+"\n"):
             with self.assertRaises(ValueError):
                 compare.expected_builds(value)
 
@@ -385,7 +412,65 @@ class ComparisonTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     compare.require_api35()
 
-    def exercise_main(self, fail_at=None, preexisting=False):
+    def test_serial_mismatch_never_repins_device(self):
+        with patch.dict(compare.os.environ,{"DP_DISPOSABLE_EMULATOR":"true","ANDROID_SERIAL":"emulator-5554"}), \
+             patch.object(compare,"output",return_value="emulator-5556"):
+            with self.assertRaisesRegex(ValueError,"emulator changed"):
+                compare.require_disposable("emulator-5554")
+            self.assertEqual("emulator-5554",compare.os.environ["ANDROID_SERIAL"])
+
+    def test_installed_path_revalidates_and_preserves_original_evidence(self):
+        identity={"version_code":229}
+        remote="/data/app/~~xk_2Qx==/com.dpsmpx.dplauncher-Hrsk-_4==/base.apk"
+        with tempfile.TemporaryDirectory() as tmp:
+            folder=Path(tmp)
+            with patch.object(compare,"output",side_effect=["versionCode=229","package:"+remote]):
+                self.assertEqual(remote,compare.installed_path(folder,identity))
+            for package,paths in [("versionCode=228","package:"+remote),
+                                  ("versionCode=229","package:"+remote+"\npackage:"+remote),
+                                  ("versionCode=229","package:base.apk")]:
+                with patch.object(compare,"output",side_effect=[package,paths]),self.assertRaises(ValueError):
+                    compare.installed_path(folder,identity)
+            self.assertEqual("versionCode=229\n",(folder/"package.txt").read_text())
+
+    def test_shell_metacharacters_and_parent_paths_never_reach_device_hash(self):
+        for segment in ("..",".","a;id","a b","a$(id)","x|echo","x'","bad\nname","a*"):
+            path="package:/data/app/"+segment+"/base.apk"
+            with tempfile.TemporaryDirectory() as tmp, \
+                 patch.object(compare,"output",side_effect=["versionCode=229",path]), \
+                 self.assertRaises(ValueError):
+                compare.installed_path(Path(tmp),{"version_code":229})
+
+    def test_installed_apk_size_and_digest_come_from_same_device_file(self):
+        identity={"bytes":42,"sha256":"a"*64}
+        remote="/data/app/test/base.apk"
+        reply=identity["sha256"]+"  "+remote
+        with tempfile.TemporaryDirectory() as tmp, \
+             patch.object(compare,"output",side_effect=["42",reply]) as read:
+            folder=Path(tmp)
+            compare.verify_install(remote,folder,identity)
+            self.assertEqual([("shell","toybox","stat","-c","%s",remote),
+                              ("shell","toybox","sha256sum",remote)],
+                             [c.args for c in read.call_args_list])
+            self.assertEqual(reply+"\n",(folder/"installed-sha256sum.txt").read_text())
+            self.assertEqual(identity["sha256"]+"\n",(folder/"installed-sha256.txt").read_text())
+
+    def test_bad_or_ambiguous_installed_digest_is_fatal(self):
+        identity={"bytes":42,"sha256":"a"*64}
+        remote="/data/app/test/base.apk"
+        reply=identity["sha256"]+"  "+remote
+        for size,raw in [("41",reply),("42",""),("42",reply+"\n"+reply),
+                         ("42",reply.replace("test","other")),("42","b"*64+"  "+remote),
+                         ("42",identity["sha256"]),("42",reply+" extra")]:
+            with tempfile.TemporaryDirectory() as tmp, \
+                 patch.object(compare,"output",side_effect=[size,raw]) as read:
+                folder=Path(tmp)
+                with self.assertRaises(ValueError):
+                    compare.verify_install(remote,folder,identity)
+                self.assertFalse((folder/"installed-sha256.txt").exists())
+                self.assertEqual(1 if size=="41" else 2,read.call_count)
+
+    def exercise_main(self, fail_at=None, preexisting=False, cleanup_fails=False, replaced=False):
         # Host orchestration fixture only; never invokes adb or measures a device.
         commands=[]
         labels=[]
@@ -393,6 +478,8 @@ class ComparisonTest(unittest.TestCase):
 
         def fake_output(*args, **kwargs):
             commands.append(args)
+            if args[0]=="uninstall" and cleanup_fails:
+                raise compare.subprocess.CalledProcessError(1,["adb","uninstall"],stderr="cleanup offline")
             return "fingerprint" if args[0]=="shell" else "Success"
 
         def fake_launch(directory, name, prime=False):
@@ -406,16 +493,17 @@ class ComparisonTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root=Path(directory)/"report"
             with patch.object(compare.sys,"argv",["compare","a.apk","b.apk",str(root)]), \
-                 patch.object(compare,"validate_apk",side_effect=lambda p,l,expected:identities()[l]), \
+                 patch.object(compare,"validate_apk",side_effect=lambda p,l,expected:dict(identities()[l],label=l)), \
                  patch.object(compare,"require_disposable",return_value="emulator-5554"), \
                  patch.object(compare,"require_api35",return_value="35"), \
                  patch.object(compare,"installed",return_value=preexisting), \
                  patch.object(compare,"output",side_effect=fake_output), \
-                 patch.object(compare,"verify_install",side_effect=lambda p,l,d,i:labels.append(l)), \
+                 patch.object(compare,"installed_path",side_effect=lambda d,i:"other" if replaced and launches else "base"), \
+                 patch.object(compare,"verify_install",side_effect=lambda p,d,i:labels.append(i["label"])), \
                  patch.object(compare,"launch",side_effect=fake_launch), \
                  patch.object(compare.time,"sleep"), contextlib.redirect_stdout(io.StringIO()):
-                if fail_at or preexisting:
-                    with self.assertRaises(ValueError):
+                if fail_at or preexisting or cleanup_fails:
+                    with self.assertRaises(ValueError if fail_at or preexisting else compare.subprocess.CalledProcessError):
                         compare.main()
                 else:
                     compare.main()
@@ -449,6 +537,26 @@ class ComparisonTest(unittest.TestCase):
         self.assertEqual([],commands)
         self.assertEqual([],labels)
         self.assertEqual(0,launches)
+
+    def test_cleanup_error_preserves_first_failure_and_partial_report(self):
+        report,_,_,count=self.exercise_main(fail_at=1,cleanup_fails=True)
+        self.assertEqual("incomplete",report["status"])
+        self.assertEqual("fixture failure",report["error"])
+        self.assertIn("cleanup offline",report["cleanup_error"])
+        self.assertEqual(1,count)
+        self.assertEqual([],report["blocks"])
+
+    def test_cleanup_failure_alone_fails_the_series(self):
+        report,_,_,count=self.exercise_main(cleanup_fails=True)
+        self.assertEqual("incomplete",report["status"])
+        self.assertIn("cleanup offline",report["error"])
+        self.assertEqual(4,count)
+
+    def test_replaced_installation_is_never_uninstalled_after_failure(self):
+        report,commands,_,_=self.exercise_main(fail_at=1,replaced=True)
+        self.assertNotIn("uninstall",[command[0] for command in commands])
+        self.assertIn("refusing cleanup",report["cleanup_error"])
+        self.assertEqual("fixture failure",report["error"])
 
     def test_exact_package_presence(self):
         with patch.object(compare,"output",return_value="package:com.dpsmpx.dplauncher.other"):

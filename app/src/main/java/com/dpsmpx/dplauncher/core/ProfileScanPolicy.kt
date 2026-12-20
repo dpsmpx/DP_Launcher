@@ -22,8 +22,10 @@ internal object ProfileScanPolicy{
         if(rejected.isEmpty())return apps
         return apps.filterKeys{id->!ProfileIdentity.secondary(id)||rejected.none{scope->id.startsWith(scope)}}
     }
-    /** Keep personal cached entries during non-authoritative scans; secondary data is fail-closed. */
+    /** Inputs are read-only snapshots, owned by a finished worker or the UI.
+     * Keep personal cached entries during non-authoritative scans. Secondary data is fail-closed. */
     fun <T> merge(scanned:Map<String,T>,previous:Map<String,T>,personal:ProfileScanState,unavailable:Set<String>):Map<String,T>{
+        if(unavailable.isEmpty()&&(personal==ProfileScanState.READY||previous.isEmpty()))return scanned
         val merged=LinkedHashMap<String,T>()
         if(personal!=ProfileScanState.READY)for((id,value) in previous){
             if(id.startsWith(ProfileIdentity.PERSONAL)&&id !in unavailable)merged[id]=value
@@ -31,8 +33,34 @@ internal object ProfileScanPolicy{
         for((id,value) in scanned)if(id !in unavailable)merged[id]=value
         return merged
     }
+
+    /** Project only the entries present after profile revalidation and package
+     * filtering. Preserve prior personal labels when the scan was incomplete. */
+    fun metadata(scanned:Set<String>,visible:Set<String>,fresh:List<CatalogItem>,
+                 previous:List<CatalogItem>):List<CatalogItem>{
+        if(scanned===visible&&fresh.all{it.id in visible})return fresh
+        return buildList{
+            for(item in previous)if(item.id in visible&&item.id !in scanned)add(item)
+            for(item in fresh)if(item.id in visible)add(item)
+        }
+    }
+
+    /** Only copy the installed IDs if a stored shortcut must survive an
+     * unavailable package or an unconfirmed uninstall in a hidden scope. */
+    fun observedIds(installed:Set<String>,entries:List<Entry>,scopes:Set<String>,
+                    unavailable:Set<String>):Set<String>{
+        var retained:LinkedHashSet<String>?=null
+        for(e in entries){
+            if(e.kind!=Kind.APP||e.id in installed||ProfileIdentity.removable(e.id,scopes,unavailable))continue
+            if(retained==null)retained=LinkedHashSet(installed)
+            retained.add(e.id)
+        }
+        return retained ?: installed
+    }
+
     /** A component change can occur even if the package IDs remain identical. */
     fun <T:Any> changedKeys(previous:Map<String,T>,next:Map<String,T>,same:(T,T)->Boolean):Set<String>{
+        if(previous.isEmpty())return next.keys
         val changed=linkedSetOf<String>()
         for((id,before) in previous){
             val after=next[id]

@@ -22,6 +22,7 @@ gradle :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArgumen
 | Прокручиваемые сетки | WorkspaceGridAdapter.kt, core/GridSlots.kt, core/WorkspaceGeometry.kt. Стиль WorkspaceGrid применяется только к рабочему столу и открытым папкам |
 | Измерение привязки и кадров | androidTest/WorkspaceGridProbe.kt, androidTest/WindowFrameProbe.kt, scripts/grid_bindings.py, [протокол](PERFORMANCE_DEV228.md) |
 | Холодный запуск | DesktopRenderTiming.kt, scripts/desktop_render.py, scripts/compare-emulator-apks.py, [методика](PERFORMANCE_DEV226.md) |
+| Обработка каталога при запуске | CatalogStartupTiming.kt, CatalogMetadataProjection.kt, core/ProfileScanPolicy.kt, scripts/catalog_startup.py, [протокол](PERFORMANCE_DEV229.md) |
 | Каталог и данные | OfflineCategories.kt, OfflineCategoryCache.kt, ProfileCatalog.kt, WorkspaceStore.kt, core/Workspace.kt, core/Inventory.kt |
 | Поиск и размещение | EmbeddedSearchSettings.kt, EmbeddedFilterDialogs.kt, SearchSettingsDialogs.kt, core/SearchDialogDraft.kt, LauncherSearchStore.kt, LauncherUsageStore.kt, core/SearchMatcher.kt, core/SearchSources.kt, core/DropPlan.kt, core/WorkspaceGeometry.kt, core/FolderAccess.kt, WorkspaceDialogs.kt, WorkspaceDialogChoices.kt, IconSettingsDialogs.kt, IconDialogChoices.kt |
 | Виджеты, иконки, badges | core/DesktopWidgetPlanner.kt, WidgetShelf.kt, WidgetDialogs.kt, WidgetEditChoices.kt, WidgetPlacementDialogs.kt, core/WidgetPlacementDraft.kt, core/WidgetGridPreviewGeometry.kt, WidgetDialogLabels.kt, IconPack.kt, IconOverride.kt, NotificationBadges.kt |

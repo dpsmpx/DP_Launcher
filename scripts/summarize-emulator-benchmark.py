@@ -2,6 +2,7 @@
 """Summarize disposable emulator measurements, without physical-device SLA claims."""
 import csv
 import desktop_render
+import catalog_startup
 import grid_bindings
 import math
 import pathlib
@@ -341,19 +342,25 @@ def lifecycle_memory(directory):
     return result
 
 
-def desktop_render_summary(directory, cold):
+def startup_details(directory, cold):
     # Read individual logs, never zip independently filtered lists of phases.
     samples = []
+    handoffs = []
     for row in cold:
         run = row.get("run")
         detail = None
+        handoff = None
         if (run in ("1", "2", "3", "4", "5") and sum(r.get("run") == run for r in cold) == 1
                 and "pid_before" in row and valid_ready(row)):
             path = directory / f"startup-log-{run}.txt"
             if path.is_file():
-                detail = desktop_render.parse(path.read_text(), positive(row, "ready_pre_draw_ms"))
+                log = path.read_text()
+                ready_ms = positive(row, "ready_pre_draw_ms")
+                detail = desktop_render.parse(log, ready_ms)
+                handoff = catalog_startup.parse(log, ready_ms)
         samples.append(detail)
-    return desktop_render.summarize(samples)
+        handoffs.append(handoff)
+    return desktop_render.summarize(samples), catalog_startup.summarize(handoffs)
 
 
 def summarize(directory):
@@ -494,7 +501,13 @@ def summarize(directory):
             result.append(stats(label, [row[index] for row in phases]))
         result.append("Startup phase durations are diagnostic, not an additive decomposition of total launch time.")
     if cold:
-        details = desktop_render_summary(directory, cold)
+        details, handoffs = startup_details(directory, cold)
+        result.append(f"- Catalog startup handoff {handoffs['observed']}/{handoffs['expected']} valid cold samples.")
+        if handoffs["observed"]:
+            for key in catalog_startup.ELAPSED + catalog_startup.OPTIONAL:
+                metric = handoffs["metrics"].get(key)
+                result.append(f"- Catalog {key} median {metric['median']} (n={metric['n']})." if metric
+                              else f"- Catalog {key} unavailable.")
         result.append(f"- Desktop construction detail: {details['observed']}/{details['expected']} valid cold samples.")
         for kind, group in details["groups"].items():
             values = " ".join(f"{key}={value}" for key, value in group["median_us"].items())

@@ -1,12 +1,12 @@
 # Матрица приёмки DP Launcher
 
-Обновлено 20 декабря 2026. Стабильный APK 0.1.6 (214). Последний проверенный main `cac49d6` прошёл Android CI и Device QA на API 26/35. Для dev.228 требуется отдельная проверка. Выпуск 0.1.7 отложен.
+Обновлено 20 декабря 2026. Стабильный APK 0.1.6 (214). Последний проверенный main `f94d236` прошёл Android CI и Device QA на API 26/35. Для dev.229 требуется отдельная проверка. Выпуск 0.1.7 отложен.
 
 ## Текущие критерии 0.3.0
 
 | Область | Автоматическое свидетельство / остаток |
 |---|---|
-| JVM/lint/build, Device QA | main `cac49d6` прошёл CI и API 26/35. Результат dev.228 проверяется отдельно |
+| JVM/lint/build, Device QA | main `f94d236` прошёл CI и API 26/35. Результат dev.229 проверяется отдельно |
 | Back/Home/Recents, IME, power cycle, пауза | Эмуляторные проверки; физический HyperOS, защищённый keyguard, TalkBack, штатный fallback |
 | Рабочие профили | Personal scan и policy regressions; реальный managed profile, quiet/unlock/removal, запуск и отсутствие утечек |
 | Виджеты | Восстановление debug fixture и provider metadata; внешний configure, обновление пакета, системное bind consent/отказ, обе ориентации |
@@ -33,13 +33,17 @@
 
 ## Текущая итерация
 
+На `cb4a2f8` [Device QA](https://github.com/dpsmpx/DP_Launcher/actions/runs/50678621028) API 26/35 прошла с проверкой 5/5 записей каталога и 4/4 сценариев сетки на каждом API. Артефакты 17387039313 и 17388031243. Сборка прошла, при повторном парном сравнении две попытки прерваны на передаче установленного APK. Проверить [обновлённую сверку размера, пути и SHA-256](docs/PERFORMANCE_DEV229.md) в обоих заданиях сравнения до слияния.
+
 На `5bbdc3e` прошли [Android CI](https://github.com/dpsmpx/DP_Launcher/actions/runs/50599063698) и [Device QA](https://github.com/dpsmpx/DP_Launcher/actions/runs/50599063692). В обоих заданиях получены 5/5 записей готовности с неизменным PID. Захват DPRecommendationQA тогда отсутствовал.
 
 На `7ba446f` в [Device QA 50642957182](https://github.com/dpsmpx/DP_Launcher/actions/runs/50642957182) обе серии содержат успешные DesktopBottomRowTest, NavigationServiceTest, RecommendationUiTest и маркер DP_RECOMMENDATION_UI_PASS. Артефакты 17372928347 и 17373446450 содержат commit.txt и benchmark-complete.txt с SHA слияния.
 
 На `cac49d6` прошли [CI](https://github.com/dpsmpx/DP_Launcher/actions/runs/50648431855) и [Device QA](https://github.com/dpsmpx/DP_Launcher/actions/runs/50648431877). В архивах API 26/35 подтверждены обе проверки DesktopBottomRowTest, восстановление навигации и DP_RECOMMENDATION_UI_PASS. Для каждого API получено 5 из 5 замеров сетки с CPU.
 
-В dev.228 проверить обе темы, фокус и доступность, перетаскивание и повторное открытие, затем четыре [сценария сетки](docs/PERFORMANCE_DEV228.md). Сверить исходные вызовы getView и кадры в обоих направлениях. Пропуски событий отмечать отдельно. Проверка HyperOS после смены обоев, реального TalkBack и физической плавности прокрутки остаётся открытой.
+На `f94d236` прошли [CI](https://github.com/dpsmpx/DP_Launcher/actions/runs/50676654330) и [Device QA](https://github.com/dpsmpx/DP_Launcher/actions/runs/50676654337). В архивах API 26/35 подтверждены обе темы, четыре сценария сетки, по 24 длительности кадра в каждом направлении, перетаскивание и сохранность данных при пробном обновлении.
+
+В dev.229 проверить личные и дополнительные профили, неполное сканирование, временно недоступные приложения, сохранность наблюдений и поведение неизменного каталога. Сверить [интервалы запуска](docs/PERFORMANCE_DEV229.md) с исходными журналами каждого API. Настоящие управляемые профили, HyperOS после смены обоев, TalkBack и физическая плавность прокрутки остаются открытыми.
 
 ### Предыдущие итерации
 
