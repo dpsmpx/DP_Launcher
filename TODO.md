@@ -2,14 +2,24 @@
 
 Обновлено 20 декабря 2026. Сначала оптимизация и проверка запуска, затем стабилизация 0.3.0. Выпуск 0.1.7 отложен. К 0.4.0 не переходить.
 
-## Текущая работа над dev.226
+## Текущая работа над dev.227
+
+- [x] Сверить PR #52, проверки main `7ba446f` и [оба замера 225 → 226](docs/PERFORMANCE_DEV226.md). Устойчивое ускорение запуска не подтверждено.
+- [x] Вынести привязку ячеек рабочего стола и открытых папок в WorkspaceGridAdapter. Переиспользовать подходящие размеры и читать настройки отступов один раз на сетку.
+- [x] Проверить в тестах смену типа ячейки, сброс выделения и описания, высоту последнего ряда и выход за видимую область.
+- [x] Разделить создание GridView, настройку, установку адаптера и подключение в контейнер. Сохранить общий формат dev.226 и исключать некорректные показания CPU.
+- [x] Добавить сравнение полных рядов в каждом порядке и по всем запускам. Перевести контрольный APK на dev.226 из main.
+- [ ] Сверить Android CI, оба отчёта API 26/35 и фактические серии 214 → 226 и 226 → 227 на API 35. При разных направлениях повторить compare-current с теми же APK. Зафиксировать результаты в PR и коммите слияния.
+- [ ] По повторным замерам выбрать следующий участок с воспроизводимыми затратами CPU. Отдельно проверить стоимость привязки ячеек во время layout и кадры при прокрутке.
+
+## Завершено в dev.226
 
 - [x] Сверены PR #50 и #51, обе проверки main после слияния и [результаты холодного запуска](docs/PERFORMANCE_DEV226.md).
 - [x] Убрать повторное измерение окна, лишнее планирование виджетов и сортировку обычных значков при расчёте панелей. Сохранить резервирование скрытых ячеек.
 - [x] Отложить чтение настроек скрытия панели до готовности жестов DP. Добавить проверку отключения и возврата активной службы в одном окне.
 - [x] Разделить время первого построения рабочего стола на пять этапов, измерить CPU потока UI и сохранять результаты отдельно для каждого типа сетки.
 - [x] Добавить сравнение текущего APK из Android CI с контрольным dev.225 по запросу в заголовке PR. Проверять идентичность установленных APK и полноту рядов.
-- [ ] Проверить CI и Device QA API 26/35 для dev.226, маркеры рекомендаций, два порядка сравнения 225→226, интервалы подготовки сетки и первого onResume. Зафиксировать конкретные запуски и ограничения. При расхождении порядков повторить сравнение до следующего изменения кода.
+- [x] Main `7ba446f` прошёл Android CI 50642957305 и Device QA 50642957182. Подтверждены оба маркера рекомендаций и повторное сравнение с теми же APK.
 
 ## Активно: оптимизация и модульность
 
@@ -90,7 +100,7 @@
 - [x] Dev.210: typed procedural/solid/video/GIF actions and numeric setting keys/choices; move settings dialogs and pickers into activity-scoped presentation, keep writes in HOME, recheck lock/busy for writes and SAF; three Android regressions for order, localization and numeric policy.
 - [x] Dev.210 PR #31 9761366: Android CI 49282684896 / Device QA 49282684728 SUCCESS; merged b593d50. Main dev.209 CI 49282254647 / QA 49282254629 SUCCESS; main dev.210 CI 49285381294 / QA 49285381212 pending.
 - [x] Dev.211: extract saved-video list, typed actions, sorting and delete confirmation; immutable row snapshots, bounded thumbnail dismissal, recheck lock/busy/lifecycle/file presence before action and nested callbacks, retain journal and durable selection protection, four Android regressions.
-- [ ] Dev.210 main b593d50 CI 49285381294 SUCCESS / Device QA 49285381212 FAIL (API26 DesktopBottomRowTest expected 72, got 78; API35 SUCCESS). Dev.211 PR #32 473c62d CI 49285627548 SUCCESS / Device QA 49285627598 FAIL (API26 same test expected 66, got 72; API35 SUCCESS). Do not merge until fixed.
+- [x] Исправлено в dev.212, см. ниже. Dev.210 main b593d50 CI 49285381294 SUCCESS / Device QA 49285381212 FAIL (API26 DesktopBottomRowTest expected 72, got 78; API35 SUCCESS). Dev.211 PR #32 473c62d CI 49285627548 SUCCESS / Device QA 49285627598 FAIL (API26 same test expected 66, got 72; API35 SUCCESS).
 - [x] Dev.212: reconcile estimated workspace geometry with measured padded root, share inset padding, avoid transient IME padding on HOME, coalesce stale-root checks, retain genuine overflow and placements; three JVM regressions and real shortcut drag in one measured window, reopened actual geometry and overflow checks.
 - [x] Dev.212 bb3c4d2: Android CI 49307356450 / Device QA 49307356512 SUCCESS; merged. Physical acceptance remains open.
 - [x] Dev.213: atomic recommendation archive with one validated transaction and one sparse slot index (both orientations), reject stale/hidden/duplicate/locked/full selections, keep HOME persistence rollback and stale confirmation checks. Six JVM regressions and disposable real settings/multi-choice test covering select/deselect, cancel, stale usage, lock, commit and empty state.
@@ -104,7 +114,7 @@
 ## Приостановлено: стабилизация 0.3.0
 
 - [x] Исправление выдачи Notification Listener на API26: dev.180 `7f6fea4`, оба CI SUCCESS, логи jobs 151055740648 и 151055740874 содержат DP_NOTIFICATION_FIXTURE_PASS и DP_USAGE_ACCESS_FIXTURE_PASS; dev.179 исторический FAIL сохранён в истории. Физическая приёмка отдельно.
-- [ ] Реальный UI-тест рекомендаций добавлен в dev.213; подтвердить исполнение на API26/35 и маркер DP_RECOMMENDATION_UI_PASS (выбор, отмена, устаревшие кандидаты, блокировка, атомарность, сохранность данных).
+- [x] На API 26 и 35 в 50642957182 подтверждены RecommendationUiTest и DP_RECOMMENDATION_UI_PASS, включая отмену, устаревшие кандидаты, блокировку и атомарность.
 - [ ] Оставшиеся критерии [QA_ACCEPTANCE](QA_ACCEPTANCE.md) и [PHYSICAL_QA](docs/PHYSICAL_QA.md): HyperOS/IME/Recents, защищённая блокировка и TalkBack, рабочие профили, сторонние виджеты, разрешения уведомлений и Usage Access, SAF/Doze, обновления, операторский HTTPS SearXNG и измерения.
 - [x] Stable v0.1.6 (214) published from `801ec15`: Android CI 49342419411 SUCCESS, Device QA 49342419302 SUCCESS, release 49345341904 signing, API26/35 production upgrade and publish SUCCESS. Public assets: APK 50813191 bytes, SHA256 b88464674952899ca182774e06a8962aee19d5332d36f3297172760331c7e7b2; checksum and update.json present. Physical acceptance remains open.
 - [ ] Следующий подписанный выпуск только по отдельному разрешению.
@@ -185,7 +195,7 @@ Owner-requested next functional block (Dev.225, after green integration): ordina
 
 ## Отложено до стабилизации 0.3.0 — расширение 0.4.0
 
-- [ ] R40-21–26: исследовать и реализовать системный HOME-свайп, настоящий PiP, плавающие окна MIUI/HyperOS и разделение экрана в пределах подтверждённых возможностей Android. См. [подробное ТЗ](docs/ROADMAP_0_4_0.md#4a-системный-жест-home-pip-и-многооконность-добавлено-владельцем-15-декабря-2026). Не начинать реализацию до стабилизации 0.3.0; ближайший функциональный блок остаётся Dev.225.
+- [ ] R40-21–26: исследовать и реализовать системный HOME-свайп, настоящий PiP, плавающие окна MIUI/HyperOS и разделение экрана в пределах подтверждённых возможностей Android. См. [подробное ТЗ](docs/ROADMAP_0_4_0.md#4a-системный-жест-home-pip-и-многооконность-добавлено-владельцем-15-декабря-2026). Не начинать реализацию до стабилизации 0.3.0; настройка открытых папок реализована в dev.225.
 
 
 Main dev.224 `c2490d0af4325d0a9be47a6d1694e6858a4bf7b0`: Android CI 49578001497 / Device QA 49578001481 SUCCESS (API26/35), PR #44 integrated. Prior focus failure did not recur; exact external focus owner remains unverified.

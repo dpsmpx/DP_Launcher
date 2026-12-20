@@ -23,7 +23,71 @@ def identities():
     return {label: {"bytes": values[1]} for label, values in compare.EXPECTED.items()}
 
 
+def render_series():
+    blocks = series()
+    for i, block in enumerate(blocks):
+        cost = 100 if block["label"] == "A" else (110 if i < 4 else 80)
+        for sample in block["samples"]:
+            sample["desktop_render"] = dict(grid="grid",root_us=0,layout_us=0,slots_us=0,
+                grid_us=cost,finish_us=0,total_us=cost,cpu_us=cost-10,
+                grid_detail=dict(construct_us=cost-10,configure_us=10,adapter_us=0,attach_us=0,
+                    construct_cpu_us=cost-20,configure_cpu_us=10,adapter_cpu_us=0,attach_cpu_us=0,
+                    grid_cpu_us=cost-10))
+    return blocks
+
+
 class ComparisonTest(unittest.TestCase):
+    def test_grid_cpu_and_wall_in_both_orders_and_pool(self):
+        blocks = render_series()
+        pooled = compare.render_comparison(blocks)["render_deltas"]
+        self.assertEqual(("grid",12),(pooled["grid"],pooled["n_per_build"]))
+        self.assertEqual(-5,pooled["metrics"]["construct_cpu_us"]["difference"])
+        self.assertEqual(-5,pooled["metrics"]["grid_us"]["percent"])
+        self.assertIsNone(pooled["metrics"]["attach_us"]["percent"])
+        cycles = compare.cycle_comparisons(blocks,identities())
+        self.assertEqual([10,-20],[c["render_deltas"]["metrics"]["cpu_us"]["difference"] for c in cycles])
+        self.assertEqual([6,6],[c["render_deltas"]["n_per_build"] for c in cycles])
+
+    def test_old_build_only_compares_enclosing_render_and_complete_cpu(self):
+        blocks = render_series()
+        for block in blocks:
+            if block["label"] == "A":
+                for sample in block["samples"]:
+                    del sample["desktop_render"]["grid_detail"]
+        del blocks[-1]["samples"][0]["desktop_render"]["cpu_us"]
+        report = compare.render_comparison(blocks)
+        self.assertEqual(12,report["desktop_render"]["B"]["groups"]["grid"]["grid_detail"]["n"])
+        metrics = report["render_deltas"]["metrics"]
+        self.assertIn("grid_us",metrics)
+        for key in ("cpu_us","construct_us","grid_cpu_us"):
+            self.assertNotIn(key,metrics)
+        cycles = compare.cycle_comparisons(blocks,identities())
+        self.assertIn("cpu_us",cycles[0]["render_deltas"]["metrics"])
+        self.assertNotIn("cpu_us",cycles[1]["render_deltas"]["metrics"])
+
+    def test_partial_nested_cpu_does_not_remove_enclosing_or_grid_wall_deltas(self):
+        blocks = render_series()
+        detail = blocks[0]["samples"][0]["desktop_render"]["grid_detail"]
+        for key in compare.desktop_render.GRID_CPU:
+            del detail[key]
+        result = compare.render_comparison(blocks)["render_deltas"]["metrics"]
+        self.assertIn("cpu_us",result)
+        self.assertIn("construct_us",result)
+        self.assertNotIn("grid_cpu_us",result)
+
+    def test_mixed_renderer_missing_record_and_unbalanced_series_have_no_delta(self):
+        blocks = render_series()
+        self.assertFalse(compare.render_comparison(blocks[:-1])["render_deltas"])
+        sample = blocks[-1]["samples"][0]
+        sample["desktop_render"]["grid"] = "fixed"
+        del sample["desktop_render"]["grid_detail"]
+        self.assertFalse(compare.render_comparison(blocks)["render_deltas"])
+        sample["desktop_render"] = None
+        self.assertFalse(compare.render_comparison(blocks)["render_deltas"])
+        cycles = compare.cycle_comparisons(blocks,identities())
+        self.assertTrue(cycles[0]["render_deltas"])
+        self.assertFalse(cycles[1]["render_deltas"])
+
     def test_exact_counterbalanced_order(self):
         self.assertEqual(("A","B","B","A","B","A","A","B"),compare.ORDER)
         result=compare.summarize(series())
@@ -123,8 +187,8 @@ class ComparisonTest(unittest.TestCase):
         groups=compare.summarize(series())
         groups["B"]["ready_median_ms"]=90
         groups["B"]["pss_median_kib"]=350
-        result=compare.comparison_delta(groups,{"A":{"bytes":55996484},"B":{"bytes":56046816}})
-        self.assertEqual(50332,result["apk_bytes"]["difference"])
+        result=compare.comparison_delta(groups,{"A":{"bytes":55996484},"B":{"bytes":56049868}})
+        self.assertEqual(53384,result["apk_bytes"]["difference"])
         self.assertLess(result["ready_median_ms"]["percent"],0)
         self.assertGreater(result["pss_median_kib"]["percent"],0)
         self.assertEqual(0,result["host_wall_median_ms"]["difference"])
@@ -147,8 +211,8 @@ class ComparisonTest(unittest.TestCase):
         self.assertEqual(301,result[3]["pss_kib"])
 
     def test_current_pinned_versions(self):
-        self.assertEqual((214, 225), tuple(compare.EXPECTED[k][0] for k in ("A","B")))
-        self.assertEqual(50332, compare.EXPECTED["B"][1]-compare.EXPECTED["A"][1])
+        self.assertEqual((214, 226), tuple(compare.EXPECTED[k][0] for k in ("A","B")))
+        self.assertEqual(53384, compare.EXPECTED["B"][1]-compare.EXPECTED["A"][1])
 
     def test_adjacent_pairs_preserve_order_and_indices(self):
         pairs=compare.adjacent_comparisons(series())["pairs"]
@@ -190,7 +254,7 @@ class ComparisonTest(unittest.TestCase):
     def test_workflow_uses_verified_stable_and_candidate_runs(self):
         workflow=Path(__file__).resolve().parents[1]/".github/workflows/paired-startup.yml"
         lines=[line.strip() for line in workflow.read_text().splitlines()]
-        expected=["49342419411","49596298109"]
+        expected=["49342419411","50642957305"]
         self.assertEqual(expected,[line.split()[1] for line in lines if line.startswith("verify ")])
         self.assertEqual(expected,[line.split()[1] for line in lines if line.startswith("run-id: ")])
         self.assertEqual(["paired-input/A","paired-input/B"],
@@ -231,7 +295,7 @@ class ComparisonTest(unittest.TestCase):
         for cycle in cycles:
             self.assertEqual(6,cycle["summary"]["A"]["n"])
             self.assertEqual(6,cycle["summary"]["B"]["n"])
-            self.assertEqual(50332,cycle["delta"]["apk_bytes"]["difference"])
+            self.assertEqual(53384,cycle["delta"]["apk_bytes"]["difference"])
 
     def test_cycle_deltas_do_not_hide_opposite_results(self):
         blocks=series()
@@ -279,22 +343,22 @@ class ComparisonTest(unittest.TestCase):
 
     def test_current_build_is_bound_to_prior_pin_and_fresh_digest(self):
         digest=hashlib.sha256(b"current").hexdigest()
-        expected=compare.expected_builds("current:226:7:"+digest)
+        expected=compare.expected_builds("current:227:7:"+digest)
         self.assertEqual(compare.EXPECTED["B"],expected["A"])
-        self.assertEqual((226,7,digest),expected["B"])
+        self.assertEqual((227,7,digest),expected["B"])
         with tempfile.TemporaryDirectory() as directory:
             apk=Path(directory)/"candidate.apk"
             apk.write_bytes(b"current")
-            self.assertEqual(226,compare.validate_apk(apk,"B",expected)["version_code"])
+            self.assertEqual(227,compare.validate_apk(apk,"B",expected)["version_code"])
             apk.write_bytes(b"changed")
             with self.assertRaises(ValueError):
                 compare.validate_apk(apk,"B",expected)
         self.assertEqual(214,compare.expected_builds("")["A"][0])
 
     def test_malformed_or_stale_current_build_is_rejected(self):
-        for value in ("current:", "current:226:1:", "current:226:0:"+"e"*64,
-                      "current:225:20:"+"e"*64, "current:226:2:"+"e"*63,
-                      "current:226:2:"+"x"*64, "current:226:2:"+"e"*64+"\n"):
+        for value in ("current:", "current:227:1:", "current:227:0:"+"e"*64,
+                      "current:226:20:"+"e"*64, "current:227:2:"+"e"*63,
+                      "current:227:2:"+"x"*64, "current:227:2:"+"e"*64+"\n"):
             with self.assertRaises(ValueError):
                 compare.expected_builds(value)
 

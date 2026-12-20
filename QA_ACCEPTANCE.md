@@ -1,12 +1,12 @@
 # Матрица приёмки DP Launcher
 
-Обновлено 20 декабря 2026. Стабильный APK 0.1.6 (214). Последний проверенный main `5bbdc3e` прошёл Android CI и Device QA на API 26/35. Для dev.226 требуется отдельная проверка. Выпуск 0.1.7 отложен.
+Обновлено 20 декабря 2026. Стабильный APK 0.1.6 (214). Последний проверенный main `7ba446f` прошёл Android CI и Device QA на API 26/35. Для dev.227 требуется отдельная проверка. Выпуск 0.1.7 отложен.
 
 ## Текущие критерии 0.3.0
 
 | Область | Автоматическое свидетельство / остаток |
 |---|---|
-| JVM/lint/build, Device QA | main `5bbdc3e` прошёл CI и API 26/35. Результат dev.226 проверяется отдельно |
+| JVM/lint/build, Device QA | main `7ba446f` прошёл CI и API 26/35. Результат dev.227 проверяется отдельно |
 | Back/Home/Recents, IME, power cycle, пауза | Эмуляторные проверки; физический HyperOS, защищённый keyguard, TalkBack, штатный fallback |
 | Рабочие профили | Personal scan и policy regressions; реальный managed profile, quiet/unlock/removal, запуск и отсутствие утечек |
 | Виджеты | Восстановление debug fixture и provider metadata; внешний configure, обновление пакета, системное bind consent/отказ, обе ориентации |
@@ -14,7 +14,7 @@
 | Уведомления и Usage Access | Dev.180 реальные fixture markers на API26/35; физические разрешения/системные интерфейсы отдельно |
 | Восстановление/SAF | Debug crash/backup/reboot/Doze/upgrade; реальные grant/revoke, сбой питания, естественный Doze |
 | Обои/медиа | Реальные platform trim/fit/minute и точное сравнение SDR/I420; Media3 trim failure на эмуляторах не является PASS Media3. Физические кодеки, HDR, поворот, VFR, размеры, качество, CPU/RAM и энергия отдельно |
-| Поиск/рекомендации | Каталог/поиск/масштаб и SearXNG lab QA; реальные пользовательские endpoint и UI рекомендаций остаются |
+| Поиск/рекомендации | Каталог, поиск, масштаб, SearXNG lab QA, UI рекомендаций на API 26/35. Остаются реальные пользовательские endpoint |
 | Выпуск | Не запрошен; отдельный production signing/upgrade gate, сетевой updater, установщик и проверка физического устройства |
 
 ## Остаточная приёмка по ТЗ
@@ -35,7 +35,9 @@
 
 На `5bbdc3e` прошли [Android CI](https://github.com/dpsmpx/DP_Launcher/actions/runs/50599063698) и [Device QA](https://github.com/dpsmpx/DP_Launcher/actions/runs/50599063692). В обоих заданиях получены 5/5 записей готовности с неизменным PID. Захват DPRecommendationQA тогда отсутствовал.
 
-Для dev.226 проверить нижнюю строку при включённом и выключенном доке, коллизии панелей и скрытых значков, а на API 35 ещё и возврат системной панели при паузе службы с повторным скрытием после восстановления. Проверить DP_RECOMMENDATION_UI_PASS в обоих логах. В [протоколе измерений](docs/PERFORMANCE_DEV226.md) учитывать число полных запусков и вид сетки. Проверка HyperOS после смены обоев остаётся открытой.
+На `7ba446f` в [Device QA 50642957182](https://github.com/dpsmpx/DP_Launcher/actions/runs/50642957182) обе серии содержат успешные DesktopBottomRowTest, NavigationServiceTest, RecommendationUiTest и маркер DP_RECOMMENDATION_UI_PASS. Артефакты 17372928347 и 17373446450 содержат commit.txt и benchmark-complete.txt с SHA слияния.
+
+В dev.227 проверить на API 26 и 35 повторное использование размеров ячейки, обновление высоты последней строки, описание и сброс выделения после повторной привязки. Сохранить реальное перетаскивание при обоих состояниях дока, повторное открытие и прокрутку при переполнении. По [протоколу](docs/PERFORMANCE_DEV226.md) проверить исходные логи, полноту CPU и разности по обоим порядкам. Проверка HyperOS после смены обоев остаётся открытой.
 
 ### Предыдущие итерации
 
@@ -153,4 +155,4 @@ PR #50 `d33e94a`: paired 50162304253 SUCCESS (12+12 actual samples, artifact 171
 
 20 Dec 2026 — PR #50 merged at a4e2b18. Head 0497bc7 passed Android CI 50593509690 (primary index-v2, 1,375 classified Izzy rows and APK checks), Device QA 50593509680 on API26/35 and paired 50593509704. Artifact 17353245049 recorded dev.221→225 pooled medians across 12+12 samples of 556→679 ms ready, 924.043→1185.493 ms host and 78985→90706 KiB PSS. Main runs 50597223351 / 50597223370 started separately.
 
-Stable comparison protocol uses archived debug builds 214 and 225 from successful runs 49342419411 and 49596298109, artifacts 16785721185 and 16907893176, both unexpired at preflight. APK size difference +50332 bytes. Keep all installed digest checks, API35 isolation, ABBA+BAAB and 12+12 observations. The additive adjacent field in schema 2 and DP_PAIRED_STARTUP_ADJACENT marker pair blocks 1–2, 3–4, 5–6 and 7–8. Each difference uses B minus A block medians in ms or KiB. Report AB and BA means, their average and gap (AB minus BA), range and sign counts. Equal weighting cancels a constant linear time trend across equally spaced blocks. Nonlinear drift and carryover can remain. Review alongside original medians, phase counts and raw samples. No automatic release threshold. Local 32 comparison tests and 7 trigger tests passed. New live measurement and physical QA pending.
+The dev.226 comparison protocol used archived debug builds 214 and 225 from successful runs 49342419411 and 49596298109, artifacts 16785721185 and 16907893176, both unexpired at preflight. APK size difference +50332 bytes. Keep all installed digest checks, API35 isolation, ABBA+BAAB and 12+12 observations. The additive adjacent field in schema 2 and DP_PAIRED_STARTUP_ADJACENT marker pair blocks 1–2, 3–4, 5–6 and 7–8. Each difference uses B minus A block medians in ms or KiB. Report AB and BA means, their average and gap (AB minus BA), range and sign counts. Equal weighting cancels a constant linear time trend across equally spaced blocks. Nonlinear drift and carryover can remain. Review alongside original medians, phase counts and raw samples. No automatic release threshold. Local 32 comparison tests and 7 trigger tests passed. New live measurement and physical QA pending.

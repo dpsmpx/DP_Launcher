@@ -11,6 +11,8 @@ spec.loader.exec_module(benchmark)
 
 
 class DesktopRenderTest(unittest.TestCase):
+    grid = ("I DPLauncherPerf: desktop_grid_v1 construct_us=3100 configure_us=200 adapter_us=700 attach_us=0 "
+            "construct_cpu_us=2000 configure_cpu_us=200 adapter_cpu_us=300 attach_cpu_us=0 grid_cpu_us=2500\n")
     log = ("I DPLauncherPerf: desktop_render_v1 grid=grid root_us=500 layout_us=200 slots_us=0 "
            "grid_us=4000 finish_us=100 total_us=4800 cpu_us=3300\n"
            "I DPLauncherPerf: startup_render_ms=5 ready_pre_draw_ms=341\n")
@@ -19,6 +21,44 @@ class DesktopRenderTest(unittest.TestCase):
         row=benchmark.desktop_render.parse(self.log,341)
         self.assertEqual(4800,row["total_us"])
         self.assertEqual(0,row["slots_us"])
+        self.assertEqual(3300,row["cpu_us"])
+
+    def test_nested_grid_preserves_valid_zero_and_legacy_coverage(self):
+        detailed = benchmark.desktop_render.parse(self.grid+self.log,341)
+        old = benchmark.desktop_render.parse(self.log,341)
+        self.assertNotIn("grid_detail",old)
+        self.assertEqual(0,detailed["grid_detail"]["attach_cpu_us"])
+        self.assertEqual(3100,detailed["grid_detail"]["construct_us"])
+        summary = benchmark.desktop_render.summarize([detailed,old])["groups"]["grid"]
+        self.assertEqual((2,1,1),(summary["n"],summary["grid_detail"]["n"],summary["grid_detail"]["cpu_n"]))
+
+    def test_grid_breakdown_cannot_be_duplicated_torn_inverted_or_out_of_bounds(self):
+        for line in (self.grid+self.grid, self.grid.replace("configure_us=200 ",""),
+                     self.grid.replace("attach_us=0","attach_us=1"),
+                     self.grid.replace("attach_cpu_us=0","attach_cpu_us=-1"),
+                     self.grid.replace("attach_cpu_us=0","attach_cpu_us=-2"),
+                     self.grid.replace("grid_cpu_us=2500","grid_cpu_us=3500"),
+                     self.grid.replace("2000","3000").replace("2500","3500"),
+                     self.grid.replace("construct_us=3100","construct_us=-1")):
+            row = benchmark.desktop_render.parse(line+self.log,341)
+            self.assertEqual(4000,row["grid_us"])
+            self.assertNotIn("grid_detail",row)
+        self.assertNotIn("grid_detail",benchmark.desktop_render.parse(self.log+self.grid,341))
+        for kind in ("fixed","spans"):
+            row = benchmark.desktop_render.parse(self.grid+self.log.replace("grid=grid","grid="+kind),341)
+            self.assertNotIn("grid_detail",row)
+        self.assertNotIn("grid_detail",benchmark.desktop_render.parse(
+            self.grid+self.log.replace("cpu_us=3300","cpu_us=-1"),341))
+        self.assertIsNone(benchmark.desktop_render.parse("\n".join(reversed(self.log.splitlines())),341))
+
+    def test_missing_grid_cpu_keeps_elapsed_and_has_its_own_denominator(self):
+        unavailable = self.grid.split("construct_cpu_us")[0]+" ".join(
+            k+"=-1" for k in benchmark.desktop_render.GRID_CPU)+"\n"
+        row = benchmark.desktop_render.parse(unavailable+self.log,341)
+        detail = benchmark.desktop_render.summarize([row])["groups"]["grid"]["grid_detail"]
+        self.assertEqual((1,0),(detail["n"],detail["cpu_n"]))
+        self.assertEqual(3100,detail["median_us"]["construct_us"])
+        self.assertNotIn("grid_cpu_us",detail["median_us"])
         self.assertEqual(3300,row["cpu_us"])
 
     def test_ambiguous_or_unassociated_record_is_not_a_sample(self):

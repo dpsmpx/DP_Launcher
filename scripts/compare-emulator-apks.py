@@ -18,7 +18,7 @@ ORDER = tuple(label for cycle in CYCLE_ORDERS for label in cycle)
 SAMPLES = 3
 EXPECTED = {
     "A": (214, 55996484, "9456b8d49a780b87108ce82653be8ee8a01cfdba68a6e534731b65a4d9379f46"),
-    "B": (225, 56046816, "62d47796c02a7f5c600e57719bcc916c54e814675a5d481f8215e2f4bc0ed539"),
+    "B": (226, 56049868, "a55e7eab04ea2b9bcbe3a7bec0aec7006fc1404d20173d36752d295e8230825c"),
 }
 
 
@@ -315,6 +315,14 @@ def comparison_delta(groups, identities):
     return result
 
 
+def render_comparison(blocks):
+    """Called after summarize() has validated the full run or cycle."""
+    pair = {label: desktop_render.summarize([sample.get("desktop_render")
+            for block in blocks if block["label"] == label for sample in block["samples"]])
+            for label in ("A", "B")}
+    return dict(desktop_render=pair, render_deltas=desktop_render.deltas(pair))
+
+
 def cycle_comparisons(blocks, identities):
     """Retain order-specific results separately from the pooled 12+12 samples."""
     summarize(blocks)  # Reject a partial or misordered run before publishing any cycle.
@@ -325,7 +333,7 @@ def cycle_comparisons(blocks, identities):
         groups = summarize(blocks[offset:end], order)
         cycles.append(dict(order=list(order), block_indices=list(range(offset+1,end+1)),
             summary=groups, delta=comparison_delta(groups, identities),
-            phase_deltas=phase_deltas(groups)))
+            phase_deltas=phase_deltas(groups), **render_comparison(blocks[offset:end])))
         offset = end
     return cycles
 
@@ -411,11 +419,7 @@ def main():
         report["cycles"] = cycle_comparisons(report["blocks"], identities)
         report["cycle_agreement"] = cycle_agreement(report["cycles"])
         report["adjacent"] = adjacent_comparisons(report["blocks"])
-        report["desktop_render"] = {
-            label: desktop_render.summarize([sample.get("desktop_render")
-                for block in report["blocks"] if block["label"] == label for sample in block["samples"]])
-            for label in apks
-        }
+        report.update(render_comparison(report["blocks"]))
         report["status"] = "observed"
         save()
         # Keep the original marker compatible; expose phase medians/counts separately.
@@ -423,6 +427,10 @@ def main():
                   for label,group in report["summary"].items()}
         print("DP_PAIRED_STARTUP_ADJACENT "+json.dumps(report["adjacent"],sort_keys=True))
         print("DP_PAIRED_STARTUP_RENDER "+json.dumps(report["desktop_render"], sort_keys=True))
+        print("DP_PAIRED_STARTUP_RENDER_DELTAS "+json.dumps(report["render_deltas"], sort_keys=True))
+        for cycle in report["cycles"]:
+            print("DP_PAIRED_STARTUP_RENDER_CYCLE "+json.dumps({
+                key: cycle[key] for key in ("order", "desktop_render", "render_deltas")}, sort_keys=True))
         print("DP_PAIRED_STARTUP_OBSERVED "+json.dumps(headline,sort_keys=True))
         print("DP_PAIRED_STARTUP_DELTA "+json.dumps(report["delta"],sort_keys=True))
         print("DP_PAIRED_STARTUP_PHASE_DELTAS "+json.dumps(report["phase_deltas"],sort_keys=True))

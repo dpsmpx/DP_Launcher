@@ -1,5 +1,9 @@
 # DP Launcher changelog
 
+## 0.3.0-dev.227
+
+- When you scroll the home screen or an open folder, the launcher reuses cell dimensions and reads icon spacing settings once per grid.
+
 ## 0.3.0-dev.226
 
 - The home screen reuses window measurements and skips unnecessary work for empty widget layouts and ordinary folders. Gesture settings load when DP navigation becomes available.

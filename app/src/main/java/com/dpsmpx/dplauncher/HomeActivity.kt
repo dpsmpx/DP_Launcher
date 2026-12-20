@@ -1074,7 +1074,10 @@ class HomeActivity : Activity() {
             }
         }
     }
-    private fun icon(e:Entry,reused:BadgeIcon?=null,cell:Int=cellDp(),accessible:Boolean=true)=(reused ?: BadgeIcon(e)).apply {
+    private fun iconPadding(cell:Int)=dp(maxOf(2,(cell-iconDp())/2))
+    private fun icon(e:Entry,reused:BadgeIcon?=null,cell:Int=cellDp(),accessible:Boolean=true)=
+        bindBadgeIcon(e,reused,iconPadding(cell),accessible)
+    private fun bindBadgeIcon(e:Entry,reused:BadgeIcon?,pad:Int,accessible:Boolean)=(reused ?: BadgeIcon(e)).apply {
         val changedEntry=entry!=e
         entry=e
         if(background!=null)background=null
@@ -1090,7 +1093,6 @@ class HomeActivity : Activity() {
         else{
             setImageDrawable(FolderIconDrawable.make(this@HomeActivity,e,e.folderIcon?.let(::appDrawable)))
         }
-        val pad=dp(maxOf(2,(cell-iconDp())/2))
         if(paddingLeft!=pad||paddingTop!=pad||paddingRight!=pad||paddingBottom!=pad)setPadding(pad,pad,pad,pad)
         if(changedEntry)invalidate()
     }
@@ -1351,29 +1353,22 @@ class HomeActivity : Activity() {
             root.addView(grid,LinearLayout.LayoutParams(-1,0,1f))
             scrollOffset?.let{offset->grid.post{if(widgetScrollGrid===grid)grid.scrollTo(0,offset)}}
         }else{
-            val grid=GridView(this).apply{
+            val grid=GridView(this)
+            timing?.gridCreated()
+            grid.apply{
                 numColumns=cols;stretchMode=GridView.STRETCH_COLUMN_WIDTH
                 horizontalSpacing=0;verticalSpacing=0
                 // The outer root already owns system and edge padding.
                 if(desktop)setPadding(0,0,0,0)
                 clipToPadding=true;isVerticalScrollBarEnabled=false
-                setSelector(android.R.color.transparent)
-                adapter=object:BaseAdapter(){
-                    override fun getCount()=count
-                    override fun getItem(position:Int)=bySlot[position]
-                    override fun getItemId(position:Int)=position.toLong()
-                    override fun getViewTypeCount()=2
-                    override fun getItemViewType(position:Int)=if(bySlot[position]==null)0 else 1
-                    override fun getView(position:Int,convertView:View?,parent:ViewGroup):View{
-                        val e=bySlot[position]
-                        val reusable=if(e==null)convertView?.takeUnless{it is BadgeIcon}else convertView as? BadgeIcon
-                        if(reusable==null)createdCells++ else reusedCells++
-                        val v=if(e==null)(reusable ?: View(this@HomeActivity)).apply{
-                            background=null;contentDescription=getString(R.string.empty_cell)
-                        }else icon(e,reusable as? BadgeIcon)
-                        v.layoutParams=AbsListView.LayoutParams(-1,if(desktop)metrics.heightAt(position) else dp(cellDp()))
-                        v.isClickable=false;v.isLongClickable=false;v.isFocusable=false
-                        return v
+                setSelector(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+                timing?.gridConfigured()
+                val pad=iconPadding(cellSize)
+                adapter=object:WorkspaceGridAdapter(bySlot,count,metrics,desktop,getString(R.string.empty_cell)){
+                    override fun bindIcon(entry:Entry,recycled:View?)=
+                        bindBadgeIcon(entry,recycled as? BadgeIcon,pad,true)
+                    override fun recordReuse(reused:Boolean){
+                        if(reused)reusedCells++ else createdCells++
                     }
                 }
                 onItemClickListener=AdapterView.OnItemClickListener{_,_,slot,_->bySlot[slot]?.let(::open)}
@@ -1382,6 +1377,7 @@ class HomeActivity : Activity() {
                 }
             }
             if(!desktop)grid.setOnLongClickListener{emptyMenu();true}
+            timing?.gridBound()
             recycledGrid=grid
             folderContent.addView(grid,LinearLayout.LayoutParams(-1,0,1f))
             restoreGridAnchor(grid,gridAnchor)
@@ -1427,7 +1423,10 @@ class HomeActivity : Activity() {
                 if(current.isAlive)current.removeOnPreDrawListener(this)
                 if(frameRoot===root&&ready&&!searching&&!settings&&currentFolder==Workspace.ROOT&&firstReadyMs==null){
                     firstReadyMs=SystemClock.elapsedRealtime()-activityCreatedAt
-                    startupRenderTiming?.let{android.util.Log.i("DPLauncherPerf",it.record())}
+                    startupRenderTiming?.let{timing->
+                        timing.gridRecord()?.let{android.util.Log.i("DPLauncherPerf",it)}
+                        android.util.Log.i("DPLauncherPerf",timing.record())
+                    }
                     startupRenderTiming=null
                     android.util.Log.i("DPLauncherPerf","startup_storage_ms=$startupStorageMs startup_initial_ui_ms=$startupInitialUiMs startup_catalog_ms=$startupCatalogMs startup_reconcile_ms=$startupReconcileMs startup_render_ms=$startupRenderMs ready_pre_draw_ms=$firstReadyMs")
                     android.util.Log.i("DPLauncherPerf","catalog_pack_ms=${startupCatalogDetail[0]} catalog_scan_ms=${startupCatalogDetail[1]} catalog_metadata_ms=${startupCatalogDetail[2]} catalog_usage_ms=${startupCatalogDetail[3]} catalog_ui_queue_ms=${startupCatalogDetail[4]}")
