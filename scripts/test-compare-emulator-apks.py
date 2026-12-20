@@ -147,8 +147,54 @@ class ComparisonTest(unittest.TestCase):
         self.assertEqual(301,result[3]["pss_kib"])
 
     def test_current_pinned_versions(self):
-        self.assertEqual((221, 225), tuple(compare.EXPECTED[k][0] for k in ("A","B")))
-        self.assertEqual(31164, compare.EXPECTED["B"][1]-compare.EXPECTED["A"][1])
+        self.assertEqual((214, 225), tuple(compare.EXPECTED[k][0] for k in ("A","B")))
+        self.assertEqual(50332, compare.EXPECTED["B"][1]-compare.EXPECTED["A"][1])
+
+    def test_adjacent_pairs_preserve_order_and_indices(self):
+        pairs=compare.adjacent_comparisons(series())["pairs"]
+        self.assertEqual(["AB","BA","BA","AB"],[p["order"] for p in pairs])
+        self.assertEqual([[1,2],[3,4],[5,6],[7,8]],[p["block_indices"] for p in pairs])
+
+    def test_linear_drift_cancels_with_constant_candidate_cost(self):
+        blocks=series()
+        for i,block in enumerate(blocks):
+            for sample in block["samples"]:
+                sample["ready_ms"]+=10*i+4*(block["label"]=="B")
+                sample["host_wall_ns"]+=1000000*i
+                sample["pss_kib"]-=8*(block["label"]=="B")
+        summary=compare.adjacent_comparisons(blocks)["summary"]
+        ready=summary["ready_ms"]
+        self.assertEqual((14,-6,4,20),tuple(ready[k] for k in
+                         ("ab_mean","ba_mean","balanced_mean","order_gap")))
+        self.assertEqual((2,2,0),tuple(ready[k] for k in ("higher","lower","equal")))
+        self.assertAlmostEqual(0,summary["host_wall_ms"]["balanced_mean"])
+        self.assertAlmostEqual(1,summary["host_wall_ms"]["ab_mean"])
+        self.assertEqual(-8,summary["pss_kib"]["balanced_mean"])
+        self.assertEqual(4,summary["pss_kib"]["lower"])
+
+    def test_adjacent_medians_resist_one_spike_and_keep_ties(self):
+        blocks=series()
+        blocks[0]["samples"][2]["ready_ms"]=9999
+        ready=compare.adjacent_comparisons(blocks)["summary"]["ready_ms"]
+        self.assertEqual((0,0,4),(ready["minimum"],ready["maximum"],ready["equal"]))
+
+    def test_adjacent_rejects_bad_series(self):
+        blocks=series()
+        for bad in (blocks[:-1],blocks[::-1],blocks[1:]+blocks[:1]):
+            with self.assertRaises(ValueError):
+                compare.adjacent_comparisons(bad)
+        blocks[0]["samples"][0]["pss_kib"]=False
+        with self.assertRaises(ValueError):
+            compare.adjacent_comparisons(blocks)
+
+    def test_workflow_uses_verified_stable_and_candidate_runs(self):
+        workflow=Path(__file__).resolve().parents[1]/".github/workflows/paired-startup.yml"
+        lines=[line.strip() for line in workflow.read_text().splitlines()]
+        expected=["49342419411","49596298109"]
+        self.assertEqual(expected,[line.split()[1] for line in lines if line.startswith("verify ")])
+        self.assertEqual(expected,[line.split()[1] for line in lines if line.startswith("run-id: ")])
+        self.assertEqual(["paired-input/A","paired-input/B"],
+                         [line.split()[1] for line in lines if line.startswith("path: paired-input/")])
 
     def test_phase_deltas_require_complete_samples(self):
         blocks=series()
@@ -172,7 +218,7 @@ class ComparisonTest(unittest.TestCase):
         for cycle in cycles:
             self.assertEqual(6,cycle["summary"]["A"]["n"])
             self.assertEqual(6,cycle["summary"]["B"]["n"])
-            self.assertEqual(31164,cycle["delta"]["apk_bytes"]["difference"])
+            self.assertEqual(50332,cycle["delta"]["apk_bytes"]["difference"])
 
     def test_cycle_deltas_do_not_hide_opposite_results(self):
         blocks=series()
@@ -274,11 +320,13 @@ class ComparisonTest(unittest.TestCase):
         self.assertEqual("observed",report["status"])
         self.assertEqual(12,report["summary"]["A"]["n"])
         self.assertEqual(2,len(report["cycles"]))
+        self.assertEqual(4,len(report["adjacent"]["pairs"]))
 
     def test_orchestration_failure_retains_partial_report_and_cleans_owned_package(self):
         report,commands,labels,launches=self.exercise_main(fail_at=20)
         self.assertEqual("incomplete",report["status"])
         self.assertNotIn("cycles",report)
+        self.assertNotIn("adjacent",report)
         self.assertEqual("fixture failure",report["error"])
         self.assertEqual(5,sum(command[0]=="uninstall" for command in commands))
         self.assertEqual(20,launches)
