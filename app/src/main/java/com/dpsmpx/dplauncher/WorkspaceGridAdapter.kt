@@ -1,13 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dplauncher
 
+import android.content.Context
 import android.text.TextUtils
 import android.view.View
 import android.view.ViewGroup
 import android.widget.AbsListView
 import android.widget.BaseAdapter
+import android.widget.GridView
 import com.dpsmpx.dplauncher.core.Entry
 import com.dpsmpx.dplauncher.core.GridMetrics
+
+/** Resolve the final selector and scrollbar policy during construction.
+ * A zero defStyleAttr lets the local style supply the grid defaults. */
+internal fun newWorkspaceGrid(context: Context) = GridView(context, null, 0, R.style.WorkspaceGrid)
 
 /** One measured desktop or open folder. Its slot map and dimensions belong to
  * this render only. A folder always uses full cells, including at the bottom. */

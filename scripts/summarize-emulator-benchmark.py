@@ -2,6 +2,7 @@
 """Summarize disposable emulator measurements, without physical-device SLA claims."""
 import csv
 import desktop_render
+import grid_bindings
 import math
 import pathlib
 import re
@@ -147,11 +148,11 @@ def window_draw_records(text):
     return {k:v for k,v in result.items() if k not in duplicates}
 
 
-def catalog_frame_coverage(records, intervals, draws=None):
+def catalog_frame_coverage(records, intervals, draws=None, phases=CATALOG_FRAME_PHASES):
     # A missing/empty/undrained phase is not a zero-latency result.
     draws = draws or {}
     states = {}
-    for phase in CATALOG_FRAME_PHASES:
+    for phase in phases:
         matches = [r for r in records if r[0] == phase]
         if len(matches) != 1 or phase not in intervals:
             states[phase] = "missing/ambiguous"
@@ -435,6 +436,12 @@ def summarize(directory):
         result.append(stats(f"Window FrameMetrics {scenario} TOTAL_DURATION (bounded retained sample)", samples if drained else []))
     if frame_file.exists() and not window_frames:
         result.append("- Window FrameMetrics: no valid diagnostic record.")
+    if "DP_GRID_BIND" in frame_text or any(p in intervals for p in grid_bindings.PHASES):
+        coverage = catalog_frame_coverage(window_frames, intervals, draws, grid_bindings.PHASES)
+        result.extend(grid_bindings.summary(frame_text, intervals, draws, coverage))
+        result.append("- The grid probe runs after layout in a disposable test. Folder scrolling uses 2,000 "
+                      "synthetic shortcuts. Adapter timing includes clock overhead. Window callbacks can "
+                      "include unrelated draws and do not measure display latency.")
     if any(r[0] in CATALOG_FRAME_PHASES for r in window_frames) or any(p in intervals for p in CATALOG_FRAME_PHASES):
         coverage = catalog_frame_coverage(window_frames, intervals, draws)
         result.append(f"- Paced catalog phases observed: {sum(v == 'observed' for v in coverage.values())}/{len(coverage)}.")

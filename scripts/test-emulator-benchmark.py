@@ -93,6 +93,78 @@ class DesktopRenderTest(unittest.TestCase):
             self.assertEqual((1,6),(report["observed"],report["expected"]))
 
 
+class GridBindingTest(unittest.TestCase):
+    def record(self, phase, start, first, steps, icons=24):
+        return (f"I DPWindowFrames: DP_GRID_BIND scenario={phase} steps={steps} from={start} "
+                f"first={first} last={first+23} attached=24 count=2010 "
+                f"calls=24 reused=18 icons={icons} wall_ns=240000 cpu_ns=120000\n")
+
+    def setUp(self):
+        self.home = self.record("desktop_bind", 0, 0, 0, icons=6)
+        self.folder = self.record("folder_bind", 1986, 0, 0)
+        self.forward = self.record("folder_forward", 0, 72, 24)
+        self.back = self.record("folder_back", 72, 0, 24)
+        self.complete = self.home+self.folder+self.forward+self.back
+
+    def test_virtualized_bind_and_round_trip(self):
+        records = benchmark.grid_bindings.parse(self.complete)
+        self.assertEqual(list(benchmark.grid_bindings.PHASES),list(records))
+        self.assertEqual(6,records["desktop_bind"]["icons"])
+        self.assertEqual(18,records["folder_forward"]["reused"])
+        self.assertEqual(0,records["folder_back"]["first"])
+
+    def test_bad_counts_duplicate_or_truncated_records(self):
+        for old,new in (("calls=24","calls=0"), ("reused=18","reused=25"), ("icons=6","icons=30"),
+                        ("first=0","first=1"), ("attached=24","attached=42"), ("count=2010","count=24"),
+                        ("steps=0","steps=1"), ("cpu_ns=120000","cpu_ns=-2"), ("wall_ns=240000","wall_ns=0"),
+                        ("cpu_ns=120000",""), ("wall_ns=240000","wall_ns="+"7"*30)):
+            self.assertFalse(benchmark.grid_bindings.parse(self.home.replace(old,new)),old)
+        self.assertFalse(benchmark.grid_bindings.parse(self.home+self.home))
+        self.assertFalse(benchmark.grid_bindings.parse(self.home+"DP_GRID_BIND scenario=desktop_bind"))
+
+    def test_missing_position_change_or_broken_series_is_not_a_scroll(self):
+        for forward in ("",self.forward+self.forward,self.record("folder_forward",0,0,24),
+                        self.forward.replace("from=0","from=12"), self.forward.replace("count=2010","count=2020"),
+                        self.forward.replace("steps=24","steps=23"),self.forward.replace("icons=24","icons=22")):
+            rows = benchmark.grid_bindings.parse(self.folder+forward+self.back)
+            self.assertEqual(["folder_bind"],list(rows))
+        for back in (self.back.replace("from=72","from=24"),self.record("folder_back",72,12,24)):
+            self.assertNotIn("folder_back",benchmark.grid_bindings.parse(self.folder+self.forward+back))
+        self.assertFalse(benchmark.grid_bindings.parse(self.forward+self.back))
+
+    def test_elapsed_interval_and_cpu_are_independent(self):
+        phase = "desktop_bind"
+        def line(cpu, elapsed, draws):
+            return benchmark.grid_bindings.summary(
+                self.home.replace("cpu_ns=120000",f"cpu_ns={cpu}"),
+                {phase:elapsed},draws,{phase:"observed"})[0]
+        self.assertIn("no unique valid",line(0,239999,{}))
+        self.assertIn("CPU unavailable",line(-1,240000,{}))
+        self.assertIn("CPU 0.00 us",line(0,300000,{}))
+        self.assertIn("draw observation incomplete",line(10,300000,{phase:(2,False)}))
+        self.assertIn("Frame coverage observed",line(10,300000,{phase:(1,True)}))
+
+    def test_report_joins_correct_frames_and_marks_partial_captures(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            for name in ("launch.csv","return.csv","framestats.txt","meminfo.txt"):
+                (directory/name).write_text("")
+            frames = directory/"window-frame-metrics.txt"
+            frames.write_text(self.complete+"".join(
+                f"DP_WINDOW_INTERVAL scenario={p} elapsed_ns=100000000\n"
+                f"DP_WINDOW_DRAW scenario={p} callbacks=2 stable=true\n"
+                f"DP_WINDOW_FRAMES scenario={p} received=2 dropped={int(p=='folder_back')} "
+                "invalid=0 overflow=0 first_draw=0 drained=true samples_ns=14000000,16000000\n"
+                for p in benchmark.grid_bindings.PHASES))
+            report = benchmark.summarize(directory)
+            self.assertIn("folder_forward (24 scroll steps, first slot 0 → 72)",report)
+            self.assertIn("Mean getView wall 10.00 us, UI CPU 5.00 us",report)
+            self.assertEqual(3,report.count("Frame coverage observed."))
+            self.assertIn("Frame coverage partial (dropped/invalid/overflow)",report)
+            frames.write_text("DP_WINDOW_INTERVAL scenario=catalog_scale_50 elapsed_ns=33\n")
+            self.assertNotIn("Grid desktop_bind",benchmark.summarize(directory))
+
+
 class BenchmarkSummaryTest(unittest.TestCase):
     def test_command_capture_preserves_output_status_and_independent_wall(self):
         with tempfile.TemporaryDirectory() as temp:

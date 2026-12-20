@@ -1,4 +1,11 @@
 <resources>
+    <!-- Only the scrolling workspace and open folders. Both app themes use
+         the platform Material grid. Keep its focus and accessibility defaults. -->
+    <style name="WorkspaceGrid" parent="@android:style/Widget.Material.GridView">
+        <item name="android:scrollbars">none</item>
+        <item name="android:isScrollContainer">true</item>
+        <item name="android:listSelector">@android:color/transparent</item>
+    </style>
     <style name="AppTheme" parent="android:style/Theme.Material.NoActionBar">
         <item name="android:fontFamily">sans</item>
         <item name="android:windowShowWallpaper">true</item>

@@ -18,7 +18,7 @@ ORDER = tuple(label for cycle in CYCLE_ORDERS for label in cycle)
 SAMPLES = 3
 EXPECTED = {
     "A": (214, 55996484, "9456b8d49a780b87108ce82653be8ee8a01cfdba68a6e534731b65a4d9379f46"),
-    "B": (226, 56049868, "a55e7eab04ea2b9bcbe3a7bec0aec7006fc1404d20173d36752d295e8230825c"),
+    "B": (227, 56053096, "e7d42593e2f27ebcd8111fc842bb44090201175cc14cf11495fc08ae035b38b9"),
 }
 
 

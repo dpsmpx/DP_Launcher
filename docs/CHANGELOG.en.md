@@ -1,5 +1,9 @@
 # DP Launcher changelog
 
+## 0.3.0-dev.228
+
+- The home screen and open folders now create scrollable grids with the final selection and scrollbar settings in place.
+
 ## 0.3.0-dev.227
 
 - When you scroll the home screen or an open folder, the launcher reuses cell dimensions and reads icon spacing settings once per grid.

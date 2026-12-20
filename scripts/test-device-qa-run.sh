@@ -38,6 +38,8 @@ test -f app/build/reports/emulator-benchmark/widget-recovery.txt
 grep -q 'DPNotificationQA' "$TRACE"
 grep -q 'DPUsageQA' "$TRACE"
 grep -q 'DPRecommendationQA:I' "$TRACE"
+grep -q 'DPWindowFrames:I' "$TRACE"
+test -f app/build/reports/emulator-benchmark/window-frame-metrics.txt
 test -f app/build/reports/emulator-benchmark/recommendation-qa.txt
 grep -q 'DPMediaQA' "$TRACE"
 test -f app/build/reports/emulator-benchmark/media-qa.txt
