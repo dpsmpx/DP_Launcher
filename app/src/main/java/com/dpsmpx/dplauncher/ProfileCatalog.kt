@@ -7,6 +7,7 @@ import android.content.pm.LauncherApps
 import android.os.Process
 import android.os.UserHandle
 import android.os.UserManager
+import com.dpsmpx.dplauncher.core.CatalogActivityGroups
 import com.dpsmpx.dplauncher.core.ProfileIdentity
 import com.dpsmpx.dplauncher.core.ProfileScanState
 import com.dpsmpx.dplauncher.core.ProfileScanSummary
@@ -54,7 +55,8 @@ class ProfileCatalog(private val context:Context,private val launcher:LauncherAp
         app.packageName==pkg&&app.enabled&&app.flags and ApplicationInfo.FLAG_SUSPENDED==0&&
             state(info.user)==ProfileScanState.READY&&id(info)==expectedId
     }.getOrDefault(false)
-    internal data class ScopeTiming(val scope:String,val queryNs:Long,val groupingNs:Long,val sortNs:Long,val publishNs:Long)
+    internal data class ScopeTiming(val scope:String,val queryNs:Long,val groupingNs:Long,val sortNs:Long,val publishNs:Long,
+        val aliasPackages:Int,val reusedGroups:Boolean)
     internal fun scan(include:Boolean,observe:((ScopeTiming)->Unit)?=null):Scan{
         fun now()=if(observe!=null)android.os.SystemClock.elapsedRealtimeNanos()else 0L
         val own=Process.myUserHandle()
@@ -65,7 +67,7 @@ class ProfileCatalog(private val context:Context,private val launcher:LauncherAp
         val secondary=linkedMapOf<UserHandle,ProfileScanState>()
         val secondaryScopes=linkedMapOf<UserHandle,String>()
         fun report(user:UserHandle,state:ProfileScanState){if(user==own)personal=state else secondary[user]=state}
-        val found=linkedMapOf<String,List<LauncherActivityInfo>>()
+        var found:LinkedHashMap<String,List<LauncherActivityInfo>>?=null
         val authoritative=linkedSetOf<String>()
         for(user in linkedSetOf(own).apply{addAll(profiles)}){
             val scope=scope(user)
@@ -79,14 +81,14 @@ class ProfileCatalog(private val context:Context,private val launcher:LauncherAp
             val list=runCatching{launcher.getActivityList(null,user)}.getOrNull()
             val queryEnd=now()
             if(list==null){report(user,ProfileScanState.UNAVAILABLE);continue}
-            val grouped=linkedMapOf<String,MutableList<LauncherActivityInfo>>()
+            val grouped=CatalogActivityGroups<LauncherActivityInfo>(list.size)
             var foreign=false
             for(info in list){
                 check(!Thread.currentThread().isInterrupted)
                 if(info.user!=user){foreign=true;break}
                 val pkg=info.componentName.packageName
                 if(pkg==ownPackage)continue
-                grouped.getOrPut(scope+pkg){ArrayList(1)}.add(info)
+                grouped.add(scope+pkg,info)
             }
             val groupingEnd=now()
             if(foreign){report(user,ProfileScanState.UNAVAILABLE);continue}
@@ -97,14 +99,18 @@ class ProfileCatalog(private val context:Context,private val launcher:LauncherAp
             report(user,if(list.isEmpty())ProfileScanState.EMPTY else ProfileScanState.READY)
             // Avoid intermediate filtered lists, copied groups and singleton sorts.
             val sortStart=now()
-            for(items in grouped.values)if(items.size>1)items.sortBy{it.componentName.className}
+            val completed=grouped.finish{it.componentName.className}
             val sortEnd=now()
             // Empty results are not proof of mass uninstall.
             if(list.isNotEmpty())authoritative.add(scope)
-            found.putAll(grouped)
-            if(observe!=null)observe(ScopeTiming(scope,queryEnd-queryStart,groupingEnd-queryEnd,sortEnd-sortStart,now()-sortEnd))
+            // The first validated scope already owns an ordered map. Later
+            // scopes are disjoint and can be appended before publication.
+            val accumulated=found
+            if(accumulated==null)found=completed else accumulated.putAll(completed)
+            if(observe!=null)observe(ScopeTiming(scope,queryEnd-queryStart,groupingEnd-queryEnd,sortEnd-sortStart,now()-sortEnd,
+                grouped.aliasPackages,completed===found))
         }
-        return revalidateSecondary(Scan(found,authoritative,ProfileScanSummary(personal,include,result.isFailure,secondary.values.toList()),
+        return revalidateSecondary(Scan(found ?: emptyMap(),authoritative,ProfileScanSummary(personal,include,result.isFailure,secondary.values.toList()),
             secondary.toMap(),secondaryScopes.toMap()))
     }
 

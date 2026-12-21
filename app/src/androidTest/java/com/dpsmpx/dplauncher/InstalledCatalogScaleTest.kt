@@ -61,6 +61,8 @@ class InstalledCatalogScaleTest {
             assertFalse(scan.summary.secondaryEnabled)
             assertEquals(setOf(ProfileIdentity.PERSONAL),scan.authoritativeScopes)
             assertEquals(reference,scan.apps.mapValues{(_,items)->items.map{it.componentName.className}})
+            assertEquals(reference.count{it.value.size>1},timing.aliasPackages)
+            assertTrue("The personal scope map should be published without copying",timing.reusedGroups)
             val fixtures=scan.apps.filterKeys{it.startsWith(ProfileIdentity.PERSONAL+prefix)}
             assertEquals(expected,fixtures.keys.map{it.removePrefix(ProfileIdentity.PERSONAL)}.toSet())
             for((id,items) in fixtures){
@@ -77,7 +79,7 @@ class InstalledCatalogScaleTest {
                     "process_pss_kib=${Debug.getPss()} "+
                     "platform_query_us=${timing.queryNs/1000} grouping_us=${timing.groupingNs/1000} "+
                     "sort_us=${timing.sortNs/1000} publish_us=${timing.publishNs/1000} "+
-                    "other_us=${(scanNs-accounted)/1000}")
+                    "other_us=${(scanNs-accounted)/1000} alias_packages=${timing.aliasPackages} reused_groups=${timing.reusedGroups}")
         }
         // Separate classification probe, outside the three scan samples.
         // Include a known positive control even if F-Droid is not installed.

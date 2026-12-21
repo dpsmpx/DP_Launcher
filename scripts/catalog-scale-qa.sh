@@ -5,7 +5,9 @@ adb(){ timeout --kill-after=5s 120s adb "$@"; }
 [[ "${DP_DISPOSABLE_EMULATOR:-}" == true && $# == 1 ]] || { echo "Disposable emulator and count required" >&2; exit 2; }
 count="$1"
 case "$count" in 50|200|500|2000) ;; *) echo "Unsupported scale" >&2; exit 2;; esac
-[[ "$(adb get-serialno)" == emulator-* ]] || { echo "Refusing non-emulator" >&2; exit 2; }
+serial="$(adb get-serialno)"
+[[ "$serial" =~ ^emulator-[0-9]+$ ]] || { echo "Refusing non-emulator" >&2; exit 2; }
+export ANDROID_SERIAL="$serial"
 qemu="$(adb shell getprop ro.kernel.qemu | tr -d '\r')"
 if [[ "$qemu" != 1 ]]; then qemu="$(adb shell getprop ro.boot.qemu | tr -d '\r')"; fi
 [[ "$qemu" == 1 ]] || { echo "Not a QEMU device" >&2; exit 2; }
@@ -56,7 +58,7 @@ trap on_exit EXIT
 : > "$out/install.txt"
 : > "$out/expected-packages.txt"
 printf '%s\n' "$run_id" > "$out/run-id.txt"
-rm -f "$out/summary.txt" "$out/install-summary.txt" "$out/installed-packages.txt" "$out/"*-records.txt
+rm -f "$out/cold-start.json" "$out/cold-start.tmp" "$out/summary.txt" "$out/install-summary.txt" "$out/installed-packages.txt" "$out/"*-records.txt
 # The instrumentation APK may have been removed by Gradle's previous test runner.
 adb install --no-incremental -r -t app/build/outputs/apk/debug/app-debug.apk | tr -d '\r' > "$out/target-install.txt"
 adb install --no-incremental -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk | tr -d '\r' > "$out/test-install.txt"
@@ -68,7 +70,7 @@ phase(){
         | tr -d '\r' | tee "$out/$name-instrumentation.txt"
     grep -Fq 'OK (1 test)' "$out/$name-instrumentation.txt"
     adb logcat -d -s DPLauncherCatalogScale:I '*:S' > "$out/$name-logcat.txt"
-    records="$(grep -E "run_id=$run_id phase=$name sample=[123] fixture_packages=$expected personal_packages=[0-9]+ launchable_activities=[0-9]+ direct_query_us=[0-9]+ scan_us=[0-9]+ process_pss_kib=[0-9]+ platform_query_us=[0-9]+ grouping_us=[0-9]+ sort_us=[0-9]+ publish_us=[0-9]+ other_us=[0-9]+" "$out/$name-logcat.txt" || true)"
+    records="$(grep -E "run_id=$run_id phase=$name sample=[123] fixture_packages=$expected personal_packages=[0-9]+ launchable_activities=[0-9]+ direct_query_us=[0-9]+ scan_us=[0-9]+ process_pss_kib=[0-9]+ platform_query_us=[0-9]+ grouping_us=[0-9]+ sort_us=[0-9]+ publish_us=[0-9]+ other_us=[0-9]+ alias_packages=[0-9]+ reused_groups=true$" "$out/$name-logcat.txt" || true)"
     printf '%s\n' "$records" > "$out/$name-records.txt"
     for sample in 1 2 3; do
         [[ "$(grep -c "run_id=$run_id phase=$name sample=$sample fixture_packages=$expected " "$out/$name-records.txt" || true)" == 1 ]]
@@ -104,7 +106,16 @@ phase(){
         cat "$out/label-trial-records.txt"
     fi
 }
+cold_script="$(cd "$(dirname "$0")" && pwd)/catalog_cold_start.py"
+badging="$("$tools/aapt" dump badging app/build/outputs/apk/debug/app-debug.apk)"
+code="$(sed -n "s/^package: name='com\.dpsmpx\.dplauncher' versionCode='\([0-9]*\)'.*/\1/p" <<< "$badging")"
+[[ "$code" =~ ^[1-9][0-9]*$ ]]
+cold(){
+    python3 "$cold_script" "$out" "$1" "$count" "$code" | tee -a "$out/cold-start.txt"
+}
+: > "$out/cold-start.txt"
 phase baseline 0
+cold baseline
 keytool -genkeypair -keystore "$tmp/fixture.p12" -storetype PKCS12 -storepass onlyfortest \
     -keypass onlyfortest -alias fixture -keyalg RSA -keysize 2048 -validity 2 -dname "CN=Disposable scale fixture" > "$out/keytool.txt" 2>&1
 start=$SECONDS
@@ -184,9 +195,13 @@ for mode in immediate batched; do
     done
 done
 cat "$out/event-burst-records.txt"
+# Preserve the independent first HOME inside the UI test. Only now let
+# ordinary launches reconcile the installed packages in this workspace.
+cold installed
 cleanup
 phase recovered 0
+cold recovered
 echo "Installed catalog fixture: $count distinct APKs, exact enumeration and cleanup verified." | tee "$out/summary.txt"
 if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
-    { echo "### Installed catalog: $count controlled APKs (emulator, not physical-device acceptance)"; echo '~~~text'; cat "$out/"*-records.txt; cat "$out/install-summary.txt"; echo '~~~'; } >> "$GITHUB_STEP_SUMMARY"
+    { echo "### Installed catalog: $count controlled APKs (emulator, not physical-device acceptance)"; echo '~~~text'; cat "$out/"*-records.txt; cat "$out/install-summary.txt" "$out/cold-start.txt"; echo '~~~'; } >> "$GITHUB_STEP_SUMMARY"
 fi

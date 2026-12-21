@@ -99,6 +99,7 @@ class HomeActivity : Activity() {
     private val recommendationDialogs by lazy{RecommendationDialogs(this)}
     private val localSearchIndex=LocalSearchIndex()
     private val activityCreatedAt=SystemClock.elapsedRealtime()
+    private var traceStartup=false
     private var startupStorageMs=0L
     private var startupInitialUiMs=0L
     private var startupCatalogMs=0L
@@ -541,6 +542,9 @@ class HomeActivity : Activity() {
         val themeWasLight=getSharedPreferences("ui",MODE_PRIVATE).getString("uiTheme","DARK")=="LIGHT"
         if(themeWasLight)setTheme(R.style.AppThemeLight)
         super.onCreate(state)
+        // Keep the user-visible readiness counter on all builds. Per-label
+        // clocks, CPU probes and per-frame logging belong to debug builds.
+        traceStartup=applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0
         pendingFormat=runCatching{InventoryFormat.valueOf(state?.getString("inventoryFormat") ?: "JSON")}.getOrDefault(InventoryFormat.JSON)
         pendingScriptImageId=state?.getString("pendingScriptImageId")
         if(Build.VERSION.SDK_INT>=33){
@@ -718,7 +722,7 @@ class HomeActivity : Activity() {
         val forced=catalogDirty;catalogDirty=false
         val changes=iconChanges;iconChanges=CatalogIconChanges.NONE
         val scanStart=SystemClock.elapsedRealtime()
-        val measureProjection=!ready
+        val measureProjection=!ready&&traceStartup
         val epoch=catalogEpoch.capture()
         val frame=if(measureProjection)loadingPass.start(scanStart) else null
         val includeProfiles=prefs.getBoolean("otherProfiles",false)
@@ -839,7 +843,7 @@ class HomeActivity : Activity() {
                     val (nextPack,overrides,packs)=prepared.getOrThrow()
                     lastCategoryLookup=lookup.first
                     categoryLookupSamples.add(lookup.second)
-                    if(!ready){
+                    if(measureProjection){
                         lookup.first.projectionDetail?.let{detail->
                             android.util.Log.i("DPLauncherPerf","category_label_ms=${detail.labelNs/1000000} category_group_ms=${detail.groupNs/1000000} category_projected_apps=${detail.apps} category_platform_fallback_apps=${detail.platformFallbackApps} category_label_failures=${detail.labelFailures}")
                         }
@@ -855,8 +859,8 @@ class HomeActivity : Activity() {
                     if(resetAllIcons||changes.affectsPersonal())pinnedIconCache.evictAll()
                     individualIcons=overrides;individualPacks=packs
                     val reconcileStart=SystemClock.elapsedRealtime()
-                    val reconcileCpuStart=if(!ready)android.os.Debug.threadCpuTimeNanos()else -1L
-                    if(!ready){
+                    val reconcileCpuStart=if(measureProjection)android.os.Debug.threadCpuTimeNanos()else -1L
+                    if(measureProjection){
                         startupCatalogMs=reconcileStart-scanStart
                         startupCatalogDetail=longArrayOf(packEnd-workerStart,scanEnd-packEnd,
                             metadataEnd-scanEnd,workerEnd-metadataEnd,reconcileStart-workerEnd)
@@ -896,7 +900,7 @@ class HomeActivity : Activity() {
                         workspace.restore(before,wasInitialized);workspace.restoreRemoved(beforeRemoved)
                         layoutChanged=false
                     }
-                    if(!wasReady){
+                    if(measureProjection){
                         val reconcileCpuEnd=android.os.Debug.threadCpuTimeNanos()
                         startupReconcileMs=SystemClock.elapsedRealtime()-reconcileStart
                         startupCatalogTiming=CatalogStartupTiming(scanStart,workerStart,workerEnd,uiEntered,
@@ -907,12 +911,13 @@ class HomeActivity : Activity() {
                     trace?.published()
                     if(workspace.get(currentFolder)==null && currentFolder!=Workspace.ROOT) currentFolder=Workspace.ROOT
                     if(!searching&&!settings&&(!wasReady||forced||catalogPresentationChanged||oldVisible!=workspace.visibleProfileApps||layoutChanged||oldUsage!=usageSnapshot&&dockEnabled()&&dockMode()!=DockMode.MANUAL)){
-                        val timing=if(!wasReady&&currentFolder==Workspace.ROOT)DesktopRenderTiming() else null
+                        val firstDesktop=!wasReady&&currentFolder==Workspace.ROOT
+                        val timing=if(firstDesktop&&traceStartup)DesktopRenderTiming() else null
                         val renderStart=SystemClock.elapsedRealtime()
                         timing?.start()
-                        render(preserveGrid=wasReady,timing=timing)
+                        render(preserveGrid=wasReady,timing=timing,firstDesktop=firstDesktop)
                         timing?.finish()
-                        if(!wasReady){
+                        if(measureProjection){
                             val renderEnd=SystemClock.elapsedRealtime()
                             startupRenderMs=renderEnd-renderStart
                             if(timing!=null)startupCatalogTiming?.rendered(renderEnd)
@@ -1181,12 +1186,12 @@ class HomeActivity : Activity() {
         inlineWidgetViews.add(view)
         return view
     }
-    private fun render(preserveGrid:Boolean=false,timing:DesktopRenderTiming?=null){
+    private fun render(preserveGrid:Boolean=false,timing:DesktopRenderTiming?=null,firstDesktop:Boolean=false){
         val renderStart=SystemClock.elapsedRealtime()
         val gridAnchor=if(preserveGrid)captureGridAnchor()else null
         val scrollOffset=if(preserveGrid&&currentFolder==Workspace.ROOT)widgetScrollGrid?.scrollY else null
         searching=false;settings=false
-        val estimate=resetRoot(firstDesktop=timing!=null)
+        val estimate=resetRoot(firstDesktop=firstDesktop)
         timing?.rootReady()
         // The first loading frame does not contain a grid or a widget host.
         // Do not query providers or calculate workspace geometry just to discard it.
@@ -1451,6 +1456,10 @@ class HomeActivity : Activity() {
                 if(frameRoot===root&&ready&&!searching&&!settings&&currentFolder==Workspace.ROOT&&firstReadyMs==null){
                     val readyAt=SystemClock.elapsedRealtime()
                     firstReadyMs=readyAt-activityCreatedAt
+                    if(!traceStartup){
+                        reportFullyDrawn()
+                        return true
+                    }
                     if(Build.VERSION.SDK_INT>=29&&frameRoot.isHardwareAccelerated&&current.isAlive){
                         current.registerFrameCommitCallback {
                             val submittedAt=SystemClock.elapsedRealtime()

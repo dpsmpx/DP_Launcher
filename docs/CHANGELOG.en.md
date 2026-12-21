@@ -1,5 +1,9 @@
 # DP Launcher changelog
 
+## 0.3.0-dev.231
+
+- The launcher now sorts shortcuts only for apps with multiple launcher entries. Detailed startup tracing runs only in debug builds.
+
 ## 0.3.0-dev.230
 
 - When opening the home screen for the first time, the launcher reuses the loading view container if it still holds only the loading message.
