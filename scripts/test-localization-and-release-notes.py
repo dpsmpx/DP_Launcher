@@ -37,8 +37,19 @@ with tempfile.TemporaryDirectory() as d:
     assert metadata["history"][-1] == current and len(metadata["history"]) <= 64
     assert metadata["historyAfterCode"] == (history[-len(metadata["history"])-1]["code"] if len(metadata["history"]) < len(history) else history[0]["code"] - 1)
     assert len((out/"update.json").read_bytes()) <= 32768
-    body = subprocess.check_output([sys.executable,str(root/"scripts/release_notes_body.py"),str(out/"update.json")],text=True)
+    def format_notes(path):
+        return subprocess.check_output([sys.executable, str(root/"scripts/release_notes_body.py"), str(path)], text=True)
+
+    body = format_notes(out/"update.json")
     assert current["en"][0] in body and current["ru"][0] in body and "/blob/v"+current["version"]+"/docs/" in body
+    assert metadata["apk"] in body and metadata["sha256"] in body
+    for version, development in (("1.2.3-dev.42", True), ("1.2.3", False)):
+        sample = dict(metadata, versionName=version, tag="v"+version, history=[dict(current, version=version)])
+        sample_path = out/"channel.json"
+        sample_path.write_text(json.dumps(sample), encoding="utf-8")
+        notes = format_notes(sample_path)
+        assert ("**Prerelease.**" in notes) == development
+        assert ("**Пререлиз.**" in notes) == development
     badging.write_text("package: name='com.dpsmpx.dplauncher' versionCode='9999' versionName='9.9.9'\n",encoding="utf-8")
     assert subprocess.run([sys.executable,str(root/"scripts/release_metadata.py"),str(badging),d],capture_output=True).returncode != 0
 print("RU/EN resource coverage and cumulative manifest generation OK")
