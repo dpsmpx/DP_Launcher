@@ -1,5 +1,9 @@
 # DP Launcher changelog
 
+## 0.3.0-dev.230
+
+- When opening the home screen for the first time, the launcher reuses the loading view container if it still holds only the loading message.
+
 ## 0.3.0-dev.229
 
 - Refreshing the app catalog now reuses the scan results and skips redundant checks when app names have not changed.

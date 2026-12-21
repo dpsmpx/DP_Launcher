@@ -89,7 +89,7 @@ class DesktopRenderTest(unittest.TestCase):
             for run in (1,2,3,4):
                 (directory/f"startup-log-{run}.txt").write_text(self.log)
             rows=[row(1),dict(row(2),pid_after="19"),dict(row(3),ready_pre_draw_ms="333"),row(4),row(4),row(5)]
-            report,_=benchmark.startup_details(directory,rows)
+            report,_,_=benchmark.startup_details(directory,rows)
             self.assertEqual((1,6),(report["observed"],report["expected"]))
 
 
@@ -136,8 +136,83 @@ class CatalogStartupTest(unittest.TestCase):
             def row(i):
                 return dict(run=str(i),status="ok",pid_before="12",pid_after="12",
                             ready_records="1",ready_pre_draw_ms="99")
-            _,result = benchmark.startup_details(directory, [row(1),row(2),row(2),dict(row(3),pid_after="13")])
+            _,result,_ = benchmark.startup_details(directory, [row(1),row(2),row(2),dict(row(3),pid_after="13")])
             self.assertEqual((1,4),(result["observed"],result["expected"]))
+
+    frame = ("I DPLauncherPerf: loading_frame_v1 state=deferred worker_offset_ms=32 pre_offset_ms=43 "
+             "dispatch_ms=20 main_cpu_us=3100 pre_to_entry_cpu_us=750 dispatch_process_cpu_ms=21\n")
+
+    def parse_frame(self,log):
+        return benchmark.loading_frame.parse(log,benchmark.catalog_startup.parse(log,99))
+
+    def test_loading_pass_timeline_and_independent_cpu_clocks(self):
+        row=self.parse_frame(self.frame+self.log)
+        self.assertEqual(("deferred","during",9,21),tuple(
+            row[k] for k in ("state","phase","pre_to_entry_ms","dispatch_process_cpu_ms")))
+        for pre,phase in ((32,"same_ms"),(12,"before"),(40,"during")):
+            row=self.parse_frame(self.frame.replace("deferred","allowed").replace("ms=43","ms="+str(pre))+self.log)
+            self.assertEqual(phase,row["phase"])
+            self.assertEqual(52-pre,row["pre_to_entry_ms"])
+
+    def test_legacy_reordered_duplicate_or_bad_timeline_has_no_frame(self):
+        for log in (self.log,self.log+self.frame,self.frame+self.frame+self.log,
+                    self.frame+self.log.replace("ready_pre_draw_ms=99","ready_pre_draw_ms=93"),
+                    self.frame.replace("dispatch_ms=20","dispatch_ms=21")+self.log,
+                    self.frame.replace("ms=32","ms=33")+self.log,
+                    self.frame.replace("ms=43","ms=31")+self.log,
+                    self.frame.replace("ms=43","ms=53")+self.log,
+                    self.frame.replace("ms=43","ms=-1")+self.log,
+                    self.frame.replace("deferred","unseen")+self.log,
+                    self.frame.replace("deferred","unknown")+self.log,
+                    self.frame.replace("us=750","us=3200")+self.log,
+                    self.frame.replace("us=750","us=-2")+self.log):
+            self.assertIsNone(self.parse_frame(log),log)
+
+    def test_unseen_loading_pass_does_not_inflate_cpu_or_frame_coverage(self):
+        unseen=self.frame.replace("deferred","unseen").replace("ms=43","ms=-1").replace("us=750","us=-1")
+        row=self.parse_frame(unseen.replace("us=3100","us=0").replace("ms=21","ms=-1")+self.log)
+        self.assertNotIn("pre_to_entry_ms",row)
+        self.assertNotIn("dispatch_process_cpu_ms",row)
+        report=benchmark.loading_frame.summarize([None,row,self.parse_frame(self.frame+self.log)])
+        self.assertEqual({"n":2,"median":1550},report["metrics"]["main_cpu_us"])
+        self.assertEqual({"n":1,"median":750},report["metrics"]["pre_to_entry_cpu_us"])
+        self.assertIn("- Loading frame 2/3 valid cold samples.",list(benchmark.loading_frame.lines(report)))
+
+    def test_loading_samples_need_one_matching_launch_pid_and_run(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory=Path(tmp)
+            for run in (1,2,3,4):
+                (directory/f"startup-log-{run}.txt").write_text(self.frame+self.log)
+            row=dict(run="1",status="ok",pid_before="12",pid_after="12",ready_records="1",ready_pre_draw_ms="99")
+            rows=[row,dict(row,run="2"),dict(row,run="2"),dict(row,run="3",pid_after="11"),
+                  dict(row,run="4",ready_pre_draw_ms="88")]
+            _,_,frames=benchmark.startup_details(directory,rows)
+            self.assertEqual((1,5),(frames["observed"],frames["expected"]))
+            self.assertEqual({"deferred":1},frames["states"])
+
+    def test_hardware_commit_follows_same_healthy_home_and_counts_reuse(self):
+        prefix=self.frame.replace("deferred","allowed reused=1")+self.log
+        callback="I DPLauncherPerf: home_commit_v1 ready_ms=99 callback_ms=127\n"
+        row=self.parse_frame(prefix+callback)
+        self.assertEqual((1,127,28),(row["reused"],row["commit_ms"],row["ready_to_commit_ms"]))
+        fallback=self.parse_frame(prefix.replace("reused=1","reused=0"))
+        legacy=self.parse_frame(self.frame+self.log)
+        report=benchmark.loading_frame.summarize([row,fallback,legacy,None])
+        self.assertEqual(dict(observed=2,reused=1),report["reuse"])
+        self.assertEqual({"n":1,"median":28},report["metrics"]["ready_to_commit_ms"])
+        self.assertIn("- Loading container reused 1/2.",list(benchmark.loading_frame.lines(report)))
+
+    def test_bad_optional_commit_cannot_erase_parent_or_invent_latency(self):
+        prefix=self.frame.replace("deferred","allowed reused=0")+self.log
+        callback="I DPLauncherPerf: home_commit_v1 ready_ms=99 callback_ms=127\n"
+        for log in (prefix,callback+prefix,prefix+callback*2,
+                    prefix+callback.replace("99","90"),prefix+callback.replace("127","98")):
+            row=self.parse_frame(log)
+            self.assertEqual(0,row["reused"])
+            self.assertNotIn("commit_ms",row)
+            self.assertNotIn("ready_to_commit_ms",row)
+        for state in ("allowed reused=-1","allowed reused=2","deferred reused=1"):
+            self.assertIsNone(self.parse_frame(self.frame.replace("deferred",state)+self.log))
 
 
 class GridBindingTest(unittest.TestCase):

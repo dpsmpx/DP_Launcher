@@ -3,6 +3,7 @@
 import csv
 import desktop_render
 import catalog_startup
+import loading_frame
 import grid_bindings
 import math
 import pathlib
@@ -346,10 +347,12 @@ def startup_details(directory, cold):
     # Read individual logs, never zip independently filtered lists of phases.
     samples = []
     handoffs = []
+    frames = []
     for row in cold:
         run = row.get("run")
         detail = None
         handoff = None
+        frame = None
         if (run in ("1", "2", "3", "4", "5") and sum(r.get("run") == run for r in cold) == 1
                 and "pid_before" in row and valid_ready(row)):
             path = directory / f"startup-log-{run}.txt"
@@ -358,9 +361,11 @@ def startup_details(directory, cold):
                 ready_ms = positive(row, "ready_pre_draw_ms")
                 detail = desktop_render.parse(log, ready_ms)
                 handoff = catalog_startup.parse(log, ready_ms)
+                frame = loading_frame.parse(log, handoff)
         samples.append(detail)
         handoffs.append(handoff)
-    return desktop_render.summarize(samples), catalog_startup.summarize(handoffs)
+        frames.append(frame)
+    return desktop_render.summarize(samples), catalog_startup.summarize(handoffs), loading_frame.summarize(frames)
 
 
 def summarize(directory):
@@ -501,7 +506,8 @@ def summarize(directory):
             result.append(stats(label, [row[index] for row in phases]))
         result.append("Startup phase durations are diagnostic, not an additive decomposition of total launch time.")
     if cold:
-        details, handoffs = startup_details(directory, cold)
+        details, handoffs, frames = startup_details(directory, cold)
+        result.extend(loading_frame.lines(frames))
         result.append(f"- Catalog startup handoff {handoffs['observed']}/{handoffs['expected']} valid cold samples.")
         if handoffs["observed"]:
             for key in catalog_startup.ELAPSED + catalog_startup.OPTIONAL:

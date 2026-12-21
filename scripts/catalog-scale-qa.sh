@@ -161,6 +161,11 @@ fi
 grep -E "run_id=$run_id phase=ui fixture_packages=$count broad_request_us=[0-9]+ broad_ready_wait_ms=[0-9]+ warm_request_us=[0-9]+ scroll_request_us=[0-9]+ narrow_request_us=[0-9]+ attached=[0-9]+ last_bound=true process_pss_kib=[0-9]+" "$out/ui-logcat.txt" > "$out/ui-records.txt"
 [[ "$(wc -l < "$out/ui-records.txt")" == 1 ]]
 cat "$out/ui-records.txt"
+# This is the first HOME in the installed-catalog UI test, not a paired cold launch.
+grep -F "run_id=$run_id phase=loading " "$out/ui-logcat.txt" > "$out/loading-records.txt"
+[[ "$(wc -l < "$out/loading-records.txt")" == 1 ]]
+grep -Eq "phase=loading fixture_packages=$count ready_ms=[1-9][0-9]* loading_frame_v1 state=(allowed|unseen) reused=[01] worker_offset_ms=[0-9]+ pre_offset_ms=(-1|[0-9]+) dispatch_ms=[0-9]+ main_cpu_us=(-1|[0-9]+) pre_to_entry_cpu_us=(-1|[0-9]+) dispatch_process_cpu_ms=(-1|[0-9]+)$" "$out/loading-records.txt"
+cat "$out/loading-records.txt"
 # Require exactly one record per repetition and kind; no stale samples or omissions.
 grep -E "run_id=$run_id phase=ui_sample fixture_packages=$count kind=(broad|narrow) sample=[1-5] request_us=[0-9]+ match_us=[0-9]+ projection_us=[0-9]+ publish_us=[0-9]+ ready_wait_ms=[0-9]+" "$out/ui-logcat.txt" > "$out/ui-sample-records.txt"
 [[ "$(wc -l < "$out/ui-sample-records.txt")" == 10 ]]

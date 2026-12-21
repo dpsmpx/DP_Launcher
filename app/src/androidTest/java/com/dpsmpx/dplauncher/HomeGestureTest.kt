@@ -450,6 +450,9 @@ class HomeGestureTest{
                 lateinit var list:ListView
                 var broadUs=0L
                 inst.runOnMainSync{
+                    val loading=requireNotNull(home.loadingFrameForTest()){"Missing first HOME pre-draw"}
+                    android.util.Log.i("DPLauncherCatalogScale",
+                        "run_id=$runId phase=loading fixture_packages=$count $loading")
                     field=home.findViewById(R.id.search_query)
                     list=home.findViewById(R.id.search_results)
                     val start=SystemClock.elapsedRealtimeNanos()
