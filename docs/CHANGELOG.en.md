@@ -1,5 +1,9 @@
 # DP Launcher changelog
 
+## 0.3.0-dev.230
+
+- When the app catalog is ready before the first draw, the launcher can skip the loading screen and show the home screen directly.
+
 ## 0.3.0-dev.229
 
 - Refreshing the app catalog now reuses the scan results and skips redundant checks when app names have not changed.

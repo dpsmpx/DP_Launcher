@@ -111,6 +111,10 @@ class HomeActivity : Activity() {
     private var startupResumeMs:Long?=null
     private var startupCatalogDetail=LongArray(5)
     private var startupCatalogTiming:CatalogStartupTiming?=null
+    private val loadingPass=LoadingPass()
+    internal fun loadingFrameForTest()=firstReadyMs?.let { ms ->
+        loadingPass.frame?.record()?.let { "ready_ms=$ms $it" }
+    }
     private var lastCategoryLookup:OfflineCategories.LookupStats?=null
     private val categoryLookupSamples=PerfSamples()
     private var firstReadyMs:Long?=null
@@ -714,6 +718,9 @@ class HomeActivity : Activity() {
         val forced=catalogDirty;catalogDirty=false
         val changes=iconChanges;iconChanges=CatalogIconChanges.NONE
         val scanStart=SystemClock.elapsedRealtime()
+        val measureProjection=!ready
+        val epoch=catalogEpoch.capture()
+        val frame=if(measureProjection)loadingPass.start(epoch,scanStart) else null
         val includeProfiles=prefs.getBoolean("otherProfiles",false)
         val packId=selectedIconPack()
         val previousPack=iconPack
@@ -722,8 +729,6 @@ class HomeActivity : Activity() {
         val reloadPack=packId!=loadedIconPackId||changes.requiresPackReload(packId,previousOverrides.values.mapNotNull{it.pack})
         val previousIndividualPacks=individualPacks
         val trace=catalogRefreshTraceForTest
-        val measureProjection=!ready
-        val epoch=catalogEpoch.capture()
         val usageEpoch=usageConsent.capture()
         val allowUsage=prefs.getBoolean("systemUsage",false)
         worker.execute {
@@ -800,9 +805,12 @@ class HomeActivity : Activity() {
                 val cpuNs=if(cpuStart>=0&&cpuEnd>=cpuStart)cpuEnd-cpuStart else null
                 trace.workerCompleted(cpuNs,SystemClock.elapsedRealtimeNanos()-wallStart)
             }
+            val processBefore=if(frame!=null)Process.getElapsedCpuTime()else -1L
             val workerEnd=SystemClock.elapsedRealtime()
             runOnUiThread {
                 val uiEntered=if(measureProjection)SystemClock.elapsedRealtime()else 0L
+                frame?.entered(workerEnd,uiEntered,android.os.Debug.threadCpuTimeNanos(),
+                    processBefore,Process.getElapsedCpuTime())
                 refreshing=false
                 if(isDestroyed||loadFailed||!callbackRegistered)return@runOnUiThread
                 val superseded=loaded.exceptionOrNull() is CatalogScanEpoch.Superseded
@@ -918,6 +926,9 @@ class HomeActivity : Activity() {
                 }.onFailure { trace?.discarded();markCatalogDirty();hideSecondaryUntilScan();Toast.makeText(this,R.string.launch_error,Toast.LENGTH_SHORT).show() }
                 if(packageRefreshBatch.consumeDeferredRefresh())refresh()
             }
+            // The one-shot loading listener may now skip the placeholder.
+            // Publication and all its freshness checks stay in the queued callback.
+            if(loaded.isSuccess)frame?.callbackPosted(SystemClock.elapsedRealtime())
         }
     }
     private fun persist():Boolean=try{store.save(workspace);runCatching{AutoBackup.changed(this)};true}catch(e:Exception){
@@ -1163,6 +1174,14 @@ class HomeActivity : Activity() {
         inlineWidgetViews.add(view)
         return view
     }
+    private fun watchLoadingFrame(placeholder:View){
+        loadingPass.watch(surface,{placeholder===root&&!ready&&placeholder.isAttachedToWindow}){epoch->
+            activityStarted&&updateResumed&&!isFinishing&&!isDestroyed&&callbackRegistered&&
+                !loadFailed&&!setupPending&&!searching&&!settings&&currentFolder==Workspace.ROOT&&
+                !tracking&&drag==null&&quickFolder==null&&!inlineSession.active&&
+                refreshing&&!catalogDirty&&catalogEpoch.isCurrent(epoch)
+        }
+    }
     private fun render(preserveGrid:Boolean=false,timing:DesktopRenderTiming?=null){
         val renderStart=SystemClock.elapsedRealtime()
         val gridAnchor=if(preserveGrid)captureGridAnchor()else null
@@ -1174,6 +1193,7 @@ class HomeActivity : Activity() {
         // Do not query providers or calculate workspace geometry just to discard it.
         if(!ready&&catalog.isEmpty()){
             root.addView(text(getString(R.string.loading)))
+            watchLoadingFrame(root)
             return
         }
         val cellSize=cellDp()
@@ -1431,6 +1451,7 @@ class HomeActivity : Activity() {
                 if(frameRoot===root&&ready&&!searching&&!settings&&currentFolder==Workspace.ROOT&&firstReadyMs==null){
                     val readyAt=SystemClock.elapsedRealtime()
                     firstReadyMs=readyAt-activityCreatedAt
+                    loadingPass.frame?.record()?.let{android.util.Log.i("DPLauncherPerf",it)}
                     startupCatalogTiming?.record(readyAt)?.let{android.util.Log.i("DPLauncherPerf",it)}
                     startupCatalogTiming=null
                     startupRenderTiming?.let{timing->

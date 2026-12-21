@@ -38,6 +38,9 @@ shell)
                 echo 'FAILURES!!!'
                 exit 1
             fi
+            loading="run_id=$run_id phase=loading fixture_packages=$count ready_ms=140 loading_frame_v1 state=allowed worker_offset_ms=42 pre_offset_ms=38 dispatch_ms=2 main_cpu_us=2000 pre_to_entry_cpu_us=50 dispatch_process_cpu_ms=1"
+            if [[ "${MISSING_FRAME:-}" != true ]]; then echo "$loading" >> "$LOG"; fi
+            if [[ "${DOUBLE_FRAME:-}" == true ]]; then echo "$loading" >> "$LOG"; fi
             echo "run_id=$run_id phase=ui fixture_packages=$count broad_request_us=12 broad_ready_wait_ms=34 warm_request_us=5 scroll_request_us=6 narrow_request_us=7 attached=8 last_bound=true process_pss_kib=1000" >> "$LOG"
             for kind in broad narrow; do
                 for i in 1 2 3 4 5; do
@@ -157,6 +160,11 @@ for failure in MISSING_LABEL_SAMPLE DUPLICATE_LABEL_SAMPLE WRONG_LABEL_WORKER WR
     test ! -e app/build/reports/emulator-benchmark/installed-catalog-50/summary.txt
 done
 # A failing UI test still keeps per-run command diagnostics and cleans APKs.
+for failure in MISSING_FRAME DOUBLE_FRAME; do
+    if env "$failure=true" DP_DISPOSABLE_EMULATOR=true bash "$script" 50; then exit 1; fi
+    test ! -s "$STATE"
+    test ! -e app/build/reports/emulator-benchmark/installed-catalog-50/summary.txt
+done
 if FAIL_UI=true run 50; then exit 1; fi
 test ! -s "$STATE"
 failed_out=app/build/reports/emulator-benchmark/installed-catalog-50
@@ -182,6 +190,8 @@ for sample in 1 2 3 4; do
 done
 [[ "$(wc -l < "$out/ui-records.txt")" == 1 ]]
 grep -q 'phase=ui fixture_packages=50' "$out/ui-records.txt"
+[[ "$(wc -l < "$out/loading-records.txt")" == 1 ]]
+grep -q 'phase=loading fixture_packages=50 ready_ms=140 loading_frame_v1 state=allowed' "$out/loading-records.txt"
 [[ "$(wc -l < "$out/ui-sample-records.txt")" == 10 ]]
 for kind in broad narrow; do [[ "$(grep -c "kind=$kind " "$out/ui-sample-records.txt")" == 5 ]]; done
 [[ "$(wc -l < "$out/event-burst-records.txt")" == 4 ]]
