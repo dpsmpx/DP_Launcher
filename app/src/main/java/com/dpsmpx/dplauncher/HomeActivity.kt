@@ -1489,6 +1489,8 @@ class HomeActivity : Activity() {
                     val readyAt=SystemClock.elapsedRealtime()
                     firstReadyMs=readyAt-activityCreatedAt
                     if(!traceStartup){
+                        // Signed upgrade QA requires one fresh HOME marker without debug tracing.
+                        android.util.Log.i("DPLauncherPerf","ready_pre_draw_ms=$firstReadyMs")
                         reportFullyDrawn()
                         return true
                     }
