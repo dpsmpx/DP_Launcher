@@ -4,6 +4,8 @@ package com.dpsmpx.dplauncher
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.view.View
+import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -65,6 +67,45 @@ class HomeFrameProbeTest {
                 }
             } finally {
                 inst.runOnMainSync { probes.forEach { it.close() } }
+            }
+        }
+    }
+
+    @Test fun preDrawAfterFirstAttachmentUsesLiveWindow() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("dpDisposable") == "true")
+        val inst = InstrumentationRegistry.getInstrumentation()
+        HomeGestureTest().exercise(false) { home ->
+            val signal = CountDownLatch(1)
+            var probe: HomeFrameProbe? = null
+            var child: View? = null
+            try {
+                inst.runOnMainSync {
+                    val content = home.findViewById<ViewGroup>(android.R.id.content)
+                    val root = View(home)
+                    child = root
+                    val detached = root.viewTreeObserver
+                    val created = SystemClock.elapsedRealtime()
+                    val live = HomeFrameProbe(home.window, root, Handler(Looper.getMainLooper()), created,
+                        { if (it.startsWith("home_draw_v1 ")) signal.countDown() }) { root.parent === content }
+                    probe = live
+                    detached.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
+                        override fun onPreDraw(): Boolean {
+                            root.viewTreeObserver.removeOnPreDrawListener(this)
+                            live.ready(SystemClock.elapsedRealtime() - created, System.nanoTime())
+                            return true
+                        }
+                    })
+                    assertFalse(root.isAttachedToWindow)
+                    content.addView(root, 1, 1)
+                    assertTrue(root.isAttachedToWindow)
+                    assertNotSame(detached, root.viewTreeObserver)
+                }
+                assertTrue("Missing draw after first attach", signal.await(10, TimeUnit.SECONDS))
+            } finally {
+                inst.runOnMainSync {
+                    probe?.close()
+                    child?.let { (it.parent as? ViewGroup)?.removeView(it) }
+                }
             }
         }
     }

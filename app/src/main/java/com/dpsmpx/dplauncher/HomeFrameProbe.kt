@@ -21,7 +21,10 @@ internal class HomeFrameProbe(
     private val log: (String) -> Unit = { Log.i("DPLauncherPerf", it) },
     private val current: () -> Boolean
 ) {
-    private val observer = root.viewTreeObserver
+    // A fast catalog can finish before the first window attachment. Android
+    // transfers the floating tree's listeners when the decor attaches. Pin
+    // the live observer at pre-draw, then reject all subsequent replacements.
+    private lateinit var observer: ViewTreeObserver
     private val clock = Choreographer.getInstance()
     private var frameNs = 0L
     private var preNs = 0L
@@ -43,7 +46,7 @@ internal class HomeFrameProbe(
         }
     }
 
-    private fun active() = !closed && root.isAttachedToWindow && observer.isAlive &&
+    private fun active() = !closed && ::observer.isInitialized && root.isAttachedToWindow && observer.isAlive &&
         root.viewTreeObserver === observer && current()
 
     private val draw = ViewTreeObserver.OnDrawListener {
@@ -98,7 +101,9 @@ internal class HomeFrameProbe(
     }
 
     fun ready(elapsedMs: Long, stampNs: Long) {
-        if (preNs != 0L || !active()) return
+        if (preNs != 0L || closed || !root.isAttachedToWindow) return
+        observer = root.viewTreeObserver
+        if (!active()) return
         readyMs = elapsedMs
         preNs = stampNs
         if (frameNs !in 1L..preNs) frameNs = 0
