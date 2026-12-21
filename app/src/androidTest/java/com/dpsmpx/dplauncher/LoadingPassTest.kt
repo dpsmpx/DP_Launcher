@@ -14,7 +14,7 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class LoadingPassTest {
-    private fun exercise(block: (FrameLayout, LinearLayout, LoadingPass) -> Unit) {
+    private fun exercise(measure: Boolean = true, block: (FrameLayout, LinearLayout, LoadingPass) -> Unit) {
         val inst = InstrumentationRegistry.getInstrumentation()
         var outcome: Result<Unit>? = null
         inst.runOnMainSync {
@@ -25,12 +25,22 @@ class LoadingPassTest {
                 host.addView(root)
                 root.addView(label)
                 val pass = LoadingPass()
-                pass.start(SystemClock.elapsedRealtime())
+                if (measure) pass.start(SystemClock.elapsedRealtime())
                 pass.watch(host, root, label)
                 block(host, root, pass)
             }
         }
         requireNotNull(outcome).getOrThrow()
+    }
+
+    @Test fun unmeasuredLoadingStillReusesExactlyOneContainer() = exercise(measure = false) { host, root, pass ->
+        assertNull(pass.frame)
+        assertFalse(host.viewTreeObserver.dispatchOnPreDraw())
+        assertTrue(pass.consume(host, root, true))
+        assertSame(root, host.getChildAt(0))
+        assertEquals(0, root.childCount)
+        assertNull(pass.frame)
+        assertFalse(pass.consume(host, root, true))
     }
 
     @Test fun loadingDrawContinuesAndOnlyItsLabelIsConsumed() = exercise { host, root, pass ->

@@ -44,6 +44,19 @@ class CatalogMetadataProjectionTest{
         assertNull(project(emptyMap(),measure=true,cpu=never).detail?.labelCpuNs)
     }
 
+    @Test fun unmeasuredColdCatalogMatchesMeasuredOutputWithoutClockReads(){
+        val apps=(1..200).associate { "app:$it" to listOf(App("org.example.$it","Item $it",ApplicationInfo.CATEGORY_GAME)) }
+        val matches=mapOf("org.example.50" to OfflineCategory("tools","Tools","Инструменты"))
+        val measured=project(apps,matches,label={if(it.pkg=="org.example.5")error("missing") else it.label},
+            measure=true,clock={0},cpu={0})
+        val plain=project(apps,matches,label={if(it.pkg=="org.example.5")error("missing") else it.label},
+            cpu={error("unexpected CPU read")})
+        assertEquals(200,measured.detail?.apps)
+        assertEquals(1,measured.detail?.labelFailures)
+        assertNull(plain.detail)
+        assertEquals(measured.items,plain.items)
+    }
+
     @Test fun offlineMatchSkipsPlatformCategoryRead(){
         val app=App("org.example","Example")
         val result=project(linkedMapOf("app:org.example" to listOf(app)),

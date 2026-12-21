@@ -12,6 +12,7 @@ on:
     paths:
       - '.github/workflows/paired-startup.yml'
       - 'scripts/compare-emulator-apks.py'
+      - 'scripts/emulator_launch.py'
       - 'scripts/desktop_render.py'
       - 'scripts/catalog_startup.py'
       - 'scripts/loading_frame.py'
@@ -46,7 +47,7 @@ jobs:
           if [[ -z "$DP_COMPARE_CANDIDATE" ]]; then
             verify 49342419411 801ec155b593e8e50045eff16ce85ddce7eeee69 16785721185 sha256:5d1845a6ad94fdd65dc9e8ff6767b91db983bcc572cfd96a1e553f1e81551b5e
           fi
-          verify 50682513167 6b6ce0c899a41ace45e1d7731ae9c3afcc4fda3a 17389351008 sha256:9b17a4e3910c77a0f1ea532160b221919a48419ffafd6a9ee349686ec7a7ab2b
+          verify 50711963567 9ee3f938dd6b737d3001af023971f6e97125b537 17400368439 sha256:23dea6ca1cdae4eecc5109dcfd47935de5109abc2d8e98c8b8a8ceaf4974a7f5
       - uses: actions/download-artifact@v4
         if: inputs.candidate == ''
         with:
@@ -57,7 +58,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: dp-launcher-debug
-          run-id: 50682513167
+          run-id: 50711963567
           github-token: ${{ github.token }}
           path: paired-input/B
       - name: Download candidate from this workflow run

@@ -54,7 +54,7 @@ shell)
                 done
             done
         else
-        for i in 1 2 3; do echo "run_id=$run_id phase=$phase sample=$i fixture_packages=$count personal_packages=99 launchable_activities=100 direct_query_us=10 scan_us=20 process_pss_kib=1000 platform_query_us=12 grouping_us=3 sort_us=1 publish_us=1 other_us=3" >> "$LOG"; done
+        for i in 1 2 3; do echo "run_id=$run_id phase=$phase sample=$i fixture_packages=$count personal_packages=99 launchable_activities=100 direct_query_us=10 scan_us=20 process_pss_kib=1000 platform_query_us=12 grouping_us=3 sort_us=1 publish_us=1 other_us=3 alias_packages=1 reused_groups=true" >> "$LOG"; done
         if [[ "$phase" == installed ]]; then
             for kind in cold warm; do
                 if [[ "$kind" == cold ]]; then queries=1; else queries=0; fi
@@ -95,6 +95,25 @@ uninstall)
     echo Success;;
 logcat) cat "$LOG";;
 esac
+SH
+# The collector and real launch parsing are tested separately in Python.
+cat > bin/python3 <<'SH'
+#!/usr/bin/env bash
+set -euo pipefail
+[[ "$1" == */catalog_cold_start.py && -f "$1" && "$4" == 50 && "$5" == 230 ]]
+[[ "$ANDROID_SERIAL" == emulator-5554 ]]
+expected=0
+if [[ "$3" == installed ]]; then expected=50; test -s "$2/ui-records.txt"; fi
+[[ "$(wc -l < "$STATE" | tr -d ' ')" == "$expected" ]]
+test -s "$2/$3-records.txt"
+echo "cold $3" >> "$TRACE"
+if [[ "${FAIL_COLD:-}" == "$3" ]]; then exit 1; fi
+echo "test $3"
+SH
+cat > "$ANDROID_SDK_ROOT/build-tools/36.0.0/aapt" <<'SH'
+#!/usr/bin/env bash
+[[ "$1" == dump && "$2" == badging ]] || exit 1
+echo "package: name='com.dpsmpx.dplauncher' versionCode='230' versionName='test'"
 SH
 cat > bin/keytool <<'SH'
 #!/usr/bin/env bash
@@ -171,10 +190,18 @@ failed_out=app/build/reports/emulator-benchmark/installed-catalog-50
 grep -q 'phase=event_command.*output=partial' "$failed_out/ui-logcat.txt"
 grep -q 'FAILURES!!!' "$failed_out/ui-instrumentation.txt"
 test ! -e "$failed_out/summary.txt"
+# A cold-measurement failure still removes installed fixtures and never
+# reuses a previous complete report.
+echo stale > "$failed_out/cold-start.json"
+if FAIL_COLD=installed run 50; then exit 1; fi
+test ! -s "$STATE"
+test ! -e "$failed_out/summary.txt"
+test ! -e "$failed_out/cold-start.json"
 # Keep stale records to verify per-run isolation.
 : > "$TRACE"
 run 50
 test ! -s "$STATE"
+[[ "$(grep '^cold ' "$TRACE" | paste -sd,)" == 'cold baseline,cold installed,cold recovered' ]]
 [[ "$(grep -c '^adb install --no-incremental -t ' "$TRACE")" == 50 ]]
 [[ "$(grep -c '^adb uninstall ' "$TRACE")" == 50 ]]
 out=app/build/reports/emulator-benchmark/installed-catalog-50

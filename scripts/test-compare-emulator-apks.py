@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import importlib.util
+import emulator_launch
 from pathlib import Path
 import unittest
 import tempfile
@@ -175,26 +176,26 @@ class ComparisonTest(unittest.TestCase):
             compare.summarize(blocks)
 
     def test_unique_readiness_and_am_fields(self):
-        self.assertEqual(123,compare.ready_value("x ready_pre_draw_ms=123"))
-        self.assertIsNone(compare.ready_value("ready_pre_draw_ms=1\nready_pre_draw_ms=2"))
-        self.assertIsNone(compare.ready_value("ready_pre_draw_ms=0"))
-        self.assertEqual("ok",compare.field("Status: ok\nTotalTime: 123","Status"))
-        self.assertIsNone(compare.field("Status: ok\nStatus: error","Status"))
+        self.assertEqual(123,emulator_launch.ready_value("x ready_pre_draw_ms=123"))
+        self.assertIsNone(emulator_launch.ready_value("ready_pre_draw_ms=1\nready_pre_draw_ms=2"))
+        self.assertIsNone(emulator_launch.ready_value("ready_pre_draw_ms=0"))
+        self.assertEqual("ok",emulator_launch.field("Status: ok\nTotalTime: 123","Status"))
+        self.assertIsNone(emulator_launch.field("Status: ok\nStatus: error","Status"))
 
     def test_pss_old_new_and_ambiguous(self):
-        self.assertEqual(123,compare.total_pss("  TOTAL PSS: 123 TOTAL RSS: 456"))
-        self.assertEqual(456,compare.total_pss("  TOTAL 456 12 0"))
-        self.assertIsNone(compare.total_pss("TOTAL PSS: 1\nTOTAL PSS: 2"))
-        self.assertIsNone(compare.total_pss("TOTAL PSS: 0"))
+        self.assertEqual(123,emulator_launch.total_pss("  TOTAL PSS: 123 TOTAL RSS: 456"))
+        self.assertEqual(456,emulator_launch.total_pss("  TOTAL 456 12 0"))
+        self.assertIsNone(emulator_launch.total_pss("TOTAL PSS: 1\nTOTAL PSS: 2"))
+        self.assertIsNone(emulator_launch.total_pss("TOTAL PSS: 0"))
 
     def test_reject_non_emulator(self):
         with patch.dict(compare.os.environ,{"DP_DISPOSABLE_EMULATOR":"false"}):
-            with patch.object(compare,"output") as adb:
+            with patch.object(emulator_launch,"output") as adb:
                 with self.assertRaises(ValueError):
                     compare.require_disposable()
                 adb.assert_not_called()
         with patch.dict(compare.os.environ,{"DP_DISPOSABLE_EMULATOR":"true"}):
-            with patch.object(compare,"output",return_value="physical"):
+            with patch.object(emulator_launch,"output",return_value="physical"):
                 with self.assertRaises(ValueError):
                     compare.require_disposable()
 
@@ -202,16 +203,16 @@ class ComparisonTest(unittest.TestCase):
         log = ("startup_storage_ms=1 startup_initial_ui_ms=2 startup_catalog_ms=3 "
                "startup_reconcile_ms=4 startup_render_ms=5 ready_pre_draw_ms=6\n"
                "catalog_pack_ms=0 catalog_scan_ms=7 catalog_metadata_ms=8 catalog_usage_ms=0 catalog_ui_queue_ms=9")
-        values = compare.phase_values(log)
+        values = emulator_launch.phase_values(log)
         self.assertEqual(11,len(values))
         self.assertEqual(9,values["catalog_ui_queue_ms"])
         self.assertEqual(0,values["catalog_pack_ms"])
         self.assertNotIn("category_lookup_ms",values)
-        self.assertNotIn("startup_storage_ms",compare.phase_values(log+"\nstartup_storage_ms=1"))
-        self.assertNotIn("catalog_scan_ms",compare.phase_values(log.replace("catalog_pack_ms=0","catalog_pack_ms=-1")))
+        self.assertNotIn("startup_storage_ms",emulator_launch.phase_values(log+"\nstartup_storage_ms=1"))
+        self.assertNotIn("catalog_scan_ms",emulator_launch.phase_values(log.replace("catalog_pack_ms=0","catalog_pack_ms=-1")))
 
     def test_phase_counts_distinguish_missing_and_zero(self):
-        result=compare.phase_summary([{"phases":{"catalog_scan_ms":0}},
+        result=emulator_launch.phase_summary([{"phases":{"catalog_scan_ms":0}},
                                       {"phases":{"catalog_scan_ms":20}},
                                       {"phases":{}}, {"phases":{"catalog_scan_ms":True}}])
         self.assertEqual({"n":2,"median_ms":10},result["catalog_scan_ms"])
@@ -220,9 +221,9 @@ class ComparisonTest(unittest.TestCase):
     def test_optional_tail_and_category_phase(self):
         log = ("category_lookup_ms=7 category_open_ms=2 category_sql_ms=3 category_projection_ms=1\n"
                "startup_update_history_ms=0 startup_pin_ms=0 startup_backup_schedule_ms=2 startup_first_resume_ms=5")
-        self.assertEqual(8,len(compare.phase_values(log)))
-        self.assertEqual(2,compare.phase_values(log)["startup_backup_schedule_ms"])
-        self.assertNotIn("startup_update_history_ms",compare.phase_values(log.replace("startup_first_resume_ms=5","startup_first_resume_ms=-1")))
+        self.assertEqual(8,len(emulator_launch.phase_values(log)))
+        self.assertEqual(2,emulator_launch.phase_values(log)["startup_backup_schedule_ms"])
+        self.assertNotIn("startup_update_history_ms",emulator_launch.phase_values(log.replace("startup_first_resume_ms=5","startup_first_resume_ms=-1")))
 
     def test_pinned_input_identity_rejects_wrong_size_or_hash(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -266,8 +267,8 @@ class ComparisonTest(unittest.TestCase):
         self.assertEqual(301,result[3]["pss_kib"])
 
     def test_current_pinned_versions(self):
-        self.assertEqual((214, 229), tuple(compare.EXPECTED[k][0] for k in ("A","B")))
-        self.assertEqual(60236, compare.EXPECTED["B"][1]-compare.EXPECTED["A"][1])
+        self.assertEqual((214, 230), tuple(compare.EXPECTED[k][0] for k in ("A","B")))
+        self.assertEqual(65408, compare.EXPECTED["B"][1]-compare.EXPECTED["A"][1])
 
     def test_adjacent_pairs_preserve_order_and_indices(self):
         pairs=compare.adjacent_comparisons(series())["pairs"]
@@ -309,7 +310,7 @@ class ComparisonTest(unittest.TestCase):
     def test_workflow_uses_verified_stable_and_candidate_runs(self):
         workflow=Path(__file__).resolve().parents[1]/".github/workflows/paired-startup.yml"
         lines=[line.strip() for line in workflow.read_text().splitlines()]
-        expected=["49342419411","50682513167"]
+        expected=["49342419411","50711963567"]
         self.assertEqual(expected,[line.split()[1] for line in lines if line.startswith("verify ")])
         self.assertEqual(expected,[line.split()[1] for line in lines if line.startswith("run-id: ")])
         self.assertEqual(["paired-input/A","paired-input/B"],
@@ -319,6 +320,7 @@ class ComparisonTest(unittest.TestCase):
         workflows=Path(__file__).resolve().parents[1]/".github/workflows"
         paired=(workflows/"paired-startup.yml").read_text()
         android=(workflows/"android.yml").read_text()
+        self.assertIn("      - 'scripts/emulator_launch.py'", paired)
         self.assertIn("needs: build",android)
         self.assertIn("candidate: current:${{ needs.build.outputs.debug-identity }}",android)
         self.assertIn("DP_COMPARE_CANDIDATE: ${{ inputs.candidate || '' }}",paired)
@@ -350,7 +352,7 @@ class ComparisonTest(unittest.TestCase):
         for cycle in cycles:
             self.assertEqual(6,cycle["summary"]["A"]["n"])
             self.assertEqual(6,cycle["summary"]["B"]["n"])
-            self.assertEqual(60236,cycle["delta"]["apk_bytes"]["difference"])
+            self.assertEqual(65408,cycle["delta"]["apk_bytes"]["difference"])
 
     def test_cycle_deltas_do_not_hide_opposite_results(self):
         blocks=series()
@@ -398,22 +400,22 @@ class ComparisonTest(unittest.TestCase):
 
     def test_current_build_is_bound_to_prior_pin_and_fresh_digest(self):
         digest=hashlib.sha256(b"current").hexdigest()
-        expected=compare.expected_builds("current:230:7:"+digest)
+        expected=compare.expected_builds("current:231:7:"+digest)
         self.assertEqual(compare.EXPECTED["B"],expected["A"])
-        self.assertEqual((230,7,digest),expected["B"])
+        self.assertEqual((231,7,digest),expected["B"])
         with tempfile.TemporaryDirectory() as directory:
             apk=Path(directory)/"candidate.apk"
             apk.write_bytes(b"current")
-            self.assertEqual(230,compare.validate_apk(apk,"B",expected)["version_code"])
+            self.assertEqual(231,compare.validate_apk(apk,"B",expected)["version_code"])
             apk.write_bytes(b"changed")
             with self.assertRaises(ValueError):
                 compare.validate_apk(apk,"B",expected)
         self.assertEqual(214,compare.expected_builds("")["A"][0])
 
     def test_malformed_or_stale_current_build_is_rejected(self):
-        for value in ("current:", "current:230:1:", "current:230:0:"+"e"*64,
-                      "current:229:20:"+"e"*64, "current:230:2:"+"e"*63,
-                      "current:230:2:"+"x"*64, "current:230:2:"+"e"*64+"\n"):
+        for value in ("current:", "current:231:1:", "current:231:0:"+"e"*64,
+                      "current:230:20:"+"e"*64, "current:231:2:"+"e"*63,
+                      "current:231:2:"+"x"*64, "current:231:2:"+"e"*64+"\n"):
             with self.assertRaises(ValueError):
                 compare.expected_builds(value)
 
@@ -442,7 +444,7 @@ class ComparisonTest(unittest.TestCase):
 
     def test_serial_mismatch_never_repins_device(self):
         with patch.dict(compare.os.environ,{"DP_DISPOSABLE_EMULATOR":"true","ANDROID_SERIAL":"emulator-5554"}), \
-             patch.object(compare,"output",return_value="emulator-5556"):
+             patch.object(emulator_launch,"output",return_value="emulator-5556"):
             with self.assertRaisesRegex(ValueError,"emulator changed"):
                 compare.require_disposable("emulator-5554")
             self.assertEqual("emulator-5554",compare.os.environ["ANDROID_SERIAL"])
@@ -452,12 +454,12 @@ class ComparisonTest(unittest.TestCase):
         remote="/data/app/~~xk_2Qx==/com.dpsmpx.dplauncher-Hrsk-_4==/base.apk"
         with tempfile.TemporaryDirectory() as tmp:
             folder=Path(tmp)
-            with patch.object(compare,"output",side_effect=["versionCode=229","package:"+remote]):
+            with patch.object(emulator_launch,"output",side_effect=["versionCode=229","package:"+remote]):
                 self.assertEqual(remote,compare.installed_path(folder,identity))
             for package,paths in [("versionCode=228","package:"+remote),
                                   ("versionCode=229","package:"+remote+"\npackage:"+remote),
                                   ("versionCode=229","package:base.apk")]:
-                with patch.object(compare,"output",side_effect=[package,paths]),self.assertRaises(ValueError):
+                with patch.object(emulator_launch,"output",side_effect=[package,paths]),self.assertRaises(ValueError):
                     compare.installed_path(folder,identity)
             self.assertEqual("versionCode=229\n",(folder/"package.txt").read_text())
 
@@ -465,7 +467,7 @@ class ComparisonTest(unittest.TestCase):
         for segment in ("..",".","a;id","a b","a$(id)","x|echo","x'","bad\nname","a*"):
             path="package:/data/app/"+segment+"/base.apk"
             with tempfile.TemporaryDirectory() as tmp, \
-                 patch.object(compare,"output",side_effect=["versionCode=229",path]), \
+                 patch.object(emulator_launch,"output",side_effect=["versionCode=229",path]), \
                  self.assertRaises(ValueError):
                 compare.installed_path(Path(tmp),{"version_code":229})
 
@@ -474,7 +476,7 @@ class ComparisonTest(unittest.TestCase):
         remote="/data/app/test/base.apk"
         reply=identity["sha256"]+"  "+remote
         with tempfile.TemporaryDirectory() as tmp, \
-             patch.object(compare,"output",side_effect=["42",reply]) as read:
+             patch.object(emulator_launch,"output",side_effect=["42",reply]) as read:
             folder=Path(tmp)
             compare.verify_install(remote,folder,identity)
             self.assertEqual([("shell","toybox","stat","-c","%s",remote),
@@ -491,7 +493,7 @@ class ComparisonTest(unittest.TestCase):
                          ("42",reply.replace("test","other")),("42","b"*64+"  "+remote),
                          ("42",identity["sha256"]),("42",reply+" extra")]:
             with tempfile.TemporaryDirectory() as tmp, \
-                 patch.object(compare,"output",side_effect=[size,raw]) as read:
+                 patch.object(emulator_launch,"output",side_effect=[size,raw]) as read:
                 folder=Path(tmp)
                 with self.assertRaises(ValueError):
                     compare.verify_install(remote,folder,identity)

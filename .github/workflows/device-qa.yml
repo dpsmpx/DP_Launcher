@@ -103,6 +103,7 @@ jobs:
           bash scripts/test-gradle-ci.sh
           bash -n scripts/searxng-lab/run.sh
           python3 scripts/test-emulator-benchmark.py
+          python3 scripts/test-catalog-cold-start.py
           python3 scripts/test-device-qa-triggers.py
           python3 scripts/test-emulator-cpu-window.py
           python3 scripts/test-release-evidence.py
