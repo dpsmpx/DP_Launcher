@@ -32,12 +32,33 @@ class FolderArtworkCacheTest {
     // Drive the same target-size hint as the hardware ImageView, using a
     // software destination so the premultiplied pixels can be compared exactly.
     private fun pixels(icon: FolderIconDrawable, side: Int = 96, target: Int = side,
-                       height: Int = side): Bitmap {
+                       height: Int = side, offset: Boolean = false): Bitmap {
         val result = Bitmap.createBitmap(side + 6, height + 8, Bitmap.Config.ARGB_8888)
-        icon.setBounds(3, 4, side + 3, height + 4)
+        if (offset) icon.setBounds(3, 4, side + 3, height + 4)
+        else icon.setBounds(0, 0, side, height)
         icon.targetPixels = target
         icon.draw(Canvas(result))
         return result
+    }
+
+    private fun fitted(icon: FolderIconDrawable, side: Int): Bitmap {
+        val result = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
+        icon.setBounds(0, 0, icon.intrinsicWidth, icon.intrinsicHeight)
+        icon.targetPixels = side
+        val canvas = Canvas(result)
+        canvas.scale(side / icon.intrinsicWidth.toFloat(), side / icon.intrinsicHeight.toFloat())
+        icon.draw(canvas)
+        return result
+    }
+
+    private fun samePixels(label: String, expected: Bitmap, actual: Bitmap) {
+        if (expected.sameAs(actual)) return
+        for (y in 0 until expected.height) for (x in 0 until expected.width) {
+            val a = expected.getPixel(x, y)
+            val b = actual.getPixel(x, y)
+            if (a != b) fail("$label at ($x,$y) expected ${a.toUInt().toString(16)}, got ${b.toUInt().toString(16)}")
+        }
+        fail("$label has different bitmap storage")
     }
 
     @Test fun everyBundledSymbolMatchesTheOriginalAtMultipleSizes() {
@@ -48,15 +69,20 @@ class FolderArtworkCacheTest {
             cache.release()
             cache.resume()
             cache.beginFrame()
-            for (size in listOf(48, 77, 144)) {
+            val sizes = listOf(32, 48, 77, 144)
+            for (size in sizes) {
                 val expected = pixels(reference, size)
-                assertTrue("$symbol at $size", expected.sameAs(pixels(subject, size)))
-                assertTrue("cached $symbol at $size", expected.sameAs(pixels(icon(entry), size)))
+                samePixels("$symbol at $size", expected, pixels(subject, size))
+                samePixels("cached $symbol at $size", expected, pixels(icon(entry), size))
+                samePixels("FIT_CENTER $symbol at $size", fitted(reference, size), fitted(subject, size))
+                val shifted = pixels(reference, size, offset = true)
+                samePixels("offset $symbol at $size", shifted, pixels(subject, size, offset = true))
+                samePixels("offset rebound $symbol at $size", shifted, pixels(icon(entry), size, offset = true))
             }
             val stats = checkNotNull(cache.endFrame())
-            assertEquals(3, stats.builds)
-            assertEquals(3, stats.hits)
-            assertEquals(0, stats.direct)
+            assertEquals(sizes.size, stats.builds)
+            assertEquals(sizes.size * 2, stats.hits)
+            assertEquals(sizes.size * 2, stats.direct)
             assertTrue(stats.buildNs >= 0)
         }
     }

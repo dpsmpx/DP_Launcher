@@ -27,7 +27,10 @@ internal class FolderIconDrawable private constructor(
     override fun draw(canvas:Canvas){
         val b=bounds
         if(b.isEmpty)return
-        if(cache!=null && opacity==255 && paint.colorFilter==null && b.width()==b.height()){
+        // FIT_CENTER uses origin-based bounds. Rasterizing a translated path at
+        // the origin can change subpixel coverage at fractional scales.
+        if(cache!=null && opacity==255 && paint.colorFilter==null &&
+            b.left==0 && b.top==0 && b.width()==b.height()){
             val image=cache.image(resource,color,targetPixels,this)
             if(image!=null){
                 canvas.drawBitmap(image,null,b,bitmapPaint)
