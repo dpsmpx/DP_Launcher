@@ -720,7 +720,7 @@ class HomeActivity : Activity() {
         val scanStart=SystemClock.elapsedRealtime()
         val measureProjection=!ready
         val epoch=catalogEpoch.capture()
-        val frame=if(measureProjection)loadingPass.start(epoch,scanStart) else null
+        val frame=if(measureProjection)loadingPass.start(scanStart) else null
         val includeProfiles=prefs.getBoolean("otherProfiles",false)
         val packId=selectedIconPack()
         val previousPack=iconPack
@@ -926,9 +926,6 @@ class HomeActivity : Activity() {
                 }.onFailure { trace?.discarded();markCatalogDirty();hideSecondaryUntilScan();Toast.makeText(this,R.string.launch_error,Toast.LENGTH_SHORT).show() }
                 if(packageRefreshBatch.consumeDeferredRefresh())refresh()
             }
-            // The one-shot loading listener may now skip the placeholder.
-            // Publication and all its freshness checks stay in the queued callback.
-            if(loaded.isSuccess)frame?.callbackPosted(SystemClock.elapsedRealtime())
         }
     }
     private fun persist():Boolean=try{store.save(workspace);runCatching{AutoBackup.changed(this)};true}catch(e:Exception){
@@ -988,7 +985,7 @@ class HomeActivity : Activity() {
     }
     // Use the same window and padding for this synchronous layout. Insets and
     // post-layout viewport checks still remeasure after the window changes.
-    private fun resetRoot():Pair<Int,Int>{
+    private fun resetRoot(firstDesktop:Boolean=false):Pair<Int,Int>{
         startupCatalogTiming?.rootReplaced()
         cancelWidgetPress();flushFolderPanels();folderPanelViews.clear()
         closeInlineEditor(false)
@@ -1004,20 +1001,24 @@ class HomeActivity : Activity() {
         renderedDesktopArea=null;viewportCheckPending=null
         if(!desktop)lastRenderedFolder=null
         val first=!::surface.isInitialized
+        val reuse=!first&&::root.isInitialized&&loadingPass.consume(surface,root,
+            firstDesktop&&desktop&&currentFolder==Workspace.ROOT&&root.isAttachedToWindow&&
+                activityStarted&&updateResumed&&!isFinishing&&!isDestroyed)
         if(first){
             surface=FrameLayout(this)
             wallpaperLayer=FrameLayout(this).apply{
                 importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
             }
             surface.addView(wallpaperLayer,FrameLayout.LayoutParams(-1,-1))
-        }else if(::root.isInitialized)surface.removeView(root)
+        }else if(!reuse&&::root.isInitialized)surface.removeView(root)
         syncHomeWallpaper(desktop)
         val video=if(desktop)wallpaperKey?.video else null
         val metrics=PlatformWindow.current(this)
         val pad=contentPadding(metrics.insets,desktop)
-        root=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setBackgroundColor(if(desktop)if(activeSolid()!=null||video!=null)Color.TRANSPARENT else backgroundTint() else if(lightUi())0xfff5f7fa.toInt() else 0xff202A34.toInt())
-            setPadding(pad.left,pad.top,pad.right,pad.bottom) }
-        surface.addView(root,FrameLayout.LayoutParams(-1,-1))
+        if(!reuse)root=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
+        root.setBackgroundColor(if(desktop)if(activeSolid()!=null||video!=null)Color.TRANSPARENT else backgroundTint() else if(lightUi())0xfff5f7fa.toInt() else 0xff202A34.toInt())
+        root.setPadding(pad.left,pad.top,pad.right,pad.bottom)
+        if(!reuse)surface.addView(root,FrameLayout.LayoutParams(-1,-1))
         cells.clear();cellEntries=emptyMap();gridScroll=null;widgetScrollGrid=null;recycledGrid=null;settingsBody=null;dockView=null;widgetView=null;inlineWidgetViews.clear();inlineWidgetHosts.clear()
         if(first)setContentView(surface)
         val currentRoot=root
@@ -1036,6 +1037,12 @@ class HomeActivity : Activity() {
             }
             override fun onViewDetachedFromWindow(v:View){v.removeOnAttachStateChangeListener(this)}
         })
+        // The reused desktop already owns the live insets and layout listeners.
+        // Padding, wallpaper and status-bar policy were refreshed above.
+        if(reuse){
+            root.requestApplyInsets()
+            return paddedArea(metrics,pad)
+        }
         root.setOnApplyWindowInsetsListener { v,insets ->
             val pad=contentPadding(insets,desktop)
             if(v.paddingLeft!=pad.left||v.paddingTop!=pad.top||v.paddingRight!=pad.right||v.paddingBottom!=pad.bottom)
@@ -1174,26 +1181,19 @@ class HomeActivity : Activity() {
         inlineWidgetViews.add(view)
         return view
     }
-    private fun watchLoadingFrame(placeholder:View){
-        loadingPass.watch(surface,{placeholder===root&&!ready&&placeholder.isAttachedToWindow}){epoch->
-            activityStarted&&updateResumed&&!isFinishing&&!isDestroyed&&callbackRegistered&&
-                !loadFailed&&!setupPending&&!searching&&!settings&&currentFolder==Workspace.ROOT&&
-                !tracking&&drag==null&&quickFolder==null&&!inlineSession.active&&
-                refreshing&&!catalogDirty&&catalogEpoch.isCurrent(epoch)
-        }
-    }
     private fun render(preserveGrid:Boolean=false,timing:DesktopRenderTiming?=null){
         val renderStart=SystemClock.elapsedRealtime()
         val gridAnchor=if(preserveGrid)captureGridAnchor()else null
         val scrollOffset=if(preserveGrid&&currentFolder==Workspace.ROOT)widgetScrollGrid?.scrollY else null
         searching=false;settings=false
-        val estimate=resetRoot()
+        val estimate=resetRoot(firstDesktop=timing!=null)
         timing?.rootReady()
         // The first loading frame does not contain a grid or a widget host.
         // Do not query providers or calculate workspace geometry just to discard it.
         if(!ready&&catalog.isEmpty()){
-            root.addView(text(getString(R.string.loading)))
-            watchLoadingFrame(root)
+            val placeholder=text(getString(R.string.loading))
+            root.addView(placeholder)
+            loadingPass.watch(surface,root,placeholder)
             return
         }
         val cellSize=cellDp()
@@ -1451,6 +1451,16 @@ class HomeActivity : Activity() {
                 if(frameRoot===root&&ready&&!searching&&!settings&&currentFolder==Workspace.ROOT&&firstReadyMs==null){
                     val readyAt=SystemClock.elapsedRealtime()
                     firstReadyMs=readyAt-activityCreatedAt
+                    if(Build.VERSION.SDK_INT>=29&&frameRoot.isHardwareAccelerated&&current.isAlive){
+                        current.registerFrameCommitCallback {
+                            val submittedAt=SystemClock.elapsedRealtime()
+                            if(frameRoot===root&&frameRoot.isAttachedToWindow&&!isDestroyed&&!isFinishing&&
+                                updateResumed&&!searching&&!settings&&currentFolder==Workspace.ROOT){
+                                android.util.Log.i("DPLauncherPerf","home_commit_v1 ready_ms=$firstReadyMs "+
+                                    "callback_ms=${submittedAt-activityCreatedAt}")
+                            }
+                        }
+                    }
                     loadingPass.frame?.record()?.let{android.util.Log.i("DPLauncherPerf",it)}
                     startupCatalogTiming?.record(readyAt)?.let{android.util.Log.i("DPLauncherPerf",it)}
                     startupCatalogTiming=null

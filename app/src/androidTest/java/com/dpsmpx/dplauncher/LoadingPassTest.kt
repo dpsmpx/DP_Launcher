@@ -3,6 +3,9 @@ package com.dpsmpx.dplauncher
 
 import android.os.SystemClock
 import android.view.View
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.*
@@ -11,44 +14,56 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class LoadingPassTest {
-    private fun exercise(block: (View, LoadingPass) -> Unit) {
+    private fun exercise(block: (FrameLayout, LinearLayout, LoadingPass) -> Unit) {
         val inst = InstrumentationRegistry.getInstrumentation()
         var outcome: Result<Unit>? = null
         inst.runOnMainSync {
-            outcome = runCatching { block(View(inst.targetContext), LoadingPass()) }
+            outcome = runCatching {
+                val host = FrameLayout(inst.targetContext)
+                val root = LinearLayout(host.context).apply { orientation = LinearLayout.VERTICAL }
+                val label = TextView(host.context)
+                host.addView(root)
+                root.addView(label)
+                val pass = LoadingPass()
+                pass.start(SystemClock.elapsedRealtime())
+                pass.watch(host, root, label)
+                block(host, root, pass)
+            }
         }
         requireNotNull(outcome).getOrThrow()
     }
 
-    @Test fun queuedPlaceholderCancelsOnlyOnceEvenAfterRetry() = exercise { host, pass ->
-        val first = pass.start(1, SystemClock.elapsedRealtime())
-        var checks = 0
-        pass.watch(host, { true }) { ++checks; it == 1L }
-        first.callbackPosted(SystemClock.elapsedRealtime())
-        // dispatchOnPreDraw returns true if a listener cancelled this pass.
-        assertTrue(host.viewTreeObserver.dispatchOnPreDraw())
+    @Test fun loadingDrawContinuesAndOnlyItsLabelIsConsumed() = exercise { host, root, pass ->
         assertFalse(host.viewTreeObserver.dispatchOnPreDraw())
-        assertEquals(1, checks)
-        pass.start(2, SystemClock.elapsedRealtime()).callbackPosted(SystemClock.elapsedRealtime())
-        pass.watch(host, { true }) { true }
         assertFalse(host.viewTreeObserver.dispatchOnPreDraw())
+        assertTrue(pass.consume(host, root, true))
+        assertSame(root, host.getChildAt(0))
+        assertEquals(0, root.childCount)
+        assertFalse(pass.consume(host, root, true))
     }
 
-    @Test fun replacedRootAndSupersededAttemptCannotSuppressDraw() = exercise { host, pass ->
-        pass.start(1, SystemClock.elapsedRealtime()).callbackPosted(SystemClock.elapsedRealtime())
-        pass.watch(host, { true }) { error("superseded attempt") }
-        pass.start(2, SystemClock.elapsedRealtime()).callbackPosted(SystemClock.elapsedRealtime())
-        pass.watch(host, { false }) { error("detached root") }
-        assertFalse(host.viewTreeObserver.dispatchOnPreDraw())
-        pass.watch(host, { true }) { false }
-        assertFalse(host.viewTreeObserver.dispatchOnPreDraw())
+    @Test fun otherChildrenAndReplacedLabelsArePreserved() = exercise { host, root, pass ->
+        val extra = View(root.context)
+        root.addView(extra)
+        assertFalse(pass.consume(host, root, true))
+        assertEquals(2, root.childCount)
+        pass.watch(host, root, root.getChildAt(0))
+        root.removeViewAt(0)
+        assertFalse(pass.consume(host, root, true))
+        assertSame(extra, root.getChildAt(0))
     }
 
-    @Test fun slowScanLeavesLoadingViewDrawable() = exercise { host, pass ->
-        val pending = pass.start(1, SystemClock.elapsedRealtime())
-        pass.watch(host, { true }) { true }
+    @Test fun ineligibleScreenLosesReuseAndNeverCancelsDraw() = exercise { host, root, pass ->
+        assertFalse(pass.consume(host, root, false))
+        assertFalse(pass.consume(host, root, true))
         assertFalse(host.viewTreeObserver.dispatchOnPreDraw())
-        pending.callbackPosted(SystemClock.elapsedRealtime())
+        assertEquals(1, root.childCount)
+    }
+
+    @Test fun replacedContainerIsLeftUntouched() = exercise { host, root, pass ->
+        host.removeView(root)
+        assertFalse(pass.consume(host, root, true))
+        assertEquals(1, root.childCount)
         assertFalse(host.viewTreeObserver.dispatchOnPreDraw())
     }
 }

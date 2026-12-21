@@ -2,7 +2,7 @@
 
 ## 0.3.0-dev.230
 
-- When the app catalog is ready before the first draw, the launcher can skip the loading screen and show the home screen directly.
+- When opening the home screen for the first time, the launcher reuses the loading view container if it still holds only the loading message.
 
 ## 0.3.0-dev.229
 

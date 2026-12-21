@@ -64,6 +64,18 @@ for i in 1 2 3 4 5; do
             sleep 1
         done
     fi
+    # Re-read the same PID after the existing settle time so the optional
+    # hardware frame callback can arrive. Require the original readiness line.
+    sleep 2
+    if [[ "$records" == 1 && "$(pid_of)" == "$pid" ]]; then
+        settled="$out/startup-log-$i-settled.txt"
+        adb logcat -d --pid="$pid" -s DPLauncherPerf:I '*:S' > "$settled"
+        if [[ "$(grep 'ready_pre_draw_ms=' "$raw")" == "$(grep 'ready_pre_draw_ms=' "$settled" || true)" ]]; then
+            mv "$settled" "$raw"
+        else
+            records=0
+        fi
+    fi
     after="$(pid_of)"
     if [[ "$status" == ok && -n "$pid" && "$pid" == "$after" && "$records" == 1 ]]; then
         ready="$(sed -n 's/.*ready_pre_draw_ms=\([0-9][0-9]*\).*/\1/p' "$raw")"
@@ -73,7 +85,6 @@ for i in 1 2 3 4 5; do
         fi
     fi
     printf '%s,%s,%s,%s,%s,%s,%s,%s,%s,%s\n' "$i" "$ms" "$ready" "$wait_ms" "$this_ms" "$status" "$pid" "$after" "$records" "$wall" >> "$out/launch.csv"
-    sleep 2
 done
 # Measure foreground return separately, retaining the existing process.
 # Settings provides a different foreground activity even if DP is default HOME.

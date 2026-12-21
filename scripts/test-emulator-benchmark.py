@@ -190,6 +190,30 @@ class CatalogStartupTest(unittest.TestCase):
             self.assertEqual((1,5),(frames["observed"],frames["expected"]))
             self.assertEqual({"deferred":1},frames["states"])
 
+    def test_hardware_commit_follows_same_healthy_home_and_counts_reuse(self):
+        prefix=self.frame.replace("deferred","allowed reused=1")+self.log
+        callback="I DPLauncherPerf: home_commit_v1 ready_ms=99 callback_ms=127\n"
+        row=self.parse_frame(prefix+callback)
+        self.assertEqual((1,127,28),(row["reused"],row["commit_ms"],row["ready_to_commit_ms"]))
+        fallback=self.parse_frame(prefix.replace("reused=1","reused=0"))
+        legacy=self.parse_frame(self.frame+self.log)
+        report=benchmark.loading_frame.summarize([row,fallback,legacy,None])
+        self.assertEqual(dict(observed=2,reused=1),report["reuse"])
+        self.assertEqual({"n":1,"median":28},report["metrics"]["ready_to_commit_ms"])
+        self.assertIn("- Loading container reused 1/2.",list(benchmark.loading_frame.lines(report)))
+
+    def test_bad_optional_commit_cannot_erase_parent_or_invent_latency(self):
+        prefix=self.frame.replace("deferred","allowed reused=0")+self.log
+        callback="I DPLauncherPerf: home_commit_v1 ready_ms=99 callback_ms=127\n"
+        for log in (prefix,callback+prefix,prefix+callback*2,
+                    prefix+callback.replace("99","90"),prefix+callback.replace("127","98")):
+            row=self.parse_frame(log)
+            self.assertEqual(0,row["reused"])
+            self.assertNotIn("commit_ms",row)
+            self.assertNotIn("ready_to_commit_ms",row)
+        for state in ("allowed reused=-1","allowed reused=2","deferred reused=1"):
+            self.assertIsNone(self.parse_frame(self.frame.replace("deferred",state)+self.log))
+
 
 class GridBindingTest(unittest.TestCase):
     def record(self, phase, start, first, steps, icons=24):

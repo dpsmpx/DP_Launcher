@@ -38,7 +38,7 @@ shell)
                 echo 'FAILURES!!!'
                 exit 1
             fi
-            loading="run_id=$run_id phase=loading fixture_packages=$count ready_ms=140 loading_frame_v1 state=allowed worker_offset_ms=42 pre_offset_ms=38 dispatch_ms=2 main_cpu_us=2000 pre_to_entry_cpu_us=50 dispatch_process_cpu_ms=1"
+            loading="run_id=$run_id phase=loading fixture_packages=$count ready_ms=140 loading_frame_v1 state=allowed reused=1 worker_offset_ms=42 pre_offset_ms=38 dispatch_ms=2 main_cpu_us=2000 pre_to_entry_cpu_us=50 dispatch_process_cpu_ms=1"
             if [[ "${MISSING_FRAME:-}" != true ]]; then echo "$loading" >> "$LOG"; fi
             if [[ "${DOUBLE_FRAME:-}" == true ]]; then echo "$loading" >> "$LOG"; fi
             echo "run_id=$run_id phase=ui fixture_packages=$count broad_request_us=12 broad_ready_wait_ms=34 warm_request_us=5 scroll_request_us=6 narrow_request_us=7 attached=8 last_bound=true process_pss_kib=1000" >> "$LOG"

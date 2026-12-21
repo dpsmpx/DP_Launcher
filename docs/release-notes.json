@@ -1787,10 +1787,10 @@
     "code": 230,
     "version": "0.3.0-dev.230",
     "en": [
-      "When the app catalog is ready before the first draw, the launcher can skip the loading screen and show the home screen directly."
+      "When opening the home screen for the first time, the launcher reuses the loading view container if it still holds only the loading message."
     ],
     "ru": [
-      "Если каталог готов до первой отрисовки, лаунчер может пропустить промежуточный экран загрузки и сразу показать рабочий стол."
+      "При первом открытии рабочего стола лаунчер повторно использует контейнер экрана загрузки, если в нём осталась только надпись загрузки."
     ]
   }
 ]
