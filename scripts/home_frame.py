@@ -8,7 +8,8 @@ NS_PER_MS = 1_000_000
 MAX = (1 << 63) - 1
 DISCARDS = ("stale", "gesture", "inactive", "failure")
 STAGES = ("draw", "sync", "issue", "swap", "gpu")
-METRICS = ("attempts", "first_scan_ms", "retry_span_ms", "render_begin_ms",
+METRICS = ("area_from_loading", "area_matches", "height_delta_px",
+           "attempts", "first_scan_ms", "retry_span_ms", "render_begin_ms",
            *DISCARDS, "pre_to_draw_ms", "draw_to_callback_ms", "frame_total_ms",
            "frame_start_lag_ms", "frame_drops", "completion_to_callback_ms",
            *("frame_" + stage + "_ms" for stage in STAGES))
@@ -19,6 +20,10 @@ def pattern(token, keys):
         name + r"=(-1|[0-9]{1,19})" for name in ("ready_ms", *keys)) + r"[ \t]*$", re.M)
 
 
+AREA = re.compile(
+    r"\bhome_area_v1 ready_ms=([0-9]{1,12}) loading=([01]) "
+    r"planned=([1-9][0-9]{0,5})x([1-9][0-9]{0,5}) "
+    r"actual=([1-9][0-9]{0,5})x([1-9][0-9]{0,5})[ \t]*$", re.M)
 ATTEMPTS = pattern("catalog_attempts_v1", ("attempts", "first_ms", "last_ms", *DISCARDS))
 DRAW = pattern("home_draw_v1", ("vsync_ns", "pre_ns", "draw_ns"))
 CALLBACK = pattern("home_callback_v1", ("vsync_ns", "callback_ns"))
@@ -55,12 +60,17 @@ def attempts(log, ready, handoff):
     return data
 
 
-def details(log, handoff, commit_gap):
+def details(log, handoff, commit_gap, reused):
     """Only join metrics from the same frame. Ordering of UI messages may vary."""
     ready = catalog_startup.READY.search(log)
     worker = catalog_startup.WORKER.search(log)
     elapsed = int(ready[4])
     result = attempts(log, ready, handoff)
+    area = unique(log, "home_area_v1", AREA, elapsed)
+    if area and log.find("home_area_v1") < ready.start() and (not area[0] or reused == 1):
+        loading, width, height, actual_w, actual_h = area
+        result.update(area_from_loading=loading, area_matches=int((width, height) == (actual_w, actual_h)),
+                      height_delta_px=actual_h-height)
     draw = unique(log, "home_draw_v1", DRAW, elapsed, worker.end())
     if not draw:
         return result

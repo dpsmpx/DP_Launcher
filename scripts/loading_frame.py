@@ -53,7 +53,7 @@ def parse(log, handoff):
     for key, value in zip(COUNTERS, (main_cpu, tail_cpu, process_cpu)):
         if value >= 0:
             row[key] = value
-    row.update(home_frame.details(log, handoff, row.get("ready_to_commit_ms")))
+    row.update(home_frame.details(log, handoff, row.get("ready_to_commit_ms"), row.get("reused")))
     return row
 
 
@@ -70,6 +70,10 @@ def summarize(samples):
     reuse = [s["reused"] for s in rows if "reused" in s]
     if reuse:
         result["reuse"] = dict(observed=len(reuse), reused=sum(reuse))
+    measured = [s for s in rows if "area_matches" in s]
+    if measured:
+        result["area"] = dict(observed=len(measured), matched=sum(s["area_matches"] for s in measured),
+                              from_loading=sum(s["area_from_loading"] for s in measured))
     timed = [s for s in rows if "attempts" in s]
     if timed:
         result["scans"] = dict(observed=len(timed), retried=sum(s["attempts"] > 1 for s in timed),
@@ -92,6 +96,9 @@ def lines(summary):
     yield f"- Loading frame {summary['observed']}/{summary['expected']} valid cold samples."
     if "reuse" in summary:
         yield f"- Loading container reused {summary['reuse']['reused']}/{summary['reuse']['observed']}."
+    if "area" in summary:
+        area = summary["area"]
+        yield f"- First desktop area {area['matched']}/{area['observed']} matched, {area['from_loading']} measured from loading."
     if "scans" in summary:
         scans = summary["scans"]
         yield f"- Repeated initial scan {scans['retried']}/{scans['observed']}, discarded {scans['discarded']}."

@@ -115,6 +115,7 @@ class HomeActivity : Activity() {
     private val loadingPass=LoadingPass()
     private var startupAttempts:CatalogAttempts?=null
     private var homeFrameProbe:HomeFrameProbe?=null
+    private var plannedFromLoading=false
     private fun stopHomeFrameProbe(){
         homeFrameProbe?.close()
         homeFrameProbe=null
@@ -1021,9 +1022,15 @@ class HomeActivity : Activity() {
         renderedDesktopArea=null;viewportCheckPending=null
         if(!desktop)lastRenderedFolder=null
         val first=!::surface.isInitialized
-        val reuse=!first&&::root.isInitialized&&loadingPass.consume(surface,root,
-            firstDesktop&&desktop&&currentFolder==Workspace.ROOT&&root.isAttachedToWindow&&
-                activityStarted&&updateResumed&&!isFinishing&&!isDestroyed)
+        val hasRoot=!first&&::root.isInitialized
+        val eligible=hasRoot&&firstDesktop&&desktop&&currentFolder==Workspace.ROOT&&
+            root.isAttachedToWindow&&activityStarted&&updateResumed&&!isFinishing&&!isDestroyed
+        // Capture the content size before removing the label requests layout.
+        // On older Android versions the decor and HOME may receive different
+        // insets. Only this very same, settled container can supply the size.
+        val loadingArea=if(eligible&&!surface.isLayoutRequested)measuredWorkspace(root) else null
+        val reuse=hasRoot&&loadingPass.consume(surface,root,eligible)
+        plannedFromLoading=reuse&&loadingArea!=null
         if(first){
             surface=FrameLayout(this)
             wallpaperLayer=FrameLayout(this).apply{
@@ -1061,7 +1068,9 @@ class HomeActivity : Activity() {
         // Padding, wallpaper and status-bar policy were refreshed above.
         if(reuse){
             root.requestApplyInsets()
-            return paddedArea(metrics,pad)
+            // Never cache a provisional value. scheduleViewportCheck still
+            // reconciles the final layout, including changes to bars or IME.
+            return loadingArea ?: paddedArea(metrics,pad)
         }
         root.setOnApplyWindowInsetsListener { v,insets ->
             val pad=contentPadding(insets,desktop)
@@ -1484,6 +1493,13 @@ class HomeActivity : Activity() {
                         return true
                     }
                     homeFrameProbe?.ready(readyAt-activityCreatedAt,preNs)
+                    val planned=renderedDesktopArea
+                    val measured=measuredWorkspace(frameRoot)
+                    if(planned!=null&&measured!=null){
+                        android.util.Log.i("DPLauncherPerf","home_area_v1 ready_ms=$firstReadyMs "+
+                            "loading=${if(plannedFromLoading)1 else 0} planned=${planned.first}x${planned.second} "+
+                            "actual=${measured.first}x${measured.second-dockHeight()}")
+                    }
                     startupAttempts?.record(readyAt-activityCreatedAt)?.let{android.util.Log.i("DPLauncherPerf",it)}
                     startupAttempts=null
                     loadingPass.frame?.record()?.let{android.util.Log.i("DPLauncherPerf",it)}

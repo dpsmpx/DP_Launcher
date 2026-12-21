@@ -227,6 +227,27 @@ class CatalogStartupTest(unittest.TestCase):
         prefix = self.frame.replace("deferred", "allowed reused=1")
         return self.parse_frame((self.attempts if attempts is None else attempts)+prefix+self.log+post)
 
+    area = "home_area_v1 ready_ms=99 loading=1 planned=296x628 actual=296x628\n"
+
+    def test_first_area_checks_both_axes_and_counts_only_measured_rows(self):
+        same = self.desktop(attempts=self.area+self.attempts)
+        lower = self.desktop(attempts=self.area.replace("296x628","296x604",1).replace("loading=1","loading=0"))
+        narrower = self.desktop(attempts=self.area.replace("296x628","248x628",1))
+        self.assertEqual((1,0,0),tuple(r["area_matches"] for r in (same,lower,narrower)))
+        self.assertEqual((0,24,0),tuple(r["height_delta_px"] for r in (same,lower,narrower)))
+        summary = benchmark.loading_frame.summarize([same,lower,narrower,self.desktop(),None])
+        self.assertEqual(dict(observed=3,matched=1,from_loading=2),summary["area"])
+        self.assertIn("First desktop area 1/3 matched","\n".join(benchmark.loading_frame.lines(summary)))
+
+    def test_stale_duplicate_or_unowned_area_is_excluded(self):
+        for area in (self.area*2,self.area.replace("99","90"),self.area.replace("628","0")):
+            row = self.desktop(attempts=area+self.attempts)
+            self.assertNotIn("area_matches",row)
+            self.assertEqual(3,row["attempts"])
+        other = self.area+self.frame.replace("deferred","allowed reused=0")+self.log
+        self.assertNotIn("area_matches",self.parse_frame(other))
+        self.assertNotIn("area_matches",self.desktop(self.area))
+
     def test_exact_vsync_keeps_draw_cpu_stages_and_callback_separate(self):
         for post in (self.draw+self.stats+self.commit, self.commit+self.draw+self.stats):
             item = self.desktop(post)

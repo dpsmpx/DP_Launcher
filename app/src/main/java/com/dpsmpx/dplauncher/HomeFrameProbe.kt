@@ -29,6 +29,7 @@ internal class HomeFrameProbe(
     private var readyMs = -1L
     private var closed = false
     private var drawing = false
+    private var drawReported = false
     private var metricsAttached = false
     private var awaitingCommit = false
 
@@ -79,11 +80,16 @@ internal class HomeFrameProbe(
     private val afterTraversal = Runnable {
         // Removing a draw listener during dispatch is not allowed.
         removeDraw()
-        if (drawNs > 0 && active()) {
-            log("home_draw_v1 ready_ms=$readyMs vsync_ns=$frameNs pre_ns=$preNs draw_ns=$drawNs")
-        } else {
-            removeMetrics()
-        }
+        reportDraw()
+        if (drawNs == 0L || !active()) removeMetrics()
+    }
+
+    // A viewport correction can replace the root between onDraw and the
+    // posted cleanup. Preserve the observation made on the live root once.
+    private fun reportDraw() {
+        if (drawNs == 0L || drawReported) return
+        drawReported = true
+        log("home_draw_v1 ready_ms=$readyMs vsync_ns=$frameNs pre_ns=$preNs draw_ns=$drawNs")
     }
 
     init {
@@ -135,6 +141,7 @@ internal class HomeFrameProbe(
     fun close() {
         if (closed) return
         closed = true
+        reportDraw()
         handler.removeCallbacks(timeout)
         handler.removeCallbacks(expire)
         handler.removeCallbacks(afterTraversal)
