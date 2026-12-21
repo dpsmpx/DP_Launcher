@@ -74,6 +74,10 @@ def summarize(samples):
     if measured:
         result["area"] = dict(observed=len(measured), matched=sum(s["area_matches"] for s in measured),
                               from_loading=sum(s["area_from_loading"] for s in measured))
+    artwork = [s for s in rows if "folder_builds" in s]
+    if artwork:
+        result["folders"] = dict(observed=len(artwork), **{
+            key: sum(s["folder_" + key] for s in artwork) for key in ("builds", "hits", "direct")})
     timed = [s for s in rows if "attempts" in s]
     if timed:
         result["scans"] = dict(observed=len(timed), retried=sum(s["attempts"] > 1 for s in timed),
@@ -99,6 +103,10 @@ def lines(summary):
     if "area" in summary:
         area = summary["area"]
         yield f"- First desktop area {area['matched']}/{area['observed']} matched, {area['from_loading']} measured from loading."
+    if "folders" in summary:
+        counts = summary["folders"]
+        yield (f"- Folder artwork in {counts['observed']}/{summary['expected']} frames: "
+               f"{counts['builds']} built, {counts['hits']} reused, {counts['direct']} drawn directly.")
     if "scans" in summary:
         scans = summary["scans"]
         yield f"- Repeated initial scan {scans['retried']}/{scans['observed']}, discarded {scans['discarded']}."

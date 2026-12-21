@@ -9,7 +9,14 @@ import com.dpsmpx.dplauncher.core.FolderSymbols
 import kotlin.math.min
 
 /** A folder silhouette always surrounds a single category, custom or child-app emblem. */
-internal class FolderIconDrawable(private val color:Int,private val emblem:Drawable?):Drawable(){
+internal class FolderIconDrawable private constructor(
+    private val color:Int,
+    private val emblem:Drawable?,
+    private val resource:Int,
+    private val cache:FolderArtworkCache?
+):Drawable(){
+    // ImageView keeps 48x48 drawable bounds and applies FIT_CENTER via its matrix.
+    var targetPixels=0
     private val paint=Paint(Paint.ANTI_ALIAS_FLAG)
     private val path=Path().apply{
         moveTo(3f,13f);lineTo(3f,9f);quadTo(3f,5f,7f,5f)
@@ -19,10 +26,21 @@ internal class FolderIconDrawable(private val color:Int,private val emblem:Drawa
     private var opacity=255
     override fun draw(canvas:Canvas){
         val b=bounds
-        val scale=min(b.width(),b.height())/48f
-        if(scale<=0f)return
+        if(b.isEmpty)return
+        if(cache!=null && opacity==255 && paint.colorFilter==null && b.width()==b.height()){
+            val image=cache.image(resource,color,targetPixels,this)
+            if(image!=null){
+                canvas.drawBitmap(image,null,b,bitmapPaint)
+                return
+            }
+        }
+        cache?.direct()
+        drawArtwork(canvas,b.width(),b.height(),b.left,b.top)
+    }
+    internal fun drawArtwork(canvas:Canvas,width:Int,height:Int,left:Int,top:Int){
+        val scale=min(width,height)/48f
         val save=canvas.save()
-        canvas.translate(b.exactCenterX()-24*scale,b.exactCenterY()-24*scale)
+        canvas.translate(left+width/2f-24*scale,top+height/2f-24*scale)
         canvas.scale(scale,scale)
         paint.color=color;paint.alpha=opacity
         canvas.drawPath(path,paint)
@@ -38,6 +56,7 @@ internal class FolderIconDrawable(private val color:Int,private val emblem:Drawa
     @Suppress("DEPRECATION")
     override fun getOpacity()=PixelFormat.TRANSLUCENT
     companion object {
+        private val bitmapPaint=Paint(Paint.FILTER_BITMAP_FLAG)
         private data class Art(val color:Int,val drawable:Int,val label:Int)
         private val arts=mapOf(
             "generic" to Art(0xff607d8b.toInt(),R.drawable.folder_symbol_generic,R.string.folder_symbol_generic),
@@ -83,11 +102,12 @@ internal class FolderIconDrawable(private val color:Int,private val emblem:Drawa
             "weather" to Art(0xff4d88b0.toInt(),R.drawable.folder_symbol_weather,R.string.folder_symbol_weather)
         )
         fun label(context:Context,key:String)=context.getString(arts.getValue(FolderSymbols.normalize(key)).label)
-        fun make(context:Context,e:Entry,child:Drawable?):Drawable{
+        fun make(context:Context,e:Entry,child:Drawable?,cache:FolderArtworkCache?=null):FolderIconDrawable{
             val art=arts.getValue(FolderSymbols.forFolder(e.id,e.folderSymbol))
             val color=if(e.folderColor==0xff80cbc4.toInt())art.color else e.folderColor
             val emblem=child?.constantState?.newDrawable(context.resources)?.mutate() ?: child ?: context.getDrawable(art.drawable)?.mutate()
-            return FolderIconDrawable(color,emblem)
+            val resource=if(child==null && e.folderIcon==null && emblem!=null)art.drawable else 0
+            return FolderIconDrawable(color,emblem,resource,cache)
         }
     }
 }

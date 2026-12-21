@@ -22,6 +22,7 @@ gradle :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArgumen
 | Прокручиваемые сетки | WorkspaceGridAdapter.kt, core/GridSlots.kt, core/WorkspaceGeometry.kt. Стиль WorkspaceGrid применяется только к рабочему столу и открытым папкам |
 | Измерение привязки и кадров | androidTest/WorkspaceGridProbe.kt, androidTest/WindowFrameProbe.kt, scripts/grid_bindings.py, [протокол](PERFORMANCE_DEV228.md) |
 | Холодный запуск | DesktopRenderTiming.kt, scripts/desktop_render.py, scripts/compare-emulator-apks.py, [методика](PERFORMANCE_DEV226.md) |
+| Встроенные значки папок и первый кадр | FolderIconDrawable.kt, FolderArtworkCache.kt, HomeActivity.BadgeIcon, FolderArtworkCacheTest.kt, [методика и лимиты](PERFORMANCE_DEV233.md) |
 | Первый кадр HOME и повторные запросы | HomeFrameProbe.kt, CatalogAttempts.kt, scripts/home_frame.py, [методика и ограничения](PERFORMANCE_DEV232.md) |
 | Первый кадр загрузки | LoadingPass.kt, LoadingFrame.kt, scripts/loading_frame.py, [протокол и интерпретация](PERFORMANCE_DEV230.md) |
 | Обработка каталога при запуске | CatalogStartupTiming.kt, CatalogMetadataProjection.kt, core/ProfileScanPolicy.kt, scripts/catalog_startup.py, [протокол](PERFORMANCE_DEV229.md) |

@@ -19,6 +19,7 @@ internal class HomeFrameProbe(
     private val handler: Handler,
     private val createdMs: Long,
     private val log: (String) -> Unit = { Log.i("DPLauncherPerf", it) },
+    private val folders: FolderArtworkCache? = null,
     private val current: () -> Boolean
 ) {
     // A fast catalog can finish before the first window attachment. Android
@@ -50,7 +51,10 @@ internal class HomeFrameProbe(
         root.viewTreeObserver === observer && current()
 
     private val draw = ViewTreeObserver.OnDrawListener {
-        if (drawNs == 0L && active()) drawNs = System.nanoTime()
+        if (drawNs == 0L && active()) {
+            drawNs = System.nanoTime()
+            folders?.beginFrame()
+        }
     }
 
     private val commit = Runnable {
@@ -92,7 +96,12 @@ internal class HomeFrameProbe(
     private fun reportDraw() {
         if (drawNs == 0L || drawReported) return
         drawReported = true
+        val art = folders?.endFrame()
         log("home_draw_v1 ready_ms=$readyMs vsync_ns=$frameNs pre_ns=$preNs draw_ns=$drawNs")
+        if (art != null) {
+            log("home_folders_v1 ready_ms=$readyMs vsync_ns=$frameNs builds=${art.builds} " +
+                "hits=${art.hits} direct=${art.direct} bytes=${art.bytes} build_us=${art.buildNs / 1000}")
+        }
     }
 
     init {

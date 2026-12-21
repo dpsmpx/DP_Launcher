@@ -343,6 +343,7 @@ class HomeActivity : Activity() {
     }
     private var settingsBody:LinearLayout?=null
     private var rootCapacity=Int.MAX_VALUE
+    internal val folderArtwork=FolderArtworkCache()
     private val iconCache=LruCache<String,Drawable.ConstantState>(192)
     private val pinnedIconCache=LruCache<String,Drawable.ConstantState>(64)
     private var iconHitBaseline=0
@@ -625,7 +626,7 @@ class HomeActivity : Activity() {
     override fun onResume(){
         val resumeStart=SystemClock.elapsedRealtime()
         try{
-            super.onResume();updateResumed=true; pinnedIconCache.evictAll(); if(!loadFailed && ::workspace.isInitialized){
+            super.onResume();folderArtwork.resume();updateResumed=true; pinnedIconCache.evictAll(); if(!loadFailed && ::workspace.isInitialized){
         if(setupPending)return
         if(activityStarted&&widgetShelf.hasWork()&&!widgetShelf.isListening())widgetShelf.start()
         if(widgetShelf.hasWork()||renderedWidgets.isNotEmpty())scheduleWidgetProviderRefresh()
@@ -696,11 +697,11 @@ class HomeActivity : Activity() {
         when {
             level>=android.content.ComponentCallbacks2.TRIM_MEMORY_MODERATE||
                 level==android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL -> {
-                iconCache.evictAll();pinnedIconCache.evictAll();releaseSearchIndex();releaseWorkspaceProjections();OfflineCategories.clearCache()
+                folderArtwork.release();iconCache.evictAll();pinnedIconCache.evictAll();releaseSearchIndex();releaseWorkspaceProjections();OfflineCategories.clearCache()
             }
             level>=android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND||
                 level==android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW -> {
-                iconCache.trimToSize(48);pinnedIconCache.trimToSize(16);releaseSearchIndex();releaseWorkspaceProjections();OfflineCategories.clearCache()
+                folderArtwork.release();iconCache.trimToSize(48);pinnedIconCache.trimToSize(16);releaseSearchIndex();releaseWorkspaceProjections();OfflineCategories.clearCache()
             }
             // New Android versions primarily deliver UI_HIDDEN. Release only a
             // large, inactive search index; retain icon cache for normal HOME return.
@@ -711,9 +712,9 @@ class HomeActivity : Activity() {
     @Suppress("DEPRECATION")
     override fun onLowMemory(){
         super.onLowMemory()
-        iconCache.evictAll();pinnedIconCache.evictAll();releaseSearchIndex();releaseWorkspaceProjections();OfflineCategories.clearCache()
+        folderArtwork.release();iconCache.evictAll();pinnedIconCache.evictAll();releaseSearchIndex();releaseWorkspaceProjections();OfflineCategories.clearCache()
     }
-    override fun onDestroy(){ stopHomeFrameProbe();if(homeNavigationBarDelegate.isInitialized())homeNavigationBar.pause();closeInlineEditor(false);cancelPackageRefresh();widgetScrollGrid?.releasePool();cancelContactSearch();cancelEmbeddedWeb();webWorker.shutdownNow();videoConversion?.close();videoConversion=null; if(profileReceiverRegistered)unregisterReceiver(profileReceiver); NotificationBadges.unobserve(badgeObserver); if(Build.VERSION.SDK_INT>=33)platformBack?.let{onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it)}; handler.removeCallbacksAndMessages(null); if(callbackRegistered){launcher.unregisterCallback(callback);prefs.unregisterOnSharedPreferenceChangeListener(backupSettingsListener)}; worker.shutdownNow(); contactWorker.shutdownNow(); documentWorker.shutdownNow();if(updateControllerDelegate.isInitialized())updateController.close(); super.onDestroy() }
+    override fun onDestroy(){ stopHomeFrameProbe();folderArtwork.release();if(homeNavigationBarDelegate.isInitialized())homeNavigationBar.pause();closeInlineEditor(false);cancelPackageRefresh();widgetScrollGrid?.releasePool();cancelContactSearch();cancelEmbeddedWeb();webWorker.shutdownNow();videoConversion?.close();videoConversion=null; if(profileReceiverRegistered)unregisterReceiver(profileReceiver); NotificationBadges.unobserve(badgeObserver); if(Build.VERSION.SDK_INT>=33)platformBack?.let{onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it)}; handler.removeCallbacksAndMessages(null); if(callbackRegistered){launcher.unregisterCallback(callback);prefs.unregisterOnSharedPreferenceChangeListener(backupSettingsListener)}; worker.shutdownNow(); contactWorker.shutdownNow(); documentWorker.shutdownNow();if(updateControllerDelegate.isInitialized())updateController.close(); super.onDestroy() }
 
     private var refreshing=false
     private var lastCatalogScan=0L
@@ -1106,6 +1107,10 @@ class HomeActivity : Activity() {
     private inner class BadgeIcon(var entry:Entry):ImageView(this@HomeActivity){
         private val paint=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
         override fun onDraw(canvas:android.graphics.Canvas){
+            (drawable as? FolderIconDrawable)?.let { folder ->
+                folder.targetPixels=if(canvas.isHardwareAccelerated && scaleType==ImageView.ScaleType.FIT_CENTER)
+                    minOf(width-paddingLeft-paddingRight,height-paddingTop-paddingBottom) else 0
+            }
             super.onDraw(canvas)
             if(workspace.highlightsNew(entry.id)){
                 paint.color=0xff35c8e8.toInt();paint.style=android.graphics.Paint.Style.STROKE;paint.strokeWidth=dp(2).toFloat()
@@ -1146,7 +1151,7 @@ class HomeActivity : Activity() {
         else if(e.kind==Kind.WEB)setImageResource(android.R.drawable.ic_menu_compass)
         else if(e.kind==Kind.PINNED)setImageDrawable(pinnedDrawable(e) ?: getDrawable(android.R.drawable.ic_menu_compass))
         else{
-            setImageDrawable(FolderIconDrawable.make(this@HomeActivity,e,e.folderIcon?.let(::appDrawable)))
+            setImageDrawable(FolderIconDrawable.make(this@HomeActivity,e,e.folderIcon?.let(::appDrawable),folderArtwork))
         }
         if(paddingLeft!=pad||paddingTop!=pad||paddingRight!=pad||paddingBottom!=pad)setPadding(pad,pad,pad,pad)
         if(changedEntry)invalidate()
@@ -1475,7 +1480,7 @@ class HomeActivity : Activity() {
         val observer=frameRoot.viewTreeObserver
         if(traceStartup&&observer.isAlive){
             stopHomeFrameProbe()
-            homeFrameProbe=HomeFrameProbe(window,frameRoot,handler,activityCreatedAt){
+            homeFrameProbe=HomeFrameProbe(window,frameRoot,handler,activityCreatedAt,folders=folderArtwork){
                 frameRoot===root&&ready&&!isDestroyed&&!isFinishing&&updateResumed&&
                     !searching&&!settings&&currentFolder==Workspace.ROOT
             }

@@ -48,7 +48,7 @@ jobs:
           if [[ -z "$DP_COMPARE_CANDIDATE" ]]; then
             verify 49342419411 801ec155b593e8e50045eff16ce85ddce7eeee69 16785721185 sha256:5d1845a6ad94fdd65dc9e8ff6767b91db983bcc572cfd96a1e553f1e81551b5e
           fi
-          verify 50744224344 a5e51c3de7874895f13fdc5de4bcf17fad071b99 17413942359 sha256:d0e6548ddb5f0992de3b4b2fd3e7c469697eb65287350e11931229b158555583
+          verify 50777488578 8cf4a678c3a4bf3a8d7d9cd20c5fce141028a2c1 17427727072 sha256:c55b4dfa0b591a91aab1e6b67f2dd237da78adbfdfaf54a26b7527ebbe2c764e
       - uses: actions/download-artifact@v4
         if: inputs.candidate == ''
         with:
@@ -59,7 +59,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: dp-launcher-debug
-          run-id: 50744224344
+          run-id: 50777488578
           github-token: ${{ github.token }}
           path: paired-input/B
       - name: Download candidate from this workflow run
