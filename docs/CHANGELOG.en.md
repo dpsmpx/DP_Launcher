@@ -1,5 +1,10 @@
 # DP Launcher changelog
 
+## 0.3.0-dev.232
+
+- The first home screen grid uses the measured loading view when available, avoiding an extra layout correction on older Android versions.
+- Debug builds now measure repeated app list requests, the start of home screen drawing and first frame timing separately.
+
 ## 0.3.0-dev.231
 
 - The launcher now sorts shortcuts only for apps with multiple launcher entries. Detailed startup tracing runs only in debug builds.

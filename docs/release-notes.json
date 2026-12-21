@@ -1802,5 +1802,17 @@
     "ru": [
       "Лаунчер сортирует ярлыки только у приложений с несколькими точками запуска. Подробные замеры запуска выполняются только в отладочных сборках."
     ]
+  },
+  {
+    "code": 232,
+    "version": "0.3.0-dev.232",
+    "en": [
+      "The first home screen grid uses the measured loading view when available, avoiding an extra layout correction on older Android versions.",
+      "Debug builds now measure repeated app list requests, the start of home screen drawing and first frame timing separately."
+    ],
+    "ru": [
+      "При первом открытии рабочего стола лаунчер использует уже измеренную область загрузки для расчёта сетки. Это помогает избежать повторного построения сетки на старых версиях Android.",
+      "В отладочной сборке можно отдельно измерить повторные запросы списка приложений, начало рисования рабочего стола и время обработки первого кадра."
+    ]
   }
 ]

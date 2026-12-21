@@ -38,6 +38,23 @@ def render_series():
 
 
 class ComparisonTest(unittest.TestCase):
+    def test_window_samples_keep_per_order_denominators_and_signed_deltas(self):
+        blocks = series()
+        for b in blocks:
+            if b["label"] == "B":
+                for sample in b["samples"]:
+                    sample["loading_frame"] = dict(state="allowed",phase="before",frame_total_ms=70,
+                                                   completion_to_callback_ms=-2,pre_to_draw_ms=0)
+        del blocks[1]["samples"][1]["loading_frame"]["frame_total_ms"]
+        del blocks[1]["samples"][1]["loading_frame"]["completion_to_callback_ms"]
+        first, second = compare.cycle_comparisons(blocks,identities())
+        self.assertNotIn("frame_total_ms",first["loading_frame"]["A"]["metrics"])
+        self.assertEqual(5,first["loading_frame"]["B"]["metrics"]["frame_total_ms"]["n"])
+        self.assertEqual(6,second["loading_frame"]["B"]["metrics"]["frame_total_ms"]["n"])
+        b = compare.loading_frame.compare(blocks)["loading_frame"]["B"]
+        self.assertEqual(11,b["callback_order"]["earlier"])
+        self.assertEqual({"median":0,"n":12},b["metrics"]["pre_to_draw_ms"])
+
     def test_loading_frames_split_by_order_do_not_create_missing_values(self):
         blocks = series()
         self.assertEqual({}, compare.loading_frame.compare(blocks))
@@ -267,8 +284,8 @@ class ComparisonTest(unittest.TestCase):
         self.assertEqual(301,result[3]["pss_kib"])
 
     def test_current_pinned_versions(self):
-        self.assertEqual((214, 230), tuple(compare.EXPECTED[k][0] for k in ("A","B")))
-        self.assertEqual(65408, compare.EXPECTED["B"][1]-compare.EXPECTED["A"][1])
+        self.assertEqual((214, 231), tuple(compare.EXPECTED[k][0] for k in ("A","B")))
+        self.assertEqual(67336, compare.EXPECTED["B"][1]-compare.EXPECTED["A"][1])
 
     def test_adjacent_pairs_preserve_order_and_indices(self):
         pairs=compare.adjacent_comparisons(series())["pairs"]
@@ -310,7 +327,7 @@ class ComparisonTest(unittest.TestCase):
     def test_workflow_uses_verified_stable_and_candidate_runs(self):
         workflow=Path(__file__).resolve().parents[1]/".github/workflows/paired-startup.yml"
         lines=[line.strip() for line in workflow.read_text().splitlines()]
-        expected=["49342419411","50711963567"]
+        expected=["49342419411","50744224344"]
         self.assertEqual(expected,[line.split()[1] for line in lines if line.startswith("verify ")])
         self.assertEqual(expected,[line.split()[1] for line in lines if line.startswith("run-id: ")])
         self.assertEqual(["paired-input/A","paired-input/B"],
@@ -321,6 +338,7 @@ class ComparisonTest(unittest.TestCase):
         paired=(workflows/"paired-startup.yml").read_text()
         android=(workflows/"android.yml").read_text()
         self.assertIn("      - 'scripts/emulator_launch.py'", paired)
+        self.assertIn("      - 'scripts/home_frame.py'", paired)
         self.assertIn("needs: build",android)
         self.assertIn("candidate: current:${{ needs.build.outputs.debug-identity }}",android)
         self.assertIn("DP_COMPARE_CANDIDATE: ${{ inputs.candidate || '' }}",paired)
@@ -352,7 +370,7 @@ class ComparisonTest(unittest.TestCase):
         for cycle in cycles:
             self.assertEqual(6,cycle["summary"]["A"]["n"])
             self.assertEqual(6,cycle["summary"]["B"]["n"])
-            self.assertEqual(65408,cycle["delta"]["apk_bytes"]["difference"])
+            self.assertEqual(67336,cycle["delta"]["apk_bytes"]["difference"])
 
     def test_cycle_deltas_do_not_hide_opposite_results(self):
         blocks=series()
@@ -400,22 +418,22 @@ class ComparisonTest(unittest.TestCase):
 
     def test_current_build_is_bound_to_prior_pin_and_fresh_digest(self):
         digest=hashlib.sha256(b"current").hexdigest()
-        expected=compare.expected_builds("current:231:7:"+digest)
+        expected=compare.expected_builds("current:232:7:"+digest)
         self.assertEqual(compare.EXPECTED["B"],expected["A"])
-        self.assertEqual((231,7,digest),expected["B"])
+        self.assertEqual((232,7,digest),expected["B"])
         with tempfile.TemporaryDirectory() as directory:
             apk=Path(directory)/"candidate.apk"
             apk.write_bytes(b"current")
-            self.assertEqual(231,compare.validate_apk(apk,"B",expected)["version_code"])
+            self.assertEqual(232,compare.validate_apk(apk,"B",expected)["version_code"])
             apk.write_bytes(b"changed")
             with self.assertRaises(ValueError):
                 compare.validate_apk(apk,"B",expected)
         self.assertEqual(214,compare.expected_builds("")["A"][0])
 
     def test_malformed_or_stale_current_build_is_rejected(self):
-        for value in ("current:", "current:231:1:", "current:231:0:"+"e"*64,
-                      "current:230:20:"+"e"*64, "current:231:2:"+"e"*63,
-                      "current:231:2:"+"x"*64, "current:231:2:"+"e"*64+"\n"):
+        for value in ("current:", "current:232:1:", "current:232:0:"+"e"*64,
+                      "current:231:20:"+"e"*64, "current:232:2:"+"e"*63,
+                      "current:232:2:"+"x"*64, "current:232:2:"+"e"*64+"\n"):
             with self.assertRaises(ValueError):
                 compare.expected_builds(value)
 
