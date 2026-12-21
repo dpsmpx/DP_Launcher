@@ -53,7 +53,7 @@ class CatalogColdTest(unittest.TestCase):
                   ("shell", "getprop", "ro.build.version.sdk"): str(self.sdk),
                   ("shell", "getprop", "ro.build.fingerprint"): "test",
                   ("shell", "am", "get-current-user"): str(self.user),
-                  ("shell", "dumpsys", "package", device.PACKAGE): "versionCode=231",
+                  ("shell", "dumpsys", "package", device.PACKAGE): "versionCode=232",
                   ("shell", "pm", "path", device.PACKAGE): "package:" + self.remote,
                   ("shell", "toybox", "stat", "-c", "%s", self.remote): str(self.apk.stat().st_size),
                   ("shell", "toybox", "sha256sum", self.remote): device.digest(self.apk)+"  "+self.remote}
@@ -85,6 +85,8 @@ class CatalogColdTest(unittest.TestCase):
                 pop += 1
             ready = 9000 if self.primed[-1] else 101 + self.count
             text = (f"category_projected_apps={pop} category_packages={pop}\n"
+                    f"catalog_attempts_v1 ready_ms={ready} attempts=1 first_ms=4 last_ms=4 "
+                    "stale=0 gesture=0 inactive=0 failure=0\n"
                     "loading_frame_v1 state=allowed reused=1 worker_offset_ms=42 pre_offset_ms=38 "
                     "dispatch_ms=2 main_cpu_us=2000 pre_to_entry_cpu_us=50 dispatch_process_cpu_ms=1\n"
                     "catalog_start_v1 schedule_ms=2 dispatch_ms=2 prepare_ms=0 labels_cpu_us=2000 "
@@ -93,6 +95,8 @@ class CatalogColdTest(unittest.TestCase):
                     f"startup_reconcile_ms=5 startup_render_ms=8 ready_pre_draw_ms={ready}\n"
                     "catalog_pack_ms=1 catalog_scan_ms=10 catalog_metadata_ms=29 "
                     "catalog_usage_ms=0 catalog_ui_queue_ms=2\n")
+            if self.failure == "attempts":
+                text = text.replace("attempts=1", "attempts=3")
             if self.failure == "timing":
                 text = text.replace("worker_offset_ms=42", "worker_offset_ms=49")
             if self.failure == "duplicate":
@@ -107,7 +111,7 @@ class CatalogColdTest(unittest.TestCase):
 
     def run_phase(self, phase="baseline", scale=50):
         self.count = scale if phase == "installed" else 0
-        trial.collect(self.root, phase, scale, 231)
+        trial.collect(self.root, phase, scale, 232)
 
     def report(self):
         return json.loads((self.root / "cold-start.json").read_text())
@@ -160,6 +164,22 @@ class CatalogColdTest(unittest.TestCase):
         self.assertEqual("incomplete", report["status"])
         self.assertEqual(1, len(report["phases"]["baseline"]["samples"]))
         self.assertNotIn("summary", report["phases"]["baseline"])
+
+    def test_unbalanced_scans_block_current_trial_without_losing_raw_log(self):
+        self.failure = "attempts"
+        with self.assertRaisesRegex(ValueError, "initial catalog attempts"):
+            self.run_phase()
+        self.assertEqual("incomplete", self.report()["status"])
+        self.assertTrue((self.root/"cold-run123"/"baseline"/"cold-1-logcat.txt").exists())
+
+    def test_legacy_without_attempts_and_current_without_optional_gpu(self):
+        text = "category_packages=18 category_projected_apps=18"
+        sample = dict(catalog_start={"prepare_ms":1}, loading_frame={"reused":0})
+        trial.validate_sample(sample, text, 18, 231)
+        with self.assertRaisesRegex(ValueError, "attempts"):
+            trial.validate_sample(sample, text, 18, 232)
+        sample["loading_frame"]["attempts"] = 1
+        trial.validate_sample(sample, text, 18, 232)
 
     def test_refuse_secondary_user_before_force_stop(self):
         self.user = 10

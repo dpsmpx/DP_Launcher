@@ -113,6 +113,12 @@ class HomeActivity : Activity() {
     private var startupCatalogDetail=LongArray(5)
     private var startupCatalogTiming:CatalogStartupTiming?=null
     private val loadingPass=LoadingPass()
+    private var startupAttempts:CatalogAttempts?=null
+    private var homeFrameProbe:HomeFrameProbe?=null
+    private fun stopHomeFrameProbe(){
+        homeFrameProbe?.close()
+        homeFrameProbe=null
+    }
     internal fun loadingFrameForTest()=firstReadyMs?.let { ms ->
         loadingPass.frame?.record()?.let { "ready_ms=$ms $it" }
     }
@@ -706,7 +712,7 @@ class HomeActivity : Activity() {
         super.onLowMemory()
         iconCache.evictAll();pinnedIconCache.evictAll();releaseSearchIndex();releaseWorkspaceProjections();OfflineCategories.clearCache()
     }
-    override fun onDestroy(){ if(homeNavigationBarDelegate.isInitialized())homeNavigationBar.pause();closeInlineEditor(false);cancelPackageRefresh();widgetScrollGrid?.releasePool();cancelContactSearch();cancelEmbeddedWeb();webWorker.shutdownNow();videoConversion?.close();videoConversion=null; if(profileReceiverRegistered)unregisterReceiver(profileReceiver); NotificationBadges.unobserve(badgeObserver); if(Build.VERSION.SDK_INT>=33)platformBack?.let{onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it)}; handler.removeCallbacksAndMessages(null); if(callbackRegistered){launcher.unregisterCallback(callback);prefs.unregisterOnSharedPreferenceChangeListener(backupSettingsListener)}; worker.shutdownNow(); contactWorker.shutdownNow(); documentWorker.shutdownNow();if(updateControllerDelegate.isInitialized())updateController.close(); super.onDestroy() }
+    override fun onDestroy(){ stopHomeFrameProbe();if(homeNavigationBarDelegate.isInitialized())homeNavigationBar.pause();closeInlineEditor(false);cancelPackageRefresh();widgetScrollGrid?.releasePool();cancelContactSearch();cancelEmbeddedWeb();webWorker.shutdownNow();videoConversion?.close();videoConversion=null; if(profileReceiverRegistered)unregisterReceiver(profileReceiver); NotificationBadges.unobserve(badgeObserver); if(Build.VERSION.SDK_INT>=33)platformBack?.let{onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it)}; handler.removeCallbacksAndMessages(null); if(callbackRegistered){launcher.unregisterCallback(callback);prefs.unregisterOnSharedPreferenceChangeListener(backupSettingsListener)}; worker.shutdownNow(); contactWorker.shutdownNow(); documentWorker.shutdownNow();if(updateControllerDelegate.isInitialized())updateController.close(); super.onDestroy() }
 
     private var refreshing=false
     private var lastCatalogScan=0L
@@ -725,6 +731,9 @@ class HomeActivity : Activity() {
         val measureProjection=!ready&&traceStartup
         val epoch=catalogEpoch.capture()
         val frame=if(measureProjection)loadingPass.start(scanStart) else null
+        val attempts=if(measureProjection){
+            (startupAttempts?:CatalogAttempts(activityCreatedAt).also{startupAttempts=it}).also{it.start(scanStart)}
+        }else null
         val includeProfiles=prefs.getBoolean("otherProfiles",false)
         val packId=selectedIconPack()
         val previousPack=iconPack
@@ -816,7 +825,10 @@ class HomeActivity : Activity() {
                 frame?.entered(workerEnd,uiEntered,android.os.Debug.threadCpuTimeNanos(),
                     processBefore,Process.getElapsedCpuTime())
                 refreshing=false
-                if(isDestroyed||loadFailed||!callbackRegistered)return@runOnUiThread
+                if(isDestroyed||loadFailed||!callbackRegistered){
+                    attempts?.discard(CatalogAttempts.Discard.INACTIVE)
+                    return@runOnUiThread
+                }
                 val superseded=loaded.exceptionOrNull() is CatalogScanEpoch.Superseded
                 if(superseded){
                     trace?.earlyAborted()
@@ -824,6 +836,7 @@ class HomeActivity : Activity() {
                 }
                 if(tracking||drag!=null||quickFolder!=null||inlineSession.active){
                     trace?.discarded()
+                    attempts?.discard(CatalogAttempts.Discard.GESTURE)
                     catalogDirty=catalogDirty||forced;iconChanges=iconChanges.merge(changes)
                     refreshAfterGesture=true;return@runOnUiThread
                 }
@@ -834,6 +847,7 @@ class HomeActivity : Activity() {
                     includeProfiles!=prefs.getBoolean("otherProfiles",false)||packId!=selectedIconPack()||
                     rawOverrides!=overrideRaw()||catalogDirty)){
                     trace?.discarded()
+                    attempts?.discard(CatalogAttempts.Discard.STALE)
                     catalogDirty=true
                     iconChanges=iconChanges.merge(changes)
                     if(packageRefreshBatch.restartAfterStale())refresh()
@@ -928,7 +942,7 @@ class HomeActivity : Activity() {
                         val searchIcons=if(resetAllIcons)CatalogIconChanges.FULL else changes.merge(CatalogIconChanges.forIds(changedIcons))
                         refreshSearchResults(searchIcons)
                     }
-                }.onFailure { trace?.discarded();markCatalogDirty();hideSecondaryUntilScan();Toast.makeText(this,R.string.launch_error,Toast.LENGTH_SHORT).show() }
+                }.onFailure { attempts?.discard(CatalogAttempts.Discard.FAILURE);trace?.discarded();markCatalogDirty();hideSecondaryUntilScan();Toast.makeText(this,R.string.launch_error,Toast.LENGTH_SHORT).show() }
                 if(packageRefreshBatch.consumeDeferredRefresh())refresh()
             }
         }
@@ -991,6 +1005,7 @@ class HomeActivity : Activity() {
     // Use the same window and padding for this synchronous layout. Insets and
     // post-layout viewport checks still remeasure after the window changes.
     private fun resetRoot(firstDesktop:Boolean=false):Pair<Int,Int>{
+        stopHomeFrameProbe()
         startupCatalogTiming?.rootReplaced()
         cancelWidgetPress();flushFolderPanels();folderPanelViews.clear()
         closeInlineEditor(false)
@@ -1449,27 +1464,28 @@ class HomeActivity : Activity() {
         if(firstReadyMs!=null||!ready)return
         val frameRoot=root
         val observer=frameRoot.viewTreeObserver
+        if(traceStartup&&observer.isAlive){
+            stopHomeFrameProbe()
+            homeFrameProbe=HomeFrameProbe(window,frameRoot,handler,activityCreatedAt){
+                frameRoot===root&&ready&&!isDestroyed&&!isFinishing&&updateResumed&&
+                    !searching&&!settings&&currentFolder==Workspace.ROOT
+            }
+        }
         observer.addOnPreDrawListener(object:ViewTreeObserver.OnPreDrawListener{
             override fun onPreDraw():Boolean{
                 val current=frameRoot.viewTreeObserver
                 if(current.isAlive)current.removeOnPreDrawListener(this)
                 if(frameRoot===root&&ready&&!searching&&!settings&&currentFolder==Workspace.ROOT&&firstReadyMs==null){
+                    val preNs=if(traceStartup)System.nanoTime() else 0L
                     val readyAt=SystemClock.elapsedRealtime()
                     firstReadyMs=readyAt-activityCreatedAt
                     if(!traceStartup){
                         reportFullyDrawn()
                         return true
                     }
-                    if(Build.VERSION.SDK_INT>=29&&frameRoot.isHardwareAccelerated&&current.isAlive){
-                        current.registerFrameCommitCallback {
-                            val submittedAt=SystemClock.elapsedRealtime()
-                            if(frameRoot===root&&frameRoot.isAttachedToWindow&&!isDestroyed&&!isFinishing&&
-                                updateResumed&&!searching&&!settings&&currentFolder==Workspace.ROOT){
-                                android.util.Log.i("DPLauncherPerf","home_commit_v1 ready_ms=$firstReadyMs "+
-                                    "callback_ms=${submittedAt-activityCreatedAt}")
-                            }
-                        }
-                    }
+                    homeFrameProbe?.ready(readyAt-activityCreatedAt,preNs)
+                    startupAttempts?.record(readyAt-activityCreatedAt)?.let{android.util.Log.i("DPLauncherPerf",it)}
+                    startupAttempts=null
                     loadingPass.frame?.record()?.let{android.util.Log.i("DPLauncherPerf",it)}
                     startupCatalogTiming?.record(readyAt)?.let{android.util.Log.i("DPLauncherPerf",it)}
                     startupCatalogTiming=null

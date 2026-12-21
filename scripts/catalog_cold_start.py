@@ -62,7 +62,7 @@ def verify_apk(directory, identity, sdk):
     return remote
 
 
-def validate_sample(sample, raw_log, expected):
+def validate_sample(sample, raw_log, expected, code):
     for key in ("category_projected_apps", "category_packages"):
         values = re.findall(rf"\b{key}=([0-9]+)\b", raw_log)
         if values != [str(expected)]:
@@ -71,6 +71,8 @@ def validate_sample(sample, raw_log, expected):
         raise ValueError("missing or inconsistent startup handoff")
     if sample["loading_frame"].get("reused") not in (0, 1):
         raise ValueError("missing loading container record")
+    if code >= 232 and not sample["loading_frame"].get("attempts"):
+        raise ValueError("missing or inconsistent initial catalog attempts")
 
 
 def summarize(samples):
@@ -132,7 +134,7 @@ def collect(root, phase, scale, code):
         for i in range(1, SAMPLES + 1):
             name = f"cold-{i}"
             sample = device.launch(directory, name)
-            validate_sample(sample, (directory / f"{name}-logcat.txt").read_text(), size)
+            validate_sample(sample, (directory / f"{name}-logcat.txt").read_text(), size, code)
             block["samples"].append(sample)
             save()
         check_device(serial, count)
@@ -152,6 +154,8 @@ def collect(root, phase, scale, code):
         raise
     summary = block["summary"]
     dispatch = summary["catalog"]["metrics"]["dispatch_ms"]["median"]
+    for line in loading_frame.lines(summary["loading"]):
+        print(f"Cold HOME {phase} {line}")
     print(f"Cold HOME {phase} +{count} APKs, {size} packages, n={SAMPLES}, "
           f"ready {summary['ready_ms']} ms, dispatch {dispatch} ms, "
           f"host {summary['host_wall_ms']:.2f} ms, PSS {summary['pss_kib']} KiB")

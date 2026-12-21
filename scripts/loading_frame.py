@@ -5,10 +5,11 @@ import re
 import statistics
 
 import catalog_startup
+import home_frame
 
 COUNTERS = ("main_cpu_us", "pre_to_entry_cpu_us", "dispatch_process_cpu_ms")
 METRICS = ("worker_offset_ms", "pre_offset_ms", "dispatch_ms", "pre_to_entry_ms",
-           "commit_ms", "ready_to_commit_ms") + COUNTERS
+           "commit_ms", "ready_to_commit_ms") + COUNTERS + home_frame.METRICS
 LINE = re.compile(
     r"\bloading_frame_v1 state=(unseen|allowed|deferred)(?: reused=([01]))? worker_offset_ms=([0-9]{1,12}) "
     r"pre_offset_ms=(-1|[0-9]{1,12}) dispatch_ms=([0-9]{1,12}) "
@@ -52,6 +53,7 @@ def parse(log, handoff):
     for key, value in zip(COUNTERS, (main_cpu, tail_cpu, process_cpu)):
         if value >= 0:
             row[key] = value
+    row.update(home_frame.details(log, handoff, row.get("ready_to_commit_ms")))
     return row
 
 
@@ -68,6 +70,15 @@ def summarize(samples):
     reuse = [s["reused"] for s in rows if "reused" in s]
     if reuse:
         result["reuse"] = dict(observed=len(reuse), reused=sum(reuse))
+    timed = [s for s in rows if "attempts" in s]
+    if timed:
+        result["scans"] = dict(observed=len(timed), retried=sum(s["attempts"] > 1 for s in timed),
+                               discarded={k: sum(s[k] for s in timed) for k in home_frame.DISCARDS})
+    offsets = [s["completion_to_callback_ms"] for s in rows if "completion_to_callback_ms" in s]
+    if offsets:
+        result["callback_order"] = dict(earlier=sum(t < 0 for t in offsets),
+                                        same=sum(t == 0 for t in offsets),
+                                        later=sum(t > 0 for t in offsets))
     return result
 
 
@@ -81,6 +92,11 @@ def lines(summary):
     yield f"- Loading frame {summary['observed']}/{summary['expected']} valid cold samples."
     if "reuse" in summary:
         yield f"- Loading container reused {summary['reuse']['reused']}/{summary['reuse']['observed']}."
+    if "scans" in summary:
+        scans = summary["scans"]
+        yield f"- Repeated initial scan {scans['retried']}/{scans['observed']}, discarded {scans['discarded']}."
+    if "callback_order" in summary:
+        yield f"- Callback relative to frame completion {summary['callback_order']}."
     for name in ("states", "phases"):
         counts = " ".join(f"{key}={n}" for key, n in sorted(summary[name].items()))
         if counts:

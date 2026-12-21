@@ -16,6 +16,7 @@ on:
       - 'scripts/desktop_render.py'
       - 'scripts/catalog_startup.py'
       - 'scripts/loading_frame.py'
+      - 'scripts/home_frame.py'
       - 'scripts/test-compare-emulator-apks.py'
 permissions:
   contents: read
@@ -47,7 +48,7 @@ jobs:
           if [[ -z "$DP_COMPARE_CANDIDATE" ]]; then
             verify 49342419411 801ec155b593e8e50045eff16ce85ddce7eeee69 16785721185 sha256:5d1845a6ad94fdd65dc9e8ff6767b91db983bcc572cfd96a1e553f1e81551b5e
           fi
-          verify 50711963567 9ee3f938dd6b737d3001af023971f6e97125b537 17400368439 sha256:23dea6ca1cdae4eecc5109dcfd47935de5109abc2d8e98c8b8a8ceaf4974a7f5
+          verify 50744224344 a5e51c3de7874895f13fdc5de4bcf17fad071b99 17413942359 sha256:d0e6548ddb5f0992de3b4b2fd3e7c469697eb65287350e11931229b158555583
       - uses: actions/download-artifact@v4
         if: inputs.candidate == ''
         with:
@@ -58,7 +59,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: dp-launcher-debug
-          run-id: 50711963567
+          run-id: 50744224344
           github-token: ${{ github.token }}
           path: paired-input/B
       - name: Download candidate from this workflow run

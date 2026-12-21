@@ -215,6 +215,93 @@ class CatalogStartupTest(unittest.TestCase):
             self.assertIsNone(self.parse_frame(self.frame.replace("deferred",state)+self.log))
 
 
+    attempts = ("catalog_attempts_v1 ready_ms=99 attempts=3 first_ms=5 last_ms=19 "
+                "stale=1 gesture=1 inactive=0 failure=0\n")
+    draw = "home_draw_v1 ready_ms=99 vsync_ns=9000000 pre_ns=10000000 draw_ns=12000000\n"
+    stats = ("home_frame_v1 ready_ms=99 vsync_ns=9000000 intended_ns=8000000 total_ns=28000000 "
+             "draw_ns=2300000 sync_ns=0 issue_ns=1600000 swap_ns=85000 gpu_ns=-1 drops=2\n")
+    commit = ("home_commit_v1 ready_ms=99 callback_ms=127\n"
+              "home_callback_v1 ready_ms=99 vsync_ns=9000000 callback_ns=38000000\n")
+
+    def desktop(self, post="", attempts=None):
+        prefix = self.frame.replace("deferred", "allowed reused=1")
+        return self.parse_frame((self.attempts if attempts is None else attempts)+prefix+self.log+post)
+
+    def test_exact_vsync_keeps_draw_cpu_stages_and_callback_separate(self):
+        for post in (self.draw+self.stats+self.commit, self.commit+self.draw+self.stats):
+            item = self.desktop(post)
+            self.assertEqual((2,26,28,2,2.3,0,1.6,0.085,2,1), tuple(item[key] for key in
+                ("pre_to_draw_ms","draw_to_callback_ms","frame_total_ms","completion_to_callback_ms",
+                 "frame_draw_ms","frame_sync_ms","frame_issue_ms","frame_swap_ms","frame_drops",
+                 "frame_start_lag_ms")))
+            self.assertNotIn("frame_gpu_ms", item)
+            self.assertEqual((3,5,14,83),tuple(item[k] for k in
+                ("attempts","first_scan_ms","retry_span_ms","render_begin_ms")))
+
+    def test_api26_without_commit_and_missing_partial_frame(self):
+        row = self.desktop(self.draw+self.stats)
+        self.assertNotIn("draw_to_callback_ms",row)
+        self.assertEqual(28,row["frame_total_ms"])
+        draw_only = self.desktop(self.draw+self.commit)
+        self.assertNotIn("frame_total_ms",draw_only)
+        self.assertEqual(26,draw_only["draw_to_callback_ms"])
+        missing = self.desktop(self.stats+self.commit)
+        self.assertNotIn("frame_total_ms",missing)
+        self.assertEqual(28,missing["ready_to_commit_ms"])
+
+    def test_wrong_window_frame_and_unavailable_total_are_excluded(self):
+        for bad in (self.stats*2,self.stats.replace("vsync_ns=9000000","vsync_ns=9000001"),
+                    self.stats.replace("ready_ms=99","ready_ms=98"),self.stats.replace("drops=2","drops=-1"),
+                    self.stats.replace("8000000 ","9500000 ",1),
+                    self.stats.replace("28000000","9223372036854775807"),
+                    self.stats.replace("28000000","3000000"),self.stats.replace("28000000","0"),
+                    self.stats.replace("28000000","-1")):
+            row = self.desktop(self.draw+bad+self.commit)
+            self.assertNotIn("frame_total_ms",row)
+            self.assertEqual(26,row["draw_to_callback_ms"])
+
+    def test_canceled_or_unknown_tick_cannot_steal_another_window_sample(self):
+        for draw in (self.draw*2,self.draw.replace("99","90"),self.draw.replace("12000000","9000000"),
+                     self.draw.replace("9000000","11000000"),self.draw.replace("12000000","-1")):
+            row = self.desktop(draw+self.stats+self.commit)
+            self.assertNotIn("pre_to_draw_ms",row)
+            self.assertNotIn("frame_total_ms",row)
+        unknown = self.desktop((self.draw+self.stats+self.commit).replace("vsync_ns=9000000","vsync_ns=0"))
+        self.assertNotIn("frame_total_ms",unknown)
+        self.assertEqual(2,unknown["pre_to_draw_ms"])
+
+    def test_callback_before_gpu_completion_stays_signed(self):
+        early = self.desktop(self.draw+self.commit+self.stats.replace("28000000","33000000")
+                             .replace("gpu_ns=-1","gpu_ns=5000000"))
+        self.assertEqual(-3,early["completion_to_callback_ms"])
+        self.assertEqual(5,early["frame_gpu_ms"])
+        late = self.desktop(self.draw+self.stats+self.commit)
+        summary = benchmark.loading_frame.summarize([early,late,self.desktop(self.draw,attempts=""),None])
+        self.assertEqual({"earlier":1,"same":0,"later":1},summary["callback_order"])
+        self.assertEqual(2,summary["scans"]["retried"])
+        self.assertEqual(2,summary["scans"]["discarded"]["stale"])
+        self.assertEqual(2,summary["metrics"]["frame_total_ms"]["n"])
+        self.assertEqual(3,summary["metrics"]["pre_to_draw_ms"]["n"])
+        self.assertIn("Repeated initial scan 2/2","\n".join(benchmark.loading_frame.lines(summary)))
+
+    def test_high_resolution_callback_requires_same_frame_and_matching_elapsed_gap(self):
+        for text in (self.commit.replace("9000000","9000001"), self.commit.replace("38000000","11000000"),
+                     self.commit.replace("38000000","83000000"),self.commit.split("\n",1)[1]):
+            row = self.desktop(self.draw+self.stats+text)
+            self.assertNotIn("draw_to_callback_ms",row)
+            self.assertNotIn("completion_to_callback_ms",row)
+            self.assertEqual(28,row["frame_total_ms"])
+
+    def test_attempts_must_balance_and_fit_first_publication(self):
+        for bad in (self.attempts*2,self.attempts.replace("stale=1","stale=0"),
+                    self.attempts.replace("last_ms=19","last_ms=24"),self.attempts.replace("first_ms=5","first_ms=20"),
+                    self.attempts.replace("ready_ms=99","ready_ms=88"),self.attempts.replace("inactive=0","inactive=-1"),
+                    self.attempts.replace("attempts=3","attempts=1").replace("stale=1 gesture=1","stale=0 gesture=0")):
+            row = self.desktop(self.draw,bad)
+            self.assertNotIn("attempts",row)
+            self.assertEqual(2,row["pre_to_draw_ms"])
+
+
 class GridBindingTest(unittest.TestCase):
     def record(self, phase, start, first, steps, icons=24):
         return (f"I DPWindowFrames: DP_GRID_BIND scenario={phase} steps={steps} from={start} "
