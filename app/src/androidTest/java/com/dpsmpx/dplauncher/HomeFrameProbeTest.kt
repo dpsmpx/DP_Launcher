@@ -32,7 +32,7 @@ class HomeFrameProbeTest {
                     val decor = home.window.decorView
                     val created = SystemClock.elapsedRealtime()
                     fun probe(allowed: Boolean, record: (String) -> Unit) =
-                        HomeFrameProbe(home.window, decor, ui, created, record) { allowed }
+                        HomeFrameProbe(home.window, decor, ui, created, record, home.folderArtwork) { allowed }
                             .also { probes.add(it) }
                     val live = probe(true) {
                         messages.add(it)
@@ -61,6 +61,10 @@ class HomeFrameProbeTest {
                 inst.waitForIdleSync()
                 inst.runOnMainSync {
                     assertEquals(1, messages.count { it.startsWith("home_draw_v1 ") })
+                    val frame = messages.single { it.startsWith("home_draw_v1 ") }.substringBefore(" pre_ns=")
+                    val folders = messages.single { it.startsWith("home_folders_v1 ") }.substringBefore(" builds=")
+                    assertEquals(frame.replace("home_draw_v1", "home_folders_v1"), folders)
+                    assertNull(home.folderArtwork.endFrame())
                     assertTrue(messages.count { it.startsWith("home_frame_v1 ") } <= 1)
                     assertTrue(messages.count { it.startsWith("home_commit_v1 ") } <= 1)
                     assertTrue(rejected.isEmpty())

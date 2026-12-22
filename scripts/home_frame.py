@@ -8,7 +8,8 @@ NS_PER_MS = 1_000_000
 MAX = (1 << 63) - 1
 DISCARDS = ("stale", "gesture", "inactive", "failure")
 STAGES = ("draw", "sync", "issue", "swap", "gpu")
-METRICS = ("area_from_loading", "area_matches", "height_delta_px",
+FOLDER_FIELDS = ("builds", "hits", "direct", "bytes", "build_us")
+METRICS = (*("folder_" + name for name in FOLDER_FIELDS), "area_from_loading", "area_matches", "height_delta_px",
            "attempts", "first_scan_ms", "retry_span_ms", "render_begin_ms",
            *DISCARDS, "pre_to_draw_ms", "draw_to_callback_ms", "frame_total_ms",
            "frame_start_lag_ms", "frame_drops", "completion_to_callback_ms",
@@ -26,6 +27,7 @@ AREA = re.compile(
     r"actual=([1-9][0-9]{0,5})x([1-9][0-9]{0,5})[ \t]*$", re.M)
 ATTEMPTS = pattern("catalog_attempts_v1", ("attempts", "first_ms", "last_ms", *DISCARDS))
 DRAW = pattern("home_draw_v1", ("vsync_ns", "pre_ns", "draw_ns"))
+FOLDERS = pattern("home_folders_v1", ("vsync_ns", *FOLDER_FIELDS))
 CALLBACK = pattern("home_callback_v1", ("vsync_ns", "callback_ns"))
 FRAME = pattern("home_frame_v1", ("vsync_ns", "intended_ns", "total_ns",
                                   *(k + "_ns" for k in STAGES), "drops"))
@@ -60,6 +62,21 @@ def attempts(log, ready, handoff):
     return data
 
 
+def folder_draws(log, elapsed, vsync, drawn):
+    """Missing or inconsistent artwork data never invalidates the window observation."""
+    if not vsync:
+        return {}
+    values = unique(log, "home_folders_v1", FOLDERS, elapsed, log.find("home_draw_v1"))
+    if not values or values[0] != vsync or min(values) < 0:
+        return {}
+    _, builds, hits, direct, size, duration = values
+    if (builds > 32 or size > 512 * 1024 or size < max(builds, int(hits > 0)) * 32 * 32 * 4
+            or (not builds and duration) or drawn + duration * 1000 >= MAX
+            or hits + direct + builds > (1 << 31) - 1):
+        return {}
+    return {"folder_" + key: v for key, v in zip(FOLDER_FIELDS, values[1:])}
+
+
 def details(log, handoff, commit_gap, reused):
     """Only join metrics from the same frame. Ordering of UI messages may vary."""
     ready = catalog_startup.READY.search(log)
@@ -78,6 +95,7 @@ def details(log, handoff, commit_gap, reused):
     if not (0 <= vsync <= pre <= drawn and pre > 0):
         return result
     result["pre_to_draw_ms"] = (drawn-pre) / NS_PER_MS
+    result.update(folder_draws(log, elapsed, vsync, drawn))
     cb = unique(log, "home_callback_v1", CALLBACK, elapsed, worker.end())
     # The independent elapsedRealtime record is rounded down at both ends.
     # Exclude mismatched clocks (e.g. suspend) from the high-resolution join.
@@ -94,6 +112,9 @@ def details(log, handoff, commit_gap, reused):
     if (not 0 < intended <= vsync or total <= 0 or drops < 0
             or not drawn <= intended + total < MAX):
         return result
+    if drawn + result.get("folder_build_us", 0) * 1000 > intended + total:
+        for field in FOLDER_FIELDS:
+            result.pop("folder_" + field, None)
     result.update(frame_total_ms=total / NS_PER_MS, frame_drops=drops,
                   frame_start_lag_ms=(vsync-intended) / NS_PER_MS)
     for name, duration in zip(STAGES, stages):

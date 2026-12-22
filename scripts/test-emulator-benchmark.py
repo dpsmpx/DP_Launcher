@@ -259,6 +259,36 @@ class CatalogStartupTest(unittest.TestCase):
             self.assertEqual((3,5,14,83),tuple(item[k] for k in
                 ("attempts","first_scan_ms","retry_span_ms","render_begin_ms")))
 
+    folders = ("home_folders_v1 ready_ms=99 vsync_ns=9000000 builds=2 hits=3 "
+               "direct=1 bytes=32768 build_us=1450\n")
+
+    def test_artwork_is_owned_by_draw_even_without_frame_metrics(self):
+        full = self.desktop(self.draw+self.folders+self.stats)
+        self.assertEqual(1450,full["folder_build_us"])
+        no_metrics = self.desktop(self.draw+self.folders)
+        self.assertEqual(32768,no_metrics["folder_bytes"])
+        empty = self.desktop(self.draw+self.folders.replace("builds=2 hits=3","builds=0 hits=0")
+                             .replace("direct=1 bytes=32768 build_us=1450","direct=0 bytes=0 build_us=0"))
+        legacy = self.desktop(self.draw+self.stats)
+        summary = benchmark.loading_frame.summarize([full,no_metrics,empty,legacy,None])
+        self.assertEqual(dict(observed=3, builds=4, hits=6, direct=2),summary["folders"])
+        self.assertEqual(3,summary["metrics"]["folder_bytes"]["n"])
+        self.assertIn("Folder artwork in 3/5 frames: 4 built, 6 reused, 2 drawn directly.",
+                      "\n".join(benchmark.loading_frame.lines(summary)))
+
+    def test_bad_artwork_cannot_erase_or_steal_window_measurements(self):
+        for bad in (self.folders*2,self.folders.replace("99","90"),self.folders.replace("9000000","9000001"),
+                    self.folders.replace("builds=2","builds=0"),self.folders.replace("builds=2","builds=33"),
+                    self.folders.replace("32768","524289"),self.folders.replace("32768","8191"),
+                    self.folders.replace("hits=3","hits=-1"),self.folders.replace("1450","24001"),
+                    self.folders.replace("1450","9223372036854775806")):
+            row = self.desktop(self.draw+bad+self.stats)
+            self.assertNotIn("folder_builds",row)
+            self.assertEqual(28,row["frame_total_ms"])
+        for post in (self.folders+self.draw,self.folders,
+                     (self.draw+self.folders).replace("vsync_ns=9000000","vsync_ns=0")):
+            self.assertNotIn("folder_builds",self.desktop(post))
+
     def test_api26_without_commit_and_missing_partial_frame(self):
         row = self.desktop(self.draw+self.stats)
         self.assertNotIn("draw_to_callback_ms",row)

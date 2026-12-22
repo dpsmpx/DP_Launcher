@@ -1,5 +1,10 @@
 # DP Launcher changelog
 
+## 0.3.0-dev.233
+
+- The home screen can now reuse built-in folder icons at their displayed size. Android memory pressure clears the cache. Folders showing an app icon keep drawing it directly.
+- Debug builds report how many folder icons were drawn, prepared or reused on the first home screen frame.
+
 ## 0.3.0-dev.232
 
 - The first home screen grid uses the measured loading view when available, avoiding an extra layout correction on older Android versions.
