@@ -28,6 +28,7 @@ internal object WallpaperMenuLabels{
     fun wallpaperPresetLabel(preset:WallpaperPreset)=when(preset){
         WallpaperPreset.MATRIX->R.string.wallpaper_matrix
         WallpaperPreset.MATRIX_DATA->R.string.wallpaper_matrix_data
+        WallpaperPreset.ISOLINES->R.string.wallpaper_isolines
         WallpaperPreset.AURORA->R.string.wallpaper_aurora
         WallpaperPreset.ORBITS->R.string.wallpaper_orbits
         WallpaperPreset.WAVES->R.string.wallpaper_waves

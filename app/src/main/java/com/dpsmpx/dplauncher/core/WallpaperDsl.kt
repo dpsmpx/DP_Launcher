@@ -28,9 +28,9 @@ data class ScenePrimitive(val shape:SceneShape,val x:Float,val y:Float,val w:Flo
     fun offset(seconds:Double):Float=evaluate(seconds/period+phase)
     fun offsetY(seconds:Double):Float=if(yPhase==0.0)offset(seconds) else evaluate(seconds/period+phase+yPhase)
 }
-data class WallpaperScene(val startColor:Int,val endColor:Int,val shapes:List<ScenePrimitive>,val matrix:Boolean=false,val values:List<SceneValue> = emptyList(),val matrixGrid:SceneGrid?=null){
+data class WallpaperScene(val startColor:Int,val endColor:Int,val shapes:List<ScenePrimitive>,val matrix:Boolean=false,val values:List<SceneValue> = emptyList(),val matrixGrid:SceneGrid?=null,val contour:SceneContour?=null){
     val dataSources=(values.map{it.source}.filter{it!=SceneValueSource.TEXT}+values.mapNotNull{it.condition?.source}+shapes.mapNotNull{it.condition?.source}).toSet()
-    val animated=matrix||shapes.any{it.dx!=0f||it.dy!=0f}
+    val animated=matrix||contour?.animated==true||shapes.any{it.dx!=0f||it.dy!=0f}
     val imageSlots=shapes.mapNotNull{it.imageSlot}.toSet()
 }
 object WallpaperDsl{
@@ -39,6 +39,11 @@ object WallpaperDsl{
     const val MAX_PARTICLES_PER_COMMAND=32
     const val MAX_DRAWABLES=64
     const val MAX_VALUES=8
+    const val ISOLINES_EXAMPLE="""DPW 1
+background #000000 #000000
+// Gradient: colors=#56DAFF,#DE83FF,#FFFFFF mix=(x+y)/2
+// Waves: colors=#62FBE2,#966AFF,#FF94B3 mix=.5+.5*sin(x+y-t)
+contour noise(x-t*.35,y+t*.15,t+.37) scale=.115 speed=.065 width=.0045 level=0 colors=#FFFFFF"""
     const val MATRIX_EXAMPLE="DPW 1\nbackground #000000 #000000\nmatrix\nvalue time .03 .02 .55 .07 #e0ffe8\nvalue battery .72 .02 .25 .07 #e0ffe8\nvalue date .03 .10 .65 .04 #90ffb0\nvalue notifications .03 .17 .94 .26 #e0ffe8 5"
     const val MATRIX_DATA_EXAMPLE="""DPW 1
 background #000000 #000000
@@ -70,6 +75,7 @@ value next_alarm .04 .85 .92 .08 #D6FFE0 size=.045 align=center weight=bold over
         require((start ushr 24)==255&&(end ushr 24)==255){"Opaque background required"}
         val shapes=ArrayList<ScenePrimitive>()
         val values=ArrayList<SceneValue>()
+        var contour:SceneContour?=null
         var matrix=false
         var grid:SceneGrid?=null
         var matrixGrid:SceneGrid?=null
@@ -88,13 +94,16 @@ value next_alarm .04 .85 .92 .08 #D6FFE0 size=.045 align=center weight=bold over
                 fun px(token:String):Float=num(token,0f,1f).let{if(snap)grid!!.x(it) else it}
                 fun py(token:String):Float=num(token,0f,1f).let{if(snap)grid!!.y(it) else it}
                 if(a[0]=="grid"){
-                    require(condition==null&&!snap&&grid==null&&a.size==3&&shapes.isEmpty()&&values.isEmpty()&&!matrix)
+                    require(condition==null&&!snap&&grid==null&&a.size==3&&shapes.isEmpty()&&values.isEmpty()&&contour==null&&!matrix)
                     grid=SceneGrid(a[1].toInt(),a[2].toInt())
                 }else if(a[0]=="matrix"){
                     require(condition==null&&!snap)
-                    require(a.size in listOf(1,3)&&!matrix&&shapes.isEmpty()&&values.isEmpty())
+                    require(a.size in listOf(1,3)&&!matrix&&shapes.isEmpty()&&values.isEmpty()&&contour==null)
                     matrixGrid=if(a.size==3)SceneGrid(a[1].toInt(),a[2].toInt())else null
                     matrix=true
+                }else if(a[0]=="contour"){
+                    require(condition==null&&contour==null&&shapes.isEmpty()&&values.isEmpty())
+                    contour=parseContour(a)
                 }else if(a[0]=="value"){
                     require(a.size in 7..19&&values.size<MAX_VALUES&&shapes.size+values.size<MAX_DRAWABLES)
                     val source=SceneValueSource.values().firstOrNull{it.name.lowercase(java.util.Locale.ROOT)==a[1]} ?: throw IllegalArgumentException("Unknown source")
@@ -157,7 +166,32 @@ value next_alarm .04 .85 .92 .08 #D6FFE0 size=.045 align=center weight=bold over
                 }
             }catch(e:IllegalArgumentException){throw IllegalArgumentException("Invalid command at line "+lineNumber,e)}
         }
-        return WallpaperScene(start,end,shapes.toList(),matrix,values.toList(),matrixGrid)
+        require(shapes.size+values.size+(if(contour!=null)1 else 0)<=MAX_DRAWABLES)
+        return WallpaperScene(start,end,shapes.toList(),matrix,values.toList(),matrixGrid,contour)
+    }
+    private fun parseContour(tokens:List<String>):SceneContour{
+        require(tokens.size in 2..8)
+        val options=mutableMapOf<String,String>()
+        for(token in tokens.drop(2)){
+            val key=token.substringBefore('=')
+            val value=token.substringAfter('=',"")
+            require(value.isNotEmpty()&&options.put(key,value)==null)
+        }
+        val colors=(options.remove("colors")?:"#FFFFFF").split(',')
+        require(colors.size in 1..8)
+        val mix=options.remove("mix")
+        require(mix==null||colors.size>1)
+        val result=SceneContour(
+            field=SceneExpression.field(tokens[1]),
+            scale=num(options.remove("scale")?:"1",.05f,4f),
+            speed=num(options.remove("speed")?:"1",-10f,10f),
+            width=num(options.remove("width")?:".004",.0005f,.05f),
+            level=num(options.remove("level")?:"0",-999f,999f),
+            colors=colors.map(::color),
+            mix=if(colors.size>1)SceneExpression.field(mix?:"x") else null
+        )
+        require(options.isEmpty())
+        return result
     }
     // Double quotes group option values; no escape sequences, multiline or executable interpolation.
     private fun tokenize(line:String):List<String>{

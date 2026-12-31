@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dplauncher.core
 
-enum class WallpaperPreset{MATRIX,AURORA,ORBITS,WAVES,MATRIX_DATA}
+enum class WallpaperPreset(val script:String?=null){
+    MATRIX,AURORA,ORBITS,WAVES,MATRIX_DATA(WallpaperDsl.MATRIX_DATA_EXAMPLE),ISOLINES(WallpaperDsl.ISOLINES_EXAMPLE);
+    val scene by lazy { script?.let(WallpaperDsl::parse) }
+}
 enum class WallpaperPalette{OCEAN,FOREST,DUSK,MONO}
 data class WallpaperConfig(val preset:WallpaperPreset=WallpaperPreset.AURORA,val palette:WallpaperPalette=WallpaperPalette.OCEAN,
                            val fps:Int=15,val speed:Int=100,val intensity:Int=50,val still:Boolean=false,val solidColor:Int?=null){

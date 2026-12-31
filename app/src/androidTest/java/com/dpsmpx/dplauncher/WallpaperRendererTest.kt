@@ -128,6 +128,35 @@ class WallpaperRendererTest{
             }
         }finally{bitmap.recycle()}
     }
+    @Test fun scriptedContoursRespectTimeOverlayPaletteAndLayerOrder(){
+        val first=Bitmap.createBitmap(200,100,Bitmap.Config.ARGB_8888)
+        val second=Bitmap.createBitmap(200,100,Bitmap.Config.ARGB_8888)
+        val renderer=DpWallpaperRenderer()
+        try{
+            val config=WallpaperConfig(preset=WallpaperPreset.ISOLINES,intensity=100)
+            renderer.draw(Canvas(first),config,0)
+            renderer.draw(Canvas(second),config.copy(still=true),5000)
+            assertTrue(first.sameAs(second))
+            renderer.draw(Canvas(second),config,5000)
+            assertFalse(first.sameAs(second))
+            val scene=WallpaperDsl.parse("""DPW 1
+background #000000 #000000
+contour y-.5 width=.05 colors=#FF0000,#0000FF
+circle .5 .5 .1 #00FF00""")
+            first.eraseColor(0)
+            renderer.draw(Canvas(first),config,0,scene,overlay=true)
+            assertEquals(0,first.getPixel(0,0))
+            assertTrue(android.graphics.Color.red(first.getPixel(10,50))>200)
+            assertTrue(android.graphics.Color.blue(first.getPixel(190,50))>200)
+            assertEquals(android.graphics.Color.GREEN,first.getPixel(100,50))
+            second.eraseColor(0)
+            renderer.draw(Canvas(second),config.copy(intensity=0),0,scene,overlay=true)
+            assertEquals(0,second.getPixel(10,50))
+        }finally{
+            renderer.releaseResources()
+            first.recycle();second.recycle()
+        }
+    }
     @Test fun customSceneRendersAndBackupValidates(){
         val bitmap=Bitmap.createBitmap(100,100,Bitmap.Config.ARGB_8888)
         try{

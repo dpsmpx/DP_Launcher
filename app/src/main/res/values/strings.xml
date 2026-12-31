@@ -301,7 +301,7 @@
     <string name="wallpaper_archive_export_notice">This separate ZIP is not encrypted. It contains wallpaper settings and local media, not apps or desktop layout.</string>
     <string name="wallpaper_archive_summary">Replace wallpaper settings and media? Image slots: %1$d; animated media: %2$s. Desktop layout is not changed.</string>
     <string name="wallpaper_matrix">Matrix Rain</string>
-    <string name="wallpaper_matrix_example">Matrix + data</string>
+    <string name="wallpaper_script_examples">Examples</string>
     <string name="wallpaper_data_sources">Wallpaper data sources (opt-in)</string>
     <string name="wallpaper_data_clock">Time and date</string>
     <string name="wallpaper_data_battery">Battery and charging</string>
@@ -406,6 +406,7 @@
     <string name="widget_taller">Increase height</string>
     <string name="widget_keyboard_hint">Arrow keys move; Shift plus arrow keys resize. Tab selects controls.</string>
     <string name="wallpaper_video_tint">Video color filter (0% = original)</string>
+    <string name="wallpaper_isolines">Floating isolines</string>
     <string name="wallpaper_matrix_data">Matrix + data</string>
     <string name="wallpaper_next_alarm">Next alarm: %1$s</string>
     <string name="wallpaper_no_alarm">No upcoming alarm</string>

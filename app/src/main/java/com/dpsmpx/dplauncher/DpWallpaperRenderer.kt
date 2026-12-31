@@ -12,6 +12,7 @@ import kotlin.math.*
 internal class DpWallpaperRenderer{
     private val paint=Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val imageRect=android.graphics.RectF()
+    private var contours:ContourRenderer?=null
     private val rain=MatrixRain()
     private val dataPaint=android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply{typeface=android.graphics.Typeface.MONOSPACE}
     private var gradient:LinearGradient?=null
@@ -47,6 +48,7 @@ internal class DpWallpaperRenderer{
     internal fun retainedGradients()=(if(gradient!=null)1 else 0)+(if(sceneGradient!=null)1 else 0)
     internal fun retainedFonts()=fonts.size
     fun releaseResources(){
+        contours=null
         clearTextLayouts();rain.clear();clearPresetGradient();clearSceneGradient()
         paint.shader=null
         fonts.clear();dataPaint.typeface=android.graphics.Typeface.MONOSPACE
@@ -66,6 +68,10 @@ internal class DpWallpaperRenderer{
             paint.shader=null
         }
         val seconds=if(config.still)0.0 else elapsedMs.coerceAtLeast(0)/1000.0*config.speed/100.0
+        scene.contour?.let { layer ->
+            val renderer=contours ?: ContourRenderer().also { contours=it }
+            renderer.draw(canvas,layer,seconds,config.intensity)
+        }
         for(shape in scene.shapes){
             if(shape.condition!=null&&shape.condition !in conditions)continue
             val offset=if(shape.dx!=0f||shape.dy!=0f)shape.offset(seconds) else 0f
@@ -171,11 +177,13 @@ internal class DpWallpaperRenderer{
         val w=canvas.width;val h=canvas.height
         if(w<=0||h<=0)return
         if(config.solidColor!=null&&!overlay){releaseResources();canvas.drawColor(config.solidColor);return}
-        if(scene!=null){drawScene(canvas,scene,config.bounded(),elapsedMs,images,data,conditions,overlay);return}
+        val activeScene=scene ?: config.preset.scene
+        if(activeScene?.contour==null)contours=null
+        if(activeScene!=null){drawScene(canvas,activeScene,config.bounded(),elapsedMs,images,data,conditions,overlay);return}
         if(layoutScene!=null)clearTextLayouts()
         clearSceneGradient()
         if(overlay){releaseResources();return}
-        if(config.preset==WallpaperPreset.MATRIX||config.preset==WallpaperPreset.MATRIX_DATA){
+        if(config.preset==WallpaperPreset.MATRIX){
             clearPresetGradient();rain.draw(canvas,config.bounded(),elapsedMs);return
         }
         rain.clear()
@@ -193,7 +201,7 @@ internal class DpWallpaperRenderer{
             paint.color=if(i%2==0)accent else secondary
             paint.alpha=(18+config.intensity*0.55).toInt().coerceIn(0,90)
             when(config.preset){
-                WallpaperPreset.MATRIX,WallpaperPreset.MATRIX_DATA->Unit
+                WallpaperPreset.MATRIX,WallpaperPreset.MATRIX_DATA,WallpaperPreset.ISOLINES->Unit
                 WallpaperPreset.AURORA->{
                     val x=(w*(p*1.35-0.18+0.07*sin(t+p*7))).toFloat()
                     val y=(h*(0.43+0.2*wave)).toFloat()

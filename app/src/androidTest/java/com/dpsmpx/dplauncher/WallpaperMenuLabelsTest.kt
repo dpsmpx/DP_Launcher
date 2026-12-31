@@ -23,7 +23,7 @@ class WallpaperMenuLabelsTest{
             val c=context(lang)
             val presets=WallpaperPreset.values().map{c.getString(WallpaperMenuLabels.wallpaperPresetLabel(it))}
             val palettes=WallpaperPalette.values().map{c.getString(WallpaperMenuLabels.wallpaperPaletteLabel(it))}
-            assertEquals(5,presets.toSet().size);assertEquals(4,palettes.toSet().size)
+            assertEquals(WallpaperPreset.entries.size,presets.toSet().size);assertEquals(4,palettes.toSet().size)
             assertTrue((presets+palettes).all{it.isNotBlank()})
             assertEquals(c.getString(R.string.wallpaper_matrix_data),presets[WallpaperPreset.MATRIX_DATA.ordinal])
         }

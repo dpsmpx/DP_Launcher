@@ -9,8 +9,11 @@ internal sealed interface WallpaperScriptDraft{
 
     companion object{
         fun initialSource(saved:String?,preset:WallpaperPreset):String=
-            saved ?: if(preset==WallpaperPreset.MATRIX_DATA)WallpaperDsl.MATRIX_DATA_EXAMPLE else WallpaperDsl.EXAMPLE
-        fun matrixExample(data:Boolean)=if(data)WallpaperDsl.MATRIX_DATA_EXAMPLE else WallpaperDsl.MATRIX_EXAMPLE
+            saved ?: preset.script ?: WallpaperDsl.EXAMPLE
+        val examples = WallpaperPreset.entries.mapNotNull { preset ->
+            val source = if (preset==WallpaperPreset.MATRIX) WallpaperDsl.MATRIX_EXAMPLE else preset.script
+            source?.let { preset to it }
+        }
         fun validate(name:String,source:String):WallpaperScriptDraft{
             val title=name.trim()
             if(title.isEmpty())return BlankName

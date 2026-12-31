@@ -25,14 +25,22 @@ class WallpaperScriptDraftTest{
     @Test fun savedSourceOverridesPresetAndExamplesRemainValid(){
         for(preset in WallpaperPreset.values()){
             assertEquals("saved source",WallpaperScriptDraft.initialSource("saved source",preset))
-            val expected=if(preset==WallpaperPreset.MATRIX_DATA)WallpaperDsl.MATRIX_DATA_EXAMPLE else WallpaperDsl.EXAMPLE
+            val expected=when(preset){
+                WallpaperPreset.MATRIX_DATA->WallpaperDsl.MATRIX_DATA_EXAMPLE
+                WallpaperPreset.ISOLINES->WallpaperDsl.ISOLINES_EXAMPLE
+                else->WallpaperDsl.EXAMPLE
+            }
             assertEquals(expected,WallpaperScriptDraft.initialSource(null,preset))
         }
         assertEquals("",WallpaperScriptDraft.initialSource("",WallpaperPreset.MATRIX_DATA))
-        assertEquals(WallpaperDsl.MATRIX_EXAMPLE,WallpaperScriptDraft.matrixExample(false))
-        assertEquals(WallpaperDsl.MATRIX_DATA_EXAMPLE,WallpaperScriptDraft.matrixExample(true))
-        assertTrue(WallpaperDsl.parse(WallpaperScriptDraft.matrixExample(false)).matrix)
-        assertTrue(WallpaperDsl.parse(WallpaperScriptDraft.matrixExample(true)).matrix)
+        val examples=WallpaperScriptDraft.examples.toMap()
+        assertEquals(WallpaperDsl.MATRIX_EXAMPLE,examples[WallpaperPreset.MATRIX])
+        assertEquals(WallpaperDsl.MATRIX_DATA_EXAMPLE,examples[WallpaperPreset.MATRIX_DATA])
+        assertEquals(WallpaperDsl.ISOLINES_EXAMPLE,examples[WallpaperPreset.ISOLINES])
+        for((preset,source) in examples){
+            val scene=WallpaperDsl.parse(source)
+            if(preset==WallpaperPreset.ISOLINES)assertNotNull(scene.contour) else assertTrue(scene.matrix)
+        }
     }
     @Test fun saveOnlyReactivatesPreviouslyActiveScript(){
         assertFalse(WallpaperScriptDraft.shouldActivate(false,false))

@@ -3651,8 +3651,8 @@ class HomeActivity : Activity() {
                     if(runCatching{WallpaperLibrary(this).captureActiveScript()}.isFailure){documentMessage(R.string.backup_failed);return@preset}
                     val editor=prefs.edit().putString("dpWallpaperPreset",preset.name).putBoolean("dpWallpaperInside",true).remove(GifWallpaperStore.KEY).remove("dpWallpaperSolid").remove("dpWallpaperDsl").remove(WallpaperLibrary.ACTIVE_SCRIPT)
                     if(preset==WallpaperPreset.MATRIX_DATA)editor.putBoolean(WallpaperLiveData.CLOCK,true).putBoolean(WallpaperLiveData.BATTERY,true)
-                    // Matrix + data is a composable scripted preset.
-                    if(preset!=WallpaperPreset.MATRIX_DATA)editor.remove(VideoWallpaperStore.KEY)
+                    // Scripted presets can be composed over video.
+                    if(preset.script==null)editor.remove(VideoWallpaperStore.KEY)
                     editor.apply();if(!settings&&!searching)render()
                     if(preset==WallpaperPreset.MATRIX_DATA&&!prefs.getBoolean(WallpaperNotificationData.KEY,false))wallpaperDataMenu() else dpWallpaperMenu()
                 }

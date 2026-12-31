@@ -301,7 +301,7 @@
     <string name="wallpaper_archive_export_notice">Этот отдельный ZIP не зашифрован. Он содержит настройки фонов и локальные медиа, но не приложения или рабочий стол.</string>
     <string name="wallpaper_archive_summary">Заменить настройки и ресурсы фонов? Слотов изображений: %1$d; анимированный ресурс: %2$s. Рабочий стол не изменится.</string>
     <string name="wallpaper_matrix">Матричный дождь</string>
-    <string name="wallpaper_matrix_example">Матрица + данные</string>
+    <string name="wallpaper_script_examples">Примеры</string>
     <string name="wallpaper_data_sources">Источники данных обоев (по согласию)</string>
     <string name="wallpaper_data_clock">Время и дата</string>
     <string name="wallpaper_data_battery">Заряд и состояние батареи</string>
@@ -406,6 +406,7 @@
     <string name="widget_taller">Увеличить высоту</string>
     <string name="widget_keyboard_hint">Стрелки перемещают, Shift со стрелками меняет размер. Tab выбирает элементы управления.</string>
     <string name="wallpaper_video_tint">Цветовой фильтр видео (0% — оригинал)</string>
+    <string name="wallpaper_isolines">Плавающие изолинии</string>
     <string name="wallpaper_matrix_data">Матрица + данные</string>
     <string name="wallpaper_next_alarm">Будильник: %1$s</string>
     <string name="wallpaper_no_alarm">Нет ближайшего будильника</string>

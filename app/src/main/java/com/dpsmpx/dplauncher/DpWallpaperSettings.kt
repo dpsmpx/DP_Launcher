@@ -17,10 +17,9 @@ internal object DpWallpaperSettings{
         }.getOrDefault(WallpaperConfig())
     }
     fun solid(context:Context):Int?=runCatching{prefs(context).getString("dpWallpaperSolid",null)?.let(SolidWallpaper::parse)}.getOrNull()
-    private val matrixData by lazy{WallpaperDsl.parse(WallpaperDsl.MATRIX_DATA_EXAMPLE)}
     fun scene(context:Context):WallpaperScene?=runCatching{
         prefs(context).getString("dpWallpaperDsl",null)?.let(WallpaperDsl::parse)
-            ?: if(read(context).preset==WallpaperPreset.MATRIX_DATA)matrixData else null
+            ?: read(context).preset.scene
     }.getOrNull()
     fun videoTint(context:Context):Int{
         val p=prefs(context)

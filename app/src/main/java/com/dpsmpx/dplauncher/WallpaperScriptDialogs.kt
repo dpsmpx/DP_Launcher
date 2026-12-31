@@ -38,11 +38,13 @@ internal class WallpaperScriptDialogs(
             addView(name);addView(edit)
         }
         val dialog=AlertDialog.Builder(activity).setTitle(R.string.wallpaper_dsl).setView(panel)
-            .setNegativeButton(android.R.string.cancel,null).setNeutralButton(R.string.wallpaper_matrix_example,null).setPositiveButton(R.string.wallpaper_preview,null).create()
+            .setNegativeButton(android.R.string.cancel,null).setNeutralButton(R.string.wallpaper_script_examples,null).setPositiveButton(R.string.wallpaper_preview,null).create()
         dialog.setOnShowListener{
             dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener{
-                AlertDialog.Builder(activity).setItems(arrayOf(activity.getString(R.string.wallpaper_matrix),activity.getString(R.string.wallpaper_matrix_data))){_,index->
-                    edit.setText(WallpaperScriptDraft.matrixExample(index==1))
+                val examples=WallpaperScriptDraft.examples
+                val labels=examples.map { activity.getString(WallpaperMenuLabels.wallpaperPresetLabel(it.first)) }
+                AlertDialog.Builder(activity).setItems(labels.toTypedArray()){_,index->
+                    edit.setText(examples[index].second)
                 }.show()
             }
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
