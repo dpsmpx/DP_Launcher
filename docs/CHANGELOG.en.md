@@ -1,5 +1,11 @@
 # DP Launcher changelog
 
+## 0.3.0
+
+- Choose Floating isolines in DP live wallpapers or open the preset from Examples in the scene editor. Adjust the speed, pattern size and line width.
+- DPW 1 now draws contours from mathematical expressions and smooth 3D noise. Use a solid color, a gradient or a palette that changes with position and time.
+- This stable release also includes the recent home screen startup and folder icon caching improvements.
+
 ## 0.3.0-dev.233
 
 - The home screen can now reuse built-in folder icons at their displayed size. Android memory pressure clears the cache. Folders showing an app icon keep drawing it directly.

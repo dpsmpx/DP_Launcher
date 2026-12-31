@@ -1826,5 +1826,19 @@
       "Рабочий стол может повторно использовать встроенные значки папок в размере, в котором они показаны на экране. При нехватке памяти кеш очищается. Иконки приложений на папках по-прежнему рисуются напрямую.",
       "В отладочной сборке можно узнать, сколько значков папок при первом показе рабочего стола было подготовлено, взято из кеша или нарисовано напрямую."
     ]
+  },
+  {
+    "code": 234,
+    "version": "0.3.0",
+    "en": [
+      "Choose Floating isolines in DP live wallpapers or open the preset from Examples in the scene editor. Adjust the speed, pattern size and line width.",
+      "DPW 1 now draws contours from mathematical expressions and smooth 3D noise. Use a solid color, a gradient or a palette that changes with position and time.",
+      "This stable release also includes the recent home screen startup and folder icon caching improvements."
+    ],
+    "ru": [
+      "В живых обоях DP появился эффект «Плавающие изолинии». В редакторе сцен откройте «Примеры», выберите этот пресет и настройте скорость, размер узоров и толщину линий.",
+      "В DPW 1 можно строить изолинии по формулам и плавному трёхмерному шуму. Для линий доступны однотонная окраска, градиенты и палитры, зависящие от координат и времени.",
+      "В стабильную версию также вошли улучшения запуска рабочего стола и кеширования значков папок."
+    ]
   }
 ]
