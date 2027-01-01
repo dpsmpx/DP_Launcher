@@ -629,6 +629,19 @@ class NavigationServiceTest{
             waitFor("Cancel must dismiss the switcher"){NavigationGestureService.currentSwitcher()==null}
             swipe(NavEdge.BOTTOM,hold=true,switchTarget=SwitchTarget.Stay)
             waitFor("Stay must leave the panel interactive"){NavigationGestureService.currentSwitcher()?.pinned==true}
+            waitFor("Manager available only after pinning and loading"){
+                NavigationGestureService.currentSwitcher()?.findViewWithTag<android.view.View>(SwitchTarget.Manager)?.isShown==true
+            }
+            inst.runOnMainSync{
+                val panel=requireNotNull(NavigationGestureService.currentSwitcher())
+                assertTrue(requireNotNull(panel.findViewWithTag<android.view.View>(SwitchTarget.Manager)).performClick())
+            }
+            waitFor("Manager offers system memory without requesting root"){
+                val panel=NavigationGestureService.currentSwitcher() ?: return@waitFor false
+                val views=ArrayList<android.view.View>()
+                panel.findViewsWithText(views,AppLanguage.text(context,R.string.nav_manager_no_root),android.view.View.FIND_VIEWS_WITH_TEXT)
+                views.isNotEmpty()
+            }
             inst.runOnMainSync{
                 val panel=requireNotNull(NavigationGestureService.currentSwitcher())
                 assertEquals(sequence,NavigationGestureService.actionSequence)

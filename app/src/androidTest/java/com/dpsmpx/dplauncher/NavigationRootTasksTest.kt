@@ -6,6 +6,7 @@ import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.dpsmpx.dplauncher.core.NavigationManager
 import com.dpsmpx.dplauncher.core.NavigationTasks
 import com.dpsmpx.dplauncher.core.TaskAction
 import com.dpsmpx.dplauncher.core.TaskCommand
@@ -37,11 +38,19 @@ class NavigationRootTasksTest {
         fun shell(cmd: String) = ParcelFileDescriptor.AutoCloseInputStream(automation.executeShellCommand(cmd))
             .bufferedReader().use { it.readText() }
         var approvedId = -1
+        var batchIds = emptySet<Int>()
+        var stopRequests = 0
         val backend = NavigationRootTasks(ctx,{ true }) { cmd ->
             when (cmd) {
                 is TaskCommand.Focus -> assertEquals(TaskCommand.Focus(approvedId).command,cmd.command)
-                is TaskCommand.Remove -> assertEquals(TaskCommand.Remove(approvedId).command,cmd.command)
-                is TaskCommand.Stop -> assertEquals(TaskCommand.Stop(0,fixture).command,cmd.command)
+                is TaskCommand.Remove -> {
+                    val ids = batchIds.ifEmpty { setOf(approvedId) }
+                    assertTrue(ids.any { TaskCommand.Remove(it).command == cmd.command })
+                }
+                is TaskCommand.Stop -> {
+                    assertEquals(TaskCommand.Stop(0,fixture).command,cmd.command)
+                    stopRequests++
+                }
                 else -> Unit
             }
             val output = shell(cmd.command)
@@ -68,6 +77,16 @@ class NavigationRootTasksTest {
             approvedId = group.tasks.first().id
             return group
         }
+        fun runningService(): Boolean {
+            val services = requireNotNull(NavigationManager.services(shell(TaskCommand.Services.command),0))
+            return services.any { it.pkg == fixture && it.name.endsWith("TaskProbeService") }
+        }
+        fun startService() {
+            shell("am startservice -n $fixture/.TaskProbeService")
+            val deadline = SystemClock.elapsedRealtime()+5000
+            while (!runningService() && SystemClock.elapsedRealtime()<deadline) SystemClock.sleep(100)
+            assertTrue("Fixture service did not start",runningService())
+        }
         try {
             shell("am force-stop $fixture")
             val group = startFixture()
@@ -77,13 +96,41 @@ class NavigationRootTasksTest {
             SystemClock.sleep(600)
             assertFalse(NavigationTasks.focused(shell(TaskCommand.Foreground.command),task))
             assertTrue("Focus must restore the exact task",backend.perform(task,TaskAction.FOCUS))
+            startService()
+            val manager = requireNotNull(backend.manager())
+            assertTrue("Missing RAM values",(manager.totalMiB ?: 0L)>0L)
+            val app = requireNotNull(manager.apps).single { it.pkg == fixture }
+            assertTrue("Process table unavailable",manager.processAccess)
+            assertTrue("Service table unavailable",manager.serviceAccess)
+            val service = requireNotNull(app.services).single { it.name.endsWith("TaskProbeService") }
+            val proc = requireNotNull(app.processes).single { it.pid == service.pid }
+            assertEquals(task.uid,proc.uid)
+            assertNotNull(proc.cpuTime)
             if (Build.VERSION.SDK_INT in 31..36) {
                 assertTrue("Expected a single leaf root task",task.id in group.removable)
                 assertTrue("The task must disappear from recents",backend.perform(task,TaskAction.REMOVE))
                 assertFalse(backend.perform(task,TaskAction.FOCUS))
-            } else assertTrue(group.removable.isEmpty())
+                android.util.Log.i("DPTaskQA","Single removal service active="+runningService())
+                startFixture()
+                shell("am start -W -f 0x18000000 -n ${launch.flattenToString()}")
+                startService()
+                val windows = requireNotNull(backend.load()).single { it.tasks.first().pkg == fixture }
+                val plan = listOf(windows).removalPlan()
+                assertEquals("Two independent fixture windows",2,plan.size)
+                batchIds = plan.map { it.id }.toSet()
+                val result = backend.closeAll(plan) { _,_ -> }
+                assertEquals(plan,result.closed)
+                assertEquals(0,stopRequests)
+                val remaining = requireNotNull(NavigationTasks.parse(shell(TaskCommand.Recents.command),0))
+                assertTrue(batchIds.intersect(remaining.allIds).isEmpty())
+                android.util.Log.i("DPTaskQA","Batch closed=${result.closed.size} service active="+runningService())
+                batchIds = emptySet()
+            } else assertTrue(listOf(group).removalPlan().isEmpty())
             val latest = startFixture().tasks.first()
+            startService()
             assertTrue("Must observe both stopped flag and UID exit",backend.perform(latest,TaskAction.STOP))
+            assertEquals(1,stopRequests)
+            assertFalse("Force stop must remove the service",runningService())
         } finally {
             shell("am force-stop $fixture")
         }

@@ -16,6 +16,8 @@ internal sealed class TaskCommand(val command: String) {
     object Stacks : TaskCommand("/system/bin/am stack list")
     object Foreground : TaskCommand("/system/bin/dumpsys activity activities")
     object Uids : TaskCommand("/system/bin/ps -A -o UID")
+    object Processes : TaskCommand("/system/bin/ps -A -o UID,PID,RSS,TIME")
+    object Services : TaskCommand("/system/bin/dumpsys activity services")
     class Focus(id: Int) : TaskCommand("/system/bin/am task focus ${positive(id)}")
     class Remove(id: Int) : TaskCommand("/system/bin/am stack remove ${positive(id)}")
     class Stop(user: Int, pkg: String) : TaskCommand(

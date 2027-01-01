@@ -157,7 +157,7 @@ class NavigationGestureService:AccessibilityService(){
         val old=switcher
         switcher=null
         if(old!=null)runCatching{wm.removeViewImmediate(old)}
-        session++;recentFuture?.cancel(true);recentFuture=null;cards=emptyList();cardsReady=false;cardsRequested=false
+        cancelPanelWork();cards=emptyList();cardsReady=false;cardsRequested=false
         hideFeedback()
     }
     private fun hideHint(){
@@ -271,13 +271,71 @@ class NavigationGestureService:AccessibilityService(){
         }
     }
 
+    private var lastManagerRead = -2000L
+    @Volatile private var cancelBatch = false
+
+    private fun cancelPanelWork() {
+        session++
+        recentFuture?.cancel(true)
+        recentFuture = null
+    }
+
+    private fun readManager(panel: NavigationSwitcherView) {
+        cancelPanelWork()
+        val token = session
+        val root = config.getBoolean(NavigationSu.ENABLED,false)
+        panel.loadingManager()
+        // Only a visible, explicitly opened page can schedule one read.
+        val wait = (lastManagerRead + 2000L - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+        handler.postDelayed({
+            if (session != token || switcher !== panel || !panel.pinned || !usable()) return@postDelayed
+            lastManagerRead = SystemClock.elapsedRealtime()
+            recentFuture = recentWorker.submit {
+                val snapshot = runCatching {
+                    if (root) NavigationRootTasks(this,{rootAllowed(token)}).manager()
+                    else ManagerSnapshot.memory(this)
+                }.getOrNull()
+                handler.post {
+                    if (token == session && switcher === panel && usable()) {
+                        val delay = (lastManagerRead + 2000L - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+                        panel.showManager(snapshot,delay)
+                    }
+                }
+            }
+        },wait)
+    }
+
+    private fun closeAll(panel: NavigationSwitcherView, request: SwitchTarget.CloseAll) {
+        if (!rootAllowed(session) || !usable() || request.tasks.isEmpty()) return
+        cancelPanelWork()
+        val token = session
+        cancelBatch = false
+        panel.startBatch(request.tasks.size)
+        recentFuture = recentWorker.submit {
+            val backend = NavigationRootTasks(this,{ !cancelBatch && rootAllowed(token) })
+            val result = backend.closeAll(request.tasks) { done,total ->
+                handler.post {
+                    if (session == token && switcher === panel) panel.batchProgress(done,total)
+                }
+            }
+            handler.post {
+                if (session == token && switcher === panel && usable()) panel.batchFinished(result)
+            }
+        }
+    }
+
     private fun showSwitcher(x:Float,y:Float,choose:(SwitchTarget)->Unit):Boolean{
         hideFeedback()
         lateinit var panel:NavigationSwitcherView
         panel=NavigationSwitcherView(this){target->
             if(switcher===panel && panel.pinned){
-                stopFeedback()
-                choose(target)
+                when(target){
+                    SwitchTarget.Manager->readManager(panel)
+                    SwitchTarget.LeaveManager->cancelPanelWork()
+                    is SwitchTarget.CloseAll->closeAll(panel,target)
+                    SwitchTarget.CancelBatch->cancelBatch=true
+                    else->{stopFeedback();choose(target)}
+                }
             }
         }
         panel.begin(x,y)
@@ -721,7 +779,8 @@ class NavigationGestureService:AccessibilityService(){
                 SwitchTarget.Overview->dispatch(NavAction.RECENTS)
                 is SwitchTarget.App->dispatch(null,target.card)
                 is SwitchTarget.Task->performTask(target)
-                SwitchTarget.Cancel,SwitchTarget.Stay->Unit
+                SwitchTarget.Manager,SwitchTarget.LeaveManager,SwitchTarget.CancelBatch,
+                is SwitchTarget.CloseAll,SwitchTarget.Cancel,SwitchTarget.Stay->Unit
             }
         }
         var rawX=0f

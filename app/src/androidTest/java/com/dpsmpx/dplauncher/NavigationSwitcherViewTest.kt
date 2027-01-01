@@ -11,6 +11,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.dpsmpx.dplauncher.core.NavigationTask
 import com.dpsmpx.dplauncher.core.TaskAction
+import com.dpsmpx.dplauncher.core.BatchResult
+import com.dpsmpx.dplauncher.core.ProcessSample
+import com.dpsmpx.dplauncher.core.ServiceSample
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -84,6 +87,49 @@ class NavigationSwitcherViewTest {
             val selection = choices.single() as SwitchTarget.Task
             assertEquals(TaskAction.STOP,selection.action)
             assertSame(task,selection.task)
+        }
+    }
+
+    @Test fun managerShowsSeparateMetricsAndRequiresConfirmationForEligibleTasksOnly() {
+        inst.runOnMainSync {
+            val choices = mutableListOf<SwitchTarget>()
+            val panel = NavigationSwitcherView(context) { choices.add(it) }
+            val task = NavigationTask(0,42,"ab","sample.app/.Main",10122)
+            val group = NavigationTaskGroup("Sample",ColorDrawable(),listOf(task,task.copy(id=43)),true,setOf(42))
+            val protected = group.copy(manageable=false)
+            assertTrue(listOf(protected).removalPlan().isEmpty())
+            panel.showTasks(listOf(group))
+            val manager = requireNotNull(panel.findViewWithTag<View>(SwitchTarget.Manager))
+            assertEquals(View.GONE,manager.visibility)
+            manager.performClick()
+            assertTrue(choices.isEmpty())
+            panel.pin()
+            assertEquals(View.VISIBLE,manager.visibility)
+            manager.performClick()
+            assertSame(SwitchTarget.Manager,choices.single())
+            val app = ManagedApp(group.label,task.pkg,group,listOf(ProcessSample(task.uid,55,4096,"00:01:02")),
+                listOf(ServiceSample(task.pkg,".Worker",55,false)))
+            val snapshot = ManagerSnapshot(1200,4000,listOf(app),true,true)
+            panel.showManager(snapshot)
+            panel.sizeInDp(640,320)
+            fun button(id: Int,vararg args: Any) = panel.descendants().filterIsInstance<TextView>().single {
+                it.text == AppLanguage.text(context,id,*args)
+            }
+            assertTrue(panel.descendants().filterIsInstance<TextView>().any {
+                it.text.contains("00:01:02") && it.text.contains(".Worker")
+            })
+            button(R.string.nav_manager_all,1).performClick()
+            button(R.string.nav_tasks_back).performClick()
+            assertEquals(1,choices.size)
+            button(R.string.nav_manager_all,1).performClick()
+            button(R.string.nav_tasks_confirm).performClick()
+            assertEquals(listOf(task),(choices.last() as SwitchTarget.CloseAll).tasks)
+            panel.startBatch(1)
+            button(R.string.nav_manager_cancel).performClick()
+            assertSame(SwitchTarget.CancelBatch,choices.last())
+            panel.batchFinished(BatchResult(emptyList(),emptyList(),listOf(task)))
+            assertNotNull(button(R.string.nav_manager_result,0,0,1))
+            assertFalse(panel.descendants().any { it.tag is SwitchTarget.CloseAll })
         }
     }
 

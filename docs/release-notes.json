@@ -1876,5 +1876,17 @@
       "В переключателе DP появился необязательный режим root для просмотра задач текущего профиля и перехода к выбранному окну. По умолчанию root выключен.",
       "Выберите «Оставить», затем ⋯ для выбора окна. Доступную задачу можно закрыть отдельно. Принудительная остановка затронет всё приложение. Оба действия требуют подтверждения."
     ]
+  },
+  {
+    "code": 238,
+    "version": "0.4.0-dev.238",
+    "en": [
+      "Choose Stay in the DP switcher and open Task manager to view available RAM. Optional root mode adds tasks, processes, services, resident memory and cumulative CPU time when available.",
+      "On supported devices, review and close eligible tasks together. Cancel remaining actions or check which closures Android confirmed. This action never requests a force stop."
+    ],
+    "ru": [
+      "Выберите «Оставить» в переключателе DP и откройте «Менеджер задач». Он показывает доступную память. С root можно посмотреть задачи, процессы, службы, резидентную память и накопленное время CPU, если Android возвращает эти данные.",
+      "На поддерживаемых устройствах можно проверить список доступных задач и закрыть их вместе. Оставшиеся действия можно отменить. Менеджер покажет результаты проверки каждого закрытия. Принудительная остановка не запрашивается."
+    ]
   }
 ]

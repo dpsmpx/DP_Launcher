@@ -1,5 +1,10 @@
 # DP Launcher changelog
 
+## 0.4.0-dev.238
+
+- Choose Stay in the DP switcher and open Task manager to view available RAM. Optional root mode adds tasks, processes, services, resident memory and cumulative CPU time when available.
+- On supported devices, review and close eligible tasks together. Cancel remaining actions or check which closures Android confirmed. This action never requests a force stop.
+
 ## 0.4.0-dev.237
 
 - The DP switcher now offers optional root access for listing and focusing Android tasks in the current profile. Root is off by default.

@@ -18,11 +18,16 @@ import android.widget.TextView
 import com.dpsmpx.dplauncher.core.SwitcherSelection
 import com.dpsmpx.dplauncher.core.NavigationTask
 import com.dpsmpx.dplauncher.core.TaskAction
+import com.dpsmpx.dplauncher.core.BatchResult
 import kotlin.math.roundToInt
 
 internal sealed interface SwitchTarget {
     object Home : SwitchTarget
     object Overview : SwitchTarget
+    object Manager : SwitchTarget
+    object LeaveManager : SwitchTarget
+    class CloseAll(val tasks: List<NavigationTask>) : SwitchTarget
+    object CancelBatch : SwitchTarget
     object Stay : SwitchTarget
     object Cancel : SwitchTarget
     class Task(val task: NavigationTask, val action: TaskAction = TaskAction.FOCUS) : SwitchTarget
@@ -51,6 +56,9 @@ internal class NavigationSwitcherView(context: Context, private val choose: (Swi
     private var lastY = 0f
     private var alignBottom = true
     private val stay: TextView
+    private val managerButton = button(R.string.nav_manager,SwitchTarget.Manager)
+    private var restoreList: (() -> Unit)? = null
+    private var progressLabel: TextView? = null
     private val heading = label(R.string.nav_switcher_history)
     private var taskGroups: List<NavigationTaskGroup>? = null
     private var back: (() -> Unit)? = null
@@ -109,6 +117,8 @@ internal class NavigationSwitcherView(context: Context, private val choose: (Swi
         controls.addView(button(R.string.nav_switcher_hide,SwitchTarget.Cancel),LinearLayout.LayoutParams(0,-1,1f))
         stay = button(R.string.nav_switcher_stay,SwitchTarget.Stay)
         controls.addView(stay,LinearLayout.LayoutParams(0,-1,1f))
+        managerButton.visibility = GONE
+        controls.addView(managerButton,LinearLayout.LayoutParams(0,-1,1f))
         panel.addView(controls,LinearLayout.LayoutParams(-1,-2))
         rows.addView(label(R.string.nav_carousel_loading))
     }
@@ -138,8 +148,13 @@ internal class NavigationSwitcherView(context: Context, private val choose: (Swi
     }
 
     fun showHistory(cards: List<NavigationRecents.Card>, allowed: Boolean) {
+        restoreList = { showHistory(cards,allowed) }
+        rows.gravity = Gravity.BOTTOM
+        back = null
+        if (pinned) managerButton.visibility = VISIBLE
         // Keep a deliberate hover over stationary controls during a late load.
         if (selection.selected == null || selection.selected?.tag is SwitchTarget.App) clearSelection()
+        heading.text = AppLanguage.text(context,R.string.nav_switcher_history)
         rows.removeAllViews()
         if (!allowed || cards.isEmpty()) {
             rows.addView(label(if (allowed) R.string.nav_feedback_empty else R.string.nav_switcher_no_access))
@@ -173,8 +188,11 @@ internal class NavigationSwitcherView(context: Context, private val choose: (Swi
 
     fun showTasks(groups: List<NavigationTaskGroup>?) {
         if (selection.selected == null || selection.selected?.tag is SwitchTarget.Task) clearSelection()
-        taskGroups = groups
+        restoreList = { showTasks(groups) }
+        rows.gravity = Gravity.BOTTOM
         back = null
+        if (pinned) managerButton.visibility = VISIBLE
+        taskGroups = groups
         loadingTasks()
         rows.removeAllViews()
         if (groups.isNullOrEmpty()) {
@@ -204,6 +222,8 @@ internal class NavigationSwitcherView(context: Context, private val choose: (Swi
     }
 
     private fun page(title: String, previous: () -> Unit) {
+        managerButton.visibility = GONE
+        rows.gravity = Gravity.TOP
         heading.text = title
         rows.removeAllViews()
         back = previous
@@ -212,24 +232,24 @@ internal class NavigationSwitcherView(context: Context, private val choose: (Swi
         scroll.scrollTo(0,0)
     }
 
-    private fun details(group: NavigationTaskGroup) {
-        page(group.label) { showTasks(taskGroups) }
+    private fun details(group: NavigationTaskGroup, previous: () -> Unit = { showTasks(taskGroups) }) {
+        page(group.label,previous)
         rows.addView(label(R.string.nav_tasks_title).apply { text = group.tasks.first().pkg })
         for (task in group.tasks) {
             rows.addView(button(R.string.nav_tasks_open,SwitchTarget.Task(task),task.id))
             if (task.id in group.removable) {
-                rows.addView(localButton(R.string.nav_tasks_remove,task.id) { confirm(group,task,TaskAction.REMOVE) })
+                rows.addView(localButton(R.string.nav_tasks_remove,task.id) { confirm(group,task,TaskAction.REMOVE,previous) })
             }
         }
         if (group.manageable) rows.addView(localButton(R.string.nav_tasks_stop) {
-            confirm(group,group.tasks.first(),TaskAction.STOP)
+            confirm(group,group.tasks.first(),TaskAction.STOP,previous)
         })
         if (group.removable.size != group.tasks.size) rows.addView(label(R.string.nav_tasks_system))
     }
 
-    private fun confirm(group: NavigationTaskGroup, task: NavigationTask, action: TaskAction) {
+    private fun confirm(group: NavigationTaskGroup, task: NavigationTask, action: TaskAction, previous: () -> Unit) {
         val stop = action == TaskAction.STOP
-        page(group.label) { details(group) }
+        page(group.label) { details(group,previous) }
         rows.addView(label(R.string.nav_tasks_title).apply {
             text = if (stop) AppLanguage.text(context,R.string.nav_tasks_stop_confirm,task.pkg)
                 else AppLanguage.text(context,R.string.nav_tasks_remove_confirm,task.id,task.pkg)
@@ -238,6 +258,123 @@ internal class NavigationSwitcherView(context: Context, private val choose: (Swi
             filterTouchesWhenObscured = true
             setTextColor(if (dark) 0xffffb4ab.toInt() else 0xffba1a1a.toInt())
         })
+    }
+
+    private fun leaveManager() {
+        choose(SwitchTarget.LeaveManager)
+        restoreList?.invoke() ?: choose(SwitchTarget.Cancel)
+    }
+
+    fun loadingManager() {
+        page(AppLanguage.text(context,R.string.nav_manager),::leaveManager)
+        rows.addView(label(R.string.nav_carousel_loading))
+    }
+
+    private fun info(textValue: String) {
+        rows.addView(label(R.string.nav_manager).apply {
+            text = textValue
+            gravity = Gravity.START
+            setPadding(dp(12),dp(6),dp(12),dp(8))
+        },LinearLayout.LayoutParams(-1,-2))
+    }
+
+    fun showManager(snapshot: ManagerSnapshot?, refreshDelay: Long = 0L) {
+        page(AppLanguage.text(context,R.string.nav_manager),::leaveManager)
+        rows.addView(button(R.string.nav_manager_refresh,SwitchTarget.Manager).apply {
+            if (refreshDelay > 0) {
+                isEnabled = false
+                alpha = 0.5f
+                postDelayed({ isEnabled = true; alpha = 1f },refreshDelay)
+            }
+        })
+        if (snapshot == null) {
+            rows.addView(label(R.string.nav_tasks_unconfirmed))
+            return
+        }
+        if (snapshot.totalMiB != null && snapshot.availableMiB != null)
+            rows.addView(label(R.string.nav_manager_memory,snapshot.availableMiB,snapshot.totalMiB))
+        else rows.addView(label(R.string.nav_manager_memory_unknown))
+        val apps = snapshot.apps
+        if (apps == null) {
+            rows.addView(label(R.string.nav_manager_no_root))
+            return
+        }
+        val groups = apps.mapNotNull { it.group }
+        taskGroups = groups
+        restoreList = { showTasks(groups) }
+        val plan = groups.removalPlan()
+        if (plan.isNotEmpty()) rows.addView(localButton(R.string.nav_manager_all,plan.size) {
+            confirmAll(snapshot,plan)
+        })
+        rows.addView(label(R.string.nav_manager_scope))
+        if (!snapshot.processAccess) rows.addView(label(R.string.nav_manager_process_unknown))
+        if (!snapshot.serviceAccess) rows.addView(label(R.string.nav_manager_services_unknown))
+        if (apps.isEmpty()) rows.addView(label(R.string.nav_tasks_empty))
+        for (app in apps) {
+            val group = app.group
+            if (group != null) {
+                val control = appButton(app.label,group.icon,SwitchTarget.Cancel)
+                control.tag = null
+                control.setOnClickListener { details(group) { showManager(snapshot) } }
+                rows.addView(control,LinearLayout.LayoutParams(-1,-2))
+            } else info(app.label)
+            val unknown = AppLanguage.text(context,R.string.nav_manager_unknown)
+            val text = buildString {
+                appendLine(app.pkg)
+                append(AppLanguage.text(context,R.string.nav_manager_counts,group?.tasks?.size ?: 0,
+                    app.processes?.size?.toString() ?: unknown,app.services?.size?.toString() ?: unknown))
+                for (process in app.processes.orEmpty()) {
+                    val ram = process.rssKiB?.let { AppLanguage.text(context,R.string.nav_manager_rss,it) } ?: unknown
+                    append("\n").append(AppLanguage.text(context,R.string.nav_manager_process,
+                        process.pid,ram,process.cpuTime ?: unknown))
+                    for (service in app.services.orEmpty().filter { it.pid == process.pid }) {
+                        val id = if (service.foreground) R.string.nav_manager_foreground else R.string.nav_manager_service
+                        append("\n").append(AppLanguage.text(context,id,service.name))
+                    }
+                }
+            }
+            info(text)
+        }
+    }
+
+    private fun confirmAll(snapshot: ManagerSnapshot, plan: List<NavigationTask>) {
+        page(AppLanguage.text(context,R.string.nav_manager_all,plan.size)) { showManager(snapshot) }
+        rows.addView(label(R.string.nav_manager_all_warning))
+        for (task in plan) info(AppLanguage.text(context,R.string.nav_manager_item,task.pkg,task.id))
+        rows.addView(button(R.string.nav_tasks_confirm,SwitchTarget.CloseAll(plan)).apply {
+            filterTouchesWhenObscured = true
+            setTextColor(if (dark) 0xffffb4ab.toInt() else 0xffba1a1a.toInt())
+        })
+    }
+
+    fun startBatch(total: Int) {
+        restoreList = null
+        taskGroups = null
+        rows.removeAllViews()
+        back = { choose(SwitchTarget.CancelBatch) }
+        progressLabel = label(R.string.nav_manager_progress,0,total)
+        rows.addView(progressLabel)
+        rows.addView(button(R.string.nav_manager_cancel,SwitchTarget.CancelBatch))
+    }
+
+    fun batchProgress(done: Int, total: Int) {
+        progressLabel?.text = AppLanguage.text(context,R.string.nav_manager_progress,done,total)
+    }
+
+    fun batchFinished(result: BatchResult) {
+        progressLabel = null
+        rows.removeAllViews()
+        back = { choose(SwitchTarget.Cancel) }
+        heading.text = AppLanguage.text(context,R.string.nav_manager)
+        rows.addView(label(R.string.nav_manager_result,result.closed.size,result.unconfirmed.size,result.skipped.size))
+        fun failures(title: Int, tasks: List<NavigationTask>) {
+            if (tasks.isNotEmpty()) rows.addView(label(title))
+            for (task in tasks) info(AppLanguage.text(context,R.string.nav_manager_item,task.pkg,task.id))
+        }
+        failures(R.string.nav_manager_failed,result.unconfirmed)
+        failures(R.string.nav_manager_skipped,result.skipped)
+        rows.addView(button(R.string.nav_manager_refresh,SwitchTarget.Manager))
+        scroll.scrollTo(0,0)
     }
 
     private fun clearSelection() {
@@ -312,7 +449,7 @@ internal class NavigationSwitcherView(context: Context, private val choose: (Swi
         clearSelection()
         pinned = true
         stay.visibility = GONE
-        taskGroups?.let(::showTasks)
+        restoreList?.invoke()
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {

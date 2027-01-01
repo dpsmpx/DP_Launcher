@@ -10,6 +10,9 @@ import android.os.Build
 import android.os.Process
 import android.os.SystemClock
 import com.dpsmpx.dplauncher.core.NavigationTask
+import com.dpsmpx.dplauncher.core.NavigationManager
+import com.dpsmpx.dplauncher.core.BatchResult
+import com.dpsmpx.dplauncher.core.removeTaskBatch
 import com.dpsmpx.dplauncher.core.NavigationTaskPipe
 import com.dpsmpx.dplauncher.core.NavigationTasks
 import com.dpsmpx.dplauncher.core.TaskAction
@@ -75,19 +78,26 @@ internal class NavigationRootTasks(
     private val pm = context.packageManager
     private val user = Process.myUid() / 100000
 
+    private var transportFailed = false
+
     private fun query(command: TaskCommand): String? {
         if (Thread.currentThread().isInterrupted || !allowed()) return null
-        return run(command)
+        return run(command).also { if (it == null) transportFailed = true }
     }
 
     private fun snapshot() = query(TaskCommand.Recents)?.let { NavigationTasks.parse(it,user) }
 
     private fun application(task: NavigationTask): ApplicationInfo? {
-        if (task.user != user || task.pkg == context.packageName) return null
-        val info = pm.getApplicationInfo(task.pkg,0)
-        if (info.uid != task.uid || !info.enabled || info.flags and ApplicationInfo.FLAG_SUSPENDED != 0) return null
-        if (pm.getLaunchIntentForPackage(task.pkg) == null) return null
-        val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).setPackage(task.pkg)
+        if (task.user != user) return null
+        return application(task.pkg,task.uid)
+    }
+
+    private fun application(pkg: String, uid: Int): ApplicationInfo? {
+        if (pkg == context.packageName || uid / 100000 != user) return null
+        val info = pm.getApplicationInfo(pkg,0)
+        if (info.uid != uid || !info.enabled || info.flags and ApplicationInfo.FLAG_SUSPENDED != 0) return null
+        if (pm.getLaunchIntentForPackage(pkg) == null) return null
+        val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).setPackage(pkg)
         if (pm.queryIntentActivities(home,PackageManager.MATCH_DEFAULT_ONLY).isNotEmpty()) return null
         return info
     }
@@ -95,6 +105,9 @@ internal class NavigationRootTasks(
     private fun manageable(info: ApplicationInfo): Boolean =
         info.flags and (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) == 0 &&
             pm.getPackagesForUid(info.uid)?.singleOrNull() == info.packageName &&
+            context.getSystemService(android.view.accessibility.AccessibilityManager::class.java)
+                .getEnabledAccessibilityServiceList(android.accessibilityservice.AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
+                .none { it.resolveInfo.serviceInfo.packageName == info.packageName } &&
             context.getSystemService(android.app.admin.DevicePolicyManager::class.java)
                 .activeAdmins.orEmpty().none { it.packageName == info.packageName } &&
             android.provider.Settings.Secure.getString(context.contentResolver,
@@ -116,6 +129,40 @@ internal class NavigationRootTasks(
             }.getOrNull()
         }
     }
+
+    fun manager(): ManagerSnapshot? {
+        val groups = load() ?: return null
+        val samples = query(TaskCommand.Processes)?.let {
+            NavigationManager.processes(it,user,android.system.Os.sysconf(android.system.OsConstants._SC_PAGESIZE))
+        }
+        val services = if (samples == null) null else query(TaskCommand.Services)?.let {
+            NavigationManager.services(it,user)
+        }
+        val byUid = samples.orEmpty().groupBy { it.uid }
+        val byPackage = services.orEmpty().groupBy { it.pkg }
+        val tasks = groups.associateBy { it.tasks.first().pkg }
+        val apps = mutableListOf<ManagedApp>()
+        for (uid in (groups.map { it.tasks.first().uid } + byUid.keys).distinct()) {
+            if (!allowed() || Thread.currentThread().isInterrupted) return null
+            val pkg = runCatching { pm.getPackagesForUid(uid)?.singleOrNull() }.getOrNull() ?: continue
+            val group = tasks[pkg]?.takeIf { it.tasks.first().uid == uid }
+            val label = group?.label ?: runCatching {
+                application(pkg,uid)?.let { pm.getApplicationLabel(it).toString() }
+            }.getOrNull() ?: continue
+            val processes = if (samples != null) byUid[uid].orEmpty() else null
+            val matched = if (services == null) null else byPackage[pkg].orEmpty().filter { service ->
+                processes.orEmpty().any { it.pid == service.pid }
+            }
+            apps.add(ManagedApp(label,pkg,group,processes,matched))
+        }
+        // Keep tasks with shared or unresolvable UIDs, but never assign ambiguous metrics.
+        val known = apps.map { it.pkg }.toSet()
+        for ((pkg,group) in tasks) if (pkg !in known) apps.add(ManagedApp(group.label,pkg,group,null,null))
+        return ManagerSnapshot.memory(context).copy(apps=apps,processAccess=samples!=null,serviceAccess=services!=null)
+    }
+
+    fun closeAll(confirmed: List<NavigationTask>, progress: (Int,Int) -> Unit): BatchResult =
+        removeTaskBatch(confirmed,{ allowed() && !transportFailed },progress) { perform(it,TaskAction.REMOVE) }
 
     fun perform(task: NavigationTask, action: TaskAction): Boolean {
         if (task.user != user || task.pkg == context.packageName) return false
