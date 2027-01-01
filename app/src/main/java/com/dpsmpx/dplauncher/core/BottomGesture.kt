@@ -25,6 +25,7 @@ internal class BottomGesture(
     private var y=0f
     private var time=0L
     private var holdSince:Long?=null
+    private var holdSample=0L
     private var anchorX=0f
     private var anchorY=0f
     private var lifted=false
@@ -60,9 +61,9 @@ internal class BottomGesture(
     fun tick(now:Long):BottomFeedback=update(x,y,now)
     fun move(px:Float,py:Float,now:Long,sampleTime:Long=now):BottomFeedback{
         fling.sample(px,py,sampleTime)
-        return update(px,py,now)
+        return update(px,py,now,sampleTime)
     }
-    private fun update(px:Float,py:Float,now:Long):BottomFeedback{
+    private fun update(px:Float,py:Float,now:Long,sampleTime:Long?=null):BottomFeedback{
         if(!active)return current()
         if(!px.isFinite()||!py.isFinite()||now<time){cancel();return current()}
         val previousX=x;val previousY=y
@@ -74,11 +75,15 @@ internal class BottomGesture(
         val qualifiesRecents=zones.recents&&up>=recentsDistance
         if(qualifiesRecents){
             if(holdSince==null||abs(x-anchorX)>14f||abs(y-anchorY)>14f){
-                anchorX=x;anchorY=y;holdSince=now
+                anchorX=x;anchorY=y;holdSince=now;holdSample=sampleTime ?: now
             }
         }else holdSince=null
+        // Preview ticks use the dispatch clock. For actual input, including
+        // a delayed UP, count only the time the finger was stationary.
+        val held = if (sampleTime != null) sampleTime >= holdSample && sampleTime - holdSample >= holdMs
+            else holdSince?.let { now-it >= holdMs } == true
         normal=when{
-            qualifiesRecents&&holdSince?.let{now-it>=holdMs}==true->BottomPhase.RECENTS
+            qualifiesRecents&&held->BottomPhase.RECENTS
             zones.home&&up>=homeDistance->BottomPhase.HOME
             else->BottomPhase.IDLE
         }
@@ -121,7 +126,7 @@ internal class BottomGesture(
         return current()
     }
     fun up(px:Float,py:Float,now:Long,sampleTime:Long=now):BottomFeedback{
-        val state=update(px,py,now)
+        val state=update(px,py,now,sampleTime)
         val fast=active&&!carousel&&state.phase==BottomPhase.IDLE&&fling.sample(px,py,sampleTime)
         val result=when(state.releasePhase){
             BottomPhase.IDLE->if(fast)BottomFeedback(BottomPhase.HOME) else BottomFeedback(BottomPhase.CANCEL)

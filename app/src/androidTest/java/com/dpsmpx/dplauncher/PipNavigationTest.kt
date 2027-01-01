@@ -93,7 +93,9 @@ class PipNavigationTest {
         // Fixed sensor times make velocity independent of emulator load and binder latency.
         send(MotionEvent.ACTION_DOWN,0,0)
         send(MotionEvent.ACTION_MOVE,duration / 2,distance / 2)
-        send(MotionEvent.ACTION_MOVE,duration - 8,distance)
+        // Cross the normal HOME threshold at release, avoiding a synthetic
+        // stationary hold while the emulator waits on synchronous injection.
+        send(MotionEvent.ACTION_MOVE,duration - 8,if (cancel) distance else minOf(90,distance))
         send(if (cancel) MotionEvent.ACTION_CANCEL else MotionEvent.ACTION_UP,duration,distance)
     }
 

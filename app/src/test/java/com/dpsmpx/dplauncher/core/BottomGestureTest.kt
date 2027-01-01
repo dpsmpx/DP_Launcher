@@ -5,6 +5,17 @@ import org.junit.Test
 
 class BottomGestureTest{
     private val all=BottomZones(true,true,true)
+    @Test fun aDelayedReleaseDoesNotTurnAHomeSwipeIntoAHold(){
+        val g=BottomGesture(100f,100f,holdMs=300)
+        val both=BottomZones(true,true,false)
+        g.down(100f,600f,200,both,true,0)
+        g.move(100f,480f,250,192)
+        assertEquals(BottomPhase.HOME,g.up(100f,480f,700,200).phase)
+        g.down(100f,600f,800,both,false,700)
+        g.move(100f,480f,900,820)
+        assertEquals(BottomPhase.RECENTS,g.tick(1200).phase)
+        assertEquals(BottomPhase.RECENTS,g.up(100f,480f,1210,1120).phase)
+    }
     @Test fun diagonalHomeAndTimerRecents(){
         val g=BottomGesture()
         g.down(100f,600f,0,all);g.move(128f,540f,100)

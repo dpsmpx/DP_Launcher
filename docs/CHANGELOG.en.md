@@ -4,6 +4,7 @@
 
 - On compatible Android 15 and 16 devices with optional root enabled, choose Stay → Windows in the DP switcher to pair two open tasks. Review both task numbers before splitting the screen.
 - You can swap the two windows or expand either one. DP checks the resulting layout. Android tasks remains available if these commands are missing.
+- A delayed touch release no longer adds processing time to the hold duration of a Home swipe.
 
 ## 0.4.0-dev.239
 

@@ -16,6 +16,7 @@ import com.dpsmpx.dplauncher.core.SplitAction
 import com.dpsmpx.dplauncher.core.SplitPair
 import com.dpsmpx.dplauncher.core.SplitRequest
 import com.dpsmpx.dplauncher.core.SplitResult
+import com.dpsmpx.dplauncher.core.TaskAction
 import com.dpsmpx.dplauncher.core.TaskCommand
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
@@ -130,11 +131,21 @@ class NavigationSplitTest {
             assertEquals(SplitResult.UNAVAILABLE,backend.performSplit(SplitRequest(pair,SplitAction.EXPAND_FIRST)))
             val exit = SplitRequest(pair.reversed(),SplitAction.EXPAND_SECOND)
             assertEquals(SplitResult.VERIFIED,backend.performSplit(exit))
-            val after = observe("restored") { a,b -> !a.multi && a.focus && !b.multi && a.taps == 1 && b.taps == 1 }
+            val after = observe("restored first") { a,b ->
+                !a.multi && a.focus && a.box == docs[0].box && a.taps == 1 && b.taps == 1
+            }
             assertEquals(docs.map { it.id },after.map { it.id })
+            assertEquals(4,mutations)
+            // A stopped activity can retain its previous Configuration until it
+            // resumes. Focus the original second task and inspect its live window.
+            assertTrue(backend.perform(pair.second,TaskAction.FOCUS))
+            val restored = observe("restored second") { a,b ->
+                !a.multi && !b.multi && b.focus && b.box == docs[1].box && a.taps == 1 && b.taps == 1
+            }
+            assertEquals(docs.map { it.id },restored.map { it.id })
             val current = requireNotNull(NavigationTasks.parse(shell(TaskCommand.Recents.command),0))
             assertEquals(setOf(pair.first,pair.second),current.tasks.filter { it.pkg == pkg }.toSet())
-            assertEquals(4,mutations)
+            assertEquals(5,mutations)
         } catch (failure: Throwable) {
             val help = shell(TaskCommand.WindowHelp.command)
             val recent = shell(TaskCommand.Recents.command)

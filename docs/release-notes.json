@@ -1908,11 +1908,13 @@
     "version": "0.4.0-dev.240",
     "en": [
       "On compatible Android 15 and 16 devices with optional root enabled, choose Stay → Windows in the DP switcher to pair two open tasks. Review both task numbers before splitting the screen.",
-      "You can swap the two windows or expand either one. DP checks the resulting layout. Android tasks remains available if these commands are missing."
+      "You can swap the two windows or expand either one. DP checks the resulting layout. Android tasks remains available if these commands are missing.",
+      "A delayed touch release no longer adds processing time to the hold duration of a Home swipe."
     ],
     "ru": [
       "На совместимых устройствах с Android 15 и 16 при включённом root откройте «Оставить» → «Окна» в переключателе DP. Выберите две открытые задачи и проверьте их номера перед разделением экрана.",
-      "Окна можно поменять местами или развернуть одно из них. DP проверяет получившееся расположение. Если прошивка не предоставляет команды, остаётся кнопка «Задачи Android»."
+      "Окна можно поменять местами или развернуть одно из них. DP проверяет получившееся расположение. Если прошивка не предоставляет команды, остаётся кнопка «Задачи Android».",
+      "При задержке обработки отпускания пальца жест «Домой» больше не засчитывает это время как удержание."
     ]
   }
 ]
