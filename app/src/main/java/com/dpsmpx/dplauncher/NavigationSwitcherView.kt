@@ -18,6 +18,9 @@ import android.widget.TextView
 import com.dpsmpx.dplauncher.core.SwitcherSelection
 import com.dpsmpx.dplauncher.core.NavigationTask
 import com.dpsmpx.dplauncher.core.TaskAction
+import com.dpsmpx.dplauncher.core.SplitAction
+import com.dpsmpx.dplauncher.core.SplitPair
+import com.dpsmpx.dplauncher.core.SplitRequest
 import com.dpsmpx.dplauncher.core.BatchResult
 import kotlin.math.roundToInt
 
@@ -26,6 +29,7 @@ internal sealed interface SwitchTarget {
     object Overview : SwitchTarget
     object Windows : SwitchTarget
     object ToggleSplit : SwitchTarget
+    class Split(val request: SplitRequest) : SwitchTarget
     object Manager : SwitchTarget
     object LeaveManager : SwitchTarget
     class CloseAll(val tasks: List<NavigationTask>) : SwitchTarget
@@ -277,15 +281,60 @@ internal class NavigationSwitcherView(context: Context, private val choose: (Swi
         restoreList?.invoke() ?: choose(SwitchTarget.Cancel)
     }
 
-    fun showWindows(splitAvailable: Boolean) {
+    fun loadingWindows() {
+        page(AppLanguage.text(context,R.string.nav_windows),::leaveManager)
+        rows.addView(label(R.string.nav_carousel_loading))
+    }
+
+    private fun taskTitle(options: SplitOptions, task: NavigationTask) =
+        AppLanguage.text(context,R.string.nav_split_task,options.labels.getValue(task),task.id)
+
+    private fun splitButton(id: Int, request: SplitRequest, vararg args: Any) =
+        button(id,SwitchTarget.Split(request),*args).apply { filterTouchesWhenObscured = true }
+
+    private fun selectSplit(options: SplitOptions, first: NavigationTask?, previous: () -> Unit) {
+        page(AppLanguage.text(context,if (first == null) R.string.nav_split_first else R.string.nav_split_second),previous)
+        if (first != null) info(AppLanguage.text(context,R.string.nav_split_selected,taskTitle(options,first)))
+        for ((task,label) in options.labels) {
+            if (task == first) continue
+            rows.addView(localButton(R.string.nav_split_task,label,task.id) {
+                val back = { selectSplit(options,first,previous) }
+                if (first == null) selectSplit(options,task,back)
+                else {
+                    val pair = SplitPair(first,task)
+                    page(AppLanguage.text(context,R.string.nav_split_pair),back)
+                    info(AppLanguage.text(context,R.string.nav_split_preview,taskTitle(options,first),taskTitle(options,task)))
+                    rows.addView(splitButton(R.string.nav_split_start,SplitRequest(pair,SplitAction.ENTER)))
+                }
+            })
+        }
+    }
+
+    fun showWindows(splitAvailable: Boolean, options: SplitOptions? = null) {
         if (!pinned || restoreList == null) return
         page(AppLanguage.text(context,R.string.nav_windows)) { restoreList?.invoke() }
+        if (options != null) {
+            val pair = options.active
+            if (pair != null) {
+                val first = taskTitle(options,pair.first)
+                val second = taskTitle(options,pair.second)
+                info(AppLanguage.text(context,R.string.nav_split_active,first,second))
+                rows.addView(splitButton(R.string.nav_split_swap,SplitRequest(pair,SplitAction.SWAP)))
+                rows.addView(splitButton(R.string.nav_split_expand,SplitRequest(pair,SplitAction.EXPAND_FIRST),first))
+                rows.addView(splitButton(R.string.nav_split_expand,SplitRequest(pair,SplitAction.EXPAND_SECOND),second))
+            } else if (options.labels.size >= 2) {
+                rows.addView(localButton(R.string.nav_split_pair) {
+                    selectSplit(options,null) { showWindows(splitAvailable,options) }
+                })
+                info(AppLanguage.text(context,R.string.nav_split_root_help))
+            } else info(AppLanguage.text(context,R.string.nav_split_need_two))
+        }
         if (splitAvailable) {
             info(AppLanguage.text(context,R.string.nav_split_help))
             rows.addView(button(R.string.nav_split_toggle,SwitchTarget.ToggleSplit).apply {
                 filterTouchesWhenObscured = true
             })
-        } else info(AppLanguage.text(context,R.string.nav_split_unavailable))
+        } else if (options == null) info(AppLanguage.text(context,R.string.nav_split_unavailable))
         info(AppLanguage.text(context,R.string.nav_windows_overview))
         info(AppLanguage.text(context,if (context.packageManager.hasSystemFeature(
             android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)) R.string.nav_home_pip else R.string.nav_home_no_pip))

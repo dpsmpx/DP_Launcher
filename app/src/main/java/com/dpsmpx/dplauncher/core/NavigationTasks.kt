@@ -12,6 +12,10 @@ internal enum class TaskAction { FOCUS, REMOVE, STOP }
 
 /** Only these commands can reach su. No titles, intents or shell fragments from apps. */
 internal sealed class TaskCommand(val command: String) {
+    object WindowHelp : TaskCommand("$SHELL help")
+    class Split(id: Int) : TaskCommand("$SHELL splitscreen moveToSideStage ${positive(id)} 1")
+    object SwapSplit : TaskCommand("$SHELL splitscreen switchSplitPosition")
+    class ExitSplit(id: Int) : TaskCommand("$SHELL splitscreen exitSplitScreen ${positive(id)}")
     object Recents : TaskCommand("/system/bin/dumpsys activity recents")
     object Stacks : TaskCommand("/system/bin/am stack list")
     object Foreground : TaskCommand("/system/bin/dumpsys activity activities")
@@ -24,6 +28,7 @@ internal sealed class TaskCommand(val command: String) {
         "/system/bin/am force-stop --user ${user.also { require(it >= 0) }} ${pkg.also { require(packagePattern.matches(it)) }}"
     )
     companion object {
+        private const val SHELL = "/system/bin/dumpsys activity service com.android.systemui/.SystemUIService WMShell"
         val packagePattern = Regex("""[a-zA-Z][a-zA-Z0-9_]*(?:\.[a-zA-Z][a-zA-Z0-9_]*)+""")
         private fun positive(id: Int) = id.also { require(it > 0) }
     }
@@ -37,7 +42,7 @@ internal object NavigationTasks {
     private val activity = Regex("""    (?:realActivity|mActivityComponent)=([a-zA-Z0-9_.]+/[a-zA-Z0-9_.$]+)""")
     private val resumed = Regex("""(?:topResumedActivity=|mResumedActivity:\s+|ResumedActivity:\s+)ActivityRecord\{\S+ u(\d+) \S+ t(\d+)(?:[ }].*)""")
 
-    data class Snapshot(val tasks: List<NavigationTask>, val allIds: Set<Int>)
+    data class Snapshot(val tasks: List<NavigationTask>, val allIds: Set<Int>, val resizable: Set<Int> = emptySet())
 
     private fun appUid(value: String, user: Int): Int? {
         val tagged = uidTag.matchEntire(value)
@@ -64,12 +69,17 @@ internal object NavigationTasks {
         var component: String? = null
         var excluded = false
         var knownComponents = 0
+        val resizable = mutableSetOf<Int>()
+        var live = false
+        var resize = false
         fun finish() {
             val record = task ?: return
             val appUid = uid ?: return
             val name = component ?: return
             if (!excluded && TaskCommand.packagePattern.matches(name.substringBefore('/'))) {
-                tasks.add(NavigationTask(user,record.groupValues[3].toInt(),record.groupValues[2],name,appUid))
+                val id = record.groupValues[3].toInt()
+                tasks.add(NavigationTask(user,id,record.groupValues[2],name,appUid))
+                if (resize && live) resizable.add(id)
             }
         }
         for (line in text.lineSequence()) {
@@ -86,6 +96,8 @@ internal object NavigationTasks {
                 uid = null
                 component = null
                 sawOwner = false
+                live = false
+                resize = false
                 task = match
             } else if (task != null) {
                 if (!sawOwner) {
@@ -96,6 +108,12 @@ internal object NavigationTasks {
                     if (component != null) return null
                     component = activity.matchEntire(line)?.groupValues?.get(1) ?: return null
                     knownComponents++
+                } else if (line.startsWith("    Activities=")) {
+                    live = line.startsWith("    Activities=[ActivityRecord{")
+                } else if (line.startsWith("    mResizeMode=")) {
+                    resize = line.endsWith(" isResizeable=true") &&
+                        line.substringAfter('=').substringBefore(' ') in setOf(
+                            "RESIZE_MODE_RESIZEABLE","RESIZE_MODE_RESIZEABLE_VIA_SDK_VERSION")
                 } else if (line.startsWith("    intent={")) {
                     val flags = Regex("""\bflg=0x([a-fA-F0-9]+)""").find(line)?.groupValues?.get(1)?.toLongOrNull(16)
                     if (flags != null && flags and 0x00800000L != 0L) excluded = true // EXCLUDE_FROM_RECENTS
@@ -104,7 +122,7 @@ internal object NavigationTasks {
         }
         if (ids.isEmpty() || !sawOwner || knownComponents == 0) return null
         finish()
-        return Snapshot(tasks,ids)
+        return Snapshot(tasks,ids,resizable)
     }
 
     fun focused(dump: String, task: NavigationTask): Boolean {

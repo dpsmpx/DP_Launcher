@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       pip_matrix:
-        description: Add focused HOME and PiP tests on API 30, 31 and 36
+        description: Add focused HOME, PiP and window tests on API 30, 31 and 36
         type: boolean
         default: false
       compact_catalog_qa:

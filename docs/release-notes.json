@@ -1902,5 +1902,17 @@
       "В настройках есть подсказка о поддержке режима «Картинка в картинке» на устройстве. Продолжение воспроизведения при переходе домой зависит от видеоприложения и его разрешений.",
       "В переключателе DP выберите «Оставить» → «Окна». Кнопка разделения экрана доступна только в том случае, если Android предлагает эту команду."
     ]
+  },
+  {
+    "code": 240,
+    "version": "0.4.0-dev.240",
+    "en": [
+      "On compatible Android 15 and 16 devices with optional root enabled, choose Stay → Windows in the DP switcher to pair two open tasks. Review both task numbers before splitting the screen.",
+      "You can swap the two windows or expand either one. DP checks the resulting layout. Android tasks remains available if these commands are missing."
+    ],
+    "ru": [
+      "На совместимых устройствах с Android 15 и 16 при включённом root откройте «Оставить» → «Окна» в переключателе DP. Выберите две открытые задачи и проверьте их номера перед разделением экрана.",
+      "Окна можно поменять местами или развернуть одно из них. DP проверяет получившееся расположение. Если прошивка не предоставляет команды, остаётся кнопка «Задачи Android»."
+    ]
   }
 ]

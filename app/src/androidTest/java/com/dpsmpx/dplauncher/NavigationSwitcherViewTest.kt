@@ -93,6 +93,40 @@ class NavigationSwitcherViewTest {
         }
     }
 
+    @Test fun splitPickerConfirmsBothTaskIdentitiesAndSupportsBack() {
+        inst.runOnMainSync {
+            val choices = mutableListOf<SwitchTarget>()
+            val panel = NavigationSwitcherView(context) { choices.add(it) }
+            val first = NavigationTask(0,42,"aa","sample.app/.Doc",10122)
+            val second = first.copy(id=43,token="ab")
+            val labels = mapOf(first to "Sample",second to "Sample")
+            val pair = com.dpsmpx.dplauncher.core.SplitPair(first,second)
+            fun button(id: Int, vararg args: Any) = panel.descendants().filterIsInstance<TextView>().single {
+                it.text == AppLanguage.text(context,id,*args)
+            }
+            panel.showTasks(emptyList())
+            panel.showWindows(false,SplitOptions(labels,null))
+            assertTrue(panel.descendants().none { it.tag is SwitchTarget.Split })
+            panel.pin()
+            panel.showWindows(false,SplitOptions(labels,null))
+            panel.sizeInDp(320,480)
+            button(R.string.nav_split_pair).performClick()
+            button(R.string.nav_split_task,"Sample",42).performClick()
+            button(R.string.nav_split_task,"Sample",43).performClick()
+            button(R.string.nav_tasks_back).performClick()
+            assertTrue(choices.isEmpty())
+            button(R.string.nav_split_task,"Sample",43).performClick()
+            button(R.string.nav_split_start).performClick()
+            assertEquals(pair,(choices.single() as SwitchTarget.Split).request.pair)
+            panel.showWindows(false,SplitOptions(labels,pair))
+            panel.sizeInDp(640,320)
+            assertEquals(3,panel.descendants().count { it.tag is SwitchTarget.Split })
+            button(R.string.nav_split_swap).performClick()
+            assertEquals(com.dpsmpx.dplauncher.core.SplitAction.SWAP,
+                (choices.last() as SwitchTarget.Split).request.action)
+        }
+    }
+
     @Test fun groupedTasksRequirePinDetailsAndExplicitConfirmationToStop() {
         inst.runOnMainSync {
             val choices = mutableListOf<SwitchTarget>()

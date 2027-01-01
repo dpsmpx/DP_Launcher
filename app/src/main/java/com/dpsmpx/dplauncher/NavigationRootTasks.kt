@@ -15,6 +15,12 @@ import com.dpsmpx.dplauncher.core.BatchResult
 import com.dpsmpx.dplauncher.core.removeTaskBatch
 import com.dpsmpx.dplauncher.core.NavigationTaskPipe
 import com.dpsmpx.dplauncher.core.NavigationTasks
+import com.dpsmpx.dplauncher.core.NavigationSplit
+import com.dpsmpx.dplauncher.core.SplitLayout
+import com.dpsmpx.dplauncher.core.SplitPair
+import com.dpsmpx.dplauncher.core.SplitAction
+import com.dpsmpx.dplauncher.core.SplitRequest
+import com.dpsmpx.dplauncher.core.SplitResult
 import com.dpsmpx.dplauncher.core.TaskAction
 import com.dpsmpx.dplauncher.core.TaskCommand
 import java.util.concurrent.FutureTask
@@ -28,7 +34,8 @@ internal object NavigationSu {
         if (!allowed() || Thread.currentThread().isInterrupted) return null
         val timeout = if (probe) 30000L else 3500L
         // Do not execute a stale action after a slow root-manager prompt.
-        val mutating = command is TaskCommand.Focus || command is TaskCommand.Remove || command is TaskCommand.Stop
+        val mutating = command is TaskCommand.Focus || command is TaskCommand.Remove || command is TaskCommand.Stop ||
+            command is TaskCommand.Split || command is TaskCommand.ExitSplit || command === TaskCommand.SwapSplit
         val deadline = SystemClock.elapsedRealtime() + if (mutating) 1000L else timeout
         val script = """
             [ "$(/system/bin/id -u)" = 0 ] || exit 1
@@ -68,6 +75,8 @@ internal data class NavigationTaskGroup(
     val label: String, val icon: Drawable, val tasks: List<NavigationTask>,
     val manageable: Boolean, val removable: Set<Int>
 )
+
+internal data class SplitOptions(val labels: Map<NavigationTask,String>, val active: SplitPair?)
 
 /** One short-lived backend per request. Caller owns the cancellation/lock token. */
 internal class NavigationRootTasks(
@@ -128,6 +137,63 @@ internal class NavigationRootTasks(
                     pm.getApplicationIcon(info),group.filter { it.uid == info.uid },safe,removable)
             }.getOrNull()
         }
+    }
+
+    private fun splitSupported() = Build.VERSION.SDK_INT in 35..36 &&
+        NavigationSplit.supported(query(TaskCommand.WindowHelp).orEmpty(),Build.VERSION.SDK_INT)
+
+    private fun layout(): SplitLayout? {
+        val recent = snapshot() ?: return null
+        return NavigationSplit.layout(query(TaskCommand.Stacks) ?: return null,recent,user)
+    }
+
+    private fun splitApp(task: NavigationTask): ApplicationInfo? = runCatching {
+        application(task)?.takeIf { manageable(it) }
+    }.getOrNull()
+
+    fun splitOptions(): SplitOptions? {
+        if (!splitSupported()) return null
+        val layout = layout() ?: return null
+        val choices = layout.active?.let { listOf(it.first,it.second) } ?: layout.available
+        val labels = linkedMapOf<NavigationTask,String>()
+        for (task in choices) {
+            if (!allowed() || Thread.currentThread().isInterrupted) return null
+            val app = splitApp(task) ?: continue
+            labels[task] = pm.getApplicationLabel(app).toString().ifBlank { task.pkg }
+        }
+        if (layout.active != null && labels.size != 2) return null
+        return SplitOptions(labels,layout.active)
+    }
+
+    fun performSplit(request: SplitRequest): SplitResult {
+        val (first,second) = request.pair
+        if (!splitSupported() || splitApp(first) == null || splitApp(second) == null ||
+            layout()?.permits(request) != true) return SplitResult.UNAVAILABLE
+        val command = when (request.action) {
+            SplitAction.ENTER -> {
+                // The system puts the foreground task in the first stage.
+                // Do not launch an intent, or pair a different foreground app.
+                if (!perform(first,TaskAction.FOCUS)) return SplitResult.UNCONFIRMED
+                if (splitApp(first) == null || splitApp(second) == null ||
+                    layout()?.permits(request) != true ||
+                    !NavigationTasks.focused(query(TaskCommand.Foreground).orEmpty(),first))
+                    return SplitResult.UNCONFIRMED
+                TaskCommand.Split(second.id)
+            }
+            SplitAction.SWAP -> TaskCommand.SwapSplit
+            SplitAction.EXPAND_FIRST -> TaskCommand.ExitSplit(first.id)
+            SplitAction.EXPAND_SECOND -> TaskCommand.ExitSplit(second.id)
+        }
+        // SystemUI can acknowledge an unsupported request or post it asynchronously.
+        // Never repeat a mutating command. Observe both tasks in fresh snapshots.
+        query(command) ?: return SplitResult.UNCONFIRMED
+        repeat(6) { attempt ->
+            if (transportFailed || !allowed() || Thread.currentThread().isInterrupted)
+                return SplitResult.UNCONFIRMED
+            Thread.sleep(if (attempt == 0) 250 else 200)
+            if (layout()?.confirms(request) == true && allowed()) return SplitResult.VERIFIED
+        }
+        return SplitResult.UNCONFIRMED
     }
 
     fun manager(): ManagerSnapshot? {

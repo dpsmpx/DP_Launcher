@@ -16,7 +16,7 @@ rm -f "$out/compact-catalog-input.json" "$out/compact-catalog-instrumentation.tx
 rm -f "$out/media-qa.txt" "$out/recommendation-qa.txt"
 rm -f "$out/category-io-trials.txt" "$out/window-frame-metrics.txt" "$out/widget-recovery.txt" "$out/notification-qa.txt" "$out/usage-qa.txt"
 capture(){
-    adb logcat -d -s DPPipQA:I '*:S' | tee "$out/pip-qa.txt"
+    adb logcat -d -s DPPipQA:I DPSplitQA:I '*:S' | tee "$out/pip-qa.txt"
     adb logcat -d -s DPNavigationTest:I DPNavigation:W '*:S' || true
     adb logcat -d -s DPWidgetRecovery:I '*:S' | tee "$out/widget-recovery.txt"
     adb logcat -d -s DPNotificationQA:I '*:S' | tee "$out/notification-qa.txt"
@@ -46,7 +46,7 @@ runner=(
     "-Pandroid.testInstrumentationRunnerArguments.dpCategoryIoTrials=$trials"
 )
 if [[ "${DP_PIP_ONLY:-false}" == true ]]; then
-    runner+=(-Pandroid.testInstrumentationRunnerArguments.class=com.dpsmpx.dplauncher.PipNavigationTest)
+    runner+=(-Pandroid.testInstrumentationRunnerArguments.class=com.dpsmpx.dplauncher.PipNavigationTest,com.dpsmpx.dplauncher.NavigationSplitTest)
 fi
 bash scripts/gradle-ci.sh run --no-daemon :app:connectedDebugAndroidTest "${runner[@]}" || {
     capture || true

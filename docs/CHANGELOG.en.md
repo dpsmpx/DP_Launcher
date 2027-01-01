@@ -1,5 +1,10 @@
 # DP Launcher changelog
 
+## 0.4.0-dev.240
+
+- On compatible Android 15 and 16 devices with optional root enabled, choose Stay → Windows in the DP switcher to pair two open tasks. Review both task numbers before splitting the screen.
+- You can swap the two windows or expand either one. DP checks the resulting layout. Android tasks remains available if these commands are missing.
+
 ## 0.4.0-dev.239
 
 - Quick swipe home is available in the bottom gesture settings. Turn it on to go home with a shorter, fast upward swipe. The default distance and hold gestures are unchanged.

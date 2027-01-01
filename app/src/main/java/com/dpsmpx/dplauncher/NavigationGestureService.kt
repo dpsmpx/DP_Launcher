@@ -59,6 +59,9 @@ import com.dpsmpx.dplauncher.core.NavigationTuning
 import com.dpsmpx.dplauncher.core.BottomMode
 import com.dpsmpx.dplauncher.core.SideMode
 import com.dpsmpx.dplauncher.core.TaskAction
+import com.dpsmpx.dplauncher.core.SplitAction
+import com.dpsmpx.dplauncher.core.SplitRequest
+import com.dpsmpx.dplauncher.core.SplitResult
 
 /** Separate local preferences: never enable a global input service by importing a backup. */
 internal object NavigationPrefs {
@@ -272,6 +275,43 @@ class NavigationGestureService:AccessibilityService(){
         }
     }
 
+    private fun readWindows(panel: NavigationSwitcherView) {
+        val systemToggle = windowActions.canToggleSplit()
+        if (Build.VERSION.SDK_INT !in 35..36 || !rootAllowed(session)) {
+            panel.showWindows(systemToggle)
+            return
+        }
+        cancelPanelWork()
+        val token = session
+        panel.loadingWindows()
+        recentFuture = recentWorker.submit {
+            val options = runCatching { NavigationRootTasks(this,{rootAllowed(token)}).splitOptions() }.getOrNull()
+            handler.post {
+                if (session == token && switcher === panel && panel.pinned && usable())
+                    panel.showWindows(systemToggle,options)
+            }
+        }
+    }
+
+    private fun performSplit(request: SplitRequest) {
+        val token = session
+        if (!usable() || !rootAllowed(token)) return
+        recentFuture = recentWorker.submit {
+            val result = runCatching { NavigationRootTasks(this,{rootAllowed(token)}).performSplit(request) }
+                .getOrDefault(SplitResult.UNCONFIRMED)
+            handler.post {
+                if (session != token || !usable()) return@post
+                val message = when {
+                    result == SplitResult.UNAVAILABLE -> R.string.nav_split_stale
+                    result == SplitResult.UNCONFIRMED -> R.string.nav_split_unknown
+                    request.action == SplitAction.ENTER -> R.string.nav_split_started
+                    else -> return@post
+                }
+                android.widget.Toast.makeText(this,AppLanguage.text(this,message),android.widget.Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
     private var lastManagerRead = -2000L
     @Volatile private var cancelBatch = false
 
@@ -331,7 +371,12 @@ class NavigationGestureService:AccessibilityService(){
         panel=NavigationSwitcherView(this){target->
             if(switcher===panel && panel.pinned){
                 when(target){
-                    SwitchTarget.Windows->panel.showWindows(windowActions.canToggleSplit())
+                    SwitchTarget.Windows->readWindows(panel)
+                    is SwitchTarget.Split->{
+                        if(!usable()||!panel.hasWindowFocus())return@NavigationSwitcherView
+                        stopFeedback()
+                        performSplit(target.request)
+                    }
                     SwitchTarget.ToggleSplit->{
                         if(!usable()||!panel.hasWindowFocus())return@NavigationSwitcherView
                         stopFeedback()
@@ -781,7 +826,7 @@ class NavigationGestureService:AccessibilityService(){
                 SwitchTarget.Overview->dispatch(NavAction.RECENTS)
                 is SwitchTarget.App->dispatch(null,target.card)
                 is SwitchTarget.Task->performTask(target)
-                SwitchTarget.Windows,SwitchTarget.ToggleSplit,
+                SwitchTarget.Windows,SwitchTarget.ToggleSplit,is SwitchTarget.Split,
                 SwitchTarget.Manager,SwitchTarget.LeaveManager,SwitchTarget.CancelBatch,
                 is SwitchTarget.CloseAll,SwitchTarget.Cancel,SwitchTarget.Stay->Unit
             }

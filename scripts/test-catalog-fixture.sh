@@ -62,6 +62,7 @@ grep -q 'manager.cancel(7100 + i)' "$source"
 mkdir -p "$out/com/dpsmpx/dplauncher/qacatalog"
 test -f "${source%/*}/TaskProbeService.java"
 test -f "${source%/*}/PipProbeActivity.java"
+test -f "${source%/*}/SplitProbeActivity.java"
 touch "$out/com/dpsmpx/dplauncher/qacatalog/CatalogControlReceiver.class"
 touch "$out/com/dpsmpx/dplauncher/qacatalog/TaskProbeService.class"
 SH

@@ -62,7 +62,7 @@ grep -q '^catalog-fixture cleanup$' "$TRACE"
 if grep -q '^gradle' "$TRACE"; then exit 1; fi
 : > "$TRACE"
 DP_PIP_ONLY=true run false false 50
-grep -q 'Arguments.class=com.dpsmpx.dplauncher.PipNavigationTest' "$TRACE"
+grep -q 'Arguments.class=com.dpsmpx.dplauncher.PipNavigationTest,com.dpsmpx.dplauncher.NavigationSplitTest' "$TRACE"
 grep -q 'DPPipQA' "$TRACE"
 grep -q '^catalog-fixture cleanup$' "$TRACE"
 if grep -q '^backup-\|^upgrade-qa' "$TRACE"; then exit 1; fi
