@@ -6,7 +6,7 @@ import kotlin.math.abs
 /** Short upward swipe, measured from actual input samples, never the main-thread clock.
  * This only supplements the normal distance threshold on release. */
 internal class NavigationHomeFling(private val threshold: Float) {
-    private val minimum = maxOf(24f,threshold * 0.6f)
+    private val minimum = maxOf(24f,threshold * 3f / 5f)
     private var start = 0L
     private var previous = 0L
     private var lastAdvance = 0L

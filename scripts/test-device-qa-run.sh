@@ -12,6 +12,7 @@ export PATH="$work/bin:$PATH"
 cat > bin/adb <<'EOF'
 #!/bin/bash
 echo "adb $*" >> "$TRACE"
+if [[ "$*" == "shell cmd package resolve-activity "* ]]; then echo "${AVD_HOME:-test.launcher/.Home}"; fi
 if [[ "$1" == get-serialno ]]; then echo "${SERIAL:-emulator-5554}"; fi
 EOF
 cat > bin/gradle <<'EOF'
@@ -34,6 +35,7 @@ run false false 50
 grep -q 'dpCategoryIoTrials=false' "$TRACE"
 if grep -q 'PipNavigationTest' "$TRACE"; then exit 1; fi
 grep -q 'dpCatalogFixture=true' "$TRACE"
+grep -q 'dpFixtureHome=test.launcher/.Home' "$TRACE"
 grep -q 'DPWidgetRecovery' "$TRACE"
 test -f app/build/reports/emulator-benchmark/widget-recovery.txt
 grep -q 'DPNotificationQA' "$TRACE"
@@ -54,6 +56,10 @@ grep -q '^upgrade-qa ' "$TRACE"
 grep -q '^catalog-scale-qa 50$' "$TRACE"
 ! grep -q 'DPCategoryIO\|^readme-screenshots' "$TRACE"
 test ! -e app/build/reports/emulator-benchmark/category-io-trials.txt
+: > "$TRACE"
+if AVD_HOME=android/.ResolverActivity run false false 50; then exit 1; fi
+grep -q '^catalog-fixture cleanup$' "$TRACE"
+if grep -q '^gradle' "$TRACE"; then exit 1; fi
 : > "$TRACE"
 DP_PIP_ONLY=true run false false 50
 grep -q 'Arguments.class=com.dpsmpx.dplauncher.PipNavigationTest' "$TRACE"

@@ -22,7 +22,8 @@ class NavigationHomeFlingTest {
         assertEquals(BottomPhase.CANCEL,swipe(30f,45,dx=18f))
         assertEquals(BottomPhase.CANCEL,swipe(23f,28,threshold=32f))
         assertEquals(BottomPhase.CANCEL,swipe(59f,70,threshold=100f))
-        assertEquals(BottomPhase.HOME,swipe(62f,100,threshold=100f))
+        assertEquals(BottomPhase.HOME,swipe(60f,100,threshold=100f))
+        assertEquals(BottomPhase.CANCEL,swipe(60f,101,threshold=100f))
         assertEquals(BottomPhase.HOME,swipe(45f,185,dx=70f))
     }
 

@@ -61,6 +61,38 @@ class NavigationSwitcherViewTest {
         }
     }
 
+    @Test fun windowCommandsRequireAPinnedPanelAndAnAdvertisedAction() {
+        inst.runOnMainSync {
+            val choices = mutableListOf<SwitchTarget>()
+            val panel = NavigationSwitcherView(context) { choices.add(it) }
+            panel.showHistory(emptyList(),false)
+            fun find(target: SwitchTarget) = panel.descendants().singleOrNull { it.tag === target }
+            val windows = requireNotNull(find(SwitchTarget.Windows))
+            assertEquals(View.GONE,windows.visibility)
+            windows.performClick()
+            panel.showWindows(true)
+            assertNull(find(SwitchTarget.ToggleSplit))
+            assertTrue(choices.isEmpty())
+
+            panel.pin()
+            panel.sizeInDp(320,480)
+            assertEquals(View.VISIBLE,windows.visibility)
+            windows.performClick()
+            assertSame(SwitchTarget.Windows,choices.single())
+            panel.showWindows(false)
+            assertNull(find(SwitchTarget.ToggleSplit))
+            assertEquals(View.VISIBLE,requireNotNull(find(SwitchTarget.Overview)).visibility)
+            panel.descendants().filterIsInstance<TextView>().single {
+                it.text == AppLanguage.text(context,R.string.nav_tasks_back)
+            }.performClick()
+            assertEquals(View.VISIBLE,windows.visibility)
+            panel.showWindows(true)
+            panel.sizeInDp(640,320)
+            requireNotNull(find(SwitchTarget.ToggleSplit)).performClick()
+            assertEquals(listOf(SwitchTarget.Windows,SwitchTarget.ToggleSplit),choices)
+        }
+    }
+
     @Test fun groupedTasksRequirePinDetailsAndExplicitConfirmationToStop() {
         inst.runOnMainSync {
             val choices = mutableListOf<SwitchTarget>()

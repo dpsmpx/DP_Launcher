@@ -415,7 +415,7 @@
     <string name="nav_zone_height" formatted="false">Высота боковой зоны (% экрана)</string>
     <string name="nav_home_zone">Домой — нижняя зона</string>
     <string name="nav_quick_home">Быстрый свайп домой</string>
-    <string name="nav_quick_home_help">Для быстрого свайпа вверх достаточно 60% обычного расстояния (минимум 24 dp). Отпустите палец для перехода домой. Удержание открывает недавние приложения, если они назначены.</string>
+    <string name="nav_quick_home_help" formatted="false">Для быстрого свайпа вверх достаточно 60% обычного расстояния (минимум 24 dp). Отпустите палец для перехода домой. Удержание открывает недавние приложения, если они назначены.</string>
     <string name="nav_home_pip">При переходе домой видеоприложение может продолжить воспроизведение в режиме «Картинка в картинке». Проверьте поддержку в приложении и разрешение в разделе «Специальный доступ» настроек Android.</string>
     <string name="nav_home_no_pip">Устройство не сообщает о поддержке режима «Картинка в картинке». Жест «Домой» работает как обычно.</string>
     <string name="nav_recents_zone">Системные недавние — нижняя зона</string>
@@ -499,6 +499,12 @@
     <string name="nav_switcher_help">Свайп вверх — домой. Удерживайте палец до появления списка, затем сдвиньте его и отпустите над подсвеченной строкой. «Оставить» закрепляет панель. Для истории запусков за сутки нужен доступ к статистике. Открытые задачи показывает Android.</string>
     <string name="nav_switcher_history">Недавно использованные · 24 ч</string>
     <string name="nav_switcher_overview">Задачи Android</string>
+    <string name="nav_windows">Окна</string>
+    <string name="nav_split_toggle">Переключить разделение экрана</string>
+    <string name="nav_split_help">Действие относится к текущему приложению. Android может предложить выбрать второе приложение или выйти из разделения экрана.</string>
+    <string name="nav_split_unavailable">Android не предоставляет прямую команду разделения экрана.</string>
+    <string name="nav_windows_overview">Откройте «Задачи Android» внизу и проверьте, доступны ли разделение экрана или плавающее окно. Это зависит от прошивки и приложения.</string>
+    <string name="nav_split_refused">Android отклонил запрос разделения экрана. Проверьте возможности в разделе «Задачи Android».</string>
     <string name="nav_switcher_hide">Скрыть</string>
     <string name="nav_switcher_stay">Оставить</string>
     <string name="nav_switcher_refused">Не удалось открыть выбранный экран</string>

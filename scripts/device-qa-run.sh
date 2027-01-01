@@ -33,23 +33,28 @@ adb shell wm dismiss-keyguard || true
 adb shell input keyevent 82 || true
 bash scripts/catalog-fixture.sh setup
 trap 'bash scripts/catalog-fixture.sh cleanup || true' EXIT
+# Capture the AVD launcher before Gradle installs the second HOME candidate.
+home="$(adb shell cmd package resolve-activity --components -a android.intent.action.MAIN -c android.intent.category.HOME | tr -d '\r')"
+[[ "$home" =~ ^[a-zA-Z0-9_.]+/[a-zA-Z0-9_.$]+$ && "$home" != android/* ]] || {
+    echo 'Disposable emulator needs a default HOME before instrumentation' >&2
+    exit 1
+}
+runner=(
+    -Pandroid.testInstrumentationRunnerArguments.dpDisposable=true
+    -Pandroid.testInstrumentationRunnerArguments.dpCatalogFixture=true
+    "-Pandroid.testInstrumentationRunnerArguments.dpFixtureHome=$home"
+    "-Pandroid.testInstrumentationRunnerArguments.dpCategoryIoTrials=$trials"
+)
 if [[ "${DP_PIP_ONLY:-false}" == true ]]; then
-    bash scripts/gradle-ci.sh run --no-daemon :app:connectedDebugAndroidTest \
-        -Pandroid.testInstrumentationRunnerArguments.dpDisposable=true \
-        -Pandroid.testInstrumentationRunnerArguments.dpCatalogFixture=true \
-        -Pandroid.testInstrumentationRunnerArguments.class=com.dpsmpx.dplauncher.PipNavigationTest || {
-        capture || true
-        exit 1
-    }
-    capture
-    exit 0
+    runner+=(-Pandroid.testInstrumentationRunnerArguments.class=com.dpsmpx.dplauncher.PipNavigationTest)
 fi
-bash scripts/gradle-ci.sh run --no-daemon :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.dpDisposable=true -Pandroid.testInstrumentationRunnerArguments.dpCatalogFixture=true "-Pandroid.testInstrumentationRunnerArguments.dpCategoryIoTrials=$trials" || {
+bash scripts/gradle-ci.sh run --no-daemon :app:connectedDebugAndroidTest "${runner[@]}" || {
     capture || true
     bash scripts/report-ui-scale.sh || true
     exit 1
 }
 capture
+if [[ "${DP_PIP_ONLY:-false}" == true ]]; then exit 0; fi
 bash scripts/report-ui-scale.sh
 if [[ "${DP_COMPACT_CATALOG_QA:-false}" == true ]]; then
     bash scripts/compact-catalog-android-qa.sh

@@ -4,6 +4,7 @@
 
 - Quick swipe home is available in the bottom gesture settings. Turn it on to go home with a shorter, fast upward swipe. The default distance and hold gestures are unchanged.
 - The settings explain picture-in-picture support on this device. The video app decides whether to keep playing when you go home.
+- Choose Stay → Windows in the DP switcher to check window options. A split-screen toggle appears only if Android advertises the action.
 
 ## 0.4.0-dev.238
 

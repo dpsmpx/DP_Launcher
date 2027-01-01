@@ -415,7 +415,7 @@
     <string name="nav_zone_height" formatted="false">Side zone height (% of screen)</string>
     <string name="nav_home_zone">Home — bottom zone</string>
     <string name="nav_quick_home">Quick swipe home</string>
-    <string name="nav_quick_home_help">A fast upward swipe can take you home after 60% of the usual distance (at least 24 dp). Release to go home. Hold for recent apps if enabled.</string>
+    <string name="nav_quick_home_help" formatted="false">A fast upward swipe can take you home after 60% of the usual distance (at least 24 dp). Release to go home. Hold for recent apps if enabled.</string>
     <string name="nav_home_pip">When you go home, a compatible video app can keep playing in picture-in-picture. Check its permission under Special app access in Android settings.</string>
     <string name="nav_home_no_pip">This device does not report picture-in-picture support. Home still works.</string>
     <string name="nav_recents_zone">System Recents — bottom zone</string>
@@ -499,6 +499,12 @@
     <string name="nav_switcher_help">Swipe up for Home. Hold to show the list, then slide and release on a highlighted row. Choose Stay to keep the panel open. Usage access is needed for recent app history. Android shows open tasks.</string>
     <string name="nav_switcher_history">Recently used · 24 h</string>
     <string name="nav_switcher_overview">Android tasks</string>
+    <string name="nav_windows">Windows</string>
+    <string name="nav_split_toggle">Toggle split screen</string>
+    <string name="nav_split_help">This applies to the current app. Android may ask you to choose a second app or exit split screen.</string>
+    <string name="nav_split_unavailable">Android does not offer a direct split-screen command here.</string>
+    <string name="nav_windows_overview">Open Android tasks below to look for split-screen or floating window controls. Availability depends on your device and the app.</string>
+    <string name="nav_split_refused">Android declined the split-screen request. Check the options in Android tasks.</string>
     <string name="nav_switcher_hide">Hide</string>
     <string name="nav_switcher_stay">Stay</string>
     <string name="nav_switcher_refused">Could not open the selected screen</string>

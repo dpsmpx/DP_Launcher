@@ -24,6 +24,8 @@ import kotlin.math.roundToInt
 internal sealed interface SwitchTarget {
     object Home : SwitchTarget
     object Overview : SwitchTarget
+    object Windows : SwitchTarget
+    object ToggleSplit : SwitchTarget
     object Manager : SwitchTarget
     object LeaveManager : SwitchTarget
     class CloseAll(val tasks: List<NavigationTask>) : SwitchTarget
@@ -56,6 +58,7 @@ internal class NavigationSwitcherView(context: Context, private val choose: (Swi
     private var lastY = 0f
     private var alignBottom = true
     private val stay: TextView
+    private val windowsButton = button(R.string.nav_windows,SwitchTarget.Windows)
     private val managerButton = button(R.string.nav_manager,SwitchTarget.Manager)
     private var restoreList: (() -> Unit)? = null
     private var progressLabel: TextView? = null
@@ -117,6 +120,8 @@ internal class NavigationSwitcherView(context: Context, private val choose: (Swi
         controls.addView(button(R.string.nav_switcher_hide,SwitchTarget.Cancel),LinearLayout.LayoutParams(0,-1,1f))
         stay = button(R.string.nav_switcher_stay,SwitchTarget.Stay)
         controls.addView(stay,LinearLayout.LayoutParams(0,-1,1f))
+        windowsButton.visibility = GONE
+        controls.addView(windowsButton,LinearLayout.LayoutParams(0,-1,1f))
         managerButton.visibility = GONE
         controls.addView(managerButton,LinearLayout.LayoutParams(0,-1,1f))
         panel.addView(controls,LinearLayout.LayoutParams(-1,-2))
@@ -151,7 +156,10 @@ internal class NavigationSwitcherView(context: Context, private val choose: (Swi
         restoreList = { showHistory(cards,allowed) }
         rows.gravity = Gravity.BOTTOM
         back = null
-        if (pinned) managerButton.visibility = VISIBLE
+        if (pinned) {
+            windowsButton.visibility = VISIBLE
+            managerButton.visibility = VISIBLE
+        }
         // Keep a deliberate hover over stationary controls during a late load.
         if (selection.selected == null || selection.selected?.tag is SwitchTarget.App) clearSelection()
         heading.text = AppLanguage.text(context,R.string.nav_switcher_history)
@@ -191,7 +199,10 @@ internal class NavigationSwitcherView(context: Context, private val choose: (Swi
         restoreList = { showTasks(groups) }
         rows.gravity = Gravity.BOTTOM
         back = null
-        if (pinned) managerButton.visibility = VISIBLE
+        if (pinned) {
+            windowsButton.visibility = VISIBLE
+            managerButton.visibility = VISIBLE
+        }
         taskGroups = groups
         loadingTasks()
         rows.removeAllViews()
@@ -222,6 +233,7 @@ internal class NavigationSwitcherView(context: Context, private val choose: (Swi
     }
 
     private fun page(title: String, previous: () -> Unit) {
+        windowsButton.visibility = GONE
         managerButton.visibility = GONE
         rows.gravity = Gravity.TOP
         heading.text = title
@@ -263,6 +275,20 @@ internal class NavigationSwitcherView(context: Context, private val choose: (Swi
     private fun leaveManager() {
         choose(SwitchTarget.LeaveManager)
         restoreList?.invoke() ?: choose(SwitchTarget.Cancel)
+    }
+
+    fun showWindows(splitAvailable: Boolean) {
+        if (!pinned || restoreList == null) return
+        page(AppLanguage.text(context,R.string.nav_windows)) { restoreList?.invoke() }
+        if (splitAvailable) {
+            info(AppLanguage.text(context,R.string.nav_split_help))
+            rows.addView(button(R.string.nav_split_toggle,SwitchTarget.ToggleSplit).apply {
+                filterTouchesWhenObscured = true
+            })
+        } else info(AppLanguage.text(context,R.string.nav_split_unavailable))
+        info(AppLanguage.text(context,R.string.nav_windows_overview))
+        info(AppLanguage.text(context,if (context.packageManager.hasSystemFeature(
+            android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)) R.string.nav_home_pip else R.string.nav_home_no_pip))
     }
 
     fun loadingManager() {

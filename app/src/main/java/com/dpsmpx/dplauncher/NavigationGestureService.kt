@@ -138,6 +138,7 @@ class NavigationGestureService:AccessibilityService(){
         val home:Area,val recents:Area,val carousel:Area,val holdMs:Int,val carouselEnabled:Boolean,val profile:NavigationProfile)
     private var bottomIndicator:View?=null
     private fun updateIndicator(){bottomIndicator?.visibility=if(config.getBoolean("indicator",true))View.VISIBLE else View.INVISIBLE}
+    private val windowActions=NavigationWindowActions(this)
     private val recentApps by lazy{NavigationRecents(this)}
     private val recentWorker=Executors.newSingleThreadExecutor()
     private var recentFuture:Future<*>?=null
@@ -330,6 +331,13 @@ class NavigationGestureService:AccessibilityService(){
         panel=NavigationSwitcherView(this){target->
             if(switcher===panel && panel.pinned){
                 when(target){
+                    SwitchTarget.Windows->panel.showWindows(windowActions.canToggleSplit())
+                    SwitchTarget.ToggleSplit->{
+                        if(!usable()||!panel.hasWindowFocus())return@NavigationSwitcherView
+                        stopFeedback()
+                        if(usable()&&!windowActions.toggleSplit())
+                            android.widget.Toast.makeText(this,AppLanguage.text(this,R.string.nav_split_refused),android.widget.Toast.LENGTH_LONG).show()
+                    }
                     SwitchTarget.Manager->readManager(panel)
                     SwitchTarget.LeaveManager->cancelPanelWork()
                     is SwitchTarget.CloseAll->closeAll(panel,target)
@@ -757,15 +765,9 @@ class NavigationGestureService:AccessibilityService(){
             touchOwnership.invalidate(view);clearLocal()
         }
         fun dispatch(action:NavAction?,card:NavigationRecents.Card?=null){
-            val global=when(action){
-                NavAction.BACK->GLOBAL_ACTION_BACK
-                NavAction.HOME->GLOBAL_ACTION_HOME
-                NavAction.RECENTS->GLOBAL_ACTION_RECENTS
-                else->null
-            }
             if(strips[edge]!==view||!usable())return
-            if(global!=null||card!=null){
-                val accepted=if(global!=null)runCatching{performGlobalAction(global)}.getOrDefault(false)
+            if(action!=null||card!=null){
+                val accepted=if(action!=null)windowActions.request(action)
                     else card?.let{recentApps.open(it)}==true
                 if(action!=null){lastAction=action;lastActionAccepted=accepted;actionSequence++}
                 if(!accepted && (action==NavAction.HOME||geometry.profile.bottom==BottomMode.SWITCHER))
@@ -779,6 +781,7 @@ class NavigationGestureService:AccessibilityService(){
                 SwitchTarget.Overview->dispatch(NavAction.RECENTS)
                 is SwitchTarget.App->dispatch(null,target.card)
                 is SwitchTarget.Task->performTask(target)
+                SwitchTarget.Windows,SwitchTarget.ToggleSplit,
                 SwitchTarget.Manager,SwitchTarget.LeaveManager,SwitchTarget.CancelBatch,
                 is SwitchTarget.CloseAll,SwitchTarget.Cancel,SwitchTarget.Stay->Unit
             }
@@ -974,6 +977,7 @@ class NavigationGestureService:AccessibilityService(){
         /** Query actual window coordinates, including position-only changes after rotation. Main thread only. */
         internal fun currentGeometryReady():Boolean=owner?.let{active&&it.applied==it.geometry()&&it.applied!=null}==true
         internal fun currentSwitcher()=owner?.switcher
+        internal fun splitAdvertised()=owner?.windowActions?.canToggleSplit()==true
         internal fun currentFeedbackText():String?=owner?.feedbackText?.text?.toString()
         internal fun availability():NavigationAvailability=owner?.readiness() ?: NavigationAvailability.DISCONNECTED
         internal fun tapAvailable():Boolean=owner?.let{it.usable()&&it.tapEnabled()}==true

@@ -105,7 +105,34 @@ class PipNavigationTest {
         assertTrue("System refused HOME",main { NavigationGestureService.lastActionAccepted })
     }
 
-    private fun runVideo() {
+    private fun prepareHome(original: String): String {
+        // Installing another HOME can invalidate the AVD default and cause a
+        // translucent resolver to cover the player instead of a real desktop.
+        val expected = requireNotNull(ComponentName.unflattenFromString(original))
+        require(expected.packageName != "android" && expected.packageName != context.packageName)
+        val intent = "-a android.intent.action.MAIN -c android.intent.category.HOME"
+        fun resolve() = ComponentName.unflattenFromString(shell("cmd package resolve-activity --components $intent"))
+        if (resolve() != expected) {
+            require(shell("cmd package query-activities --components $intent").lines()
+                .any { ComponentName.unflattenFromString(it) == expected })
+            val result = shell("cmd package set-home-activity ${expected.flattenToString()}")
+            assertTrue(result,result.contains("Success"))
+            waitFor("Could not restore pre-install HOME") { resolve() == expected }
+        }
+        return expected.packageName
+    }
+
+    private fun awaitDesktop(home: String) {
+        waitFor("Expected the AVD desktop in front, not the HOME chooser") {
+            shell("dumpsys activity activities").lineSequence().any { line ->
+                (line.contains("mResumedActivity:") || line.contains("topResumedActivity=") ||
+                    line.contains("ResumedActivity:")) && line.contains(" $home/")
+            }
+        }
+        Log.i("DPPipQA","AVD desktop resumed")
+    }
+
+    private fun runVideo(home: String) {
         shell("am force-stop $pkg")
         shell("appops set $pkg PICTURE_IN_PICTURE allow")
         val first = open()
@@ -122,6 +149,7 @@ class PipNavigationTest {
         val pip = video("gesture HOME") { it.pip && it.playing && it.entries == 1 }
         if (Build.VERSION.SDK_INT < 31) assertTrue(pip.hints > 0)
         assertEquals(first.identity,pip.identity)
+        awaitDesktop(home)
         video("rendering in PiP") { it.pip && it.frames > pip.frames && it.position != pip.position }
         // Exercise the same receiver as the PiP RemoteAction without clicking system UI.
         query("toggle")
@@ -144,6 +172,7 @@ class PipNavigationTest {
         val next = sequence()
         swipe(120,200)
         checkHome(next)
+        awaitDesktop(home)
         video("permission revoked") { !it.focused && !it.pip && !it.playing }
         val stopped = requireNotNull(query())
         assertEquals(denied.identity,stopped.identity)
@@ -187,7 +216,9 @@ class PipNavigationTest {
             if (!bound) set("enabled_accessibility_services",(original+component.flattenToString()).joinToString(":"))
             if (enabled != "1") set("accessibility_enabled","1")
             waitFor("DP service unavailable") { main { NavigationGestureService.currentGeometryReady() } }
-            runVideo()
+            val split = main { NavigationGestureService.splitAdvertised() }
+            Log.i("DPPipQA","API=${Build.VERSION.SDK_INT} nav=${NavigationSystemMode.read(context)} splitAdvertised=$split")
+            runVideo(prepareHome(requireNotNull(args.getString("dpFixtureHome"))))
         } finally {
             try {
                 shell("am force-stop $pkg")
