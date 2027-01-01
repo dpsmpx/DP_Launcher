@@ -9,6 +9,8 @@ import android.widget.ScrollView
 import android.widget.TextView
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.dpsmpx.dplauncher.core.NavigationTask
+import com.dpsmpx.dplauncher.core.TaskAction
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -53,6 +55,35 @@ class NavigationSwitcherViewTest {
             assertTrue(scroll.canScrollVertically(1))
             rows.first().performClick()
             assertSame(cards.last(), (choices.single() as SwitchTarget.App).card)
+        }
+    }
+
+    @Test fun groupedTasksRequirePinDetailsAndExplicitConfirmationToStop() {
+        inst.runOnMainSync {
+            val choices = mutableListOf<SwitchTarget>()
+            val panel = NavigationSwitcherView(context) { choices.add(it) }
+            val task = NavigationTask(0,42,"ab","sample.app/.Main",10122)
+            val group = NavigationTaskGroup("Sample",ColorDrawable(),listOf(task,task.copy(id=43)),true,setOf(42))
+            panel.showTasks(listOf(group))
+            panel.sizeInDp(320,640)
+            val single = panel.descendants().single { it.tag is SwitchTarget.Task }
+            single.performClick()
+            assertTrue(choices.isEmpty())
+            fun button(id: Int) = panel.descendants().filterIsInstance<TextView>().single {
+                it.text == AppLanguage.text(context,id)
+            }
+            panel.pin()
+            button(R.string.nav_tasks_more).performClick()
+            assertEquals(2,panel.descendants().count { it.tag is SwitchTarget.Task })
+            button(R.string.nav_tasks_stop).performClick()
+            assertTrue(choices.isEmpty())
+            button(R.string.nav_tasks_back).performClick()
+            assertTrue(choices.isEmpty())
+            button(R.string.nav_tasks_stop).performClick()
+            button(R.string.nav_tasks_confirm).performClick()
+            val selection = choices.single() as SwitchTarget.Task
+            assertEquals(TaskAction.STOP,selection.action)
+            assertSame(task,selection.task)
         }
     }
 

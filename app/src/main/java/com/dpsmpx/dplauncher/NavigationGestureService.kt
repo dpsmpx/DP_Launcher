@@ -58,6 +58,7 @@ import com.dpsmpx.dplauncher.core.HomeNavigationPolicy
 import com.dpsmpx.dplauncher.core.NavigationTuning
 import com.dpsmpx.dplauncher.core.BottomMode
 import com.dpsmpx.dplauncher.core.SideMode
+import com.dpsmpx.dplauncher.core.TaskAction
 
 /** Separate local preferences: never enable a global input service by importing a backup. */
 internal object NavigationPrefs {
@@ -140,7 +141,7 @@ class NavigationGestureService:AccessibilityService(){
     private val recentApps by lazy{NavigationRecents(this)}
     private val recentWorker=Executors.newSingleThreadExecutor()
     private var recentFuture:Future<*>?=null
-    private var session=0L
+    @Volatile private var session=0L
     private var cards=emptyList<NavigationRecents.Card>()
     private var feedbackView:LinearLayout?=null
     private var feedbackText:TextView?=null
@@ -228,6 +229,48 @@ class NavigationGestureService:AccessibilityService(){
             }}
         }
     }
+    private fun rootAllowed(token:Long)=token==session&&config.getBoolean(NavigationSu.ENABLED,false)&&
+        NavigationPrefs.enabled(this)&&NavigationPrefs.profile(this).bottom==BottomMode.SWITCHER&&
+        interactive()&&unlocked()&&!accessibility.isTouchExplorationEnabled
+
+    private fun loadTasks(panel:NavigationSwitcherView){
+        panel.loadingTasks()
+        val token=session
+        recentFuture=recentWorker.submit{
+            val tasks=NavigationRootTasks(this,{rootAllowed(token)})
+            val groups=runCatching{tasks.load()}.getOrNull()
+            handler.post{
+                if(switcher===panel && token==session && usable()){
+                    if(groups==null){
+                        // No repeated su prompts after a denial or unknown OEM format.
+                        config.edit().remove(NavigationSu.ENABLED).apply()
+                        android.widget.Toast.makeText(this,AppLanguage.text(this,R.string.nav_root_failed),android.widget.Toast.LENGTH_LONG).show()
+                    }else panel.showTasks(groups)
+                }
+            }
+        }
+    }
+
+    private fun performTask(target:SwitchTarget.Task){
+        val token=session
+        if(!usable()||!rootAllowed(token))return
+        recentFuture=recentWorker.submit{
+            val tasks=NavigationRootTasks(this,{rootAllowed(token)})
+            val confirmed=runCatching{tasks.perform(target.task,target.action)}.getOrDefault(false)
+            handler.post{
+                if(token==session&&usable()){
+                    val message=when{
+                        !confirmed->R.string.nav_tasks_unconfirmed
+                        target.action==TaskAction.REMOVE->R.string.nav_tasks_removed
+                        target.action==TaskAction.STOP->R.string.nav_tasks_stopped
+                        else->return@post
+                    }
+                    android.widget.Toast.makeText(this,AppLanguage.text(this,message),android.widget.Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
     private fun showSwitcher(x:Float,y:Float,choose:(SwitchTarget)->Unit):Boolean{
         hideFeedback()
         lateinit var panel:NavigationSwitcherView
@@ -246,7 +289,9 @@ class NavigationGestureService:AccessibilityService(){
         }
         if(runCatching{wm.addView(panel,params)}.isFailure)return false
         switcher=panel
-        if(recentApps.allowed()){
+        if(config.getBoolean(NavigationSu.ENABLED,false)){
+            loadTasks(panel)
+        }else if(recentApps.allowed()){
             loadRecents{if(switcher===panel)panel.showHistory(cards,recentApps.allowed())}
         }else panel.showHistory(emptyList(),false)
         return true
@@ -314,6 +359,10 @@ class NavigationGestureService:AccessibilityService(){
     }
     private val listener=SharedPreferences.OnSharedPreferenceChangeListener{_,key->
         if(!ownsService())return@OnSharedPreferenceChangeListener
+        if(key==NavigationSu.ENABLED){
+            touchOwnership.invalidateAll()
+            stopFeedback()
+        }
         // Haptic and unrelated preferences must not cancel an ongoing swipe.
         if(key==null||key in setOf("enabled","leftAction","rightAction","bottomMode","edgeDp","rightEdgeDp","leftHeight","rightHeight","thresholdDp","rightDistance","homeHeight","homeDistance","recentsHeight","recentsDistance","carouselHeight","carouselDistance","holdMs","carouselEnabled")){
             recovery.reset();refresh()
@@ -671,6 +720,7 @@ class NavigationGestureService:AccessibilityService(){
                 SwitchTarget.Home->dispatch(NavAction.HOME)
                 SwitchTarget.Overview->dispatch(NavAction.RECENTS)
                 is SwitchTarget.App->dispatch(null,target.card)
+                is SwitchTarget.Task->performTask(target)
                 SwitchTarget.Cancel,SwitchTarget.Stay->Unit
             }
         }
@@ -767,7 +817,7 @@ class NavigationGestureService:AccessibilityService(){
                                     pinSwitcher(panel)
                                 }else{
                                     finishStream()
-                                    selectTarget(target)
+                                    if(target !is SwitchTarget.Task || target.action==TaskAction.FOCUS)selectTarget(target)
                                 }
                                 return@setOnTouchListener true
                             }

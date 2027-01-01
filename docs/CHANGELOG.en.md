@@ -1,5 +1,10 @@
 # DP Launcher changelog
 
+## 0.4.0-dev.237
+
+- The DP switcher now offers optional root access for listing and focusing Android tasks in the current profile. Root is off by default.
+- Choose Stay and then ⋯ to select a window. Supported tasks can be closed individually. Force stop affects the whole app. Both actions require confirmation.
+
 ## 0.4.0-dev.236
 
 - The optional DP switcher bottom gesture opens a vertical panel on hold. Slide to select, keep the panel open for scrolling or open Android’s task overview.
