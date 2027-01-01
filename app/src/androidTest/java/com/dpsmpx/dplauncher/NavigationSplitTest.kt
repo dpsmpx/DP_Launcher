@@ -144,7 +144,13 @@ class NavigationSplitTest {
             }
             assertEquals(docs.map { it.id },restored.map { it.id })
             val current = requireNotNull(NavigationTasks.parse(shell(TaskCommand.Recents.command),0))
-            assertEquals(setOf(pair.first,pair.second),current.tasks.filter { it.pkg == pkg }.toSet())
+            // The same fixture APK also hosts the PiP probe and catalog aliases.
+            // Android can retain their recents entries after force-stop. Count
+            // every instance of either document, including any unexpected new ID.
+            val components = setOf(pair.first.component,pair.second.component)
+            assertEquals(2,components.size)
+            val documents = current.tasks.filter { it.component in components }
+            assertEquals(setOf(pair.first,pair.second),documents.toSet())
             assertEquals(5,mutations)
         } catch (failure: Throwable) {
             val help = shell(TaskCommand.WindowHelp.command)
