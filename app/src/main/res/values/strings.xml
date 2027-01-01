@@ -414,6 +414,10 @@
     <string name="nav_right_zone">Back — right edge</string>
     <string name="nav_zone_height" formatted="false">Side zone height (% of screen)</string>
     <string name="nav_home_zone">Home — bottom zone</string>
+    <string name="nav_quick_home">Quick swipe home</string>
+    <string name="nav_quick_home_help">A fast upward swipe can take you home after 60% of the usual distance (at least 24 dp). Release to go home. Hold for recent apps if enabled.</string>
+    <string name="nav_home_pip">When you go home, a compatible video app can keep playing in picture-in-picture. Check its permission under Special app access in Android settings.</string>
+    <string name="nav_home_no_pip">This device does not report picture-in-picture support. Home still works.</string>
     <string name="nav_recents_zone">System Recents — bottom zone</string>
     <string name="nav_carousel_zone">App carousel — bottom zone</string>
     <string name="nav_bottom_width">Recognition zone width</string>

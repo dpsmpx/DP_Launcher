@@ -183,7 +183,13 @@ internal object NavigationSettings{
             choice(R.string.nav_bottom_height,prefix+"Height",NavigationTuning.bottomHeights,{40})
             choice(R.string.nav_distance,prefix+"Distance",NavigationTuning.bottomDistances,{NavigationPrefs.threshold(activity)})
         }
-        val homeControls=area(R.string.nav_home_zone,"home")
+        val homeControls=group{
+            area(R.string.nav_home_zone,"home")
+            toggle(R.string.nav_quick_home,"quickHome",false)
+            text(R.string.nav_quick_home_help)
+            text(if(activity.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE))
+                R.string.nav_home_pip else R.string.nav_home_no_pip)
+        }
         val recentsControls=area(R.string.nav_recents_zone,"recents")
         lateinit var usageStatus:TextView
         lateinit var legacyControls:LinearLayout

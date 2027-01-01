@@ -16,6 +16,7 @@ rm -f "$out/compact-catalog-input.json" "$out/compact-catalog-instrumentation.tx
 rm -f "$out/media-qa.txt" "$out/recommendation-qa.txt"
 rm -f "$out/category-io-trials.txt" "$out/window-frame-metrics.txt" "$out/widget-recovery.txt" "$out/notification-qa.txt" "$out/usage-qa.txt"
 capture(){
+    adb logcat -d -s DPPipQA:I '*:S' | tee "$out/pip-qa.txt"
     adb logcat -d -s DPNavigationTest:I DPNavigation:W '*:S' || true
     adb logcat -d -s DPWidgetRecovery:I '*:S' | tee "$out/widget-recovery.txt"
     adb logcat -d -s DPNotificationQA:I '*:S' | tee "$out/notification-qa.txt"
@@ -32,6 +33,17 @@ adb shell wm dismiss-keyguard || true
 adb shell input keyevent 82 || true
 bash scripts/catalog-fixture.sh setup
 trap 'bash scripts/catalog-fixture.sh cleanup || true' EXIT
+if [[ "${DP_PIP_ONLY:-false}" == true ]]; then
+    bash scripts/gradle-ci.sh run --no-daemon :app:connectedDebugAndroidTest \
+        -Pandroid.testInstrumentationRunnerArguments.dpDisposable=true \
+        -Pandroid.testInstrumentationRunnerArguments.dpCatalogFixture=true \
+        -Pandroid.testInstrumentationRunnerArguments.class=com.dpsmpx.dplauncher.PipNavigationTest || {
+        capture || true
+        exit 1
+    }
+    capture
+    exit 0
+fi
 bash scripts/gradle-ci.sh run --no-daemon :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.dpDisposable=true -Pandroid.testInstrumentationRunnerArguments.dpCatalogFixture=true "-Pandroid.testInstrumentationRunnerArguments.dpCategoryIoTrials=$trials" || {
     capture || true
     bash scripts/report-ui-scale.sh || true

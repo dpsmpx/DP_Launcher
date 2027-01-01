@@ -30,6 +30,13 @@ setup)
             android:permission="android.permission.DUMP"/>
         <service android:name=".TaskProbeService" android:exported="true"
             android:permission="android.permission.DUMP"/>
+        <activity android:name=".PipProbeActivity" android:exported="true"
+            android:permission="android.permission.DUMP" android:launchMode="singleTask"
+            android:taskAffinity="com.dpsmpx.dplauncher.qacatalog.pip"
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|keyboardHidden|uiMode"
+            android:resizeableActivity="true" android:supportsPictureInPicture="true"/>
+        <receiver android:name=".PipProbeActivity$Control" android:exported="true"
+            android:permission="android.permission.DUMP"/>
         <activity android:name="android.app.Activity" android:exported="false"/>
         <activity-alias android:name=".Alpha" android:targetActivity="android.app.Activity"
             android:exported="true" android:label="DP Catalog Fixture" android:icon="@android:drawable/ic_menu_add">
@@ -46,10 +53,13 @@ setup)
     </application>
 </manifest>
 XML
-    "$tools/aapt2" link -I "$android_jar" --manifest "$tmp/AndroidManifest.xml" \
+    # Synthetic moving square, 160x90 H.264 Baseline, 90 frames, silent.
+    mkdir -p "$tmp/assets"
+    base64 -d "${fixture_source%/*}/pip.mp4.b64" > "$tmp/assets/pip.mp4"
+    "$tools/aapt2" link -A "$tmp/assets" -0 mp4 -I "$android_jar" --manifest "$tmp/AndroidManifest.xml" \
         --min-sdk-version 26 --target-sdk-version 35 -o "$tmp/raw.apk"
     mkdir -p "$tmp/classes" "$tmp/dex"
-    javac -source 8 -target 8 -Xlint:-options -classpath "$android_jar" -d "$tmp/classes" "$fixture_source" "${fixture_source%/*}/TaskProbeService.java"
+    javac -source 8 -target 8 -Xlint:-options -classpath "$android_jar" -d "$tmp/classes" "$fixture_source" "${fixture_source%/*}/TaskProbeService.java" "${fixture_source%/*}/PipProbeActivity.java"
     "$tools/d8" --min-api 26 --lib "$android_jar" --output "$tmp/dex" \
         "$tmp/classes/com/dpsmpx/dplauncher/qacatalog/"*.class
     zip -q -j "$tmp/raw.apk" "$tmp/dex/classes.dex"

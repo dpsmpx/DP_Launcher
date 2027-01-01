@@ -743,7 +743,7 @@ class NavigationGestureService:AccessibilityService(){
                 val hy=event.getHistoricalY(i)+originY
                 val time=event.getHistoricalEventTime(i)
                 tap.move(hx,hy,time)
-                if(edge==NavEdge.BOTTOM)bottom.move(hx/density,hy/density,now)
+                if(edge==NavEdge.BOTTOM)bottom.move(hx/density,hy/density,now,time)
                 else gesture.move(hx/density,hy/density,time)
             }
         }
@@ -768,7 +768,7 @@ class NavigationGestureService:AccessibilityService(){
                 val accepted=if(global!=null)runCatching{performGlobalAction(global)}.getOrDefault(false)
                     else card?.let{recentApps.open(it)}==true
                 if(action!=null){lastAction=action;lastActionAccepted=accepted;actionSequence++}
-                if(!accepted && geometry.profile.bottom==BottomMode.SWITCHER)
+                if(!accepted && (action==NavAction.HOME||geometry.profile.bottom==BottomMode.SWITCHER))
                     android.widget.Toast.makeText(this,AppLanguage.text(this,R.string.nav_switcher_refused),android.widget.Toast.LENGTH_SHORT).show()
                 if(accepted&&config.getBoolean("haptic",true))view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
             }
@@ -832,7 +832,9 @@ class NavigationGestureService:AccessibilityService(){
                     if(edge==NavEdge.BOTTOM){
                         fun inArea(a:Area)=event.y>=v.height-dp(a.height)
                         val canCarousel=geometry.profile.bottom==BottomMode.DP&&geometry.carouselEnabled&&recentApps.allowed()&&inArea(geometry.carousel)
-                        bottom.down(x,y,now,geometry.profile.bottomZones(inArea(geometry.home),inArea(geometry.recents),canCarousel))
+                        val zones=geometry.profile.bottomZones(inArea(geometry.home),inArea(geometry.recents),canCarousel)
+                        bottom.down(x,y,now,zones,geometry.profile.bottom!=BottomMode.RECENTS&&
+                            config.getBoolean("quickHome",false),event.eventTime)
                         val tick=object:Runnable{
                             override fun run(){
                                 if(pointer<0||strips[edge]!==v||!usable()||!touchOwnership.owns(v)||!sameTouchBounds()){
@@ -848,7 +850,7 @@ class NavigationGestureService:AccessibilityService(){
                 MotionEvent.ACTION_MOVE->if(pointer>=0&&touchOwnership.owns(v)&&event.pointerCount==1&&event.getPointerId(0)==pointer){
                     consumeHistory(event,now)
                     tap.move(event.rawX,event.rawY,event.eventTime)
-                    if(edge==NavEdge.BOTTOM)feedback(bottom.move(x,y,now))
+                    if(edge==NavEdge.BOTTOM)feedback(bottom.move(x,y,now,event.eventTime))
                     else{
                         gesture.move(x,y,event.eventTime)
                         if(config.getBoolean("feedback",true)&&gesture.backReady()){
@@ -880,7 +882,7 @@ class NavigationGestureService:AccessibilityService(){
                                 }
                                 return@setOnTouchListener true
                             }
-                            val result=geometry.profile.feedback(bottom.up(x,y,now))
+                            val result=geometry.profile.feedback(bottom.up(x,y,now,event.eventTime))
                             val card=if(result.phase==BottomPhase.OPEN)cardFor(result.offset)?.takeIf{
                                 carouselView?.isAttachedToWindow==true&&carouselView?.presentedPackage==it.packageName
                             } else null

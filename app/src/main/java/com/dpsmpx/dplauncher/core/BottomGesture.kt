@@ -17,6 +17,7 @@ internal class BottomGesture(
     private val step:Float=52f
 ){
     init{require(listOf(homeDistance,recentsDistance,carouselDistance,step).all{it.isFinite()&&it>0}&&holdMs>0)}
+    private val fling=NavigationHomeFling(homeDistance)
     private var active=false
     private var zones=BottomZones(false,false,false)
     private var y0=0f
@@ -38,9 +39,10 @@ internal class BottomGesture(
     private var maxY=0f
     private var offset=0
     private var normal=BottomPhase.IDLE
-    fun down(px:Float,py:Float,now:Long,allowed:BottomZones){
+    fun down(px:Float,py:Float,now:Long,allowed:BottomZones,quickHome:Boolean=false,sampleTime:Long=now){
         cancel()
         if(!px.isFinite()||!py.isFinite()||now<0)return
+        fling.begin(px,py,sampleTime,quickHome&&allowed.home)
         active=true;zones=allowed;y0=py;x=px;y=py;time=now;scrollLimit=11f
     }
     fun cancel(){
@@ -55,8 +57,12 @@ internal class BottomGesture(
         scrollLimit=(count.coerceIn(0,12)-1).coerceAtLeast(0).toFloat()
         scroll=scroll.coerceIn(0f,scrollLimit);offset=scroll.roundToInt()
     }
-    fun tick(now:Long):BottomFeedback=move(x,y,now)
-    fun move(px:Float,py:Float,now:Long):BottomFeedback{
+    fun tick(now:Long):BottomFeedback=update(x,y,now)
+    fun move(px:Float,py:Float,now:Long,sampleTime:Long=now):BottomFeedback{
+        fling.sample(px,py,sampleTime)
+        return update(px,py,now)
+    }
+    private fun update(px:Float,py:Float,now:Long):BottomFeedback{
         if(!active)return current()
         if(!px.isFinite()||!py.isFinite()||now<time){cancel();return current()}
         val previousX=x;val previousY=y
@@ -114,9 +120,11 @@ internal class BottomGesture(
         }
         return current()
     }
-    fun up(px:Float,py:Float,now:Long):BottomFeedback{
-        val state=move(px,py,now)
+    fun up(px:Float,py:Float,now:Long,sampleTime:Long=now):BottomFeedback{
+        val state=update(px,py,now)
+        val fast=active&&!carousel&&state.phase==BottomPhase.IDLE&&fling.sample(px,py,sampleTime)
         val result=when(state.releasePhase){
+            BottomPhase.IDLE->if(fast)BottomFeedback(BottomPhase.HOME) else BottomFeedback(BottomPhase.CANCEL)
             BottomPhase.HOME,BottomPhase.RECENTS,BottomPhase.OPEN->state.copy(phase=state.releasePhase)
             else->BottomFeedback(BottomPhase.CANCEL)
         }

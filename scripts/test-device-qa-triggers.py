@@ -55,7 +55,8 @@ class DeviceQaTriggersTest(unittest.TestCase):
 
     def test_actual_workflow(self):
         validate(self.source)
-        self.assertIn("api: [26, 35]", self.source)
+        self.assertIn("api: ${{ fromJSON(inputs.pip_matrix && '[26, 30, 31, 35, 36]' || '[26, 35]') }}", self.source)
+        self.assertIn("DP_PIP_ONLY: ${{ matrix.api != 26 && matrix.api != 35 && 'true' || 'false' }}", self.source)
 
     def test_asymmetric_scripts(self):
         altered = self.source.replace("      - 'scripts/**'\n", "", 1)

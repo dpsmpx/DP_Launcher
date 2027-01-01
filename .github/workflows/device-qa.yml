@@ -2,6 +2,10 @@ name: Android device QA
 on:
   workflow_dispatch:
     inputs:
+      pip_matrix:
+        description: Add focused HOME and PiP tests on API 30, 31 and 36
+        type: boolean
+        default: false
       compact_catalog_qa:
         description: Compare full compact catalog against bundled SQLite on device
         type: boolean
@@ -51,7 +55,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [26, 35]
+        api: ${{ fromJSON(inputs.pip_matrix && '[26, 30, 31, 35, 36]' || '[26, 35]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -118,6 +122,7 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       - name: Instrumentation on disposable API ${{ matrix.api }}
         env:
+          DP_PIP_ONLY: ${{ matrix.api != 26 && matrix.api != 35 && 'true' || 'false' }}
           DP_COMPACT_CATALOG_QA: ${{ (inputs.compact_catalog_qa == true || contains(github.event.head_commit.message, '[compact-catalog-qa]') || contains(github.event.pull_request.title, '[compact-catalog-qa]')) && 'true' || 'false' }}
           DP_SEARXNG_ANDROID: ${{ matrix.api == 35 && 'true' || 'false' }}
         uses: reactivecircus/android-emulator-runner@v2

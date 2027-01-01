@@ -33,7 +33,8 @@ set -euo pipefail
 echo 'aapt2' >> "$TRACE"
 while (($#)); do
     case "$1" in
-    --manifest) grep -q 'android:hasCode="true"' "$2"; grep -q 'android:name="android.permission.POST_NOTIFICATIONS"' "$2"; grep -q 'android:name=".TaskProbeService"' "$2"; grep -q 'android:name=".CatalogControlReceiver"' "$2"; grep -q 'android:permission="android.permission.DUMP"' "$2"; grep -q 'android:testOnly="true"' "$2"; grep -q 'android:name=".Alpha"' "$2"; grep -q 'android:name=".Beta"' "$2"; test "$(grep -c 'android:label="DP Catalog Fixture" android:icon=' "$2")" = 2; grep -q '@android:drawable/ic_menu_add' "$2"; grep -q '@android:drawable/ic_menu_delete' "$2"; grep -q 'android:name=".Gamma"' "$2"; grep -q 'android:label="DP Catalog Alternate"' "$2"; shift;;
+    -A) test -s "$2/pip.mp4"; shift;;
+    --manifest) grep -q 'android:supportsPictureInPicture="true"' "$2"; grep -q 'android:hasCode="true"' "$2"; grep -q 'android:name="android.permission.POST_NOTIFICATIONS"' "$2"; grep -q 'android:name=".TaskProbeService"' "$2"; grep -q 'android:name=".CatalogControlReceiver"' "$2"; grep -q 'android:permission="android.permission.DUMP"' "$2"; grep -q 'android:testOnly="true"' "$2"; grep -q 'android:name=".Alpha"' "$2"; grep -q 'android:name=".Beta"' "$2"; test "$(grep -c 'android:label="DP Catalog Fixture" android:icon=' "$2")" = 2; grep -q '@android:drawable/ic_menu_add' "$2"; grep -q '@android:drawable/ic_menu_delete' "$2"; grep -q 'android:name=".Gamma"' "$2"; grep -q 'android:label="DP Catalog Alternate"' "$2"; shift;;
     -o) touch "$2"; shift;;
     esac
     shift
@@ -60,6 +61,7 @@ grep -q 'Notification.VISIBILITY_SECRET' "$source"
 grep -q 'manager.cancel(7100 + i)' "$source"
 mkdir -p "$out/com/dpsmpx/dplauncher/qacatalog"
 test -f "${source%/*}/TaskProbeService.java"
+test -f "${source%/*}/PipProbeActivity.java"
 touch "$out/com/dpsmpx/dplauncher/qacatalog/CatalogControlReceiver.class"
 touch "$out/com/dpsmpx/dplauncher/qacatalog/TaskProbeService.class"
 SH

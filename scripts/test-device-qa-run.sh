@@ -32,6 +32,7 @@ run(){ DP_DISPOSABLE_EMULATOR=true bash scripts/device-qa-run.sh "$@"; }
 : > "$TRACE"
 run false false 50
 grep -q 'dpCategoryIoTrials=false' "$TRACE"
+if grep -q 'PipNavigationTest' "$TRACE"; then exit 1; fi
 grep -q 'dpCatalogFixture=true' "$TRACE"
 grep -q 'DPWidgetRecovery' "$TRACE"
 test -f app/build/reports/emulator-benchmark/widget-recovery.txt
@@ -53,6 +54,15 @@ grep -q '^upgrade-qa ' "$TRACE"
 grep -q '^catalog-scale-qa 50$' "$TRACE"
 ! grep -q 'DPCategoryIO\|^readme-screenshots' "$TRACE"
 test ! -e app/build/reports/emulator-benchmark/category-io-trials.txt
+: > "$TRACE"
+DP_PIP_ONLY=true run false false 50
+grep -q 'Arguments.class=com.dpsmpx.dplauncher.PipNavigationTest' "$TRACE"
+grep -q 'DPPipQA' "$TRACE"
+grep -q '^catalog-fixture cleanup$' "$TRACE"
+if grep -q '^backup-\|^upgrade-qa' "$TRACE"; then exit 1; fi
+: > "$TRACE"
+if DP_PIP_ONLY=true GRADLE_RC=1 run false false 50; then exit 1; fi
+grep -q '^catalog-fixture cleanup$' "$TRACE"
 : > "$TRACE"
 run true true 200
 grep -q 'dpCategoryIoTrials=true' "$TRACE"

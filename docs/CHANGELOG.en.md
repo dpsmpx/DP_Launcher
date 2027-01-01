@@ -1,5 +1,10 @@
 # DP Launcher changelog
 
+## 0.4.0-dev.239
+
+- Quick swipe home is available in the bottom gesture settings. Turn it on to go home with a shorter, fast upward swipe. The default distance and hold gestures are unchanged.
+- The settings explain picture-in-picture support on this device. The video app decides whether to keep playing when you go home.
+
 ## 0.4.0-dev.238
 
 - Choose Stay in the DP switcher and open Task manager to view available RAM. Optional root mode adds tasks, processes, services, resident memory and cumulative CPU time when available.
