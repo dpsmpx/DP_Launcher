@@ -1852,5 +1852,41 @@
       "В разделе «Поиск и рекомендации» отключите «Показывать SearXNG в командной строке», чтобы скрыть встроенную выдачу и сохранить адрес сервера и фильтры. Поиск через браузер и прямые ссылки останутся доступны.",
       "Без настроенного сервера предложение подключить SearXNG по умолчанию скрыто. Если сервер уже настроен, команды поиска останутся видимыми после обновления."
     ]
+  },
+  {
+    "code": 236,
+    "version": "0.4.0-dev.236",
+    "en": [
+      "The optional DP switcher bottom gesture opens a vertical panel on hold. Slide to select, keep the panel open for scrolling or open Android’s task overview.",
+      "With Usage access, the panel adds shortcuts to recently used apps from the current profile. These shortcuts can include closed apps. The existing gesture modes remain available."
+    ],
+    "ru": [
+      "В настройках нижнего жеста появился «Переключатель DP». Удерживайте палец после свайпа вверх для выбора строки, закрепления панели или перехода к системному обзору задач.",
+      "С доступом к статистике в панели появляются ярлыки недавно использованных приложений текущего профиля. Среди них могут быть уже закрытые приложения. Прежние режимы жестов сохранены."
+    ]
+  },
+  {
+    "code": 237,
+    "version": "0.4.0-dev.237",
+    "en": [
+      "The DP switcher now offers optional root access for listing and focusing Android tasks in the current profile. Root is off by default.",
+      "Choose Stay and then ⋯ to select a window. Supported tasks can be closed individually. Force stop affects the whole app. Both actions require confirmation."
+    ],
+    "ru": [
+      "В переключателе DP появился необязательный режим root для просмотра задач текущего профиля и перехода к выбранному окну. По умолчанию root выключен.",
+      "Выберите «Оставить», затем ⋯ для выбора окна. Доступную задачу можно закрыть отдельно. Принудительная остановка затронет всё приложение. Оба действия требуют подтверждения."
+    ]
+  },
+  {
+    "code": 238,
+    "version": "0.4.0-dev.238",
+    "en": [
+      "Choose Stay in the DP switcher and open Task manager to view available RAM. Optional root mode adds tasks, processes, services, resident memory and cumulative CPU time when available.",
+      "On supported devices, review and close eligible tasks together. Cancel remaining actions or check which closures Android confirmed. This action never requests a force stop."
+    ],
+    "ru": [
+      "Выберите «Оставить» в переключателе DP и откройте «Менеджер задач». Он показывает доступную память. С root можно посмотреть задачи, процессы, службы, резидентную память и накопленное время CPU, если Android возвращает эти данные.",
+      "На поддерживаемых устройствах можно проверить список доступных задач и закрыть их вместе. Оставшиеся действия можно отменить. Менеджер покажет результаты проверки каждого закрытия. Принудительная остановка не запрашивается."
+    ]
   }
 ]

@@ -199,7 +199,7 @@ class NavigationServiceTest{
             }&&left.centerX()<size.x/2&&right.centerX()>size.x/2&&
                 bottomPositionValid&&bottom.left<size.x/2&&bottom.right>size.x/2
         }
-        fun swipe(edge:NavEdge,hold:Boolean=false,tap:Boolean=false,cancel:Boolean=false,aboveIme:Boolean=false,bottomFraction:Float=0.5f,sideVerticalDp:Float=0f,returnToEdge:Boolean=false,bottomHorizontalDp:Float=0f){
+        fun swipe(edge:NavEdge,hold:Boolean=false,tap:Boolean=false,cancel:Boolean=false,aboveIme:Boolean=false,bottomFraction:Float=0.5f,sideVerticalDp:Float=0f,returnToEdge:Boolean=false,bottomHorizontalDp:Float=0f,switchTarget:SwitchTarget?=null){
             var bounds:Rect?=null
             waitFor("Touch zone must have a laid-out screen rectangle"){
                 val candidate=NavigationGestureService.currentZoneBounds()[edge]?.let{Rect(it)}
@@ -264,7 +264,7 @@ class NavigationServiceTest{
                     inst.runOnMainSync{assertNull("Returning to the edge must remove the hint",NavigationGestureService.currentFeedbackText())}
                 }
             }
-            if(edge==NavEdge.BOTTOM&&!tap&&!cancel){
+            if(edge==NavEdge.BOTTOM&&!tap&&!cancel&&switchTarget==null){
                 inst.runOnMainSync{
                     assertTrue("Action hint must appear before release",NavigationGestureService.currentFeedbackText() in listOf(context.getString(R.string.nav_feedback_home),context.getString(R.string.nav_feedback_recents)))
                 }
@@ -272,7 +272,23 @@ class NavigationServiceTest{
             if(hold){
                 var sequenceBefore=0L
                 inst.runOnMainSync{sequenceBefore=NavigationGestureService.actionSequence}
-                if(edge==NavEdge.BOTTOM){
+                if(switchTarget!=null){
+                    waitFor("Held swipe must show the DP switcher"){
+                        val panel=NavigationGestureService.currentSwitcher() ?: return@waitFor false
+                        val target=panel.findViewWithTag<android.view.View>(switchTarget) ?: return@waitFor false
+                        if(!target.isShown||target.width<=0||target.height<=0)return@waitFor false
+                        val xy=IntArray(2)
+                        target.getLocationOnScreen(xy)
+                        endX=xy[0]+target.width/2f
+                        endY=xy[1]+target.height/2f
+                        true
+                    }
+                    send(MotionEvent.ACTION_MOVE,endX,endY)
+                    waitFor("Target must be highlighted before release"){
+                        NavigationGestureService.currentSwitcher()?.release(endX,endY)===switchTarget
+                    }
+                    inst.runOnMainSync{assertEquals(sequenceBefore,NavigationGestureService.actionSequence)}
+                }else if(edge==NavEdge.BOTTOM){
                     waitFor("Stationary finger must display Recents before release"){
                         NavigationGestureService.currentFeedbackText()==context.getString(R.string.nav_feedback_recents)
                     }
@@ -600,6 +616,45 @@ class NavigationServiceTest{
                 NavigationGestureService.actionSequence>sequence&&NavigationGestureService.lastAction==NavAction.HOME&&NavigationGestureService.lastActionAccepted
             }
             waitFor("Rightmost bottom Home must leave foreground"){!NavigationProbeActivity.resumed}
+            finishProbe()
+            // A held gesture can be cancelled or pinned without dispatching
+            // any global action, even when Usage Access is unavailable.
+            inst.runOnMainSync{
+                prefs.edit().putString("bottomMode","SWITCHER").apply()
+                sequence=NavigationGestureService.actionSequence
+            }
+            waitFor("Switcher profile attached"){NavigationGestureService.active&&NavigationGestureService.currentGeometryReady()}
+            launchProbe()
+            swipe(NavEdge.BOTTOM,hold=true,cancel=true,switchTarget=SwitchTarget.Stay)
+            waitFor("Cancel must dismiss the switcher"){NavigationGestureService.currentSwitcher()==null}
+            swipe(NavEdge.BOTTOM,hold=true,switchTarget=SwitchTarget.Stay)
+            waitFor("Stay must leave the panel interactive"){NavigationGestureService.currentSwitcher()?.pinned==true}
+            waitFor("Manager available only after pinning and loading"){
+                NavigationGestureService.currentSwitcher()?.findViewWithTag<android.view.View>(SwitchTarget.Manager)?.isShown==true
+            }
+            inst.runOnMainSync{
+                val panel=requireNotNull(NavigationGestureService.currentSwitcher())
+                assertTrue(requireNotNull(panel.findViewWithTag<android.view.View>(SwitchTarget.Manager)).performClick())
+            }
+            waitFor("Manager offers system memory without requesting root"){
+                val panel=NavigationGestureService.currentSwitcher() ?: return@waitFor false
+                val views=ArrayList<android.view.View>()
+                panel.findViewsWithText(views,AppLanguage.text(context,R.string.nav_manager_no_root),android.view.View.FIND_VIEWS_WITH_TEXT)
+                views.isNotEmpty()
+            }
+            inst.runOnMainSync{
+                val panel=requireNotNull(NavigationGestureService.currentSwitcher())
+                assertEquals(sequence,NavigationGestureService.actionSequence)
+                assertTrue(requireNotNull(panel.findViewWithTag<android.view.View>(SwitchTarget.Cancel)).performClick())
+                assertNull(NavigationGestureService.currentSwitcher())
+            }
+            waitFor("Hide returns to the same probe"){NavigationProbeActivity.focused}
+            swipe(NavEdge.BOTTOM,hold=true,switchTarget=SwitchTarget.Home)
+            waitFor("Home row requests HOME and dismisses the switcher"){
+                NavigationGestureService.actionSequence==sequence+1&&NavigationGestureService.lastAction==NavAction.HOME&&
+                    NavigationGestureService.lastActionAccepted&&NavigationGestureService.currentSwitcher()==null
+            }
+            waitFor("Selected Home must leave foreground"){!NavigationProbeActivity.resumed}
             finishProbe()
             // Simple presets release disabled side zones, and Recents does not require holding.
             inst.runOnMainSync{prefs.edit().putString("leftAction","OFF").putString("rightAction","OFF").putString("bottomMode","RECENTS").apply()}

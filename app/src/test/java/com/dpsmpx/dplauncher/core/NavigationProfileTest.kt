@@ -42,9 +42,10 @@ class NavigationProfileTest{
                 assertEquals(left!=SideMode.OFF,s.left)
                 assertEquals(right!=SideMode.OFF,s.right)
                 assertEquals(bottom!=BottomMode.OFF,s.bottom)
-                assertEquals(bottom==BottomMode.DP||bottom==BottomMode.HOME,s.home)
-                assertEquals(bottom==BottomMode.DP||bottom==BottomMode.RECENTS,s.recents)
-                assertEquals(bottom==BottomMode.DP,s.advanced)
+                val hold=bottom==BottomMode.DP||bottom==BottomMode.SWITCHER
+                assertEquals(hold||bottom==BottomMode.HOME,s.home)
+                assertEquals(hold||bottom==BottomMode.RECENTS,s.recents)
+                assertEquals(hold,s.advanced)
                 assertEquals(bottom==BottomMode.DP&&carousel,s.carousel)
                 assertEquals(p.edges().size,listOf(s.left,s.right,s.bottom).count{it})
             }

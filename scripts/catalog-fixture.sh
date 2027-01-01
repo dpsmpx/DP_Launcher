@@ -28,6 +28,8 @@ setup)
         <!-- Permission-gated explicit broadcast; the receiver controls its own fixed aliases and test notifications. -->
         <receiver android:name=".CatalogControlReceiver" android:exported="true"
             android:permission="android.permission.DUMP"/>
+        <service android:name=".TaskProbeService" android:exported="true"
+            android:permission="android.permission.DUMP"/>
         <activity android:name="android.app.Activity" android:exported="false"/>
         <activity-alias android:name=".Alpha" android:targetActivity="android.app.Activity"
             android:exported="true" android:label="DP Catalog Fixture" android:icon="@android:drawable/ic_menu_add">
@@ -47,9 +49,9 @@ XML
     "$tools/aapt2" link -I "$android_jar" --manifest "$tmp/AndroidManifest.xml" \
         --min-sdk-version 26 --target-sdk-version 35 -o "$tmp/raw.apk"
     mkdir -p "$tmp/classes" "$tmp/dex"
-    javac -source 8 -target 8 -Xlint:-options -classpath "$android_jar" -d "$tmp/classes" "$fixture_source"
+    javac -source 8 -target 8 -Xlint:-options -classpath "$android_jar" -d "$tmp/classes" "$fixture_source" "${fixture_source%/*}/TaskProbeService.java"
     "$tools/d8" --min-api 26 --lib "$android_jar" --output "$tmp/dex" \
-        "$tmp/classes/com/dpsmpx/dplauncher/qacatalog/CatalogControlReceiver.class"
+        "$tmp/classes/com/dpsmpx/dplauncher/qacatalog/"*.class
     zip -q -j "$tmp/raw.apk" "$tmp/dex/classes.dex"
     "$tools/zipalign" -f 4 "$tmp/raw.apk" "$tmp/aligned.apk"
     keytool -genkeypair -keystore "$tmp/fixture.p12" -storetype PKCS12 -storepass onlyfortest \

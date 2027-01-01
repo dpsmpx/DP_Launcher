@@ -1,0 +1,197 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package com.dpsmpx.dplauncher
+
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
+import android.graphics.drawable.Drawable
+import android.os.Build
+import android.os.Process
+import android.os.SystemClock
+import com.dpsmpx.dplauncher.core.NavigationTask
+import com.dpsmpx.dplauncher.core.NavigationManager
+import com.dpsmpx.dplauncher.core.BatchResult
+import com.dpsmpx.dplauncher.core.removeTaskBatch
+import com.dpsmpx.dplauncher.core.NavigationTaskPipe
+import com.dpsmpx.dplauncher.core.NavigationTasks
+import com.dpsmpx.dplauncher.core.TaskAction
+import com.dpsmpx.dplauncher.core.TaskCommand
+import java.util.concurrent.FutureTask
+import java.util.concurrent.TimeUnit
+
+/** No retained shell. Even a late grant must pass a fresh consent check before execution. */
+internal object NavigationSu {
+    const val ENABLED = "rootTasks"
+
+    fun execute(command: TaskCommand, allowed: () -> Boolean, probe: Boolean = false): String? {
+        if (!allowed() || Thread.currentThread().isInterrupted) return null
+        val timeout = if (probe) 30000L else 3500L
+        // Do not execute a stale action after a slow root-manager prompt.
+        val mutating = command is TaskCommand.Focus || command is TaskCommand.Remove || command is TaskCommand.Stop
+        val deadline = SystemClock.elapsedRealtime() + if (mutating) 1000L else timeout
+        val script = """
+            [ "$(/system/bin/id -u)" = 0 ] || exit 1
+            echo DP_READY
+            read -r reply && [ "${'$'}reply" = GO ] || exit 1
+            exec ${command.command}
+        """.trimIndent()
+        val process = try {
+            ProcessBuilder("su","-c",script).redirectErrorStream(true).start()
+        } catch (_: Exception) { return null }
+        val caller = Thread.currentThread()
+        val work = FutureTask<String?> {
+            process.inputStream.bufferedReader().use { input ->
+                val output = NavigationTaskPipe.read(input,process.outputStream) {
+                    !caller.isInterrupted && !Thread.currentThread().isInterrupted &&
+                        SystemClock.elapsedRealtime() < deadline && allowed()
+                } ?: return@FutureTask null
+                if (process.waitFor() == 0) output else null
+            }
+        }
+        return try {
+            Thread(work,"DP-task-command").apply { isDaemon = true }.start()
+            work.get(timeout,TimeUnit.MILLISECONDS)
+        } catch (_: InterruptedException) {
+            caller.interrupt()
+            null
+        } catch (_: Exception) {
+            null
+        } finally {
+            work.cancel(true)
+            process.destroyForcibly()
+        }
+    }
+}
+
+internal data class NavigationTaskGroup(
+    val label: String, val icon: Drawable, val tasks: List<NavigationTask>,
+    val manageable: Boolean, val removable: Set<Int>
+)
+
+/** One short-lived backend per request. Caller owns the cancellation/lock token. */
+internal class NavigationRootTasks(
+    private val context: Context,
+    private val allowed: () -> Boolean,
+    private val run: (TaskCommand) -> String? = { NavigationSu.execute(it,allowed) }
+) {
+    private val pm = context.packageManager
+    private val user = Process.myUid() / 100000
+
+    private var transportFailed = false
+
+    private fun query(command: TaskCommand): String? {
+        if (Thread.currentThread().isInterrupted || !allowed()) return null
+        return run(command).also { if (it == null) transportFailed = true }
+    }
+
+    private fun snapshot() = query(TaskCommand.Recents)?.let { NavigationTasks.parse(it,user) }
+
+    private fun application(task: NavigationTask): ApplicationInfo? {
+        if (task.user != user) return null
+        return application(task.pkg,task.uid)
+    }
+
+    private fun application(pkg: String, uid: Int): ApplicationInfo? {
+        if (pkg == context.packageName || uid / 100000 != user) return null
+        val info = pm.getApplicationInfo(pkg,0)
+        if (info.uid != uid || !info.enabled || info.flags and ApplicationInfo.FLAG_SUSPENDED != 0) return null
+        if (pm.getLaunchIntentForPackage(pkg) == null) return null
+        val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).setPackage(pkg)
+        if (pm.queryIntentActivities(home,PackageManager.MATCH_DEFAULT_ONLY).isNotEmpty()) return null
+        return info
+    }
+
+    private fun manageable(info: ApplicationInfo): Boolean =
+        info.flags and (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) == 0 &&
+            pm.getPackagesForUid(info.uid)?.singleOrNull() == info.packageName &&
+            context.getSystemService(android.view.accessibility.AccessibilityManager::class.java)
+                .getEnabledAccessibilityServiceList(android.accessibilityservice.AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
+                .none { it.resolveInfo.serviceInfo.packageName == info.packageName } &&
+            context.getSystemService(android.app.admin.DevicePolicyManager::class.java)
+                .activeAdmins.orEmpty().none { it.packageName == info.packageName } &&
+            android.provider.Settings.Secure.getString(context.contentResolver,
+                android.provider.Settings.Secure.DEFAULT_INPUT_METHOD)?.substringBefore('/') != info.packageName
+
+    fun load(): List<NavigationTaskGroup>? {
+        val tasks = snapshot()?.tasks ?: return null
+        val stacks = if (Build.VERSION.SDK_INT in 31..36) query(TaskCommand.Stacks).orEmpty() else ""
+        return tasks.groupBy { it.pkg }.values.mapNotNull { group ->
+            if (Thread.currentThread().isInterrupted || !allowed()) return null
+            runCatching {
+                val info = application(group.first()) ?: return@runCatching null
+                val safe = runCatching { manageable(info) }.getOrDefault(false)
+                val removable = if (!safe) emptySet() else group.filter {
+                    NavigationTasks.standalone(stacks,it,Build.VERSION.SDK_INT)
+                }.map { it.id }.toSet()
+                NavigationTaskGroup(pm.getApplicationLabel(info).toString().ifBlank { info.packageName },
+                    pm.getApplicationIcon(info),group.filter { it.uid == info.uid },safe,removable)
+            }.getOrNull()
+        }
+    }
+
+    fun manager(): ManagerSnapshot? {
+        val groups = load() ?: return null
+        val samples = query(TaskCommand.Processes)?.let {
+            NavigationManager.processes(it,user,android.system.Os.sysconf(android.system.OsConstants._SC_PAGESIZE))
+        }
+        val services = if (samples == null) null else query(TaskCommand.Services)?.let {
+            NavigationManager.services(it,user)
+        }
+        val byUid = samples.orEmpty().groupBy { it.uid }
+        val byPackage = services.orEmpty().groupBy { it.pkg }
+        val tasks = groups.associateBy { it.tasks.first().pkg }
+        val apps = mutableListOf<ManagedApp>()
+        for (uid in (groups.map { it.tasks.first().uid } + byUid.keys).distinct()) {
+            if (!allowed() || Thread.currentThread().isInterrupted) return null
+            val pkg = runCatching { pm.getPackagesForUid(uid)?.singleOrNull() }.getOrNull() ?: continue
+            val group = tasks[pkg]?.takeIf { it.tasks.first().uid == uid }
+            val label = group?.label ?: runCatching {
+                application(pkg,uid)?.let { pm.getApplicationLabel(it).toString() }
+            }.getOrNull() ?: continue
+            val processes = if (samples != null) byUid[uid].orEmpty() else null
+            val matched = if (services == null) null else byPackage[pkg].orEmpty().filter { service ->
+                processes.orEmpty().any { it.pid == service.pid }
+            }
+            apps.add(ManagedApp(label,pkg,group,processes,matched))
+        }
+        // Keep tasks with shared or unresolvable UIDs, but never assign ambiguous metrics.
+        val known = apps.map { it.pkg }.toSet()
+        for ((pkg,group) in tasks) if (pkg !in known) apps.add(ManagedApp(group.label,pkg,group,null,null))
+        return ManagerSnapshot.memory(context).copy(apps=apps,processAccess=samples!=null,serviceAccess=services!=null)
+    }
+
+    fun closeAll(confirmed: List<NavigationTask>, progress: (Int,Int) -> Unit): BatchResult =
+        removeTaskBatch(confirmed,{ allowed() && !transportFailed },progress) { perform(it,TaskAction.REMOVE) }
+
+    fun perform(task: NavigationTask, action: TaskAction): Boolean {
+        if (task.user != user || task.pkg == context.packageName) return false
+        if (action == TaskAction.REMOVE && !NavigationTasks.standalone(
+                query(TaskCommand.Stacks) ?: return false,task,Build.VERSION.SDK_INT)) return false
+        if (task !in (snapshot()?.tasks ?: return false)) return false
+        val info = application(task) ?: return false
+        if (action != TaskAction.FOCUS && !manageable(info)) return false
+        val command = when (action) {
+            TaskAction.FOCUS -> TaskCommand.Focus(task.id)
+            TaskAction.REMOVE -> TaskCommand.Remove(task.id)
+            TaskAction.STOP -> TaskCommand.Stop(user,task.pkg)
+        }
+        val response = query(command) ?: return false
+        if (response.isNotBlank() && !(action == TaskAction.FOCUS &&
+            response.trim() == "Setting focus to task ${task.id}")) return false
+        repeat(3) { attempt ->
+            if (attempt > 0) Thread.sleep(150)
+            val confirmed = when (action) {
+                TaskAction.FOCUS -> NavigationTasks.focused(query(TaskCommand.Foreground) ?: return false,task)
+                TaskAction.REMOVE -> task.id !in (snapshot()?.allIds ?: return false)
+                TaskAction.STOP -> {
+                    val updated = pm.getApplicationInfo(task.pkg,0)
+                    updated.uid == task.uid && updated.flags and ApplicationInfo.FLAG_STOPPED != 0 &&
+                        NavigationTasks.uidGone(query(TaskCommand.Uids) ?: return false,task.uid)
+                }
+            }
+            if (confirmed) return true
+        }
+        return false
+    }
+}

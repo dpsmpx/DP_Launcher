@@ -1,5 +1,20 @@
 # DP Launcher changelog
 
+## 0.4.0-dev.238
+
+- Choose Stay in the DP switcher and open Task manager to view available RAM. Optional root mode adds tasks, processes, services, resident memory and cumulative CPU time when available.
+- On supported devices, review and close eligible tasks together. Cancel remaining actions or check which closures Android confirmed. This action never requests a force stop.
+
+## 0.4.0-dev.237
+
+- The DP switcher now offers optional root access for listing and focusing Android tasks in the current profile. Root is off by default.
+- Choose Stay and then ⋯ to select a window. Supported tasks can be closed individually. Force stop affects the whole app. Both actions require confirmation.
+
+## 0.4.0-dev.236
+
+- The optional DP switcher bottom gesture opens a vertical panel on hold. Slide to select, keep the panel open for scrolling or open Android’s task overview.
+- With Usage access, the panel adds shortcuts to recently used apps from the current profile. These shortcuts can include closed apps. The existing gesture modes remain available.
+
 ## 0.3.1
 
 - In Search and recommendations, turn off “Show SearXNG in the command line” to hide built-in search without losing your server address or filters. Browser search and direct links remain available.

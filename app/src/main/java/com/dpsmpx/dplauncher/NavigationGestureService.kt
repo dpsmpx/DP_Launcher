@@ -58,6 +58,7 @@ import com.dpsmpx.dplauncher.core.HomeNavigationPolicy
 import com.dpsmpx.dplauncher.core.NavigationTuning
 import com.dpsmpx.dplauncher.core.BottomMode
 import com.dpsmpx.dplauncher.core.SideMode
+import com.dpsmpx.dplauncher.core.TaskAction
 
 /** Separate local preferences: never enable a global input service by importing a backup. */
 internal object NavigationPrefs {
@@ -113,6 +114,10 @@ class NavigationGestureService:AccessibilityService(){
                 refresh()
                 NavigationPrefs.refreshTile(this@NavigationGestureService)
             }else{
+                if(switcher!=null && cards.isNotEmpty() && !recentApps.allowed()){
+                    touchOwnership.invalidateAll()
+                    stopFeedback()
+                }
                 scheduleRepair()
                 scheduleScreenObservation()
             }
@@ -136,19 +141,23 @@ class NavigationGestureService:AccessibilityService(){
     private val recentApps by lazy{NavigationRecents(this)}
     private val recentWorker=Executors.newSingleThreadExecutor()
     private var recentFuture:Future<*>?=null
-    private var session=0L
+    @Volatile private var session=0L
     private var cards=emptyList<NavigationRecents.Card>()
     private var feedbackView:LinearLayout?=null
     private var feedbackText:TextView?=null
     private var feedbackIcon:ImageView?=null
     private var feedbackKey=""
     private var carouselView:NavigationCarouselView?=null
+    private var switcher:NavigationSwitcherView?=null
     private var cardsReady=false
     private var cardsRequested=false
     private var activeBottomTick:Runnable?=null
     private fun stopFeedback(){
         activeBottomTick?.let{handler.removeCallbacks(it)};activeBottomTick=null
-        session++;recentFuture?.cancel(true);recentFuture=null;cards=emptyList();cardsReady=false;cardsRequested=false
+        val old=switcher
+        switcher=null
+        if(old!=null)runCatching{wm.removeViewImmediate(old)}
+        cancelPanelWork();cards=emptyList();cardsReady=false;cardsRequested=false
         hideFeedback()
     }
     private fun hideHint(){
@@ -220,6 +229,138 @@ class NavigationGestureService:AccessibilityService(){
             }}
         }
     }
+    private fun rootAllowed(token:Long)=token==session&&config.getBoolean(NavigationSu.ENABLED,false)&&
+        NavigationPrefs.enabled(this)&&NavigationPrefs.profile(this).bottom==BottomMode.SWITCHER&&
+        interactive()&&unlocked()&&!accessibility.isTouchExplorationEnabled
+
+    private fun loadTasks(panel:NavigationSwitcherView){
+        panel.loadingTasks()
+        val token=session
+        recentFuture=recentWorker.submit{
+            val tasks=NavigationRootTasks(this,{rootAllowed(token)})
+            val groups=runCatching{tasks.load()}.getOrNull()
+            handler.post{
+                if(switcher===panel && token==session && usable()){
+                    if(groups==null){
+                        // No repeated su prompts after a denial or unknown OEM format.
+                        config.edit().remove(NavigationSu.ENABLED).apply()
+                        android.widget.Toast.makeText(this,AppLanguage.text(this,R.string.nav_root_failed),android.widget.Toast.LENGTH_LONG).show()
+                    }else panel.showTasks(groups)
+                }
+            }
+        }
+    }
+
+    private fun performTask(target:SwitchTarget.Task){
+        val token=session
+        if(!usable()||!rootAllowed(token))return
+        recentFuture=recentWorker.submit{
+            val tasks=NavigationRootTasks(this,{rootAllowed(token)})
+            val confirmed=runCatching{tasks.perform(target.task,target.action)}.getOrDefault(false)
+            handler.post{
+                if(token==session&&usable()){
+                    val message=when{
+                        !confirmed->R.string.nav_tasks_unconfirmed
+                        target.action==TaskAction.REMOVE->R.string.nav_tasks_removed
+                        target.action==TaskAction.STOP->R.string.nav_tasks_stopped
+                        else->return@post
+                    }
+                    android.widget.Toast.makeText(this,AppLanguage.text(this,message),android.widget.Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+    private var lastManagerRead = -2000L
+    @Volatile private var cancelBatch = false
+
+    private fun cancelPanelWork() {
+        session++
+        recentFuture?.cancel(true)
+        recentFuture = null
+    }
+
+    private fun readManager(panel: NavigationSwitcherView) {
+        cancelPanelWork()
+        val token = session
+        val root = config.getBoolean(NavigationSu.ENABLED,false)
+        panel.loadingManager()
+        // Only a visible, explicitly opened page can schedule one read.
+        val wait = (lastManagerRead + 2000L - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+        handler.postDelayed({
+            if (session != token || switcher !== panel || !panel.pinned || !usable()) return@postDelayed
+            lastManagerRead = SystemClock.elapsedRealtime()
+            recentFuture = recentWorker.submit {
+                val snapshot = runCatching {
+                    if (root) NavigationRootTasks(this,{rootAllowed(token)}).manager()
+                    else ManagerSnapshot.memory(this)
+                }.getOrNull()
+                handler.post {
+                    if (token == session && switcher === panel && usable()) {
+                        val delay = (lastManagerRead + 2000L - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+                        panel.showManager(snapshot,delay)
+                    }
+                }
+            }
+        },wait)
+    }
+
+    private fun closeAll(panel: NavigationSwitcherView, request: SwitchTarget.CloseAll) {
+        if (!rootAllowed(session) || !usable() || request.tasks.isEmpty()) return
+        cancelPanelWork()
+        val token = session
+        cancelBatch = false
+        panel.startBatch(request.tasks.size)
+        recentFuture = recentWorker.submit {
+            val backend = NavigationRootTasks(this,{ !cancelBatch && rootAllowed(token) })
+            val result = backend.closeAll(request.tasks) { done,total ->
+                handler.post {
+                    if (session == token && switcher === panel) panel.batchProgress(done,total)
+                }
+            }
+            handler.post {
+                if (session == token && switcher === panel && usable()) panel.batchFinished(result)
+            }
+        }
+    }
+
+    private fun showSwitcher(x:Float,y:Float,choose:(SwitchTarget)->Unit):Boolean{
+        hideFeedback()
+        lateinit var panel:NavigationSwitcherView
+        panel=NavigationSwitcherView(this){target->
+            if(switcher===panel && panel.pinned){
+                when(target){
+                    SwitchTarget.Manager->readManager(panel)
+                    SwitchTarget.LeaveManager->cancelPanelWork()
+                    is SwitchTarget.CloseAll->closeAll(panel,target)
+                    SwitchTarget.CancelBatch->cancelBatch=true
+                    else->{stopFeedback();choose(target)}
+                }
+            }
+        }
+        panel.begin(x,y)
+        val params=WindowManager.LayoutParams(-1,-1,WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM,PixelFormat.TRANSLUCENT).apply{
+            title="DP app switcher"
+            if(Build.VERSION.SDK_INT>=30)setFitInsetsTypes(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+        }
+        if(runCatching{wm.addView(panel,params)}.isFailure)return false
+        switcher=panel
+        if(config.getBoolean(NavigationSu.ENABLED,false)){
+            loadTasks(panel)
+        }else if(recentApps.allowed()){
+            loadRecents{if(switcher===panel)panel.showHistory(cards,recentApps.allowed())}
+        }else panel.showHistory(emptyList(),false)
+        return true
+    }
+    private fun pinSwitcher(panel:NavigationSwitcherView){
+        activeBottomTick?.let{handler.removeCallbacks(it)};activeBottomTick=null
+        val params=panel.layoutParams as WindowManager.LayoutParams
+        params.flags=WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM
+        panel.pin()
+        if(runCatching{wm.updateViewLayout(panel,params)}.isFailure)stopFeedback()
+    }
     private fun cardFor(offset:Int)=cards.getOrNull(offset)
     private fun showBottom(state:BottomFeedback,visual:Boolean){
         when(state.phase){
@@ -276,6 +417,10 @@ class NavigationGestureService:AccessibilityService(){
     }
     private val listener=SharedPreferences.OnSharedPreferenceChangeListener{_,key->
         if(!ownsService())return@OnSharedPreferenceChangeListener
+        if(key==NavigationSu.ENABLED){
+            touchOwnership.invalidateAll()
+            stopFeedback()
+        }
         // Haptic and unrelated preferences must not cancel an ongoing swipe.
         if(key==null||key in setOf("enabled","leftAction","rightAction","bottomMode","edgeDp","rightEdgeDp","leftHeight","rightHeight","thresholdDp","rightDistance","homeHeight","homeDistance","recentsHeight","recentsDistance","carouselHeight","carouselDistance","holdMs","carouselEnabled")){
             recovery.reset();refresh()
@@ -375,7 +520,14 @@ class NavigationGestureService:AccessibilityService(){
         handler.removeCallbacks(retry)
         handler.postDelayed(retry,300)
     }
-    override fun onConfigurationChanged(newConfig:Configuration){super.onConfigurationChanged(newConfig);refreshAfterGeometryChange()}
+    override fun onConfigurationChanged(newConfig:Configuration){
+        super.onConfigurationChanged(newConfig)
+        if(switcher!=null){
+            touchOwnership.invalidateAll()
+            stopFeedback()
+        }
+        refreshAfterGeometryChange()
+    }
     override fun onUnbind(intent:Intent?):Boolean{cleanup();return super.onUnbind(intent)}
     override fun onDestroy(){cleanup();recentWorker.shutdownNow();super.onDestroy()}
     private fun cleanup(){
@@ -519,6 +671,7 @@ class NavigationGestureService:AccessibilityService(){
         fun sideWidth(value:Int)=dp(value).coerceAtMost((next.width/4).coerceAtLeast(1))
         val areas=when(next.profile.bottom){
             BottomMode.DP->listOf(next.home,next.recents)+(if(next.carouselEnabled)listOf(next.carousel) else emptyList())
+            BottomMode.SWITCHER->listOf(next.home,next.recents)
             BottomMode.HOME->listOf(next.home)
             BottomMode.RECENTS->listOf(next.recents)
             BottomMode.OFF->emptyList()
@@ -579,14 +732,6 @@ class NavigationGestureService:AccessibilityService(){
         var touchBounds:Rect?=null
         fun sameTouchBounds()=touchBounds!=null&&screenBounds(view)==touchBounds
         val density=geometry.density
-        fun feedback(state:BottomFeedback){
-            if((state.phase==BottomPhase.CAROUSEL||state.phase==BottomPhase.OPEN)&&!cardsRequested){
-                loadRecents{if(pointer>=0&&touchOwnership.owns(view)){
-                    bottom.setCardCount(cards.size);showBottom(geometry.profile.feedback(bottom.current()),config.getBoolean("feedback",true))
-                }}
-            }
-            showBottom(geometry.profile.feedback(state),config.getBoolean("feedback",true))
-        }
         // Android may batch several motion samples into one dispatch. Preserve
         // their spatial order without backdating the bottom recognizer past a
         // previously delivered hold tick. Only the final state is rendered.
@@ -623,8 +768,40 @@ class NavigationGestureService:AccessibilityService(){
                 val accepted=if(global!=null)runCatching{performGlobalAction(global)}.getOrDefault(false)
                     else card?.let{recentApps.open(it)}==true
                 if(action!=null){lastAction=action;lastActionAccepted=accepted;actionSequence++}
+                if(!accepted && geometry.profile.bottom==BottomMode.SWITCHER)
+                    android.widget.Toast.makeText(this,AppLanguage.text(this,R.string.nav_switcher_refused),android.widget.Toast.LENGTH_SHORT).show()
                 if(accepted&&config.getBoolean("haptic",true))view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
             }
+        }
+        fun selectTarget(target:SwitchTarget){
+            when(target){
+                SwitchTarget.Home->dispatch(NavAction.HOME)
+                SwitchTarget.Overview->dispatch(NavAction.RECENTS)
+                is SwitchTarget.App->dispatch(null,target.card)
+                is SwitchTarget.Task->performTask(target)
+                SwitchTarget.Manager,SwitchTarget.LeaveManager,SwitchTarget.CancelBatch,
+                is SwitchTarget.CloseAll,SwitchTarget.Cancel,SwitchTarget.Stay->Unit
+            }
+        }
+        var rawX=0f
+        var rawY=0f
+        fun feedback(state:BottomFeedback,tick:Boolean=false){
+            if(geometry.profile.bottom==BottomMode.SWITCHER){
+                // Latch the panel until UP/CANCEL. Moving along the list must
+                // not turn a held gesture back into HOME.
+                val existing=switcher
+                if(existing!=null){
+                    existing.point(rawX,rawY,tick)
+                    return
+                }
+                if(state.phase==BottomPhase.RECENTS && showSwitcher(rawX,rawY,::selectTarget))return
+            }
+            if((state.phase==BottomPhase.CAROUSEL||state.phase==BottomPhase.OPEN)&&!cardsRequested){
+                loadRecents{if(pointer>=0&&touchOwnership.owns(view)){
+                    bottom.setCardCount(cards.size);showBottom(geometry.profile.feedback(bottom.current()),config.getBoolean("feedback",true))
+                }}
+            }
+            showBottom(geometry.profile.feedback(state),config.getBoolean("feedback",true))
         }
         view.setOnTouchListener{v,event->
             if(strips[edge]!==v||!v.isAttachedToWindow||!usable()){
@@ -638,7 +815,8 @@ class NavigationGestureService:AccessibilityService(){
                 if(event.actionMasked==MotionEvent.ACTION_UP||event.actionMasked==MotionEvent.ACTION_CANCEL)finishStream()
                 return@setOnTouchListener true
             }
-            val x=event.rawX/density;val y=event.rawY/density
+            rawX=event.rawX;rawY=event.rawY
+            val x=rawX/density;val y=rawY/density
             val now=SystemClock.uptimeMillis()
             if(event.actionMasked==MotionEvent.ACTION_DOWN){touchDownSequence++;lastTouchEdge=edge}
             if(event.actionMasked==MotionEvent.ACTION_CANCEL)touchCancelSequence++
@@ -660,7 +838,7 @@ class NavigationGestureService:AccessibilityService(){
                                 if(pointer<0||strips[edge]!==v||!usable()||!touchOwnership.owns(v)||!sameTouchBounds()){
                                     invalidateStream();return
                                 }
-                                feedback(bottom.tick(SystemClock.uptimeMillis()))
+                                feedback(bottom.tick(SystemClock.uptimeMillis()),tick=true)
                                 handler.postDelayed(this,60)
                             }
                         }
@@ -689,6 +867,19 @@ class NavigationGestureService:AccessibilityService(){
                         val shortTap=tap.up(event.rawX,event.rawY,event.eventTime)
                         val replayEpoch=tapEpoch
                         if(edge==NavEdge.BOTTOM){
+                            val panel=switcher
+                            if(panel!=null){
+                                val target=panel.release(rawX,rawY)
+                                if(target===SwitchTarget.Stay){
+                                    clearLocal()
+                                    touchOwnership.end(view)
+                                    pinSwitcher(panel)
+                                }else{
+                                    finishStream()
+                                    if(target !is SwitchTarget.Task || target.action==TaskAction.FOCUS)selectTarget(target)
+                                }
+                                return@setOnTouchListener true
+                            }
                             val result=geometry.profile.feedback(bottom.up(x,y,now))
                             val card=if(result.phase==BottomPhase.OPEN)cardFor(result.offset)?.takeIf{
                                 carouselView?.isAttachedToWindow==true&&carouselView?.presentedPackage==it.packageName
@@ -780,6 +971,7 @@ class NavigationGestureService:AccessibilityService(){
         internal var lastTouchEdge:NavEdge?=null;private set
         /** Query actual window coordinates, including position-only changes after rotation. Main thread only. */
         internal fun currentGeometryReady():Boolean=owner?.let{active&&it.applied==it.geometry()&&it.applied!=null}==true
+        internal fun currentSwitcher()=owner?.switcher
         internal fun currentFeedbackText():String?=owner?.feedbackText?.text?.toString()
         internal fun availability():NavigationAvailability=owner?.readiness() ?: NavigationAvailability.DISCONNECTED
         internal fun tapAvailable():Boolean=owner?.let{it.usable()&&it.tapEnabled()}==true
