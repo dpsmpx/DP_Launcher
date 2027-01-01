@@ -29,7 +29,7 @@ internal sealed class TaskCommand(val command: String) {
 
 /** Text formats are not a public API. Reject malformed or ambiguous snapshots. */
 internal object NavigationTasks {
-    private val header = Regex("""  \* Recent #(\d+): Task(?:Record)?\{([a-fA-F0-9]+) #(\d+)(?: (.*))?}""")
+    private val header = Regex("""  \* Recent #(\d+): Task(?:Record)?\{([a-fA-F0-9]+) #(\d+)(?: (.*))?\}""")
     private val owner = Regex("""    userId=(\d+) effectiveUid=(\S+) .*""")
     private val uidTag = Regex("""u(\d+)a(\d+)""")
     private val activity = Regex("""    (?:realActivity|mActivityComponent)=([a-zA-Z0-9_.]+/[a-zA-Z0-9_.$]+)""")

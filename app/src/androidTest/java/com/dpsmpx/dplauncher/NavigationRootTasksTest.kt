@@ -44,7 +44,20 @@ class NavigationRootTasksTest {
                 is TaskCommand.Stop -> assertEquals(TaskCommand.Stop(0,fixture).command,cmd.command)
                 else -> Unit
             }
-            shell(cmd.command)
+            val output = shell(cmd.command)
+            val summary = when (cmd) {
+                TaskCommand.Recents -> {
+                    val parsed = NavigationTasks.parse(output,0)
+                    val entries = output.lines().count { it.startsWith("  * Recent #") }
+                    "entries=$entries recognized=${parsed?.allIds?.size} fixture=${parsed?.tasks?.any { it.pkg == fixture }}"
+                }
+                TaskCommand.Stacks -> "containsFixture=${output.contains(fixture)}"
+                TaskCommand.Foreground -> "fixtureResumed=${output.lines().any { it.contains("ResumedActivity") && it.contains(fixture) }}"
+                TaskCommand.Uids -> "numeric=${output.trim().lines().drop(1).all { it.trim().toIntOrNull()!=null }}"
+                else -> "empty=${output.isBlank()}"
+            }
+            android.util.Log.i("DPTaskQA","${cmd.javaClass.simpleName} $summary")
+            output
         }
         fun startFixture(): NavigationTaskGroup {
             val result = shell("am start -W -n ${launch.flattenToString()}")

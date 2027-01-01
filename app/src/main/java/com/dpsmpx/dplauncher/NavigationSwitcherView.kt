@@ -62,15 +62,15 @@ internal class NavigationSwitcherView(context: Context, private val choose: (Swi
         cornerRadius = dp(radius).toFloat()
     }
 
-    private fun label(id: Int) = TextView(context).apply {
-        text = AppLanguage.text(context,id)
+    private fun label(id: Int, vararg args: Any) = TextView(context).apply {
+        text = AppLanguage.text(context,id,*args)
         setTextColor(ink)
         textSize = 14f
         gravity = Gravity.CENTER
         setPadding(dp(6),dp(4),dp(6),dp(4))
     }
 
-    private fun button(id: Int, target: SwitchTarget) = label(id).apply {
+    private fun button(id: Int, target: SwitchTarget, vararg args: Any) = label(id,*args).apply {
         tag = target
         minHeight = dp(48)
         isFocusable = true
@@ -197,7 +197,7 @@ internal class NavigationSwitcherView(context: Context, private val choose: (Swi
         alignBottom = true
     }
 
-    private fun localButton(id: Int, click: () -> Unit) = button(id,SwitchTarget.Cancel).apply {
+    private fun localButton(id: Int, vararg args: Any, click: () -> Unit) = button(id,SwitchTarget.Cancel,*args).apply {
         tag = null
         filterTouchesWhenObscured = true
         setOnClickListener { if (pinned) click() }
@@ -207,7 +207,7 @@ internal class NavigationSwitcherView(context: Context, private val choose: (Swi
         heading.text = title
         rows.removeAllViews()
         back = previous
-        rows.addView(localButton(R.string.nav_tasks_back,previous))
+        rows.addView(localButton(R.string.nav_tasks_back,click=previous))
         alignBottom = false
         scroll.scrollTo(0,0)
     }
@@ -216,13 +216,9 @@ internal class NavigationSwitcherView(context: Context, private val choose: (Swi
         page(group.label) { showTasks(taskGroups) }
         rows.addView(label(R.string.nav_tasks_title).apply { text = group.tasks.first().pkg })
         for (task in group.tasks) {
-            rows.addView(button(R.string.nav_tasks_open,SwitchTarget.Task(task)).apply {
-                text = AppLanguage.text(context,R.string.nav_tasks_open,task.id)
-            })
+            rows.addView(button(R.string.nav_tasks_open,SwitchTarget.Task(task),task.id))
             if (task.id in group.removable) {
-                rows.addView(localButton(R.string.nav_tasks_remove) { confirm(group,task,TaskAction.REMOVE) }.apply {
-                    text = AppLanguage.text(context,R.string.nav_tasks_remove,task.id)
-                })
+                rows.addView(localButton(R.string.nav_tasks_remove,task.id) { confirm(group,task,TaskAction.REMOVE) })
             }
         }
         if (group.manageable) rows.addView(localButton(R.string.nav_tasks_stop) {
