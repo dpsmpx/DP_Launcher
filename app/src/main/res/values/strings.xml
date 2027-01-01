@@ -448,6 +448,14 @@
     <string name="nav_action_home">Home</string>
     <string name="nav_action_recents">Recents</string>
     <string name="nav_action_off">Off</string>
+    <string name="nav_mode_switcher">DP switcher</string>
+    <string name="nav_switcher_help">Swipe up for Home. Hold to show the list, then slide and release on a highlighted row. Choose Stay to keep the panel open. Usage access is needed for recent app history. Android shows open tasks.</string>
+    <string name="nav_switcher_history">Recently used · 24 h</string>
+    <string name="nav_switcher_overview">Android tasks</string>
+    <string name="nav_switcher_hide">Hide</string>
+    <string name="nav_switcher_stay">Stay</string>
+    <string name="nav_switcher_refused">Could not open the selected screen</string>
+    <string name="nav_switcher_no_access">Recent app history requires Usage access. Choose Android tasks to switch between open tasks.</string>
     <string name="nav_mode_dp">DP Gestures</string>
     <string name="nav_preview_screen">Screen</string>
     <string name="nav_preview_left">Left: %1$s</string>

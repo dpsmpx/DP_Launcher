@@ -10,7 +10,7 @@ import android.content.Intent
 import android.graphics.drawable.Drawable
 import com.dpsmpx.dplauncher.core.RecentRanking
 
-/** Explicit opt-in; queried only when the carousel gesture is recognized, never stored or sent to network. */
+/** Explicit opt-in; queried only when the carousel or switcher opens, never stored or sent to network. */
 internal class NavigationRecents(private val context:Context){
     data class Card(val packageName:String,val label:String,val icon:Drawable,val intent:Intent)
     fun allowed()=SystemUsage(context).allowed()

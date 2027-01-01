@@ -69,6 +69,7 @@ internal object NavigationSettings{
             SideMode.OFF->R.string.nav_action_off
         })
         fun bottomLabel(mode:BottomMode)=activity.getString(when(mode){
+            BottomMode.SWITCHER->R.string.nav_mode_switcher
             BottomMode.DP->R.string.nav_mode_dp
             BottomMode.HOME->R.string.nav_action_home
             BottomMode.RECENTS->R.string.nav_action_recents
@@ -106,6 +107,7 @@ internal object NavigationSettings{
             val rightWidth=NavigationTuning.width(prefs.getInt("rightEdgeDp",leftWidth))
             val bottomHeight=when(profile.bottom){
                 BottomMode.DP->maxOf(prefs.getInt("homeHeight",40),prefs.getInt("recentsHeight",40),if(prefs.getBoolean("carouselEnabled",false))prefs.getInt("carouselHeight",40) else 0)
+                BottomMode.SWITCHER->maxOf(prefs.getInt("homeHeight",40),prefs.getInt("recentsHeight",40))
                 BottomMode.HOME->prefs.getInt("homeHeight",40)
                 BottomMode.RECENTS->prefs.getInt("recentsHeight",40)
                 BottomMode.OFF->0
@@ -184,10 +186,15 @@ internal object NavigationSettings{
         val homeControls=area(R.string.nav_home_zone,"home")
         val recentsControls=area(R.string.nav_recents_zone,"recents")
         lateinit var usageStatus:TextView
+        lateinit var legacyControls:LinearLayout
+        lateinit var switcherHelp:TextView
         val advancedControls=group{
             choice(R.string.nav_hold,"holdMs",NavigationTuning.holdTimes,{300},"ms")
-            toggle(R.string.nav_carousel_enable,"carouselEnabled",false)
-            text(R.string.nav_carousel_help)
+            legacyControls=group{
+                toggle(R.string.nav_carousel_enable,"carouselEnabled",false)
+                text(R.string.nav_carousel_help)
+            }
+            switcherHelp=text(R.string.nav_switcher_help)
             button(R.string.nav_usage_access){open(Settings.ACTION_USAGE_ACCESS_SETTINGS)}
             usageStatus=text(R.string.nav_usage_missing)
         }
@@ -204,10 +211,13 @@ internal object NavigationSettings{
             visible(homeControls,sections.home)
             visible(recentsControls,sections.recents)
             visible(advancedControls,sections.advanced)
+            val switcher=profile.bottom==BottomMode.SWITCHER
+            visible(legacyControls,!switcher)
+            visible(switcherHelp,switcher)
             val carousel=sections.carousel
             visible(carouselControls,carousel)
-            visible(usageStatus,carousel)
-            if(carousel){
+            visible(usageStatus,carousel||switcher)
+            if(carousel||switcher){
                 val value=activity.getString(if(usage.allowed())R.string.nav_usage_granted else R.string.nav_usage_missing)
                 if(usageStatus.text.toString()!=value)usageStatus.text=value
             }

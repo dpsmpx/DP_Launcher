@@ -1,5 +1,10 @@
 # DP Launcher changelog
 
+## 0.4.0-dev.236
+
+- The optional DP switcher bottom gesture opens a vertical panel on hold. Slide to select, keep the panel open for scrolling or open Android’s task overview.
+- With Usage access, the panel adds shortcuts to recently used apps from the current profile. These shortcuts can include closed apps. The existing gesture modes remain available.
+
 ## 0.3.1
 
 - In Search and recommendations, turn off “Show SearXNG in the command line” to hide built-in search without losing your server address or filters. Browser search and direct links remain available.

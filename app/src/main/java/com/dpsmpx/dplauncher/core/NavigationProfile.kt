@@ -2,7 +2,7 @@
 package com.dpsmpx.dplauncher.core
 
 internal enum class BottomMode{
-    DP, HOME, RECENTS, OFF;
+    DP, HOME, RECENTS, OFF, SWITCHER;
     companion object{fun fromStored(value:String?)=entries.firstOrNull{it.name==value} ?: DP}
 }
 internal enum class SideMode(val action:NavAction?){
@@ -15,13 +15,15 @@ internal data class NavigationProfile(val left:SideMode,val right:SideMode,val b
         if(right!=SideMode.OFF)add(NavEdge.RIGHT)
         if(bottom!=BottomMode.OFF)add(NavEdge.BOTTOM)
     }
+    val usesHold get()=bottom==BottomMode.DP||bottom==BottomMode.SWITCHER
     fun sections(carouselEnabled:Boolean)=NavigationSections(left!=SideMode.OFF,right!=SideMode.OFF,
-        bottom!=BottomMode.OFF,bottom==BottomMode.DP||bottom==BottomMode.HOME,
-        bottom==BottomMode.DP||bottom==BottomMode.RECENTS,bottom==BottomMode.DP,
+        bottom!=BottomMode.OFF,usesHold||bottom==BottomMode.HOME,
+        usesHold||bottom==BottomMode.RECENTS,usesHold,
         bottom==BottomMode.DP&&carouselEnabled)
     fun side(edge:NavEdge)=when(edge){NavEdge.LEFT->left.action;NavEdge.RIGHT->right.action;NavEdge.BOTTOM->null}
     fun bottomZones(home:Boolean,recents:Boolean,carousel:Boolean)=when(bottom){
         BottomMode.DP->BottomZones(home,recents,carousel)
+        BottomMode.SWITCHER->BottomZones(home,recents,false)
         BottomMode.HOME->BottomZones(home,false,false)
         BottomMode.RECENTS->BottomZones(recents,false,false)
         BottomMode.OFF->BottomZones(false,false,false)
