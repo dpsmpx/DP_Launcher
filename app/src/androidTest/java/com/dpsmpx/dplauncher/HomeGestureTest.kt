@@ -832,11 +832,13 @@ class HomeGestureTest{
         val oldMode=prefs.getString("mode",null)
         val oldEndpoint=prefs.getString("embeddedWebEndpoint",null)
         val pages=java.util.concurrent.CopyOnWriteArrayList<Int>()
+        val oldVisibility=prefs.all["embeddedWebVisible"] as? Boolean
         val oldCategory=prefs.getString("embeddedWebCategory",null)
         val oldPeriod=prefs.getString("embeddedWebPeriod",null)
         val oldSafe=prefs.getString("embeddedWebSafeSearch",null)
         try{
             check(prefs.edit().putString("mode","WEB").putString("embeddedWebEndpoint","https://search.example.test/search")
+                .remove("embeddedWebVisible")
                 .putString("embeddedWebPeriod","MONTH").putString("embeddedWebSafeSearch","STRICT").putString("embeddedWebCategory","NEWS").commit())
             exercise(false){home->
                 val field=home.findViewById<EditText>(R.id.search_query)
@@ -954,7 +956,21 @@ class HomeGestureTest{
                 pressFilterButton(android.app.AlertDialog.BUTTON_POSITIVE)
                 assertEquals(1,applied)
                 inst.runOnMainSync{
-                    check(prefs.edit().remove("embeddedWebEndpoint").commit())
+                    val settings=EmbeddedSearchSettings(home,prefs)
+                    fun assertBrowserOnly(){
+                        home.refreshSearchResults()
+                        val items=(0 until list.adapter.count).map{list.adapter.getItem(it)}
+                        assertTrue(items.any{it is SearchRow.Web})
+                        assertFalse(items.any{it===SearchRow.EmbeddedSetup||it===SearchRow.EmbeddedAction||it is SearchRow.EmbeddedFilters})
+                    }
+                    settings.setVisibleInSearch(false)
+                    assertBrowserOnly()
+                    settings.setVisibleInSearch(true)
+                    home.refreshSearchResults()
+                    assertTrue((0 until list.adapter.count).any{list.adapter.getItem(it)===SearchRow.EmbeddedAction})
+                    check(prefs.edit().remove("embeddedWebEndpoint").remove("embeddedWebVisible").commit())
+                    assertBrowserOnly()
+                    settings.setVisibleInSearch(true)
                     home.refreshSearchResults()
                     assertTrue((0 until list.adapter.count).any{list.adapter.getItem(it)===SearchRow.EmbeddedSetup})
                     assertTrue((0 until list.adapter.count).any{list.adapter.getItem(it) is SearchRow.Web})
@@ -968,6 +984,7 @@ class HomeGestureTest{
             check(prefs.edit().apply{
                 if(oldMode==null)remove("mode")else putString("mode",oldMode)
                 if(oldEndpoint==null)remove("embeddedWebEndpoint")else putString("embeddedWebEndpoint",oldEndpoint)
+                if(oldVisibility==null)remove("embeddedWebVisible")else putBoolean("embeddedWebVisible",oldVisibility)
                 if(oldCategory==null)remove("embeddedWebCategory")else putString("embeddedWebCategory",oldCategory)
                 if(oldPeriod==null)remove("embeddedWebPeriod")else putString("embeddedWebPeriod",oldPeriod)
                 if(oldSafe==null)remove("embeddedWebSafeSearch")else putString("embeddedWebSafeSearch",oldSafe)

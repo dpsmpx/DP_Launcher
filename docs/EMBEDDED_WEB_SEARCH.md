@@ -1,5 +1,13 @@
 # Built-in web search — SearXNG / Встроенная веб-выдача
 
+## Видимость в командной строке с версии 0.3.1
+
+В **Настройки → Поиск и рекомендации** можно включить или выключить **«Показывать SearXNG в командной строке»**. Переключатель действует в `web/` и `full/`. Обычные ссылки и поиск через браузер остаются доступны. Для режима `full/` отдельно действует настройка «Интернет в режиме full/».
+
+- Без подключённого сервера предложение настройки по умолчанию скрыто. Если включить переключатель, в выдаче появится команда настройки.
+- При обновлении с уже настроенным сервером поиск остаётся видимым. Выключение переключателя скрывает команды, фильтры и результаты SearXNG, сохраняя адрес и параметры.
+- Чтобы удалить адрес и сбросить видимость, откройте «Встроенная веб-выдача (SearXNG)» и нажмите «Отключить». Фильтры сохраняются.
+
 ## Подключение
 
 1. Разверните собственный или выберите доверенный SearXNG (не используйте чужой сервер без разрешения владельца). Настройка: [официальная документация](https://docs.searxng.org/admin/installation.html).
@@ -24,7 +32,11 @@ search:
 - The transport does not follow redirects: configure the final HTTPS endpoint. HTTP 403 can mean JSON is disabled; HTTP 429 means rate limit. Error and empty states allow retry or external search.
 - Integration tests exercise actual UI with a simulated provider and transport with fake HTTP responses; real remote HTTPS acceptance remains open until an operator configures a working server.
 
-## Live acceptance checklist (not yet run)
+## Проверка 0.3.0
+
+В [Device QA на API 35](https://github.com/dpsmpx/DP_Launcher/actions/runs/53039120526) клиент и интерфейс Android работали с настоящим изолированным сервером через тестовый HTTPS-мост. [Повторная проверка API](https://github.com/dpsmpx/DP_Launcher/actions/runs/53097509119) на том же коммите охватила POST, русский текст, фильтры, страницы 2 и 5, пустую выдачу и ошибку источника. Стенд использует локальные тестовые данные. Внешний сервер не настроен. Для браузерного поиска он не нужен.
+
+## Optional operator server checklist (not yet run)
 
 - Known general query returns ranked results with title, domain, summary.
 - Russian and English queries; direct URLs bypass embedded search.

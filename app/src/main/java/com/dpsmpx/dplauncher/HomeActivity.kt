@@ -1762,7 +1762,7 @@ class HomeActivity : Activity() {
             .setPositiveButton(android.R.string.ok,null)
             .setNeutralButton(R.string.search_embedded_disable){_,_->
                 cancelEmbeddedWeb()
-                contactPrefs.edit().remove("embeddedWebEndpoint").apply();changed=true
+                contactPrefs.edit().remove("embeddedWebEndpoint").remove("embeddedWebVisible").apply();changed=true
             }.setNegativeButton(android.R.string.cancel,null).create()
         fun resetProbe(){
             probe.clear()
@@ -1941,11 +1941,11 @@ class HomeActivity : Activity() {
             val direct=SearchSources.direct(q)
             val external=SearchSources.web(q,webEngine())
             val endpoint=embeddedEndpoint()
-            val query=EmbeddedSearchPolicy.query(q)
-            val options=embeddedOptions()
+            val query=if(embeddedSettings.visibleInSearch(endpoint))EmbeddedSearchPolicy.query(q) else null
             return buildList{
                 if(direct!=null&&!exclusions.contains("web:"){SearchHidden.web(direct)})add(SearchRow.Web(direct,true))
                 if(endpoint!=null&&query!=null){
+                    val options=embeddedOptions()
                     if(!embedded.matches(endpoint,query,options)||embedded.state==EmbeddedSearchSession.State.IDLE)add(SearchRow.EmbeddedAction)
                     else{
                         for(hit in embedded.hits)if(!exclusions.contains("web:"){SearchHidden.web(hit.url)})
@@ -2150,6 +2150,7 @@ class HomeActivity : Activity() {
         results.adapter=adapter
         fun startEmbedded(more:Boolean=false){
             val endpoint=embeddedEndpoint()?:return
+            if(!embeddedSettings.visibleInSearch(endpoint))return
             val query=EmbeddedSearchPolicy.query(field.text.toString())?:return
             if(!searching||!updateResumed||!mode.web(webSearchEnabled()))return
             val options=embeddedOptions()
@@ -2170,7 +2171,7 @@ class HomeActivity : Activity() {
                     }
                     handler.post{
                         if(isDestroyed||!searching||!updateResumed||searchField!==field||!field.isAttachedToWindow||
-                            !mode.web(webSearchEnabled())||embeddedEndpoint()!=endpoint||embeddedOptions()!=request.options||
+                            !mode.web(webSearchEnabled())||!embeddedSettings.visibleInSearch(endpoint)||embeddedEndpoint()!=endpoint||embeddedOptions()!=request.options||
                             EmbeddedSearchPolicy.query(field.text.toString())!=query)return@post
                         val error=response.exceptionOrNull()?.let(EmbeddedWebSearch::failureState)
                         if(embedded.complete(request,response.getOrDefault(EmbeddedSearchResponse(emptyList())),error)){
@@ -2190,7 +2191,7 @@ class HomeActivity : Activity() {
             webRows=webProjection(field.text.toString());publish()
         }
         fun setupEmbeddedFromSearch(){
-            if(!searching||searchField!==field||!mode.web(webSearchEnabled()))return
+            if(!searching||searchField!==field||!mode.web(webSearchEnabled())||!embeddedSettings.visibleInSearch())return
             cancelEmbeddedWeb()
             refreshEmbeddedRows()
             configureEmbeddedWeb{refreshEmbeddedRows()}
@@ -2512,6 +2513,10 @@ class HomeActivity : Activity() {
                 toggle(R.string.search_web,webSearchEnabled()){contactPrefs.edit().putBoolean("web",it).apply()}
                 button(R.string.search_engine){chooseSearchEngine{showSettings()}}
                 body.addView(text(getString(R.string.search_engine_current,webEngine().displayName)))
+                toggle(R.string.search_embedded_visible,embeddedSettings.visibleInSearch()){visible->
+                    embeddedSettings.setVisibleInSearch(visible)
+                    if(!visible)cancelEmbeddedWeb()
+                }
                 button(R.string.search_embedded_settings){configureEmbeddedWeb{showSettings()}}
                 body.addView(text(embeddedEndpoint()?.let{getString(R.string.search_embedded_current,it)}?:getString(R.string.search_embedded_off)))
                 if(embeddedEndpoint()!=null){

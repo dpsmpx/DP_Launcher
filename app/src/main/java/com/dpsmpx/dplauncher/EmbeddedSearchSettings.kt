@@ -14,6 +14,13 @@ internal class EmbeddedSearchSettings(private val context:Context,private val pr
             catch(_:ClassCastException){return null}
         return EmbeddedSearchPolicy.endpoint(value)
     }
+    // Existing users with a configured endpoint keep their search actions on upgrade.
+    fun visibleInSearch(endpoint:String?=embeddedEndpoint()):Boolean =
+        try{prefs.getBoolean("embeddedWebVisible",endpoint!=null)}
+        catch(_:ClassCastException){false}
+    fun setVisibleInSearch(visible:Boolean){
+        prefs.edit().putBoolean("embeddedWebVisible",visible).apply()
+    }
     fun embeddedOptions():EmbeddedSearchOptions{
         val snapshot=prefs.all
         return EmbeddedSearchOptions(

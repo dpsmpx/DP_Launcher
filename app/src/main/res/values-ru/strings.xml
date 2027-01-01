@@ -637,6 +637,7 @@
     <string name="folder_panel_hint">Размер 1 × 1 — обычная иконка. Больший размер показывает прокручиваемый список. Если места недостаточно, переместите папку на свободный участок.</string>
     <string name="folder_panel_collapse">Свернуть</string>
     <string name="folder_panel_editor_hint">Потяните за грань для изменения размера или за центр для перемещения. Крестик сворачивает папку без удаления приложений.</string>
+    <string name="search_embedded_visible">Показывать SearXNG в командной строке</string>
     <string name="search_embedded_settings">Встроенная веб-выдача (SearXNG)</string>
     <string name="search_embedded_notice">Укажите доверенный HTTPS-сервер SearXNG с включённым JSON API. Только явная команда отправляет введённый запрос на сервер, который может передать его настроенным поисковикам. При наборе текста запросы не отправляются. Поиск в браузере остаётся доступным.</string>
     <string name="search_embedded_disable">Отключить</string>

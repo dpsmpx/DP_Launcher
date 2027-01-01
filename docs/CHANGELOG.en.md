@@ -1,5 +1,10 @@
 # DP Launcher changelog
 
+## 0.3.1
+
+- In Search and recommendations, turn off “Show SearXNG in the command line” to hide built-in search without losing your server address or filters. Browser search and direct links remain available.
+- The SearXNG setup prompt is hidden by default. If you already configured a server, its search actions stay visible after the update.
+
 ## 0.3.0
 
 - Choose Floating isolines in DP live wallpapers or open the preset from Examples in the scene editor. Adjust the speed, pattern size and line width.

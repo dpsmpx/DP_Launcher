@@ -1840,5 +1840,17 @@
       "В DPW 1 можно строить изолинии по формулам и плавному трёхмерному шуму. Для линий доступны однотонная окраска, градиенты и палитры, зависящие от координат и времени.",
       "В стабильную версию также вошли улучшения запуска рабочего стола и кеширования значков папок."
     ]
+  },
+  {
+    "code": 235,
+    "version": "0.3.1",
+    "en": [
+      "In Search and recommendations, turn off “Show SearXNG in the command line” to hide built-in search without losing your server address or filters. Browser search and direct links remain available.",
+      "The SearXNG setup prompt is hidden by default. If you already configured a server, its search actions stay visible after the update."
+    ],
+    "ru": [
+      "В разделе «Поиск и рекомендации» отключите «Показывать SearXNG в командной строке», чтобы скрыть встроенную выдачу и сохранить адрес сервера и фильтры. Поиск через браузер и прямые ссылки останутся доступны.",
+      "Без настроенного сервера предложение подключить SearXNG по умолчанию скрыто. Если сервер уже настроен, команды поиска останутся видимыми после обновления."
+    ]
   }
 ]

@@ -26,6 +26,20 @@ class EmbeddedSearchSettingsTest{
         assertNull(settings.embeddedEndpoint())
         assertEquals(EmbeddedSearchOptions.DEFAULT,settings.embeddedOptions())
     }
+    @Test fun visibilityDefaultsToConfiguredAndKeepsServerAndFilters()=withSettings{settings,prefs->
+        assertFalse(settings.visibleInSearch())
+        val endpoint="https://search.example.org/search"
+        val options=EmbeddedSearchOptions(EmbeddedPeriod.DAY,EmbeddedSafeSearch.STRICT,EmbeddedCategory.NEWS)
+        settings.storeEmbeddedOptions(prefs.edit().putString("embeddedWebEndpoint",endpoint),options).apply()
+        assertTrue(settings.visibleInSearch())
+        settings.setVisibleInSearch(false)
+        assertFalse(settings.visibleInSearch())
+        assertEquals(endpoint,settings.embeddedEndpoint())
+        assertEquals(options,settings.embeddedOptions())
+        settings.setVisibleInSearch(true)
+        assertTrue(settings.visibleInSearch())
+        assertEquals(options,settings.embeddedOptions())
+    }
     @Test fun existingKeysAndEndpointArePersistedTogether()=withSettings{settings,prefs->
         val options=EmbeddedSearchOptions(EmbeddedPeriod.MONTH,EmbeddedSafeSearch.STRICT,EmbeddedCategory.NEWS)
         val endpoint=EmbeddedSearchPolicy.endpoint("https://search.example.org")!!

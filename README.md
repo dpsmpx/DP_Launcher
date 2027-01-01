@@ -4,7 +4,7 @@
 
 **Android 8.0+ (API 26) · Kotlin · RU/EN · GPL-3.0-only**
 
-[Скачать подписанный APK](https://github.com/dpsmpx/DP_Launcher/releases) · [Руководство](docs/USER_GUIDE.md) · [English](docs/EN.md) · [План развития](ROADMAP.md)
+[Скачать подписанный APK](https://github.com/dpsmpx/DP_Launcher/releases/latest/download/dp-launcher.apk) · [Руководство](docs/USER_GUIDE.md) · [English](docs/EN.md) · [План развития](ROADMAP.md)
 
 [![Android CI](https://github.com/dpsmpx/DP_Launcher/actions/workflows/android.yml/badge.svg)](https://github.com/dpsmpx/DP_Launcher/actions/workflows/android.yml)
 [![Device QA](https://github.com/dpsmpx/DP_Launcher/actions/workflows/device-qa.yml/badge.svg)](https://github.com/dpsmpx/DP_Launcher/actions/workflows/device-qa.yml)
@@ -19,6 +19,7 @@
 ## Документация
 
 - [Возможности, установка и управление](docs/USER_GUIDE.md)
+- [Настройка и скрытие SearXNG](docs/EMBEDDED_WEB_SEARCH.md)
 - [Обои](docs/WALLPAPERS.md) · [DPW 1](WALLPAPER_DSL.md) · [Навигация](docs/NAVIGATION.md)
 - [Данные и приватность](docs/DATA_AND_PRIVACY.md) · [Обновления](docs/UPDATES.md)
 - [Изменения версий](docs/CHANGELOG.md) · [Разработка и выпуск](docs/DEVELOPMENT.md)
