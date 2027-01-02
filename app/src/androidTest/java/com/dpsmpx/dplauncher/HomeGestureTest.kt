@@ -688,6 +688,31 @@ class HomeGestureTest{
         }
     }
 
+    /** Building a row through adapter.getView does not establish that the
+     * user can actually see it after the asynchronous layout and IME resize. */
+    private fun awaitVisibleWebTitle(list:ListView,title:String){
+        val inst=InstrumentationRegistry.getInstrumentation()
+        val deadline=SystemClock.uptimeMillis()+10000
+        var position=""
+        do{
+            inst.waitForIdleSync()
+            var visible=false
+            inst.runOnMainSync{
+                val index=(0 until list.count).indexOfFirst{
+                    (list.adapter.getItem(it) as? SearchRow.EmbeddedResult)?.hit?.title==title
+                }
+                val row=list.getChildAt(index-list.firstVisiblePosition) as? ViewGroup
+                val label=row?.getChildAt(0) as? android.widget.TextView
+                position="target=$index first=${list.firstVisiblePosition} last=${list.lastVisiblePosition}"
+                visible=index>=0&&row!=null&&label!=null&&label.text.toString()==title&&
+                    label.isShown&&label.height>0&&row.top+label.top>=0&&row.top+label.bottom<=list.height
+            }
+            if(visible)return
+            SystemClock.sleep(80)
+        }while(SystemClock.uptimeMillis()<deadline)
+        fail("Missing visible result $title ($position)")
+    }
+
     @Test fun explicitEmbeddedWebSearchShowsNativeRowsWithoutTypingRequests(){
         org.junit.Assume.assumeTrue(InstrumentationRegistry.getArguments().getString("dpDisposable")=="true")
         val inst=InstrumentationRegistry.getInstrumentation()
@@ -730,7 +755,7 @@ class HomeGestureTest{
                     if(!received)SystemClock.sleep(80)
                 }while(!received&&SystemClock.uptimeMillis()<deadline)
                 assertTrue("Native web result",received)
-                inst.waitForIdleSync()
+                awaitVisibleWebTitle(list,"Native result")
                 assertEquals(1,calls.get())
                 inst.runOnMainSync{
                     assertTrue((0 until list.adapter.count).any{list.adapter.getItem(it) is SearchRow.Web})
@@ -898,6 +923,7 @@ class HomeGestureTest{
                 }
                 click{it is SearchRow.EmbeddedMore&&it.retry}
                 awaitRows(2)
+                awaitVisibleWebTitle(list,"Page two")
                 click{it is SearchRow.EmbeddedMore}
                 awaitRows(2,retry=true)
                 inst.runOnMainSync{

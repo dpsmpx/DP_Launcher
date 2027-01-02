@@ -4,6 +4,7 @@
 
 - The search field, results, mode and engine pickers now follow the DP theme. On narrow screens and at large font sizes the mode button moves above the query.
 - Press Down in the search field to select the first available result. Press Up there to return to the query. Empty lists show a hint.
+- When a page of web results loads, DP shows the first new match. Scrolling during loading keeps your position.
 
 ## 0.4.0-dev.242
 

@@ -1946,11 +1946,13 @@
     "version": "0.4.0-dev.243",
     "en": [
       "The search field, results, mode and engine pickers now follow the DP theme. On narrow screens and at large font sizes the mode button moves above the query.",
-      "Press Down in the search field to select the first available result. Press Up there to return to the query. Empty lists show a hint."
+      "Press Down in the search field to select the first available result. Press Up there to return to the query. Empty lists show a hint.",
+      "When a page of web results loads, DP shows the first new match. Scrolling during loading keeps your position."
     ],
     "ru": [
       "Строка поиска, результаты, выбор режима и поисковой системы теперь используют тему DP. На узком экране и при крупном шрифте кнопка режима располагается над полем ввода.",
-      "Стрелка вниз из поля ввода выбирает первый доступный результат. Стрелка вверх на нём возвращает фокус в поле. Если список пуст, появляется подсказка."
+      "Стрелка вниз из поля ввода выбирает первый доступный результат. Стрелка вверх на нём возвращает фокус в поле. Если список пуст, появляется подсказка.",
+      "После загрузки очередной страницы встроенного веб-поиска DP показывает первое новое совпадение. Если вы прокрутили список во время загрузки, автоматического перехода к совпадению не будет."
     ]
   }
 ]

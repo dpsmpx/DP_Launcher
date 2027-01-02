@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dplauncher
 
+import com.dpsmpx.dplauncher.core.EmbeddedSearchSession.State
+import com.dpsmpx.dplauncher.core.EmbeddedWebHit
 import com.dpsmpx.dplauncher.core.Entry
 import com.dpsmpx.dplauncher.core.Kind
 import com.dpsmpx.dplauncher.core.Workspace
@@ -34,6 +36,23 @@ class SearchRowsTest{
         assertEquals(listOf(SearchRow.Contact(hit),SearchRow.ContactMore(90)),
             SearchRows.contacts(response.copy(truncated=false),false,60))
         assertEquals(listOf(SearchRow.Contact(hit)),SearchRows.contacts(response.copy(truncated=false,moreMatches=false),true))
+    }
+    @Test fun explicitPageTargetsNewHitsOrTheOutcomeInsteadOfTheOldTail(){
+        val first=SearchRow.EmbeddedResult(EmbeddedWebHit("First","https://example.test/1",""))
+        val second=SearchRow.EmbeddedResult(EmbeddedWebHit("Second","https://example.test/2",""))
+        val external=SearchRow.Web("https://example.test/search",false)
+        val warning=SearchRow.EmbeddedStatus(State.PARTIAL_RESULTS)
+        val retry=SearchRow.EmbeddedStatus(State.LIMITED,page=true)
+        val loading=SearchRow.EmbeddedStatus(State.LOADING)
+        val previous=setOf(first.hit.url)
+        val rows=listOf(first,second,warning,SearchRow.EmbeddedAction,external)
+        assertSame(first,SearchRows.pageTarget(rows,emptySet()))
+        assertSame(second,SearchRows.pageTarget(rows,previous))
+        assertSame(loading,SearchRows.pageTarget(listOf(first,loading,external),previous))
+        assertSame(retry,SearchRows.pageTarget(listOf(first,warning,retry,external),previous))
+        assertSame(SearchRow.EmbeddedPageEnd,SearchRows.pageTarget(
+            listOf(first,warning,SearchRow.EmbeddedPageEnd,external),previous))
+        assertNull(SearchRows.pageTarget(listOf(first,external),previous))
     }
     @Test fun lazyLocalListDoesNotReadUnrequestedEntries(){
         val source=entries(2000)

@@ -86,6 +86,13 @@ internal object SearchRows{
         }
         override fun hashCode():Int=super.hashCode()
     }
+    /** After an explicit request show the first new visible hit, or the page
+     * outcome. The external engine shortcut stays at the end of every page. */
+    fun pageTarget(web:List<SearchRow>,previousUrls:Set<String>):SearchRow? =
+        web.firstOrNull{it is SearchRow.EmbeddedResult&&it.hit.url !in previousUrls}
+            ?: web.firstOrNull{it===SearchRow.EmbeddedPageEnd||it is SearchRow.EmbeddedStatus&&it.page}
+            ?: web.firstOrNull{it is SearchRow.EmbeddedStatus}
+
     /** Status rows never take the place of a dialable contact in Enter handling.
      * Empty/short hints are specific to contacts/ rather than cluttering full/. */
     fun contacts(result:ContactScanResult?,explicit:Boolean,limit:Int=ContactResultLimits.INITIAL):List<SearchRow> = when{

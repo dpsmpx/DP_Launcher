@@ -2065,7 +2065,7 @@ class HomeActivity : Activity() {
                 }
             }
         }
-        fun publish(reset:Boolean=false,icons:CatalogIconChanges=CatalogIconChanges.NONE){
+        fun publish(reset:Boolean=false,icons:CatalogIconChanges=CatalogIconChanges.NONE,reveal:SearchRow?=null){
             // Preserve a visible row and its offset during background catalog/contact updates.
             // New queries and explicit mode changes intentionally start at the top.
             val first=results.firstVisiblePosition
@@ -2095,12 +2095,16 @@ class HomeActivity : Activity() {
                 if(endAnchor!=null)results.retainObservedEnd()
                 return
             }
-            if(reset)results.resetForQuery()
+            // An explicit page replaces its loading row. The old last row is
+            // often still the external search action, not the requested page.
+            val target=reveal?.let{next.indexOf(it)}?.takeIf{it>=0}
+            if(reset||target!=null)results.resetForQuery()
             else if(endAnchor==null||next.lastOrNull()!=endAnchor)results.releaseEnd()
             rows=next
             screen.showEmpty(rows.isEmpty(),rows.isEmpty()&&field.text.isBlank())
             adapter.notifyDataSetChanged()
-            if(reset)results.setSelection(0)
+            if(target!=null)results.setSelectionFromTop(target,0)
+            else if(reset)results.setSelection(0)
             else if(endAnchor!=null&&rows.lastOrNull()==endAnchor){
                 results.preserveEnd()
             }else if(anchor!=null&&rows.isNotEmpty()){
@@ -2124,7 +2128,13 @@ class HomeActivity : Activity() {
                 embedded.begin(endpoint,query,language,options)
             }
             val previousUrls=if(more)embedded.hits.mapTo(HashSet()){it.url}else emptySet()
-            webRows=webProjection(field.text.toString());publish()
+            val navigation=results.navigationVersion
+            fun presentPage(){
+                webRows=webProjection(field.text.toString())
+                val target=if(navigation==results.navigationVersion)SearchRows.pageTarget(webRows,previousUrls) else null
+                publish(reveal=target)
+            }
+            presentPage()
             val client=embeddedWebClientForTest
             try{
                 webRequest=webWorker.submit{
@@ -2139,14 +2149,12 @@ class HomeActivity : Activity() {
                         val error=response.exceptionOrNull()?.let(EmbeddedWebSearch::failureState)
                         if(embedded.complete(request,response.getOrDefault(EmbeddedSearchResponse(emptyList())),error)){
                             webRequest=null
-                            webRows=webProjection(field.text.toString());publish()
+                            presentPage()
                         }
                     }
                 }
             }catch(_:java.util.concurrent.RejectedExecutionException){
-                if(embedded.complete(request,emptyList(),EmbeddedSearchSession.State.ERROR)){
-                    webRows=webProjection(field.text.toString());publish()
-                }
+                if(embedded.complete(request,emptyList(),EmbeddedSearchSession.State.ERROR))presentPage()
             }
         }
         fun refreshEmbeddedRows(){

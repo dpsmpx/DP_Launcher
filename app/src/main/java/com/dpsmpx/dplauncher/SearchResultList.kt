@@ -11,6 +11,9 @@ import android.widget.ListView
  * Recovery is posted outside AbsListView's layout pass and bounded per loss.
  * Explicit queries and user scrolling invalidate any queued recovery. */
 internal class SearchResultList(context:Context):ListView(context){
+    // A delayed web response must not take over after manual navigation.
+    var navigationVersion = 0L
+        private set
     private var resetPending=false
     private var endPinned=false
     private var interacting=false
@@ -89,7 +92,7 @@ internal class SearchResultList(context:Context):ListView(context){
     internal fun anchorState()="reset=$resetPending pinned=$endPinned interacting=$interacting scroll=$scrollState reached=${reachedEnd()} repairPosted=$repairPosted repairsRemaining=$repairsRemaining"
     override fun dispatchTouchEvent(event:MotionEvent):Boolean{
         when(event.actionMasked){
-            MotionEvent.ACTION_DOWN->{interacting=true;releaseEnd()}
+            MotionEvent.ACTION_DOWN->{navigationVersion++;interacting=true;releaseEnd()}
             MotionEvent.ACTION_UP,MotionEvent.ACTION_CANCEL->{interacting=false}
         }
         val handled=super.dispatchTouchEvent(event)
@@ -97,7 +100,7 @@ internal class SearchResultList(context:Context):ListView(context){
         return handled
     }
     override fun onGenericMotionEvent(event:MotionEvent):Boolean{
-        if(event.actionMasked==MotionEvent.ACTION_SCROLL)releaseEnd()
+        if(event.actionMasked==MotionEvent.ACTION_SCROLL){navigationVersion++;releaseEnd()}
         return super.onGenericMotionEvent(event)
     }
     private fun firstEnabled(): Int {
@@ -110,12 +113,14 @@ internal class SearchResultList(context:Context):ListView(context){
     fun focusFirstResult(): Boolean {
         val position = firstEnabled()
         if (position == INVALID_POSITION || !requestFocusFromTouch()) return false
+        navigationVersion++
         releaseEnd()
         setSelectionFromTop(position,0)
         return true
     }
 
     override fun onKeyDown(keyCode:Int,event:KeyEvent):Boolean{
+        if (!KeyEvent.isModifierKey(keyCode)) navigationVersion++
         if (keyCode == KeyEvent.KEYCODE_DPAD_UP && event.hasNoModifiers() &&
             isFocused && selectedItemPosition >= 0 && selectedItemPosition == firstEnabled()) {
             val query = rootView.findViewById<android.view.View>(nextFocusUpId)
