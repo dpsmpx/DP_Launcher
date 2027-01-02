@@ -292,6 +292,25 @@ class NavigationGestureService:AccessibilityService(){
         }
     }
 
+    private fun shortcutReady() = Build.VERSION.SDK_INT in 35..36 && switcher == null &&
+        recentFuture?.isDone != false && usable() && rootAllowed(session) &&
+        NavigationWindowActions.freeformSupported(this)
+
+    private fun adjustShortcut(name: android.content.ComponentName, uid: Int) {
+        val token = session
+        val deadline = SystemClock.elapsedRealtime() + 3500L
+        recentFuture = recentWorker.submit {
+            val result = runCatching {
+                NavigationRootTasks(this,{rootAllowed(token)}).afterShortcut(name,uid,deadline)
+            }.getOrDefault(WindowResult.UNCONFIRMED)
+            handler.post {
+                if (session == token && usable() && result != WindowResult.VERIFIED)
+                    android.widget.Toast.makeText(this,AppLanguage.text(this,R.string.nav_float_unverified),
+                        android.widget.Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
     private fun changeWindow(target: SwitchTarget) {
         val token = session
         if (!usable() || !rootAllowed(token)) return
@@ -1021,6 +1040,12 @@ class NavigationGestureService:AccessibilityService(){
             if(next==publishedHomeReady)return
             publishedHomeReady=next
             homeObservers.toList().forEach{it()}
+        }
+        internal fun shortcutRootAvailable() = owner?.shortcutReady() == true
+        internal fun adjustLaunchedShortcut(name: android.content.ComponentName, uid: Int): Boolean {
+            val service = owner?.takeIf { it.shortcutReady() } ?: return false
+            service.adjustShortcut(name,uid)
+            return true
         }
         internal fun recoverAfterHomeReturn(){owner?.externalRecovery("HOME returned")}
         // Instrumentation uses this to reproduce WindowManager losing one real overlay.

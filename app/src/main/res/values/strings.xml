@@ -520,6 +520,9 @@
     <string name="nav_float_controls">Window controls · Task #%1$d</string>
     <string name="nav_float_stale">The task or its window mode changed. Reopen the task menu.</string>
     <string name="nav_float_status">Task #%1$d · %2$d × %3$d px</string>
+    <string name="nav_float_root_request">Use root</string>
+    <string name="nav_float_root_hint">If you choose Use root, DP will check the launched task and try to switch it to a window. The app may receive a second launch request. Save your changes first.</string>
+    <string name="nav_float_unverified">Could not verify a floating window. Check the task in the system overview.</string>
     <string name="nav_float_root">These controls use root. Changing modes sends the app a launch request for this task. Save your changes first. Android may recreate the screen.</string>
     <string name="nav_float_full">Full screen</string>
     <string name="nav_float_small">Compact window</string>

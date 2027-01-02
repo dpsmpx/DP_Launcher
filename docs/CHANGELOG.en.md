@@ -3,7 +3,7 @@
 ## 0.4.0-dev.241
 
 - On devices with freeform support, choose Open in window from a shortcut or from ⋯ in the pinned app history. Android may still open the app full screen.
-- With optional root on compatible Android 15 and 16 devices, open ⋯ next to a single supported task to switch modes, resize or move its window. DP checks the task and window bounds after each action.
+- On Android 15 and 16 with the rooted DP switcher active, choose Use root in the shortcut dialog to try switching a full-screen launch into a window. Open ⋯ on a supported task to resize or move its window. DP verifies the result.
 
 ## 0.4.0-dev.240
 

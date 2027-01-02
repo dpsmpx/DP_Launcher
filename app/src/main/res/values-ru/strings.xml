@@ -520,6 +520,9 @@
     <string name="nav_float_controls">Управление окном · задача №%1$d</string>
     <string name="nav_float_stale">Задача или режим окна изменились. Откройте меню задачи заново.</string>
     <string name="nav_float_status">Задача №%1$d · %2$d × %3$d пкс</string>
+    <string name="nav_float_root_request">С root</string>
+    <string name="nav_float_root_hint">Если выбрать «С root», DP проверит запущенную задачу и попробует перевести её в окно. Для этого приложение может повторно получить запрос запуска. Сохраните изменения.</string>
+    <string name="nav_float_unverified">Не удалось подтвердить плавающее окно. Проверьте задачу в системном обзоре.</string>
     <string name="nav_float_root">Эти действия используют root. При смене режима приложение получит запрос запуска в этой задаче. Сохраните изменения. Android может пересоздать экран.</string>
     <string name="nav_float_full">На весь экран</string>
     <string name="nav_float_small">Компактное окно</string>

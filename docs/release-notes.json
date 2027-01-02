@@ -1922,11 +1922,11 @@
     "version": "0.4.0-dev.241",
     "en": [
       "On devices with freeform support, choose Open in window from a shortcut or from ⋯ in the pinned app history. Android may still open the app full screen.",
-      "With optional root on compatible Android 15 and 16 devices, open ⋯ next to a single supported task to switch modes, resize or move its window. DP checks the task and window bounds after each action."
+      "On Android 15 and 16 with the rooted DP switcher active, choose Use root in the shortcut dialog to try switching a full-screen launch into a window. Open ⋯ on a supported task to resize or move its window. DP verifies the result."
     ],
     "ru": [
       "Если устройство поддерживает плавающие окна, выберите «Открыть в окне» в меню ярлыка или через «⋯» в закреплённой истории приложений. Android может открыть приложение на весь экран.",
-      "На совместимых устройствах с Android 15 и 16 при включённом root откройте «⋯» у единственной подходящей задачи приложения. Можно переключать режим, менять размер и положение окна. После действия DP проверяет задачу и границы окна."
+      "На Android 15 и 16 при активном переключателе DP с root в диалоге ярлыка можно выбрать «С root». Если приложение открылось на весь экран, DP попробует перевести его в окно. Для изменения размера и положения откройте «⋯» у подходящей задачи. DP проверяет результат."
     ]
   }
 ]

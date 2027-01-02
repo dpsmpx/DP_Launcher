@@ -80,7 +80,7 @@ class NavigationFreeformTest {
         var approved = -1
         val backend = NavigationRootTasks(ctx,{ allowed }) { command ->
             when (command) {
-                TaskCommand.Stacks, TaskCommand.Recents -> Unit
+                TaskCommand.Stacks, TaskCommand.Recents, TaskCommand.Foreground -> Unit
                 is TaskCommand.WindowMode -> {
                     assertTrue(approved > 0 && " --task $approved " in command.command)
                     assertTrue(command.command.endsWith(" -n $component"))
@@ -168,6 +168,31 @@ class NavigationFreeformTest {
                 assertEquals(launched.bounds != screen,launched.multi)
                 assertEquals(3,modes)
                 assertTrue(mutations in 8..10)
+                approved = launched.id
+                val name = requireNotNull(ComponentName.unflattenFromString(component))
+                val uid = ctx.packageManager.getApplicationInfo(pkg,0).uid
+                fun deadline() = SystemClock.elapsedRealtime() + 3500L
+                val initial = mutations
+                assertEquals(WindowResult.UNAVAILABLE,backend.afterShortcut(name,uid,0))
+                assertEquals(WindowResult.UNAVAILABLE,backend.afterShortcut(name,uid + 1,deadline()))
+                val lostFocus = NavigationRootTasks(ctx,{ true }) { command ->
+                    when (command) {
+                        TaskCommand.Stacks, TaskCommand.Recents -> shell(command.command)
+                        TaskCommand.Foreground -> ""
+                        else -> error("Lost focus must block the change")
+                    }
+                }
+                assertEquals(WindowResult.UNAVAILABLE,lostFocus.afterShortcut(name,uid,deadline()))
+                assertEquals(initial,mutations)
+                assertEquals(WindowResult.VERIFIED,backend.afterShortcut(name,uid,deadline()))
+                val floating = observe("shortcut with root") { it.id == approved && it.multi && it.bounds != screen }
+                assertEquals(floating.bounds,window().box)
+                assertEquals(if (launched.multi) 3 else 4,modes)
+                val count = mutations
+                assertEquals(WindowResult.VERIFIED,backend.afterShortcut(name,uid,deadline()))
+                assertEquals(count,mutations)
+                assertEquals(1,NavigationTasks.parse(shell(TaskCommand.Recents.command),0)
+                    ?.tasks?.count { it.pkg == pkg })
             } finally {
                 inst.runOnMainSync { foreground.finishAndRemoveTask() }
             }

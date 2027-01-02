@@ -183,7 +183,33 @@ internal class NavigationRootTasks(
         return NavigationSplit.layout(query(TaskCommand.Stacks) ?: return null,recent,user)?.windows?.get(task)
     }
 
-    fun performWindow(request: WindowRequest): WindowResult {
+    /** The caller already launched the shortcut through LauncherApps. Only
+     * adjust the exact foreground task during this brief launch transition. */
+    fun afterShortcut(name: android.content.ComponentName, uid: Int, deadline: Long): WindowResult {
+        if (Build.VERSION.SDK_INT !in 35..36 || uid / 100000 != user || !allowed() ||
+            !NavigationWindowActions.freeformSupported(context)) return WindowResult.UNAVAILABLE
+        repeat(6) { attempt ->
+            if (attempt > 0) Thread.sleep(150)
+            if (SystemClock.elapsedRealtime() >= deadline || !allowed()) return WindowResult.UNAVAILABLE
+            val tasks = snapshot()?.tasks?.filter { it.pkg == name.packageName } ?: return WindowResult.UNAVAILABLE
+            if (tasks.isEmpty()) return@repeat
+            val task = tasks.singleOrNull() ?: return WindowResult.UNAVAILABLE
+            if (task.uid != uid || android.content.ComponentName.unflattenFromString(task.component) != name ||
+                splitApp(task) == null || !canReframe(task)) return WindowResult.UNAVAILABLE
+            val current = taskWindow(task) ?: return@repeat
+            if (!current.visible || !NavigationTasks.focused(query(TaskCommand.Foreground).orEmpty(),task))
+                return@repeat
+            if (current.floating) {
+                val screen = NavigationWindowActions.screen(context) ?: return WindowResult.UNAVAILABLE
+                return if (current.box.inside(screen) && current.box != screen) WindowResult.VERIFIED
+                    else WindowResult.UNCONFIRMED
+            }
+            return performWindow(WindowRequest(current,WindowMove.FLOAT),deadline)
+        }
+        return WindowResult.UNAVAILABLE
+    }
+
+    fun performWindow(request: WindowRequest, focusUntil: Long? = null): WindowResult {
         val task = request.previous.task
         if (Build.VERSION.SDK_INT !in 35..36 || !allowed() || !NavigationWindowActions.freeformSupported(context) ||
             splitApp(task) == null || !canReframe(task)) return WindowResult.UNAVAILABLE
@@ -196,6 +222,8 @@ internal class NavigationRootTasks(
         }
         if (!request.permits(taskWindow(task)) || !canReframe(task) ||
             screen != NavigationWindowActions.screen(context)) return WindowResult.UNAVAILABLE
+        if (focusUntil != null && (!NavigationTasks.focused(query(TaskCommand.Foreground).orEmpty(),task) ||
+                SystemClock.elapsedRealtime() >= focusUntil)) return WindowResult.UNAVAILABLE
         query(command) ?: return WindowResult.UNCONFIRMED
         repeat(6) { attempt ->
             if (transportFailed || !allowed() || Thread.currentThread().isInterrupted) return WindowResult.UNCONFIRMED
@@ -207,7 +235,7 @@ internal class NavigationRootTasks(
             if (attempt >= 1 && move == WindowMove.FLOAT && observed != null &&
                 observed.task == task && observed.visible && observed.floating && observed.box == screen &&
                 screen == NavigationWindowActions.screen(context)) {
-                return when (performWindow(WindowRequest(observed,WindowMove.SMALL))) {
+                return when (performWindow(WindowRequest(observed,WindowMove.SMALL),focusUntil)) {
                     WindowResult.VERIFIED -> WindowResult.VERIFIED
                     else -> WindowResult.UNCONFIRMED
                 }

@@ -1597,7 +1597,7 @@ class HomeActivity : Activity() {
         }
         start(info,e.id)
     }
-    private fun start(info:LauncherActivityInfo,id:String,floating:Boolean=false){
+    private fun start(info:LauncherActivityInfo,id:String,floating:Boolean=false,adjustWindow:Boolean=false){
         val entry=workspace.get(id)
         if(entry==null||!ProfileScanPolicy.mayLaunch(ProfileIdentity.secondary(id),prefs.getBoolean("otherProfiles",false),workspace.visible(entry),profileCatalog.launchable(info,id))){
             if(ProfileIdentity.secondary(id))hideSecondaryUntilScan()
@@ -1607,6 +1607,8 @@ class HomeActivity : Activity() {
             (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(root.windowToken,0)
             val options=if(floating)NavigationWindowActions.launchOptions(this) ?: error("No launch bounds") else null
             startedExternal=true;launcher.startMainActivity(info.componentName,info.user,null,options)
+            if(adjustWindow && !NavigationGestureService.adjustLaunchedShortcut(info.componentName,info.applicationInfo.uid))
+                Toast.makeText(this,R.string.nav_float_unverified,Toast.LENGTH_LONG).show()
             recordLaunch(id)
             if(workspace.get(id)?.unopened==true){mutate{workspace.markOpened(id)};if(::surface.isInitialized)invalidateIcons(surface)}
         }catch(e:Exception){startedExternal=false;if(ProfileIdentity.secondary(id))hideSecondaryUntilScan();markCatalogDirty();refresh();Toast.makeText(this,R.string.launch_error,Toast.LENGTH_SHORT).show()}
@@ -4184,9 +4186,16 @@ class HomeActivity : Activity() {
                 render()
                 val info=catalog[e.id]?.firstOrNull() ?: return
                 if(info.user!=Process.myUserHandle())return
-                AlertDialog.Builder(this).setTitle(label(e)).setMessage(R.string.nav_float_hint)
+                val offerRoot=NavigationGestureService.shortcutRootAvailable() &&
+                    NavigationFreeform.safeComponent(info.componentName.flattenToShortString())
+                val message=getString(R.string.nav_float_hint)+if(offerRoot)"\n\n"+getString(R.string.nav_float_root_hint) else ""
+                val dialog=AlertDialog.Builder(this).setTitle(label(e)).setMessage(message)
                     .setPositiveButton(R.string.nav_float_request){_,_->start(info,e.id,true)}
-                    .setNegativeButton(android.R.string.cancel,null).show()
+                    .setNegativeButton(android.R.string.cancel,null)
+                if(offerRoot)dialog.setNeutralButton(R.string.nav_float_root_request){_,_->
+                    start(info,e.id,floating=true,adjustWindow=true)
+                }
+                dialog.show().getButton(AlertDialog.BUTTON_NEUTRAL)?.filterTouchesWhenObscured=true
                 return
             }
             "activity"->{render();val info=catalog[e.id]?.getOrNull(target.activity);if(info!=null)start(info,e.id) else documentMessage(R.string.profile_unavailable);return}
