@@ -35,6 +35,17 @@ internal object NavigationFreeform {
     fun safeComponent(value: String) = TaskCommand.packagePattern.matches(value.substringBefore('/')) &&
         className.matches(value.substringAfter('/',""))
 
+    // A public launcher activity can also display a deep link or a document.
+    // Only re-launch it if the original task itself came from a launcher intent.
+    private val launcher = Regex("""    intent=\{act=android\.intent\.action\.MAIN cat=\[android\.intent\.category\.LAUNCHER] """ +
+        """flg=0x([a-fA-F0-9]+) (?:xflg=0x[a-fA-F0-9]+ )?(?:pkg=(\S+) )?cmp=(\S+)(?: bnds=(?:\[-?\d+,-?\d+]){2})?\}""")
+    fun launcherIntent(line: String, component: String): Boolean {
+        val fields = launcher.matchEntire(line)?.groupValues ?: return false
+        val flags = fields[1].toLongOrNull(16) ?: return false
+        return flags in 0..0xffffffffL && flags and 0x00080000L == 0L && // FLAG_ACTIVITY_NEW_DOCUMENT
+            (fields[2].isEmpty() || fields[2] == component.substringBefore('/')) && fields[3] == component
+    }
+
     /** Keep the title bar reachable and leave room for Android navigation. */
     fun place(screen: WindowBox, move: WindowMove, current: WindowBox? = null): WindowBox? {
         val w = screen.width

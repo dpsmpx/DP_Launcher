@@ -52,7 +52,7 @@ internal object NavigationTasks {
     private val resumed = Regex("""(?:topResumedActivity=|mResumedActivity:\s+|ResumedActivity:\s+)ActivityRecord\{\S+ u(\d+) \S+ t(\d+)(?:[ }].*)""")
 
     data class Snapshot(val tasks: List<NavigationTask>, val allIds: Set<Int>, val resizable: Set<Int> = emptySet(),
-                        val singleActivity: Set<Int> = emptySet())
+                        val singleLauncher: Set<Int> = emptySet())
 
     private fun appUid(value: String, user: Int): Int? {
         val tagged = uidTag.matchEntire(value)
@@ -80,8 +80,9 @@ internal object NavigationTasks {
         var excluded = false
         var knownComponents = 0
         val resizable = mutableSetOf<Int>()
-        val singleActivity = mutableSetOf<Int>()
+        val singleLauncher = mutableSetOf<Int>()
         var activities: String? = null
+        var baseIntent: String? = null
         var live = false
         var resize = false
         fun finish() {
@@ -94,8 +95,9 @@ internal object NavigationTasks {
                 if (resize && live) {
                     resizable.add(id)
                     val records = activities.orEmpty()
-                    if (records.endsWith("}]") && records.count { it == '{' } == 1 &&
-                        " u$user $name t$id}" in records) singleActivity.add(id)
+                    if (NavigationFreeform.launcherIntent(baseIntent.orEmpty(),name) &&
+                        records.endsWith("}]") && records.count { it == '{' } == 1 &&
+                        " u$user $name t$id}" in records) singleLauncher.add(id)
                 }
             }
         }
@@ -114,6 +116,7 @@ internal object NavigationTasks {
                 component = null
                 sawOwner = false
                 activities = null
+                baseIntent = null
                 live = false
                 resize = false
                 task = match
@@ -134,6 +137,7 @@ internal object NavigationTasks {
                         line.substringAfter('=').substringBefore(' ') in setOf(
                             "RESIZE_MODE_RESIZEABLE","RESIZE_MODE_RESIZEABLE_VIA_SDK_VERSION")
                 } else if (line.startsWith("    intent={")) {
+                    baseIntent = if (baseIntent == null) line else ""
                     val flags = Regex("""\bflg=0x([a-fA-F0-9]+)""").find(line)?.groupValues?.get(1)?.toLongOrNull(16)
                     if (flags != null && flags and 0x00800000L != 0L) excluded = true // EXCLUDE_FROM_RECENTS
                 }
@@ -141,7 +145,7 @@ internal object NavigationTasks {
         }
         if (ids.isEmpty() || !sawOwner || knownComponents == 0) return null
         finish()
-        return Snapshot(tasks,ids,resizable,singleActivity)
+        return Snapshot(tasks,ids,resizable,singleLauncher)
     }
 
     fun focused(dump: String, task: NavigationTask): Boolean {

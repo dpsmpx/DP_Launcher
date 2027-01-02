@@ -106,7 +106,7 @@ internal object NavigationSplit {
                     " mWindowingMode=freeform " in config -> true
                     else -> continue
                 }
-                if (child.task.id in snapshot.singleActivity && " mActivityType=standard " in config)
+                if (child.task.id in snapshot.singleLauncher && " mActivityType=standard " in config)
                     windows[child.task] = TaskWindow(child.task,child.bounds,floating,child.visible)
                 if (floating) continue
                 fullscreen.add(child.task)

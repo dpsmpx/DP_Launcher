@@ -15,6 +15,7 @@ import com.dpsmpx.dplauncher.core.BatchResult
 import com.dpsmpx.dplauncher.core.removeTaskBatch
 import com.dpsmpx.dplauncher.core.NavigationTaskPipe
 import com.dpsmpx.dplauncher.core.NavigationTasks
+import com.dpsmpx.dplauncher.core.RecentRanking
 import com.dpsmpx.dplauncher.core.NavigationFreeform
 import com.dpsmpx.dplauncher.core.WindowMove
 import com.dpsmpx.dplauncher.core.WindowRequest
@@ -172,7 +173,8 @@ internal class NavigationRootTasks(
             it.packageName == task.pkg && it.name == name.className
         } ?: return false
         info.applicationInfo.uid == task.uid && info.targetActivity == null && info.exported &&
-            info.permission.isNullOrEmpty() && info.enabled && info.documentLaunchMode == 0
+            info.permission.isNullOrEmpty() && info.documentLaunchMode == 0 &&
+            RecentRanking.effectiveEnabled(info.enabled,pm.getComponentEnabledSetting(name))
     }.getOrDefault(false)
 
     private fun taskWindow(task: NavigationTask): TaskWindow? {
@@ -198,7 +200,18 @@ internal class NavigationRootTasks(
         repeat(6) { attempt ->
             if (transportFailed || !allowed() || Thread.currentThread().isInterrupted) return WindowResult.UNCONFIRMED
             Thread.sleep(if (attempt == 0) 250 else 200)
-            if (request.confirmed(taskWindow(task),screen,target) && allowed()) return WindowResult.VERIFIED
+            val observed = taskWindow(task)
+            if (request.confirmed(observed,screen,target) && allowed()) return WindowResult.VERIFIED
+            // Some builds convert the task but leave it at full display size.
+            // Revalidate the new mode and identity before applying initial bounds.
+            if (attempt >= 1 && move == WindowMove.FLOAT && observed != null &&
+                observed.task == task && observed.visible && observed.floating && observed.box == screen &&
+                screen == NavigationWindowActions.screen(context)) {
+                return when (performWindow(WindowRequest(observed,WindowMove.SMALL))) {
+                    WindowResult.VERIFIED -> WindowResult.VERIFIED
+                    else -> WindowResult.UNCONFIRMED
+                }
+            }
         }
         return WindowResult.UNCONFIRMED
     }

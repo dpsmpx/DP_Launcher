@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dplauncher
 
+import android.content.ComponentName
+import android.content.Intent
+import android.content.pm.LauncherApps
 import android.os.Build
+import android.os.Process
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.util.Log
@@ -72,6 +76,7 @@ class NavigationFreeformTest {
         val screen = requireNotNull(NavigationWindowActions.screen(ctx))
         var allowed = true
         var mutations = 0
+        var modes = 0
         var approved = -1
         val backend = NavigationRootTasks(ctx,{ allowed }) { command ->
             when (command) {
@@ -79,6 +84,11 @@ class NavigationFreeformTest {
                 is TaskCommand.WindowMode -> {
                     assertTrue(approved > 0 && " --task $approved " in command.command)
                     assertTrue(command.command.endsWith(" -n $component"))
+                    modes++
+                    mutations++
+                }
+                is TaskCommand.Remove -> {
+                    assertEquals(TaskCommand.Remove(approved).command,command.command)
                     mutations++
                 }
                 is TaskCommand.Resize -> {
@@ -133,11 +143,41 @@ class NavigationFreeformTest {
                 }
                 previous = current
             }
-            assertEquals(6,mutations)
+            assertEquals(2,modes)
+            assertTrue(mutations in 6..7)
             assertEquals(listOf(original),NavigationTasks.parse(shell(TaskCommand.Recents.command),0)
                 ?.tasks?.filter { it.pkg == pkg })
+            // Return to freeform, then close just this task. No force-stop
+            // command is accepted by the transport.
+            assertEquals(WindowResult.VERIFIED,backend.performWindow(WindowRequest(previous,WindowMove.FLOAT)))
+            observe("return") { it.id == approved && it.multi && it.taps == taps }
+            assertTrue(backend.perform(original,TaskAction.REMOVE))
+            assertFalse(approved in requireNotNull(NavigationTasks.parse(shell(TaskCommand.Recents.command),0)).allIds)
+            Log.i("DPWindowQA","closed task $approved")
+            val foreground = inst.startActivitySync(Intent(ctx,NavigationProbeActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            try {
+                inst.waitForIdleSync()
+                // Same public API and options as the shortcut. No shell
+                // launch, permission grant or privileged mode request.
+                foreground.getSystemService(LauncherApps::class.java).startMainActivity(
+                    requireNotNull(ComponentName.unflattenFromString(component)),Process.myUserHandle(),null,
+                    requireNotNull(NavigationWindowActions.launchOptions(foreground)))
+                val launched = observe("LauncherApps") { it.id != approved && it.taps == 0 }
+                assertTrue(launched.bounds.inside(screen))
+                assertEquals(launched.bounds != screen,launched.multi)
+                assertEquals(3,modes)
+                assertTrue(mutations in 8..10)
+            } finally {
+                inst.runOnMainSync { foreground.finishAndRemoveTask() }
+            }
         } catch (e: Throwable) {
             Log.i("DPWindowQA",control("status"))
+            val info = ctx.packageManager.getActivityInfo(requireNotNull(ComponentName.unflattenFromString(component)),0)
+            Log.i("DPWindowQA","manifest=${info.enabled} exported=${info.exported} doc=${info.documentLaunchMode}" +
+                " target=${info.targetActivity} permission=${info.permission}")
+            val snapshot = NavigationTasks.parse(shell(TaskCommand.Recents.command),0)
+            Log.i("DPWindowQA","resizable=${snapshot?.resizable} launcher=${snapshot?.singleLauncher}")
             Log.i("DPWindowQA",shell(TaskCommand.Recents.command).lines().filter { pkg in it }.joinToString("\n").take(2800))
             Log.i("DPWindowQA",shell(TaskCommand.Stacks.command).split("RootTask id=").filter { pkg in it }
                 .joinToString("\n").take(2800))
