@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Rect
 import android.graphics.drawable.ColorDrawable
 import android.util.Log
 import android.view.ContextThemeWrapper
@@ -128,6 +129,12 @@ class MaterialViewsTest {
                     assertTrue(button.layout.getEllipsisCount(button.lineCount-1)==0)
                 }
                 assertEquals(8,buttons.count { it.tag is SwitchTarget.Task })
+                val newest = buttons.last { it.tag is SwitchTarget.Task }
+                val bounds = Rect(0,0,newest.width,newest.height)
+                scroll.offsetDescendantRectToMyCoords(newest,bounds)
+                assertTrue("Newest row $bounds at ${scroll.scrollY} height ${scroll.height}",
+                    bounds.top >= scroll.scrollY && bounds.bottom <= scroll.scrollY+scroll.height)
+                assertTrue(newest.compoundDrawables.any { it != null })
                 recordMaterialExample(panel,"pinned-${width}dp")
                 scroll.scrollTo(0,0)
                 assertTrue(scroll.canScrollVertically(1))

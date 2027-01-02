@@ -54,6 +54,7 @@ internal class NavigationSwitcherView(context: Context, private val choose: (Swi
     private val navigation = LinearLayout(context)
     private val controls = LinearLayout(context)
     private val panel = LinearLayout(context)
+    private val content = material.column()
     private val rows = LinearLayout(context)
     private val scroll = ScrollView(context)
     private val selection = SwitcherSelection<View>(dp(10).toFloat())
@@ -109,9 +110,10 @@ internal class NavigationSwitcherView(context: Context, private val choose: (Swi
             ellipsize = TextUtils.TruncateAt.END
         },LinearLayout.LayoutParams(-1,-2))
         rows.orientation = LinearLayout.VERTICAL
-        rows.gravity = Gravity.BOTTOM
+        content.gravity = Gravity.BOTTOM
         scroll.isFillViewport = true
-        scroll.addView(rows,LayoutParams(-1,-2))
+        content.addView(rows,material.fullWidth())
+        scroll.addView(content,LayoutParams(-1,-2))
         panel.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
         navigation.addView(button(R.string.nav_action_home,SwitchTarget.Home),LinearLayout.LayoutParams(0,-1,1f))
         navigation.addView(button(R.string.nav_switcher_overview,SwitchTarget.Overview),LinearLayout.LayoutParams(0,-1,1f))
@@ -142,14 +144,19 @@ internal class NavigationSwitcherView(context: Context, private val choose: (Swi
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.onLayout(changed,left,top,right,bottom)
         if (alignBottom) {
-            scroll.scrollTo(0,scroll.getChildAt(0).height)
+            // Pinning may move several lines of actions below the list.
+            // Keep at least the newest row visible, even at 200% in landscape.
+            val newest = rows.getChildAt(rows.childCount - 1)?.height ?: 0
+            val listHeight = maxOf(newest,scroll.height / 2).coerceAtMost(scroll.height)
+            val offset = if (navigation.parent === content) rows.bottom - listHeight else content.height
+            scroll.scrollTo(0,offset.coerceAtLeast(0))
             alignBottom = false
         }
     }
 
     fun showHistory(cards: List<NavigationRecents.Card>, allowed: Boolean) {
         restoreList = { showHistory(cards,allowed) }
-        rows.gravity = Gravity.BOTTOM
+        content.gravity = Gravity.BOTTOM
         back = null
         if (pinned) {
             windowsButton.visibility = VISIBLE
@@ -184,7 +191,9 @@ internal class NavigationSwitcherView(context: Context, private val choose: (Swi
             setPaddingRelative(dp(14),dp(6),dp(14),dp(6))
             compoundDrawablePadding = dp(14)
             icon.setBounds(0,0,dp(34),dp(34))
-            setCompoundDrawablesRelative(icon,null,null,null)
+            if (resources.configuration.layoutDirection == LAYOUT_DIRECTION_RTL)
+                setCompoundDrawables(null,null,icon,null)
+            else setCompoundDrawables(icon,null,null,null)
         }
 
     private fun addApp(title: String, icon: android.graphics.drawable.Drawable, target: SwitchTarget) {
@@ -193,7 +202,7 @@ internal class NavigationSwitcherView(context: Context, private val choose: (Swi
 
     private fun addWithActions(title: String, icon: android.graphics.drawable.Drawable, target: SwitchTarget,
                                onMore: () -> Unit) {
-        val line = LinearLayout(context)
+        val line = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
         line.addView(appButton(title,icon,target),LinearLayout.LayoutParams(0,-2,1f))
         line.addView(localButton(R.string.nav_tasks_more,click=onMore).apply {
             contentDescription = AppLanguage.text(context,R.string.nav_tasks_details,title)
@@ -208,7 +217,7 @@ internal class NavigationSwitcherView(context: Context, private val choose: (Swi
     fun showTasks(groups: List<NavigationTaskGroup>?) {
         if (selection.selected == null || selection.selected?.tag is SwitchTarget.Task) clearSelection()
         restoreList = { showTasks(groups) }
-        rows.gravity = Gravity.BOTTOM
+        content.gravity = Gravity.BOTTOM
         back = null
         if (pinned) {
             windowsButton.visibility = VISIBLE
@@ -241,7 +250,7 @@ internal class NavigationSwitcherView(context: Context, private val choose: (Swi
     private fun page(title: String, previous: () -> Unit) {
         windowsButton.visibility = GONE
         managerButton.visibility = GONE
-        rows.gravity = Gravity.TOP
+        content.gravity = Gravity.TOP
         heading.text = title
         rows.removeAllViews()
         back = previous
@@ -563,14 +572,11 @@ internal class NavigationSwitcherView(context: Context, private val choose: (Swi
         // together if a fixed footer would crowd out the list. While holding
         // the gesture, the navigation targets must stay in the same place.
         if (resources.configuration.fontScale >= 1.3f || height in 1 until dp(400)) {
-            val content = material.column()
             panel.removeView(heading)
             panel.removeView(navigation)
             panel.removeView(controls)
-            scroll.removeView(rows)
             heading.maxLines = Int.MAX_VALUE
-            content.addView(heading,material.fullWidth())
-            content.addView(rows,material.fullWidth())
+            content.addView(heading,0,material.fullWidth())
             for (bar in listOf(navigation,controls)) {
                 if (resources.configuration.fontScale >= 1.3f) {
                     bar.orientation = LinearLayout.VERTICAL
@@ -578,7 +584,6 @@ internal class NavigationSwitcherView(context: Context, private val choose: (Swi
                 }
                 content.addView(bar,material.fullWidth(4))
             }
-            scroll.addView(content,LayoutParams(-1,-2))
         }
         restoreList?.invoke()
     }

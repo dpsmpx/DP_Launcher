@@ -60,7 +60,10 @@ class NavigationSwitcherViewTest {
             panel.pin()
             scroll.scrollTo(0, 0)
             assertTrue(scroll.canScrollVertically(1))
-            rows.first().performClick()
+            panel.sizeInDp(640,320)
+            scroll.scrollTo(0,0)
+            assertTrue(scroll.canScrollVertically(1))
+            panel.descendants().first { it.tag is SwitchTarget.App }.performClick()
             assertSame(cards.last(), (choices.single() as SwitchTarget.App).card)
         }
     }
