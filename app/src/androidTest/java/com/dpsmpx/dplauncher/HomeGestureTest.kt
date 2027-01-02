@@ -1034,6 +1034,7 @@ class HomeGestureTest{
                 if(settingsSwipe){
                     val category=findText(activity.window.decorView,ctx.getString(R.string.settings_workspace))
                     assertNotNull("Rightward swipe opens settings categories",category)
+                    recordMaterialExample(requireNotNull(activity.findViewById<View>(android.R.id.content)),"settings")
                     category!!.performClick()
                     assertNotNull("Workspace page",findText(activity.window.decorView,ctx.getString(R.string.accessible_preset)))
                     val back=findText(activity.window.decorView,ctx.getString(R.string.settings_back))

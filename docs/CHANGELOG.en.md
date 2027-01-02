@@ -1,5 +1,10 @@
 # DP Launcher changelog
 
+## 0.4.0-dev.242
+
+- Initial setup, settings, gesture controls, the DP switcher and task manager now use the same light or dark theme. On Android 12 and later, DP uses system colors when the text remains legible.
+- Settings sections have icons. With large text, the pinned switcher scrolls together with its actions. On narrow screens the gesture preview stacks its controls.
+
 ## 0.4.0-dev.241
 
 - On devices with freeform support, choose Open in window from a shortcut or from ⋯ in the pinned app history. Android may still open the app full screen.

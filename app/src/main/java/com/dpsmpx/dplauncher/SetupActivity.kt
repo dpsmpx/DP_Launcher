@@ -3,6 +3,7 @@ package com.dpsmpx.dplauncher
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
 import android.app.role.RoleManager
 import android.content.Context
 import android.content.Intent
@@ -25,6 +26,8 @@ class SetupActivity:Activity(){
     }
     private val ui by lazy{getSharedPreferences("ui",MODE_PRIVATE)}
     private val contacts by lazy{getSharedPreferences("contact_search",MODE_PRIVATE)}
+    private val material by lazy { DpMaterial(this) }
+    private lateinit var page:LinearLayout
     private lateinit var body:LinearLayout
     private lateinit var scroll:ScrollView
     private val statusUpdates=mutableListOf<()->Unit>()
@@ -49,35 +52,56 @@ class SetupActivity:Activity(){
         finish()
     }
     private fun dp(v:Int)=(v*resources.displayMetrics.density+.5f).toInt()
-    private fun paragraph(value:String,heading:Boolean=false)=TextView(this).apply{
-        text=value;textSize=if(heading)20f else 15f;setPadding(dp(8),dp(10),dp(8),dp(4))
-        if(heading&&Build.VERSION.SDK_INT>=28)isAccessibilityHeading=true
+    private fun paragraph(value:String) = material.text(DpMaterial.Type.SUPPORT,material.colors.secondaryText).apply {
+        text=value
+        setPaddingRelative(dp(8),dp(6),dp(8),dp(8))
     }
-    private fun heading(id:Int){body.addView(paragraph(getString(id),true))}
+    private fun heading(id:Int){
+        body=material.card()
+        page.addView(body)
+        body.addView(material.section(getString(id)))
+    }
     private fun describe(id:Int){body.addView(paragraph(getString(id)))}
-    private fun action(id:Int,run:()->Unit)=Button(this).apply{
-        text=getString(id);isAllCaps=false;minHeight=dp(48);setOnClickListener{run()}
+    private fun action(id:Int,run:()->Unit) = material.button(when(id){
+        R.string.setup_finish -> DpMaterial.Action.FILLED
+        R.string.setup_skip -> DpMaterial.Action.TEXT
+        else -> DpMaterial.Action.TONAL
+    }).apply{
+        setText(id)
+        setOnClickListener{run()}
+        layoutParams=material.fullWidth(4)
     }
     private fun choice(title:Int,labels:List<String>,selected:Int,run:(Int)->Unit){
-        describe(title)
-        val spinner=Spinner(this)
-        spinner.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,labels)
-        var previous=selected.coerceIn(labels.indices)
-        spinner.setSelection(previous)
-        spinner.onItemSelectedListener=object:AdapterView.OnItemSelectedListener{
-            override fun onNothingSelected(parent:AdapterView<*>?){}
-            override fun onItemSelected(parent:AdapterView<*>?,view:View?,position:Int,id:Long){if(position!=previous){previous=position;run(position)}}
+        var current=selected.coerceIn(labels.indices)
+        val control=material.button(DpMaterial.Action.ROW).apply{
+            id=View.generateViewId()
+            text=labels[current]
+            setCompoundDrawablesRelativeWithIntrinsicBounds(0,0,R.drawable.ic_dp_expand,0)
+            compoundDrawableTintList=android.content.res.ColorStateList.valueOf(material.colors.primary)
+            compoundDrawablePadding=dp(12)
+            setOnClickListener{
+                AlertDialog.Builder(this@SetupActivity).setTitle(title)
+                    .setSingleChoiceItems(labels.toTypedArray(),current){dialog,index->
+                        dialog.dismiss()
+                        if(current!=index){
+                            current=index
+                            text=labels[index]
+                            run(index)
+                        }
+                    }.setNegativeButton(android.R.string.cancel,null).show()
+            }
         }
-        body.addView(spinner,LinearLayout.LayoutParams(-1,dp(48)))
+        body.addView(paragraph(getString(title)).apply{labelFor=control.id})
+        body.addView(control,material.fullWidth())
     }
     private fun toggle(title:Int,checked:Boolean,run:(Boolean)->Unit){
-        body.addView(Switch(this).apply{
-            text=getString(title);isChecked=checked;minHeight=dp(48)
+        body.addView(material.toggle().apply{
+            text=getString(title);isChecked=checked
             setOnCheckedChangeListener{_,value->run(value)}
         })
     }
     private fun featureToggle(title:Int,allowed:()->Boolean,selected:()->Boolean,run:(Boolean)->Unit){
-        val view=Switch(this).apply{text=getString(title);minHeight=dp(48)}
+        val view=material.toggle().apply{text=getString(title)}
         var syncing=false
         fun update(){syncing=true;view.isEnabled=allowed();view.isChecked=allowed()&&selected();syncing=false}
         view.setOnCheckedChangeListener{_,value->if(!syncing&&allowed())run(value)}
@@ -88,13 +112,16 @@ class SetupActivity:Activity(){
     }}
     private fun granted(permission:String)=checkSelfPermission(permission)==PackageManager.PERMISSION_GRANTED
     private fun permission(title:Int,description:Int,allowed:()->Boolean,request:()->Unit){
-        body.addView(paragraph(getString(title),true));describe(description)
-        val status=paragraph("")
+        heading(title);describe(description)
+        val status=paragraph("").apply { accessibilityLiveRegion=View.ACCESSIBILITY_LIVE_REGION_POLITE }
         val button=action(R.string.setup_grant,request)
         fun update(){
             val ok=allowed()
-            status.text=getString(if(ok)R.string.setup_granted else R.string.setup_not_granted)
+            val state=getString(if(ok)R.string.setup_granted else R.string.setup_not_granted)
+            if(status.text!=state) status.text=state
             button.isEnabled=!ok
+            button.contentDescription=getString(title)+" · "+button.text
+            status.setTextColor(if(ok)material.colors.primary else material.colors.secondaryText)
         }
         body.addView(status);body.addView(button);statusUpdates.add(::update);update()
     }
@@ -108,13 +135,33 @@ class SetupActivity:Activity(){
             .any{it.resolveInfo.serviceInfo.packageName==packageName&&it.resolveInfo.serviceInfo.name==NavigationGestureService::class.java.name}
     }.getOrDefault(false)
     private fun build(){
-        val layout=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(12),dp(12),dp(12),dp(12))}
+        val layout=material.column().apply { setBackgroundColor(material.colors.surface) }
+        val metrics=PlatformWindow.current(this)
+        val widePad=((metrics.bounds.width()-dp(640))/2).coerceAtLeast(dp(16))
+        layout.setPadding(widePad,dp(8),widePad,dp(8))
+        if(Build.VERSION.SDK_INT>=35){
+            layout.setOnApplyWindowInsetsListener { view,insets ->
+                val bars=PlatformWindow.bars(this,insets,false)
+                view.setPadding(widePad+bars.left,dp(8)+bars.top,widePad+bars.right,dp(8)+bars.bottom)
+                insets
+            }
+        }
         setContentView(layout)
-        layout.addView(paragraph(getString(R.string.setup_title),true))
+        PlatformWindow.barContrast(this,material.light)
         scroll=ScrollView(this)
-        body=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
-        scroll.addView(body);layout.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
+        page=material.column()
+        body=page
+        scroll.addView(page)
+        layout.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
+        page.addView(material.text(DpMaterial.Type.TITLE).apply{
+            setText(R.string.setup_title)
+            setPaddingRelative(dp(4),dp(12),dp(4),dp(8))
+            setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_launcher,0,0,0)
+            compoundDrawablePadding=dp(12)
+        })
         describe(R.string.setup_intro)
+        val compact=resources.configuration.fontScale>=1.3f || metrics.bounds.height()<dp(480)
+        if(compact)page.addView(action(R.string.setup_skip){complete()})
         heading(R.string.setup_appearance)
         choice(R.string.app_language,listOf(getString(R.string.language_system),"Русский","English"),AppLanguage.choices.indexOf(AppLanguage.selected(this))){index->
             val selected=AppLanguage.choices[index]
@@ -175,8 +222,8 @@ class SetupActivity:Activity(){
         heading(R.string.setup_contextual)
         describe(R.string.setup_contextual_reason)
         describe(R.string.setup_normal_reason)
-        layout.addView(action(R.string.setup_finish){complete()})
-        layout.addView(action(R.string.setup_skip){complete()})
+        (if(compact)page else layout).addView(action(R.string.setup_finish){complete()})
+        if(!compact)layout.addView(action(R.string.setup_skip){complete()})
     }
     override fun onRequestPermissionsResult(code:Int,permissions:Array<out String>,results:IntArray){
         super.onRequestPermissionsResult(code,permissions,results)

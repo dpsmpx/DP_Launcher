@@ -26,7 +26,10 @@ class SetupActivityTest {
             return null
         }
         try{
-            inst.runOnMainSync{assertTrue(requireNotNull(find(activity.window.decorView)).performClick())}
+            inst.runOnMainSync{
+                recordMaterialExample(requireNotNull(activity.findViewById<View>(android.R.id.content)),"setup")
+                assertTrue(requireNotNull(find(activity.window.decorView)).performClick())
+            }
             inst.waitForIdleSync()
             assertTrue(SetupActivity.completed(ctx))
             assertEquals(before,ctx.checkSelfPermission(android.Manifest.permission.READ_CONTACTS))

@@ -2,11 +2,8 @@
 package com.dpsmpx.dplauncher
 
 import android.content.Context
-import android.content.res.Configuration
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.Rect
-import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.KeyEvent
@@ -52,11 +49,10 @@ internal class NavigationSwitcherView(context: Context, private val choose: (Swi
     FrameLayout(context) {
     private val density = resources.displayMetrics.density
     private fun dp(value: Int) = (value * density).roundToInt()
-    private val dark = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
-    private val surface = if (dark) 0xff1d2027.toInt() else 0xfff6f7ff.toInt()
-    private val ink = if (dark) 0xffeef0fa.toInt() else 0xff181c27.toInt()
-    private val accent = if (dark) 0xffb5ccff.toInt() else 0xff254fa8.toInt()
-    private val highlight = if (dark) 0xff334b76.toInt() else 0xffdbe5ff.toInt()
+    private val material = DpMaterial(context)
+    private val colors = material.colors
+    private val navigation = LinearLayout(context)
+    private val controls = LinearLayout(context)
     private val panel = LinearLayout(context)
     private val rows = LinearLayout(context)
     private val scroll = ScrollView(context)
@@ -77,29 +73,23 @@ internal class NavigationSwitcherView(context: Context, private val choose: (Swi
     var pinned = false
         private set
 
-    private fun round(color: Int, radius: Int) = GradientDrawable().apply {
-        setColor(color)
-        cornerRadius = dp(radius).toFloat()
-    }
-
-    private fun label(id: Int, vararg args: Any) = TextView(context).apply {
+    private fun label(id: Int, vararg args: Any) = material.text(DpMaterial.Type.SUPPORT,colors.secondaryText).apply {
         text = AppLanguage.text(context,id,*args)
-        setTextColor(ink)
-        textSize = 14f
         gravity = Gravity.CENTER
-        setPadding(dp(6),dp(4),dp(6),dp(4))
+        setPadding(dp(8),dp(6),dp(8),dp(6))
     }
 
-    private fun button(id: Int, target: SwitchTarget, vararg args: Any) = label(id,*args).apply {
+    private fun button(id: Int, target: SwitchTarget, vararg args: Any) = material.button(when {
+        id == R.string.nav_switcher_history -> DpMaterial.Action.ROW
+        target == SwitchTarget.Stay -> DpMaterial.Action.FILLED
+        target == SwitchTarget.Home || target == SwitchTarget.Manager -> DpMaterial.Action.TONAL
+        id == R.string.nav_tasks_confirm -> DpMaterial.Action.DANGER
+        else -> DpMaterial.Action.TEXT
+    }).apply {
+        text = AppLanguage.text(context,id,*args)
         tag = target
-        minHeight = dp(48)
         isFocusable = true
-        setTextColor(accent)
-        background = android.graphics.drawable.StateListDrawable().apply {
-            for (state in intArrayOf(android.R.attr.state_selected,android.R.attr.state_pressed,android.R.attr.state_focused))
-                addState(intArrayOf(state),round(highlight,16))
-            addState(intArrayOf(),round(Color.TRANSPARENT,16))
-        }
+        setPaddingRelative(dp(6),dp(6),dp(6),dp(6))
         setOnClickListener { if (pinned) choose(target) }
     }
 
@@ -108,24 +98,24 @@ internal class NavigationSwitcherView(context: Context, private val choose: (Swi
         setOnClickListener { if (pinned) choose(SwitchTarget.Cancel) }
         panel.orientation = LinearLayout.VERTICAL
         panel.setPadding(dp(10),dp(8),dp(10),dp(8))
-        panel.background = round(surface,26)
+        panel.background = material.shape(colors.container,28)
         panel.isClickable = true
         panel.elevation = dp(8).toFloat()
         addView(panel,LayoutParams(-1,-1,Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
         panel.addView(heading.apply {
-            textSize = 13f
-            markAsHeading()
+            material.type(this,DpMaterial.Type.SECTION)
+            setPadding(dp(8),dp(6),dp(8),dp(10))
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
         },LinearLayout.LayoutParams(-1,-2))
         rows.orientation = LinearLayout.VERTICAL
         rows.gravity = Gravity.BOTTOM
         scroll.isFillViewport = true
         scroll.addView(rows,LayoutParams(-1,-2))
         panel.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
-        val navigation = LinearLayout(context)
         navigation.addView(button(R.string.nav_action_home,SwitchTarget.Home),LinearLayout.LayoutParams(0,-1,1f))
         navigation.addView(button(R.string.nav_switcher_overview,SwitchTarget.Overview),LinearLayout.LayoutParams(0,-1,1f))
         panel.addView(navigation,LinearLayout.LayoutParams(-1,-2))
-        val controls = LinearLayout(context)
         controls.addView(button(R.string.nav_switcher_hide,SwitchTarget.Cancel),LinearLayout.LayoutParams(0,-1,1f))
         stay = button(R.string.nav_switcher_stay,SwitchTarget.Stay)
         controls.addView(stay,LinearLayout.LayoutParams(0,-1,1f))
@@ -133,18 +123,14 @@ internal class NavigationSwitcherView(context: Context, private val choose: (Swi
         controls.addView(windowsButton,LinearLayout.LayoutParams(0,-1,1f))
         managerButton.visibility = GONE
         controls.addView(managerButton,LinearLayout.LayoutParams(0,-1,1f))
-        panel.addView(controls,LinearLayout.LayoutParams(-1,-2))
+        panel.addView(controls,material.fullWidth(4))
         rows.addView(label(R.string.nav_carousel_loading))
-    }
-
-    private fun TextView.markAsHeading() {
-        if (android.os.Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val windowWidth = MeasureSpec.getSize(widthMeasureSpec)
         val windowHeight = MeasureSpec.getSize(heightMeasureSpec)
-        val pad = if (windowHeight < dp(400)) dp(4) else dp(16)
+        val pad = if (windowHeight < dp(400) || windowWidth <= dp(340)) dp(4) else dp(16)
         panel.layoutParams.apply {
             this.width = minOf(dp(420),windowWidth-2*pad).coerceAtLeast(1)
             this.height = minOf(dp(600),windowHeight-2*pad).coerceAtLeast(1)
@@ -156,7 +142,7 @@ internal class NavigationSwitcherView(context: Context, private val choose: (Swi
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.onLayout(changed,left,top,right,bottom)
         if (alignBottom) {
-            scroll.scrollTo(0,rows.height)
+            scroll.scrollTo(0,scroll.getChildAt(0).height)
             alignBottom = false
         }
     }
@@ -192,9 +178,7 @@ internal class NavigationSwitcherView(context: Context, private val choose: (Swi
     private fun appButton(title: String, icon: android.graphics.drawable.Drawable, target: SwitchTarget) =
         button(R.string.nav_switcher_history,target).apply {
             text = title
-            textSize = 16f
-            setTextColor(ink)
-            maxLines = 1
+            maxLines = if (pinned) Int.MAX_VALUE else 1
             ellipsize = TextUtils.TruncateAt.END
             gravity = Gravity.START or Gravity.CENTER_VERTICAL
             setPaddingRelative(dp(14),dp(6),dp(14),dp(6))
@@ -316,7 +300,6 @@ internal class NavigationSwitcherView(context: Context, private val choose: (Swi
         })
         rows.addView(button(R.string.nav_tasks_confirm,SwitchTarget.Task(task,action)).apply {
             filterTouchesWhenObscured = true
-            setTextColor(if (dark) 0xffffb4ab.toInt() else 0xffba1a1a.toInt())
         })
     }
 
@@ -402,8 +385,7 @@ internal class NavigationSwitcherView(context: Context, private val choose: (Swi
         rows.addView(button(R.string.nav_manager_refresh,SwitchTarget.Manager).apply {
             if (refreshDelay > 0) {
                 isEnabled = false
-                alpha = 0.5f
-                postDelayed({ isEnabled = true; alpha = 1f },refreshDelay)
+                postDelayed({ isEnabled = true },refreshDelay)
             }
         })
         if (snapshot == null) {
@@ -411,7 +393,11 @@ internal class NavigationSwitcherView(context: Context, private val choose: (Swi
             return
         }
         if (snapshot.totalMiB != null && snapshot.availableMiB != null)
-            rows.addView(label(R.string.nav_manager_memory,snapshot.availableMiB,snapshot.totalMiB))
+            rows.addView(label(R.string.nav_manager_memory,snapshot.availableMiB,snapshot.totalMiB).apply {
+                material.type(this,DpMaterial.Type.BODY,colors.onTonal)
+                background = material.shape(colors.tonal,16)
+                setPadding(dp(12),dp(14),dp(12),dp(14))
+            },material.fullWidth(6))
         else rows.addView(label(R.string.nav_manager_memory_unknown))
         val apps = snapshot.apps
         if (apps == null) {
@@ -452,7 +438,12 @@ internal class NavigationSwitcherView(context: Context, private val choose: (Swi
                     }
                 }
             }
-            info(text)
+            rows.addView(label(R.string.nav_manager).apply {
+                this.text = text
+                gravity = Gravity.START
+                background = material.shape(colors.surface,16)
+                setPadding(dp(12),dp(10),dp(12),dp(10))
+            },material.fullWidth(4))
         }
     }
 
@@ -462,7 +453,6 @@ internal class NavigationSwitcherView(context: Context, private val choose: (Swi
         for (task in plan) info(AppLanguage.text(context,R.string.nav_manager_item,task.pkg,task.id))
         rows.addView(button(R.string.nav_tasks_confirm,SwitchTarget.CloseAll(plan)).apply {
             filterTouchesWhenObscured = true
-            setTextColor(if (dark) 0xffffb4ab.toInt() else 0xffba1a1a.toInt())
         })
     }
 
@@ -565,9 +555,31 @@ internal class NavigationSwitcherView(context: Context, private val choose: (Swi
         selection.release(hit(x,y,false))?.tag as? SwitchTarget ?: SwitchTarget.Cancel
 
     fun pin() {
+        if (pinned) return
         clearSelection()
         pinned = true
         stay.visibility = GONE
+        // Once the finger has been released, the whole panel can scroll
+        // together if a fixed footer would crowd out the list. While holding
+        // the gesture, the navigation targets must stay in the same place.
+        if (resources.configuration.fontScale >= 1.3f || height in 1 until dp(400)) {
+            val content = material.column()
+            panel.removeView(heading)
+            panel.removeView(navigation)
+            panel.removeView(controls)
+            scroll.removeView(rows)
+            heading.maxLines = Int.MAX_VALUE
+            content.addView(heading,material.fullWidth())
+            content.addView(rows,material.fullWidth())
+            for (bar in listOf(navigation,controls)) {
+                if (resources.configuration.fontScale >= 1.3f) {
+                    bar.orientation = LinearLayout.VERTICAL
+                    for (i in 0 until bar.childCount) bar.getChildAt(i).layoutParams = material.fullWidth(2)
+                }
+                content.addView(bar,material.fullWidth(4))
+            }
+            scroll.addView(content,LayoutParams(-1,-2))
+        }
         restoreList?.invoke()
     }
 

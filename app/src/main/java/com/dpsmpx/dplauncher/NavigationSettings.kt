@@ -10,11 +10,8 @@ import android.os.Looper
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
-import android.graphics.Color
-import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
 import com.dpsmpx.dplauncher.core.NavEdge
@@ -25,20 +22,31 @@ import com.dpsmpx.dplauncher.core.NavigationTuning
 internal object NavigationSettings{
     fun show(activity:Activity){
         val prefs=NavigationPrefs.prefs(activity)
-        val dp=(activity.resources.displayMetrics.density*12).toInt()
-        val panel=LinearLayout(activity).apply{orientation=LinearLayout.VERTICAL;setPadding(dp,dp,dp,dp)}
+        val material=DpMaterial(activity)
+        val dp=material.dp(12)
+        val panel=material.column().apply{
+            setPadding(dp,dp,dp,dp)
+            setBackgroundColor(material.colors.surface)
+        }
         var target=panel
-        fun text(id:Int)=TextView(activity).apply{setText(id);target.addView(this)}
+        fun text(id:Int)=material.text(DpMaterial.Type.SUPPORT,material.colors.secondaryText).apply{
+            setText(id)
+            setPaddingRelative(dp/2,dp/2,dp/2,dp/2)
+            target.addView(this,material.fullWidth())
+        }
+        fun heading(id:Int){target.addView(material.section(activity.getString(id)))}
         fun group(build:()->Unit):LinearLayout{
             val previous=target
-            val section=LinearLayout(activity).apply{orientation=LinearLayout.VERTICAL}
+            val section=if(previous===panel)material.card() else material.column()
             previous.addView(section);target=section
             try{build()}finally{target=previous}
             return section
         }
-        fun button(id:Int,action:()->Unit){target.addView(Button(activity).apply{setText(id);isAllCaps=false;setOnClickListener{action()}})}
+        fun button(id:Int,action:()->Unit){
+            target.addView(material.button().apply{setText(id);setOnClickListener{action()}},material.fullWidth(6))
+        }
         fun toggle(id:Int,key:String,default:Boolean){
-            target.addView(Switch(activity).apply{
+            target.addView(material.toggle().apply{
                 setText(id);isChecked=prefs.getBoolean(key,default)
                 setOnCheckedChangeListener{_,checked->prefs.edit().putBoolean(key,checked).apply()}
             })
@@ -49,7 +57,7 @@ internal object NavigationSettings{
         }
         val tuningRefresh=mutableListOf<()->Unit>()
         fun choice(title:Int,key:String,values:IntArray,default:()->Int,unit:String="dp"){
-            val control=Button(activity).apply{isAllCaps=false}
+            val control=material.button(DpMaterial.Action.ROW)
             fun current()=prefs.getInt(key,default()).coerceIn(values.first(),values.last())
             fun update(){val value=activity.getString(R.string.nav_setting_value,activity.getString(title),"${current()} $unit");if(control.text.toString()!=value)control.text=value}
             tuningRefresh.add(::update);update()
@@ -75,34 +83,39 @@ internal object NavigationSettings{
             BottomMode.RECENTS->R.string.nav_action_recents
             BottomMode.OFF->R.string.nav_action_off
         })
-        val mock=LinearLayout(activity).apply{
-            orientation=LinearLayout.VERTICAL;setPadding(dp,dp,dp,dp)
-            background=GradientDrawable().apply{setColor(Color.rgb(28,39,53));cornerRadius=dp.toFloat();setStroke(2,Color.rgb(112,139,163))}
+        val mock=material.card().apply{
+            background=material.shape(material.colors.container,20,material.colors.outline)
         }
         val screen=LinearLayout(activity).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
-        val left=Button(activity).apply{isAllCaps=false;minWidth=0;setPadding(4,4,4,4)}
-        val right=Button(activity).apply{isAllCaps=false;minWidth=0;setPadding(4,4,4,4)}
-        val center=TextView(activity).apply{
-            setText(R.string.nav_preview_screen);setTextColor(Color.WHITE);gravity=Gravity.CENTER
-            textSize=13f;setPadding(4,dp*3,4,dp*3)
+        val stacked=activity.resources.configuration.let { it.fontScale>=1.3f || it.screenWidthDp<400 }
+        val left=material.button()
+        val right=material.button()
+        val bottom=material.button()
+        val previewDetails=material.text(DpMaterial.Type.SUPPORT,material.colors.secondaryText).apply{
+            gravity=Gravity.CENTER
+            setPadding(0,dp,0,dp/2)
         }
-        val bottom=Button(activity).apply{isAllCaps=false;minWidth=0}
-        val previewDetails=TextView(activity).apply{setTextColor(Color.WHITE);gravity=Gravity.CENTER;textSize=12f}
-        screen.addView(left,LinearLayout.LayoutParams(0,-2,1.3f))
-        screen.addView(center,LinearLayout.LayoutParams(0,-2,1f))
-        screen.addView(right,LinearLayout.LayoutParams(0,-2,1.3f))
-        mock.addView(screen,LinearLayout.LayoutParams(-1,-2))
-        mock.addView(bottom,LinearLayout.LayoutParams(-1,-2))
-        mock.addView(previewDetails,LinearLayout.LayoutParams(-1,-2))
+        if(stacked){
+            mock.addView(left,material.fullWidth(4))
+            mock.addView(right,material.fullWidth(4))
+        }else{
+            screen.addView(left,LinearLayout.LayoutParams(0,-2,1.3f))
+            screen.addView(material.text(DpMaterial.Type.SUPPORT).apply{
+                setText(R.string.nav_preview_screen)
+                gravity=Gravity.CENTER
+                setPadding(4,dp*3,4,dp*3)
+            },LinearLayout.LayoutParams(0,-2,1f))
+            screen.addView(right,LinearLayout.LayoutParams(0,-2,1.3f))
+            mock.addView(screen,material.fullWidth())
+        }
+        mock.addView(bottom,material.fullWidth(4))
+        mock.addView(previewDetails,material.fullWidth())
         fun updateMock(){
             val profile=NavigationPrefs.profile(activity)
             fun label(control:Button,value:String){if(control.text.toString()!=value)control.text=value}
             label(left,activity.getString(R.string.nav_preview_left,sideLabel(profile.left)))
             label(right,activity.getString(R.string.nav_preview_right,sideLabel(profile.right)))
             label(bottom,activity.getString(R.string.nav_preview_bottom,bottomLabel(profile.bottom)))
-            left.alpha=if(profile.left==SideMode.OFF)0.6f else 1f
-            right.alpha=if(profile.right==SideMode.OFF)0.6f else 1f
-            bottom.alpha=if(profile.bottom==BottomMode.OFF)0.6f else 1f
             val leftWidth=NavigationPrefs.width(activity)
             val rightWidth=NavigationTuning.width(prefs.getInt("rightEdgeDp",leftWidth))
             val bottomHeight=when(profile.bottom){
@@ -136,16 +149,20 @@ internal object NavigationSettings{
         updateMock()
         text(R.string.nav_intro)
         fun statusId()=NavigationStatusLabels.full(NavigationGestureService.availability())
-        val status=text(statusId())
+        val status=text(statusId()).apply{
+            material.type(this,DpMaterial.Type.LABEL,material.colors.onTonal)
+            background=material.shape(material.colors.tonal,16)
+            setPadding(dp,dp,dp,dp)
+        }
         text(R.string.nav_exploration_help)
         var syncing=false
-        val enabled=Switch(activity).apply{
+        val enabled=material.toggle().apply{
             setText(R.string.nav_enable)
             isChecked=NavigationPrefs.enabled(activity)
             setOnCheckedChangeListener{_,checked->if(!syncing)NavigationPrefs.setEnabled(activity,checked)}
         }
         panel.addView(enabled)
-        text(R.string.nav_visual_setup)
+        heading(R.string.nav_visual_setup)
         panel.addView(mock,LinearLayout.LayoutParams(-1,-2))
         text(R.string.nav_modes_help)
         button(R.string.nav_accessibility){open(Settings.ACTION_ACCESSIBILITY_SETTINGS)}
@@ -166,20 +183,20 @@ internal object NavigationSettings{
         updateSystemMode()
         button(R.string.nav_system_settings){open("com.android.settings.NAVIGATION_MODE_SETTINGS", "android.settings.GESTURE_NAVIGATION_SETTINGS",Settings.ACTION_SETTINGS)}
         val leftControls=group{
-            text(R.string.nav_preview_left_title)
+            heading(R.string.nav_preview_left_title)
             choice(R.string.nav_edge_width,"edgeDp",NavigationTuning.widths,{14})
             choice(R.string.nav_zone_height,"leftHeight",NavigationTuning.sideHeights,{68},"%")
             choice(R.string.nav_distance,"thresholdDp",NavigationTuning.sideDistances,{44})
         }
         val rightControls=group{
-            text(R.string.nav_preview_right_title)
+            heading(R.string.nav_preview_right_title)
             choice(R.string.nav_edge_width,"rightEdgeDp",NavigationTuning.widths,{NavigationPrefs.width(activity)})
             choice(R.string.nav_zone_height,"rightHeight",NavigationTuning.sideHeights,{68},"%")
             choice(R.string.nav_distance,"rightDistance",NavigationTuning.sideDistances,{NavigationPrefs.threshold(activity)})
         }
         val bottomIntro=text(R.string.nav_full_width)
         fun area(title:Int,prefix:String)=group{
-            text(title)
+            heading(title)
             choice(R.string.nav_bottom_height,prefix+"Height",NavigationTuning.bottomHeights,{40})
             choice(R.string.nav_distance,prefix+"Distance",NavigationTuning.bottomDistances,{NavigationPrefs.threshold(activity)})
         }
@@ -241,7 +258,7 @@ internal object NavigationSettings{
             switcherHelp=text(R.string.nav_switcher_help)
             rootControls=group{
                 text(R.string.nav_root_help)
-                rootButton=Button(activity).apply{
+                rootButton=material.button().apply{
                     isAllCaps=false
                     filterTouchesWhenObscured=true
                     setOnClickListener{

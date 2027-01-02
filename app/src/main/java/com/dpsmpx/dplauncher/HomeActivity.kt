@@ -341,7 +341,9 @@ class HomeActivity : Activity() {
         handler.removeCallbacks(badgeRefresh)
         handler.post(badgeRefresh)
     }
+    private var lightBars=false
     private var settingsBody:LinearLayout?=null
+    private val settingsMaterial by lazy { DpMaterial(this) }
     private var rootCapacity=Int.MAX_VALUE
     internal val folderArtwork=FolderArtworkCache()
     private val iconCache=LruCache<String,Drawable.ConstantState>(192)
@@ -1049,6 +1051,11 @@ class HomeActivity : Activity() {
         if(!reuse)surface.addView(root,FrameLayout.LayoutParams(-1,-1))
         cells.clear();cellEntries=emptyMap();gridScroll=null;widgetScrollGrid=null;recycledGrid=null;settingsBody=null;dockView=null;widgetView=null;inlineWidgetViews.clear();inlineWidgetHosts.clear()
         if(first)setContentView(surface)
+        val lightBackground=!desktop&&lightUi()
+        if(lightBars!=lightBackground){
+            PlatformWindow.barContrast(this,lightBackground)
+            lightBars=lightBackground
+        }
         val currentRoot=root
         fun applyStatusBar(){
             if(root!==currentRoot||isDestroyed||!currentRoot.isAttachedToWindow)return
@@ -2415,32 +2422,71 @@ class HomeActivity : Activity() {
                 (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(field,InputMethodManager.SHOW_IMPLICIT)
         }
     }
-    private fun button(label:Int,action:()->Unit){(settingsBody?:root).addView(Button(this).apply{text=getString(label);minHeight=dp(48);isAllCaps=false;setOnClickListener{action()}})}
-    private fun toggle(label:Int,checked:Boolean,action:(Boolean)->Unit){(settingsBody?:root).addView(Switch(this).apply{text=getString(label);minHeight=dp(48);setPadding(dp(8),dp(6),dp(8),dp(6));isChecked=checked;setOnCheckedChangeListener{_,v->action(v)}})}
-    private enum class SettingsPage(val title:Int){
-        WORKSPACE(R.string.settings_workspace),FOLDERS(R.string.settings_folders),SEARCH(R.string.settings_search),
-        APPEARANCE(R.string.settings_appearance),SYSTEM(R.string.settings_system),DATA(R.string.settings_data),ABOUT(R.string.settings_about)
+    private fun button(label:Int,action:()->Unit){
+        val view=settingsMaterial.button(DpMaterial.Action.ROW).apply{
+            setText(label)
+            setOnClickListener{action()}
+        }
+        (settingsBody?:root).addView(view,settingsMaterial.fullWidth(4))
+    }
+    private fun toggle(label:Int,checked:Boolean,action:(Boolean)->Unit){
+        val view=settingsMaterial.toggle().apply{
+            setText(label)
+            background=settingsMaterial.shape(settingsMaterial.colors.container,16)
+            isChecked=checked
+            setOnCheckedChangeListener{_,v->action(v)}
+        }
+        (settingsBody?:root).addView(view,settingsMaterial.fullWidth(4))
+    }
+    private fun settingInfo(value:String)=settingsMaterial.text(DpMaterial.Type.SUPPORT,settingsMaterial.colors.secondaryText).apply{
+        text=value
+        setLinkTextColor(settingsMaterial.colors.primary)
+        setPaddingRelative(dp(14),dp(8),dp(14),dp(12))
+    }
+    private enum class SettingsPage(val title:Int,val icon:Int){
+        WORKSPACE(R.string.settings_workspace,R.drawable.ic_dp_workspace),
+        FOLDERS(R.string.settings_folders,R.drawable.ic_dp_folder),
+        SEARCH(R.string.settings_search,R.drawable.ic_dp_search),
+        APPEARANCE(R.string.settings_appearance,R.drawable.ic_dp_appearance),
+        SYSTEM(R.string.settings_system,R.drawable.ic_dp_system),
+        DATA(R.string.settings_data,R.drawable.ic_dp_data),
+        ABOUT(R.string.settings_about,R.drawable.ic_dp_info)
     }
     private var settingsPage:SettingsPage?=null
     private fun showSettings(){
         if(!settings)settingsPage=null
         settings=true;searching=false;resetRoot()
         val page=settingsPage
-        root.addView(text(getString(R.string.settings)).apply{
-            if(Build.VERSION.SDK_INT>=28)isAccessibilityHeading=true
-            textSize=20f
-        })
-        if(page!=null)root.addView(Button(this).apply{
-            text=getString(R.string.settings_back);setOnClickListener{settingsPage=null;showSettings()}
-        })
-        val body=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+        val material=settingsMaterial
+        root.setBackgroundColor(material.colors.surface)
+        val body=material.column().apply{
+            val pad=maxOf(dp(12),(PlatformWindow.current(this@HomeActivity).bounds.width()-dp(640))/2)
+            setPadding(pad,dp(8),pad,dp(16))
+        }
         settingsBody=body
         root.addView(ScrollView(this).apply{addView(body)},LinearLayout.LayoutParams(-1,0,1f))
+        if(page!=null)body.addView(material.button(DpMaterial.Action.TEXT).apply{
+            setText(R.string.settings_back)
+            gravity=Gravity.START or Gravity.CENTER_VERTICAL
+            setOnClickListener{settingsPage=null;showSettings()}
+        },material.fullWidth())
+        body.addView(material.text(DpMaterial.Type.TITLE).apply{
+            setText(page?.title?:R.string.settings)
+            setPaddingRelative(dp(12),dp(10),dp(12),dp(18))
+        })
         if(page==null){
-            for(item in SettingsPage.values())button(item.title){settingsPage=item;showSettings()}
+            for(item in SettingsPage.entries){
+                body.addView(material.button(DpMaterial.Action.ROW).apply{
+                    setText(item.title)
+                    minHeight=dp(64)
+                    setCompoundDrawablesRelativeWithIntrinsicBounds(item.icon,0,R.drawable.ic_dp_next,0)
+                    compoundDrawableTintList=android.content.res.ColorStateList.valueOf(material.colors.primary)
+                    compoundDrawablePadding=dp(16)
+                    setOnClickListener{settingsPage=item;showSettings()}
+                },material.fullWidth(6))
+            }
             return
         }
-        body.addView(text(getString(page.title)).apply{if(Build.VERSION.SDK_INT>=28)isAccessibilityHeading=true;textSize=18f})
         when(page){
             SettingsPage.WORKSPACE->{
                 button(R.string.accessible_preset){applyAccessiblePreset()}
@@ -2503,7 +2549,7 @@ class HomeActivity : Activity() {
                 toggle(R.string.search_hidden,workspace.includeHidden){workspace.includeHidden=it;persist()}
                 button(R.string.search_hidden_manage){hiddenSearchDialog()}
                 button(R.string.search_order_title){chooseSearchOrder{showSettings()}}
-                body.addView(text(getString(R.string.search_order_current,searchOrderLabel(searchOrder()))))
+                body.addView(settingInfo(getString(R.string.search_order_current,searchOrderLabel(searchOrder()))))
                 button(R.string.empty_search){
                     val modes=EmptySearch.values()
                     val labels=arrayOf(getString(R.string.search_history),getString(R.string.search_recent),getString(R.string.search_frequent))
@@ -2515,18 +2561,18 @@ class HomeActivity : Activity() {
                 if(contactsEnabled()&&!ContactSearch.allowed(this))button(R.string.search_enable_contacts){enableContactSearch()}
                 toggle(R.string.search_web,webSearchEnabled()){contactPrefs.edit().putBoolean("web",it).apply()}
                 button(R.string.search_engine){chooseSearchEngine{showSettings()}}
-                body.addView(text(getString(R.string.search_engine_current,webEngine().displayName)))
+                body.addView(settingInfo(getString(R.string.search_engine_current,webEngine().displayName)))
                 toggle(R.string.search_embedded_visible,embeddedSettings.visibleInSearch()){visible->
                     embeddedSettings.setVisibleInSearch(visible)
                     if(!visible)cancelEmbeddedWeb()
                 }
                 button(R.string.search_embedded_settings){configureEmbeddedWeb{showSettings()}}
-                body.addView(text(embeddedEndpoint()?.let{getString(R.string.search_embedded_current,it)}?:getString(R.string.search_embedded_off)))
+                body.addView(settingInfo(embeddedEndpoint()?.let{getString(R.string.search_embedded_current,it)}?:getString(R.string.search_embedded_off)))
                 if(embeddedEndpoint()!=null){
                     val options=embeddedOptions()
-                    body.addView(text(getString(R.string.search_embedded_filter_summary,
+                    body.addView(settingInfo(getString(R.string.search_embedded_filter_summary,
                         embeddedPeriodLabel(options.period),embeddedSafeLabel(options.safeSearch))))
-                    body.addView(text(getString(R.string.search_embedded_category_current,embeddedCategoryLabel(options.category))))
+                    body.addView(settingInfo(getString(R.string.search_embedded_category_current,embeddedCategoryLabel(options.category))))
                 }
                 toggle(R.string.system_usage,prefs.getBoolean("systemUsage",false)){v->
                     prefs.edit().putBoolean("systemUsage",v).apply()
@@ -2629,13 +2675,13 @@ class HomeActivity : Activity() {
                 }
             }
             SettingsPage.ABOUT->{
-                body.addView(text(getString(R.string.about_description)))
-                body.addView(text("dpsmpx · GPL-3.0-only"))
-                body.addView(text("https://github.com/dpsmpx/DP_Launcher").apply{
+                body.addView(settingInfo(getString(R.string.about_description)))
+                body.addView(settingInfo("dpsmpx · GPL-3.0-only"))
+                body.addView(settingInfo("https://github.com/dpsmpx/DP_Launcher").apply{
                     android.text.util.Linkify.addLinks(this,android.text.util.Linkify.WEB_URLS)
                 })
                 val notice=runCatching{assets.open("category_sources.txt").bufferedReader().use{it.readText()}}.getOrNull()
-                body.addView(text(notice?:getString(R.string.about_categories_missing)).apply{
+                body.addView(settingInfo(notice?:getString(R.string.about_categories_missing)).apply{
                     android.text.util.Linkify.addLinks(this,android.text.util.Linkify.WEB_URLS)
                     setTextIsSelectable(true)
                 })
@@ -2644,7 +2690,7 @@ class HomeActivity : Activity() {
                     AlertDialog.Builder(this).setTitle(R.string.about_licenses).setMessage(licenses)
                         .setPositiveButton(android.R.string.ok,null).show()
                 }
-                body.addView(text("AndroidX Media3 — Apache-2.0\nhttps://github.com/androidx/media").apply{
+                body.addView(settingInfo("AndroidX Media3 — Apache-2.0\nhttps://github.com/androidx/media").apply{
                     android.text.util.Linkify.addLinks(this,android.text.util.Linkify.WEB_URLS)
                 })
             }

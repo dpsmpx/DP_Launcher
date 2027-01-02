@@ -29,6 +29,21 @@ internal object PlatformWindow{
             Rect(0,0,decor.width,decor.height) else displayBounds(activity)
         return Geometry(bounds,decor.rootWindowInsets)
     }
+    /** Change only the icon contrast, retaining gesture/navigation visibility flags. */
+    fun barContrast(activity: Activity, lightBackground: Boolean) {
+        if (Build.VERSION.SDK_INT >= 30) {
+            val mask = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
+                android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+            activity.window.insetsController?.setSystemBarsAppearance(if (lightBackground) mask else 0,mask)
+        } else {
+            val decor = activity.window.decorView
+            val mask = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+            val updated = if (lightBackground) decor.systemUiVisibility or mask
+                else decor.systemUiVisibility and mask.inv()
+            if (updated != decor.systemUiVisibility) decor.systemUiVisibility = updated
+        }
+    }
+
     fun prepare(activity:Activity){
         if(Build.VERSION.SDK_INT<30){
             // The root owns bar padding, as on modern Android. Keep other UI flags.
