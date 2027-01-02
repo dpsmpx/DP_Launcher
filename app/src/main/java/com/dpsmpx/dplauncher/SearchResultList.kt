@@ -100,7 +100,27 @@ internal class SearchResultList(context:Context):ListView(context){
         if(event.actionMasked==MotionEvent.ACTION_SCROLL)releaseEnd()
         return super.onGenericMotionEvent(event)
     }
+    private fun firstEnabled(): Int {
+        val source = adapter ?: return INVALID_POSITION
+        for (i in 0 until source.count) if (source.isEnabled(i)) return i
+        return INVALID_POSITION
+    }
+
+    /** Arrow navigation must never trigger the query's Enter action. */
+    fun focusFirstResult(): Boolean {
+        val position = firstEnabled()
+        if (position == INVALID_POSITION || !requestFocusFromTouch()) return false
+        releaseEnd()
+        setSelectionFromTop(position,0)
+        return true
+    }
+
     override fun onKeyDown(keyCode:Int,event:KeyEvent):Boolean{
+        if (keyCode == KeyEvent.KEYCODE_DPAD_UP && event.hasNoModifiers() &&
+            isFocused && selectedItemPosition >= 0 && selectedItemPosition == firstEnabled()) {
+            val query = rootView.findViewById<android.view.View>(nextFocusUpId)
+            if (query != null && query.requestFocus()) return true
+        }
         if(keyCode==KeyEvent.KEYCODE_DPAD_UP||keyCode==KeyEvent.KEYCODE_PAGE_UP||keyCode==KeyEvent.KEYCODE_MOVE_HOME)releaseEnd()
         return super.onKeyDown(keyCode,event)
     }

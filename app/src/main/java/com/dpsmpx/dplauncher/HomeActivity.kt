@@ -81,7 +81,7 @@ class HomeActivity : Activity() {
         searchCancelWeb?.invoke()
     }
     private val embeddedSettings by lazy{EmbeddedSearchSettings(this,contactPrefs)}
-    private val embeddedDialogs by lazy{EmbeddedFilterDialogs(this,embeddedSettings,::text,::dp)}
+    private val embeddedDialogs by lazy{EmbeddedFilterDialogs(this,embeddedSettings,appMaterial)}
     private fun embeddedEndpoint()=embeddedSettings.embeddedEndpoint()
     private fun embeddedOptions()=embeddedSettings.embeddedOptions()
     private fun embeddedPeriodLabel(period:EmbeddedPeriod)=embeddedSettings.embeddedPeriodLabel(period)
@@ -95,7 +95,7 @@ class HomeActivity : Activity() {
     private fun webEngine()=WebSearchEngine.fromStored(prefs.getString("webSearchEngine",null))
     private fun searchOrder()=SearchOrder.fromStored(prefs.getString("searchOrder",null))
     private fun searchOrderLabel(order:SearchOrder)=searchDialogs.orderLabel(order)
-    private val searchDialogs by lazy{SearchSettingsDialogs(this,::dp,::text)}
+    private val searchDialogs by lazy{SearchSettingsDialogs(this,appMaterial)}
     private val recommendationDialogs by lazy{RecommendationDialogs(this)}
     private val localSearchIndex=LocalSearchIndex()
     private val activityCreatedAt=SystemClock.elapsedRealtime()
@@ -343,7 +343,7 @@ class HomeActivity : Activity() {
     }
     private var lightBars=false
     private var settingsBody:LinearLayout?=null
-    private val settingsMaterial by lazy { DpMaterial(this) }
+    private val appMaterial by lazy { DpMaterial(this) }
     private var rootCapacity=Int.MAX_VALUE
     internal val folderArtwork=FolderArtworkCache()
     private val iconCache=LruCache<String,Drawable.ConstantState>(192)
@@ -1752,17 +1752,17 @@ class HomeActivity : Activity() {
         embeddedDialogs.showEmbeddedFilters(onChanged,onSetup)
     private fun configureEmbeddedWeb(onChanged:()->Unit){
         val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(16),dp(8),dp(16),dp(8))}
-        panel.addView(text(getString(R.string.search_embedded_notice)))
-        val endpoint=EditText(this).apply{
+        panel.addView(settingInfo(getString(R.string.search_embedded_notice)))
+        val endpoint=appMaterial.input().apply{
             isSingleLine=true;inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
             filters=arrayOf(android.text.InputFilter.LengthFilter(512))
             hint="https://search.example.org";setText(embeddedEndpoint().orEmpty())
         }
         panel.addView(endpoint)
         val controls=embeddedDialogs.addEmbeddedFilterControls(panel,embeddedOptions())
-        panel.addView(text(getString(R.string.search_embedded_filter_notice)))
-        val status=text(getString(R.string.search_embedded_probe_notice))
-        val test=Button(this).apply{setText(R.string.search_embedded_test);isAllCaps=false;minHeight=dp(48)}
+        panel.addView(settingInfo(getString(R.string.search_embedded_filter_notice)))
+        val status=settingInfo(getString(R.string.search_embedded_probe_notice))
+        val test=appMaterial.button().apply{setText(R.string.search_embedded_test)}
         panel.addView(test);panel.addView(status)
         val scroll=ScrollView(this).apply{addView(panel)}
         val probe=EmbeddedSearchSession()
@@ -1901,45 +1901,19 @@ class HomeActivity : Activity() {
             SearchMode.WEB->R.string.search_hint_web
             SearchMode.SHORTCUTS->R.string.search_hint_shortcuts
         })
-        val field=EditText(this).apply {
-            id=R.id.search_query;isSaveEnabled=false;hint=modeHint();isSingleLine=true;setTextColor(uiTextColor())
-        }
+        val screen=MaterialSearch(this,appMaterial)
+        screen.attach(root)
+        screen.mode(mode,modeHint())
+        val field=screen.query
         searchField=field
-        val prefix=Button(this).apply{
-            id=R.id.search_mode
-            text=mode.prefix
-            isAllCaps=false
-            typeface=android.graphics.Typeface.MONOSPACE
-            textSize=16f
-            minWidth=0;minimumWidth=0
-            minHeight=dp(48);minimumHeight=dp(48)
-            setPadding(dp(8),0,dp(8),0)
-            contentDescription=getString(R.string.search_mode_description,mode.prefix)
-        }
-        field.typeface=android.graphics.Typeface.MONOSPACE
-        field.minHeight=dp(48)
-        val largeText=SearchLayoutPolicy.stack(resources.configuration.screenWidthDp,resources.configuration.fontScale)
-        val clearQuery=Button(this).apply{
-            text="×";contentDescription=getString(R.string.search_clear_query);isAllCaps=false;minWidth=0;minimumWidth=0;minHeight=dp(48)
-            setOnClickListener{field.text.clear();field.requestFocus()}
-        }
-        val inputRow=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL
-            addView(field,LinearLayout.LayoutParams(0,-2,1f));addView(clearQuery,LinearLayout.LayoutParams(dp(48),-2))}
-        val commandLine=LinearLayout(this).apply{
-            orientation=if(largeText)LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
-            gravity=Gravity.CENTER_VERTICAL
-            addView(prefix,LinearLayout.LayoutParams(if(largeText)-1 else -2,-2))
-            addView(inputRow,if(largeText)LinearLayout.LayoutParams(-1,-2) else LinearLayout.LayoutParams(0,-2,1f))
-        }
-        root.addView(commandLine,LinearLayout.LayoutParams(-1,-2))
-        val undo=Button(this).apply{setText(R.string.search_undo_hide);isAllCaps=false;visibility=View.GONE}
-        root.addView(undo,LinearLayout.LayoutParams(-1,-2))
+        val prefix=screen.prefix
+        val clearQuery=screen.clear
+        val undo=screen.undo
         searchUndo={key->
             undo.visibility=View.VISIBLE
             undo.setOnClickListener{hiddenSearch.restore(key);undo.visibility=View.GONE;refreshSearchResults()}
         }
-        val results=SearchResultList(this).apply{id=R.id.search_results}
-        root.addView(results,LinearLayout.LayoutParams(-1,0,1f))
+        val results=screen.results
         var localRows=emptyList<SearchRow>()
         var contactRows=emptyList<SearchRow>()
         var webRows=emptyList<SearchRow>()
@@ -2023,12 +1997,7 @@ class HomeActivity : Activity() {
                 return when(val item=rows[position]){
                     is SearchRow.App->{
                         val e=item.entry
-                        val row=convertView as? LinearLayout ?: LinearLayout(this@HomeActivity).apply{
-                            orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL
-                            minimumHeight=dp(48)
-                            addView(BadgeIcon(e),LinearLayout.LayoutParams(dp(42),dp(42)))
-                            addView(text(""),LinearLayout.LayoutParams(0,-2,1f))
-                        }
+                        val row=convertView as? LinearLayout ?: screen.local(BadgeIcon(e))
                         // The adjacent label already names this result; avoid duplicate focus stops.
                         icon(e,row.getChildAt(0) as BadgeIcon,42,accessible=false)
                         val title=row.getChildAt(1) as TextView
@@ -2037,16 +2006,7 @@ class HomeActivity : Activity() {
                         row
                     }
                     is SearchRow.Contact->{
-                        val row=convertView as? LinearLayout ?: LinearLayout(this@HomeActivity).apply{
-                            orientation=if(largeText)LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
-                            gravity=Gravity.CENTER_VERTICAL
-                            addView(text("").apply{minHeight=dp(48);isFocusable=true},
-                                if(largeText)LinearLayout.LayoutParams(-1,-2)else LinearLayout.LayoutParams(0,-2,1f))
-                            addView(Button(this@HomeActivity).apply{
-                                setText(R.string.search_call);isAllCaps=false;isFocusable=true;minHeight=dp(48)
-                            },LinearLayout.LayoutParams(if(largeText)-1 else -2,-2))
-                            descendantFocusability=ViewGroup.FOCUS_AFTER_DESCENDANTS
-                        }
+                        val row=convertView as? LinearLayout ?: screen.contact()
                         (row.getChildAt(0) as TextView).apply{
                             text=item.hit.name+"\n"+item.hit.number
                             setOnClickListener{dialContact(item.hit,false){contactVisible(item)}}
@@ -2059,15 +2019,7 @@ class HomeActivity : Activity() {
                         row
                     }
                     is SearchRow.EmbeddedResult->{
-                        val row=convertView as? LinearLayout ?: LinearLayout(this@HomeActivity).apply{
-                            orientation=LinearLayout.VERTICAL
-                            minimumHeight=dp(48);setPadding(dp(8),dp(8),dp(8),dp(8))
-                            addView(text("").apply{
-                                setPadding(0,0,0,0);setTypeface(typeface,android.graphics.Typeface.BOLD)
-                            })
-                            addView(text("").apply{setPadding(0,dp(2),0,0);textSize=13f})
-                            addView(text("").apply{setPadding(0,dp(4),0,0);textSize=14f})
-                        }
+                        val row=convertView as? LinearLayout ?: screen.article()
                         (row.getChildAt(0) as TextView).text=item.hit.title
                         (row.getChildAt(1) as TextView).text=buildList{
                             add(item.hit.host)
@@ -2080,8 +2032,8 @@ class HomeActivity : Activity() {
                         }
                         row
                     }
-                    else->(convertView as? TextView ?: text("")).apply{
-                        text=when(item){
+                    else->{
+                        val message=when(item){
                             is SearchRow.History->item.query
                             is SearchRow.Web->if(item.direct)getString(R.string.search_open_url,field.text.toString().trim()) else getString(R.string.search_engine_query,webEngine().displayName,field.text.toString().trim())
                             is SearchRow.EmbeddedRefine->getString(if(item.value.correction)
@@ -2108,6 +2060,7 @@ class HomeActivity : Activity() {
                             SearchRow.ContactDisplayLimit->getString(R.string.search_contacts_display_limit,ContactResultLimits.MAX)
                             else->""
                         }
+                        screen.message(convertView,item,isEnabled(position),message)
                     }
                 }
             }
@@ -2145,6 +2098,7 @@ class HomeActivity : Activity() {
             if(reset)results.resetForQuery()
             else if(endAnchor==null||next.lastOrNull()!=endAnchor)results.releaseEnd()
             rows=next
+            screen.showEmpty(rows.isEmpty(),rows.isEmpty()&&field.text.isBlank())
             adapter.notifyDataSetChanged()
             if(reset)results.setSelection(0)
             else if(endAnchor!=null&&rows.lastOrNull()==endAnchor){
@@ -2156,7 +2110,6 @@ class HomeActivity : Activity() {
         }
         // Contact rows expose distinct focusable actions; the local result row
         // still opens through ListView's item click or the command's Enter path.
-        results.itemsCanFocus=true
         results.adapter=adapter
         fun startEmbedded(more:Boolean=false){
             val endpoint=embeddedEndpoint()?:return
@@ -2357,7 +2310,6 @@ class HomeActivity : Activity() {
             if(phaseObserver!=null)phaseObserver(matchNs,projectionNs,SystemClock.elapsedRealtimeNanos()-publishStart)
             searchSamples.add(SystemClock.elapsedRealtime()-started)
         }
-        field.imeOptions=android.view.inputmethod.EditorInfo.IME_ACTION_GO
         field.setOnEditorActionListener{_,action,event->
             val enter=event?.keyCode==KeyEvent.KEYCODE_ENTER&&event.action==KeyEvent.ACTION_UP
             if(action==android.view.inputmethod.EditorInfo.IME_ACTION_GO||enter)submit() else false
@@ -2365,9 +2317,7 @@ class HomeActivity : Activity() {
         fun selectMode(next:SearchMode){
             mode=next
             contactPrefs.edit().putString("mode",mode.name).apply()
-            prefix.text=mode.prefix
-            field.hint=modeHint()
-            prefix.contentDescription=getString(R.string.search_mode_description,mode.prefix)
+            screen.mode(mode,modeHint())
         }
         prefix.setOnLongClickListener{
             pendingEnter=false
@@ -2377,24 +2327,12 @@ class HomeActivity : Activity() {
         }
         prefix.setOnClickListener{
             pendingEnter=false
-            val popup=PopupMenu(this,prefix)
-            SearchMode.entries.forEachIndexed{i,item->
-                popup.menu.add(0,i,i,item.prefix+"  "+getString(when(item){
-                    SearchMode.FULL->R.string.search_mode_full
-                    SearchMode.APPS->R.string.search_mode_apps
-                    SearchMode.CONTACTS->R.string.search_mode_contacts
-                    SearchMode.WEB->R.string.search_mode_web
-                    SearchMode.SHORTCUTS->R.string.search_mode_shortcuts
-                })).apply{isCheckable=true;isChecked=item==mode}
-            }
-            popup.setOnMenuItemClickListener{selected->
-                val next=SearchMode.entries.getOrNull(selected.itemId) ?: return@setOnMenuItemClickListener false
+            searchDialogs.chooseMode(mode){next->
+                if(!activeSearch())return@chooseMode
                 selectMode(next)
                 field.requestFocus()
                 update(field.text.toString())
-                true
             }
-            popup.show()
         }
         var consumingPrefix=false
         field.addTextChangedListener(object:TextWatcher{
@@ -2423,24 +2361,24 @@ class HomeActivity : Activity() {
         }
     }
     private fun button(label:Int,action:()->Unit){
-        val view=settingsMaterial.button(DpMaterial.Action.ROW).apply{
+        val view=appMaterial.button(DpMaterial.Action.ROW).apply{
             setText(label)
             setOnClickListener{action()}
         }
-        (settingsBody?:root).addView(view,settingsMaterial.fullWidth(4))
+        (settingsBody?:root).addView(view,appMaterial.fullWidth(4))
     }
     private fun toggle(label:Int,checked:Boolean,action:(Boolean)->Unit){
-        val view=settingsMaterial.toggle().apply{
+        val view=appMaterial.toggle().apply{
             setText(label)
-            background=settingsMaterial.shape(settingsMaterial.colors.container,16)
+            background=appMaterial.shape(appMaterial.colors.container,16)
             isChecked=checked
             setOnCheckedChangeListener{_,v->action(v)}
         }
-        (settingsBody?:root).addView(view,settingsMaterial.fullWidth(4))
+        (settingsBody?:root).addView(view,appMaterial.fullWidth(4))
     }
-    private fun settingInfo(value:String)=settingsMaterial.text(DpMaterial.Type.SUPPORT,settingsMaterial.colors.secondaryText).apply{
+    private fun settingInfo(value:String)=appMaterial.text(DpMaterial.Type.SUPPORT,appMaterial.colors.secondaryText).apply{
         text=value
-        setLinkTextColor(settingsMaterial.colors.primary)
+        setLinkTextColor(appMaterial.colors.primary)
         setPaddingRelative(dp(14),dp(8),dp(14),dp(12))
     }
     private enum class SettingsPage(val title:Int,val icon:Int){
@@ -2457,7 +2395,7 @@ class HomeActivity : Activity() {
         if(!settings)settingsPage=null
         settings=true;searching=false;resetRoot()
         val page=settingsPage
-        val material=settingsMaterial
+        val material=appMaterial
         root.setBackgroundColor(material.colors.surface)
         val body=material.column().apply{
             val pad=maxOf(dp(12),(PlatformWindow.current(this@HomeActivity).bounds.width()-dp(640))/2)

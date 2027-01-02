@@ -1,5 +1,10 @@
 # DP Launcher changelog
 
+## 0.4.0-dev.243
+
+- The search field, results, mode and engine pickers now follow the DP theme. On narrow screens and at large font sizes the mode button moves above the query.
+- Press Down in the search field to select the first available result. Press Up there to return to the query. Empty lists show a hint.
+
 ## 0.4.0-dev.242
 
 - Initial setup, settings, gesture controls, the DP switcher and task manager now use the same light or dark theme. On Android 12 and later, DP uses system colors when the text remains legible.

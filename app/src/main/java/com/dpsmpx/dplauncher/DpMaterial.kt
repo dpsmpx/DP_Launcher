@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.dpsmpx.dplauncher
 
+import android.app.AlertDialog
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Color
@@ -9,7 +10,15 @@ import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.StateListDrawable
 import android.os.Build
 import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.ArrayAdapter
 import android.widget.Button
+import android.widget.EditText
+import android.widget.RadioButton
+import android.widget.RadioGroup
+import android.widget.ScrollView
+import android.widget.Spinner
 import android.widget.LinearLayout
 import android.widget.Switch
 import android.widget.TextView
@@ -127,6 +136,83 @@ internal class DpMaterial(private val context: Context, val light: Boolean = lig
         setTextColor(states(colors.secondaryText,colors.onSurface,colors.onSurface))
         thumbTintList = states(colors.outline,colors.onPrimary,colors.onSurface)
         trackTintList = states(colors.quiet,colors.primary,colors.outline)
+    }
+
+    /** Opaque rows need their own visible list selection, including keyboard focus. */
+    fun selectable(radius: Int = 16, fill: Int = colors.container) = StateListDrawable().apply {
+        addState(intArrayOf(-android.R.attr.state_enabled),shape(colors.surface,radius))
+        addState(intArrayOf(android.R.attr.state_focused),shape(fill,radius,colors.primary))
+        addState(intArrayOf(android.R.attr.state_selected),shape(fill,radius,colors.primary))
+        addState(intArrayOf(android.R.attr.state_pressed),shape(colors.quiet,radius))
+        addState(intArrayOf(android.R.attr.state_hovered),shape(colors.quiet,radius))
+        addState(intArrayOf(),shape(fill,radius))
+    }
+
+    fun input() = EditText(context).apply {
+        type(this,Type.BODY)
+        backgroundTintList = null
+        background = selectable()
+        minHeight = dp(52)
+        setPaddingRelative(dp(14),dp(10),dp(14),dp(10))
+        setHintTextColor(colors.secondaryText)
+        highlightColor = colors.tonal
+    }
+
+    fun radio(label: String) = RadioButton(context).apply {
+        type(this,Type.BODY)
+        text = label
+        minHeight = dp(52)
+        setSingleLine(false)
+        isAllCaps = false
+        buttonTintList = states(colors.outline,colors.primary,colors.secondaryText)
+        background = selectable()
+        setPaddingRelative(dp(8),dp(10),dp(12),dp(10))
+    }
+
+    /** Long labels may wrap, and only an explicit click commits a selection. */
+    fun choose(title: Int, labels: List<String>, current: Int, selected: (Int) -> Unit): AlertDialog {
+        val group = RadioGroup(context).apply {
+            orientation = RadioGroup.VERTICAL
+            setPadding(dp(16),dp(8),dp(16),dp(8))
+        }
+        val dialog = AlertDialog.Builder(context).setTitle(title)
+            .setView(ScrollView(context).apply { addView(group) })
+            .setNegativeButton(android.R.string.cancel,null).create()
+        for ((index,label) in labels.withIndex()) {
+            val item = radio(label).apply {
+                id = View.generateViewId()
+                setOnClickListener {
+                    dialog.dismiss()
+                    selected(index)
+                }
+            }
+            group.addView(item,RadioGroup.LayoutParams(-1,-2))
+            if (index == current) group.check(item.id)
+        }
+        dialog.show()
+        return dialog
+    }
+
+    /** Keep native Spinner selection and accessibility, including draft edits. */
+    fun dropdown(title: Int, labels: List<String>) = Spinner(context).apply {
+        contentDescription = context.getString(title)
+        minimumHeight = dp(52)
+        adapter = object : ArrayAdapter<String>(context,android.R.layout.simple_spinner_item,labels) {
+            private fun render(index: Int, recycled: View?, collapsed: Boolean): TextView {
+                val row = recycled as? TextView ?: text(Type.BODY)
+                row.text = labels[index]
+                row.minHeight = dp(48)
+                row.gravity = Gravity.CENTER_VERTICAL or Gravity.START
+                row.setPaddingRelative(dp(12),dp(8),dp(12),dp(8))
+                row.setSingleLine(false)
+                row.background = if (collapsed) null else selectable(8)
+                return row
+            }
+            override fun getView(position: Int, convertView: View?, parent: ViewGroup) =
+                render(position,convertView,true)
+            override fun getDropDownView(position: Int, convertView: View?, parent: ViewGroup) =
+                render(position,convertView,false)
+        }
     }
 
     fun section(label: String) = text(Type.SECTION,colors.primary).apply {

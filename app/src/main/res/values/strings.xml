@@ -376,6 +376,11 @@
     <string name="search_engine_current">Current: %1$s</string>
     <string name="search_engine_query">Search %1$s: %2$s</string>
     <string name="search_open_url">Open page: %1$s</string>
+    <string name="search_choose_mode">Search mode</string>
+    <string name="search_idle">Enter a query or tap the mode button to choose where to search.</string>
+    <string name="search_no_matches">No results. Try a different query or search mode.</string>
+    <string name="search_modes_hint">Hold to change source priority</string>
+    <string name="search_engine_hint">Hold to choose a search engine</string>
     <string name="search_mode_description">Search mode %1$s. Tap to change</string>
     <string name="search_mode_full">All sources</string>
     <string name="search_mode_apps">Apps</string>

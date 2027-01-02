@@ -376,6 +376,11 @@
     <string name="search_engine_current">Выбрано: %1$s</string>
     <string name="search_engine_query">Искать в %1$s: %2$s</string>
     <string name="search_open_url">Открыть страницу: %1$s</string>
+    <string name="search_choose_mode">Режим поиска</string>
+    <string name="search_idle">Введите запрос или нажмите кнопку режима, чтобы выбрать источник.</string>
+    <string name="search_no_matches">Ничего не найдено. Измените запрос или выберите другой режим.</string>
+    <string name="search_modes_hint">Удерживайте для выбора приоритета источников</string>
+    <string name="search_engine_hint">Удерживайте для выбора поисковой системы</string>
     <string name="search_mode_description">Режим поиска %1$s. Нажмите для выбора</string>
     <string name="search_mode_full">Все источники</string>
     <string name="search_mode_apps">Приложения</string>

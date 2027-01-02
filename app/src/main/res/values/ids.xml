@@ -4,6 +4,8 @@
     <item type="id" name="search_query"/>
     <item type="id" name="search_mode"/>
     <item type="id" name="search_results"/>
+    <item type="id" name="search_clear"/>
+    <item type="id" name="search_empty_hint"/>
     <item type="id" name="widget_move_left"/>
     <item type="id" name="widget_move_right"/>
     <item type="id" name="widget_move_up_access"/>

@@ -281,6 +281,7 @@ class HomeGestureTest{
                             assertEquals(1,results.adapter.count)
                             assertEquals(name,(row.getChildAt(1) as android.widget.TextView).text.toString())
                             assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO,row.getChildAt(0).importantForAccessibility)
+                            recordMaterialExample(home.findViewById(android.R.id.content),"search-large")
                             ready=true
                         }
                     }
@@ -729,6 +730,7 @@ class HomeGestureTest{
                     if(!received)SystemClock.sleep(80)
                 }while(!received&&SystemClock.uptimeMillis()<deadline)
                 assertTrue("Native web result",received)
+                inst.waitForIdleSync()
                 assertEquals(1,calls.get())
                 inst.runOnMainSync{
                     assertTrue((0 until list.adapter.count).any{list.adapter.getItem(it) is SearchRow.Web})
@@ -739,6 +741,7 @@ class HomeGestureTest{
                     assertEquals("Plain snippet",(native.getChildAt(2) as android.widget.TextView).text.toString())
                     val recycled=list.adapter.getView(resultIndex,native,list)
                     assertSame(native,recycled)
+                    recordMaterialExample(home.findViewById(android.R.id.content),"search-web")
                     home.refreshSearchResults()
                     assertTrue((0 until list.adapter.count).any{list.adapter.getItem(it) is SearchRow.EmbeddedResult})
                     val warningIndex=(0 until list.adapter.count).first{
@@ -1046,7 +1049,7 @@ class HomeGestureTest{
             afterSearch?.invoke(activity as HomeActivity)
         }finally{inst.runOnMainSync{activity.finish()};inst.waitForIdleSync()}
     }
-    /** Exercises real prefix PopupMenu, query filtering, and the IME Go path.
+    /** Exercises real mode picker, query filtering, and the IME Go path.
      * Synthetic folder is confined to the disposable emulator and removed in finally.
      */
     @Test fun commandSearchSwitchesModeRecreatesAndEnterOpensFirstShortcut(){
@@ -1093,7 +1096,7 @@ class HomeGestureTest{
                 }
                 // Synthetic Activity dispatch can run before the actual window
                 // regains focus (e.g. after the previous test or a system dialog).
-                // Never open a popup on an unfocused or not-yet-laid-out anchor.
+                // Wait until the mode button is visible and ready to open its dialog.
                 if(!opened){
                     inst.runOnMainSync{
                         val prefix=activity.findViewById<Button>(R.id.search_mode)
@@ -1106,7 +1109,7 @@ class HomeGestureTest{
                 SystemClock.sleep(100)
             }while(SystemClock.uptimeMillis()<deadline)
             val root=automation.rootInActiveWindow
-            try{fail("Could not select shortcuts/ from the real popup; active package="+root?.packageName)}
+            try{fail("Could not select shortcuts/ from the mode picker; active package="+root?.packageName)}
             finally{root?.recycle()}
         }
         try{

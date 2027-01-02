@@ -10,7 +10,20 @@ import android.widget.*
 import com.dpsmpx.dplauncher.core.*
 
 /** Activity-scoped presentation; preference writes and search lifecycle remain with HOME. */
-internal class SearchSettingsDialogs(private val activity:Activity,private val dp:(Int)->Int,private val text:(String)->TextView){
+internal class SearchSettingsDialogs(private val activity:Activity,private val ui:DpMaterial){
+    private fun dp(value:Int)=ui.dp(value)
+    fun chooseMode(current:SearchMode,selected:(SearchMode)->Unit):AlertDialog {
+        val modes=SearchMode.entries
+        val names=modes.map{mode->mode.prefix+"  "+activity.getString(when(mode){
+            SearchMode.FULL->R.string.search_mode_full
+            SearchMode.APPS->R.string.search_mode_apps
+            SearchMode.CONTACTS->R.string.search_mode_contacts
+            SearchMode.WEB->R.string.search_mode_web
+            SearchMode.SHORTCUTS->R.string.search_mode_shortcuts
+        })}
+        return ui.choose(R.string.search_choose_mode,names,current.ordinal){selected(modes[it])}
+    }
+
     fun rowMenu(menu:SearchRowMenu,selected:(SearchRowAction)->Unit){
         AlertDialog.Builder(activity).setTitle(menu.title)
             .setItems(menu.actions.map{activity.getString(it.label)}.toTypedArray()){_,index->
@@ -24,24 +37,21 @@ internal class SearchSettingsDialogs(private val activity:Activity,private val d
         else->R.string.search_mode_full
     })}
     fun aliases(initial:List<String>,save:(List<String>)->Unit){
-        val edit=EditText(activity).apply{setText(initial.joinToString(", "));hint=activity.getString(R.string.alias_hint)}
-        AlertDialog.Builder(activity).setTitle(R.string.aliases).setView(edit)
+        val edit=ui.input().apply{setText(initial.joinToString(", "));hint=activity.getString(R.string.alias_hint)}
+        AlertDialog.Builder(activity).setTitle(R.string.aliases).setView(ui.column().apply{
+            setPadding(dp(16),dp(8),dp(16),dp(8))
+            addView(edit)
+        })
             .setPositiveButton(android.R.string.ok){_,_->save(SearchAliasInput.parse(edit.text.toString()))}
             .setNegativeButton(android.R.string.cancel,null).show()
     }
     fun chooseOrder(current:SearchOrder,selected:(SearchOrder)->Unit){
         val orders=SearchOrder.entries
-        AlertDialog.Builder(activity).setTitle(R.string.search_order_title)
-            .setSingleChoiceItems(orders.map(::orderLabel).toTypedArray(),orders.indexOf(current)){d,i->
-                d.dismiss();selected(orders[i])
-            }.setNegativeButton(android.R.string.cancel,null).show()
+        ui.choose(R.string.search_order_title,orders.map(::orderLabel),current.ordinal){selected(orders[it])}
     }
     fun chooseEngine(current:WebSearchEngine,selected:(WebSearchEngine)->Unit){
         val engines=WebSearchEngine.entries
-        AlertDialog.Builder(activity).setTitle(R.string.search_engine)
-            .setSingleChoiceItems(engines.map{it.displayName}.toTypedArray(),engines.indexOf(current)){d,i->
-                d.dismiss();selected(engines[i])
-            }.setNegativeButton(android.R.string.cancel,null).show()
+        ui.choose(R.string.search_engine,engines.map{it.displayName},current.ordinal){selected(engines[it])}
     }
     private fun categoryLabel(category:HiddenResultCategory)=when(category){
         HiddenResultCategory.ALL->R.string.search_hidden_all_types
@@ -56,13 +66,12 @@ internal class SearchSettingsDialogs(private val activity:Activity,private val d
                 .setPositiveButton(android.R.string.ok,null).show();return
         }
         val panel=LinearLayout(activity).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(16),dp(8),dp(16),dp(8))}
-        val filter=EditText(activity).apply{hint=activity.getString(R.string.search_hidden_filter);isSingleLine=true}
+        val filter=ui.input().apply{hint=activity.getString(R.string.search_hidden_filter);isSingleLine=true}
         val categories=HiddenResultCategory.values()
-        val category=Spinner(activity).apply{
-            adapter=ArrayAdapter(activity,android.R.layout.simple_spinner_dropdown_item,
-                categories.map{activity.getString(categoryLabel(it))})
+        val category=ui.dropdown(R.string.search_hidden_manage,categories.map{activity.getString(categoryLabel(it))})
+        val summary=ui.text(DpMaterial.Type.SUPPORT,ui.colors.secondaryText).apply{
+            setPadding(dp(8),dp(6),dp(8),dp(6))
         }
-        val summary=text("")
         val list=ListView(activity).apply{choiceMode=ListView.CHOICE_MODE_MULTIPLE}
         val selected=HiddenResultSelection()
         var visible=emptyList<Map.Entry<String,String>>()
