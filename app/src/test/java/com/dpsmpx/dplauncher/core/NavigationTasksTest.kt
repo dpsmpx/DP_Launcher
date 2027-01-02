@@ -58,6 +58,19 @@ class NavigationTasksTest {
         assertFalse(NavigationTasks.focused("Setting focus to task 34",task))
     }
 
+    @Test fun globalResumedActivityDisambiguatesTwoVisibleWindows() {
+        val both = "    topResumedActivity=ActivityRecord{abcd u0 sample.app/.Doc t34}\n" +
+            "    topResumedActivity=ActivityRecord{ef12 u0 other.app/.Main t35}\n"
+        val focused = "  ResumedActivity: ActivityRecord{abcd u0 sample.app/.Doc t34}\n"
+        assertTrue(NavigationTasks.focused(both+focused,task))
+        assertTrue(NavigationTasks.focused(focused,task))
+        assertFalse(NavigationTasks.focused(both,task))
+        assertFalse(NavigationTasks.focused(both+focused,task.copy(id=35)))
+        assertFalse(NavigationTasks.focused(both+focused+focused,task))
+        assertFalse(NavigationTasks.focused(both+focused.replace("u0","u10"),task))
+        assertFalse(NavigationTasks.focused(both.substringBefore('\n')+"\n  ResumedActivity: unknown",task))
+    }
+
     @Test fun deniedDelayedOrUnexpectedRootPromptsReceiveNoAcknowledgement() {
         val reply = java.io.ByteArrayOutputStream()
         fun read(data: String, allowed: Boolean) = NavigationTaskPipe.read(data.reader(),reply) { allowed }

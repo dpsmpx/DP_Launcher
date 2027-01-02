@@ -198,6 +198,9 @@ class NavigationFreeformTest {
             }
         } catch (e: Throwable) {
             Log.i("DPWindowQA",control("status"))
+            Log.i("DPWindowQA",shell(TaskCommand.Foreground.command).lines().filter {
+                "ResumedActivity" in it
+            }.joinToString("\n").take(1500))
             val info = ctx.packageManager.getActivityInfo(requireNotNull(ComponentName.unflattenFromString(component)),0)
             Log.i("DPWindowQA","manifest=${info.enabled} exported=${info.exported} doc=${info.documentLaunchMode}" +
                 " target=${info.targetActivity} permission=${info.permission}")

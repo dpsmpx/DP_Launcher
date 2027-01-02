@@ -149,11 +149,25 @@ internal object NavigationTasks {
     }
 
     fun focused(dump: String, task: NavigationTask): Boolean {
-        val entries = dump.lineSequence().mapNotNull { resumed.matchEntire(it.trim()) }.toList()
-        val top = entries.filter { it.value.startsWith("topResumedActivity=") }.ifEmpty { entries }
-        return top.isNotEmpty() && top.all {
-            it.groupValues[1].toIntOrNull() == task.user && it.groupValues[2].toIntOrNull() == task.id
+        // Each task can have its own topResumedActivity, including the
+        // fullscreen activity behind a focused freeform window. AOSP prints
+        // getTopResumedActivity() separately as a single global summary.
+        fun matches(entry: MatchResult) = entry.groupValues[1].toIntOrNull() == task.user &&
+            entry.groupValues[2].toIntOrNull() == task.id
+        var summary = false
+        var found = false
+        var other = false
+        for (line in dump.lineSequence()) {
+            val value = line.trim()
+            if (value.startsWith("ResumedActivity:")) {
+                if (summary || !matches(resumed.matchEntire(value) ?: return false)) return false
+                summary = true
+            } else {
+                val entry = resumed.matchEntire(value) ?: continue
+                if (matches(entry)) found = true else other = true
+            }
         }
+        return if (summary) found || !other else found && !other
     }
 
     // Before Android 12 stack remove can remove an entire stack. Even on
