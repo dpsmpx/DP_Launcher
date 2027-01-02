@@ -1597,7 +1597,7 @@ class HomeActivity : Activity() {
         }
         start(info,e.id)
     }
-    private fun start(info:LauncherActivityInfo,id:String){
+    private fun start(info:LauncherActivityInfo,id:String,floating:Boolean=false){
         val entry=workspace.get(id)
         if(entry==null||!ProfileScanPolicy.mayLaunch(ProfileIdentity.secondary(id),prefs.getBoolean("otherProfiles",false),workspace.visible(entry),profileCatalog.launchable(info,id))){
             if(ProfileIdentity.secondary(id))hideSecondaryUntilScan()
@@ -1605,7 +1605,8 @@ class HomeActivity : Activity() {
         }
         try{
             (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(root.windowToken,0)
-            startedExternal=true;launcher.startMainActivity(info.componentName,info.user,null,null)
+            val options=if(floating)NavigationWindowActions.launchOptions(this) ?: error("No launch bounds") else null
+            startedExternal=true;launcher.startMainActivity(info.componentName,info.user,null,options)
             recordLaunch(id)
             if(workspace.get(id)?.unopened==true){mutate{workspace.markOpened(id)};if(::surface.isInitialized)invalidateIcons(surface)}
         }catch(e:Exception){startedExternal=false;if(ProfileIdentity.secondary(id))hideSecondaryUntilScan();markCatalogDirty();refresh();Toast.makeText(this,R.string.launch_error,Toast.LENGTH_SHORT).show()}
@@ -4060,6 +4061,8 @@ class HomeActivity : Activity() {
         if(source.kind==Kind.APP){
             left.addView(targetRow(getString(R.string.app_info),Target("info",source.id)))
             left.addView(targetRow(getString(R.string.aliases),Target("aliases",source.id)))
+            if(!ProfileIdentity.secondary(source.id) && NavigationWindowActions.freeformSupported(this))
+                left.addView(targetRow(getString(R.string.nav_float_request),Target("floating",source.id)))
             if(!ProfileIdentity.secondary(source.id))left.addView(targetRow(getString(R.string.individual_icon),Target("icon",source.id)))
             catalog[source.id].orEmpty().drop(1).forEachIndexed{i,a->
                 left.addView(targetRow(a.label.toString()+" · "+a.componentName.shortClassName,Target("activity",source.id,activity=i+1)))
@@ -4092,6 +4095,7 @@ class HomeActivity : Activity() {
         if(target.type=="rename")return getString(R.string.rename)
         if(target.type=="style")return getString(R.string.folder_appearance)
         if(target.type=="extract")return getString(R.string.extract_folder_apps)
+        if(target.type=="floating")return getString(R.string.nav_float_request)
         if(target.type=="info")return getString(R.string.app_info)
         if(target.type=="aliases")return getString(R.string.aliases)
         if(target.type=="icon")return getString(R.string.individual_icon)
@@ -4176,6 +4180,15 @@ class HomeActivity : Activity() {
             "aliases"->{render();editAliases(e);return}
             "icon"->{render();editAppIcon(e);return}
             "info"->{render();catalog[e.id]?.firstOrNull()?.let{runCatching{launcher.startAppDetailsActivity(it.componentName,it.user,null,null)}};return}
+            "floating"->{
+                render()
+                val info=catalog[e.id]?.firstOrNull() ?: return
+                if(info.user!=Process.myUserHandle())return
+                AlertDialog.Builder(this).setTitle(label(e)).setMessage(R.string.nav_float_hint)
+                    .setPositiveButton(R.string.nav_float_request){_,_->start(info,e.id,true)}
+                    .setNegativeButton(android.R.string.cancel,null).show()
+                return
+            }
             "activity"->{render();val info=catalog[e.id]?.getOrNull(target.activity);if(info!=null)start(info,e.id) else documentMessage(R.string.profile_unavailable);return}
             "remove"->{
                 if(e.kind==Kind.FOLDER)ok=mutate{workspace.deleteFolder(e.id)}

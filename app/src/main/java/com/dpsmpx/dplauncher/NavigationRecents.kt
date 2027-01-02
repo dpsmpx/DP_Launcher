@@ -52,13 +52,14 @@ internal class NavigationRecents(private val context:Context){
             }.take(RecentRanking.MAX_CARDS).toList()
         return if(allowed()&&!Thread.currentThread().isInterrupted)cards else emptyList()
     }
-    fun open(card:Card):Boolean{
+    fun open(card:Card,floating:Boolean=false):Boolean{
         if(Thread.currentThread().isInterrupted||!allowed()||card.packageName==context.packageName)return false
         return runCatching{
             val fresh=launchable(context.packageManager,card.packageName)?.intent ?: return false
             if(!RecentRanking.sameLaunchTarget(card.packageName,card.intent.component?.flattenToString(),fresh.component?.flattenToString()))return false
             if(!allowed()||Thread.currentThread().isInterrupted)return false
-            context.startActivity(fresh.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));true
+            val options=if(floating)NavigationWindowActions.launchOptions(context) ?: return false else null
+            context.startActivity(fresh.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),options);true
         }.getOrDefault(false)
     }
 }

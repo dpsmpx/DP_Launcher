@@ -14,6 +14,10 @@ import com.dpsmpx.dplauncher.core.TaskAction
 import com.dpsmpx.dplauncher.core.BatchResult
 import com.dpsmpx.dplauncher.core.ProcessSample
 import com.dpsmpx.dplauncher.core.ServiceSample
+import com.dpsmpx.dplauncher.core.TaskWindow
+import com.dpsmpx.dplauncher.core.WindowBox
+import com.dpsmpx.dplauncher.core.WindowMove
+import com.dpsmpx.dplauncher.core.WindowRequest
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -124,6 +128,36 @@ class NavigationSwitcherViewTest {
             button(R.string.nav_split_swap).performClick()
             assertEquals(com.dpsmpx.dplauncher.core.SplitAction.SWAP,
                 (choices.last() as SwitchTarget.Split).request.action)
+        }
+    }
+
+    @Test fun pinnedTaskOffersOnlyMovesForItsWindowState() {
+        inst.runOnMainSync {
+            val task = NavigationTask(0,42,"ab","sample.app/.Main",10122)
+            val window = TaskWindow(task,WindowBox(30,60,280,500),true,true)
+            val choices = mutableListOf<SwitchTarget>()
+            fun open(w: TaskWindow): List<View> {
+                val panel = NavigationSwitcherView(context) { choices.add(it) }
+                panel.showTasks(listOf(NavigationTaskGroup("Sample",ColorDrawable(),listOf(task),true,
+                    setOf(42),mapOf(task.id to w))))
+                panel.pin()
+                fun click(text: String) = panel.descendants().filterIsInstance<TextView>().single {
+                    it.text == text
+                }.performClick()
+                click(AppLanguage.text(context,R.string.nav_tasks_more))
+                click(AppLanguage.text(context,R.string.nav_float_controls,task.id))
+                panel.sizeInDp(320,480)
+                return panel.descendants().filter { it.tag is SwitchTarget.Reframe }.toList()
+            }
+            fun moves(views: List<View>) = views.map { (it.tag as SwitchTarget.Reframe).request.move }.toSet()
+            assertEquals(setOf(WindowMove.EXPAND),moves(open(window.copy(visible=false))))
+            assertEquals(WindowMove.values().toSet()-WindowMove.FLOAT,moves(open(window)))
+            val full = window.copy(floating=false)
+            val enter = open(full).single()
+            assertTrue(choices.isEmpty())
+            assertTrue(enter.filterTouchesWhenObscured)
+            enter.performClick()
+            assertEquals(WindowRequest(full,WindowMove.FLOAT),(choices.single() as SwitchTarget.Reframe).request)
         }
     }
 

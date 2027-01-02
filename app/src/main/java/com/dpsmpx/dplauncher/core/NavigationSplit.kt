@@ -7,14 +7,15 @@ internal data class SplitPair(val first: NavigationTask, val second: NavigationT
     fun reversed() = SplitPair(second,first)
 }
 internal data class SplitRequest(val pair: SplitPair, val action: SplitAction)
-internal enum class SplitResult { VERIFIED, UNAVAILABLE, UNCONFIRMED }
+internal enum class WindowResult { VERIFIED, UNAVAILABLE, UNCONFIRMED }
 
 /** Only act on a single, visible, unambiguous default-display pair.
  * Ids alone cannot distinguish recycled tasks or another profile. */
 internal data class SplitLayout(
     val available: List<NavigationTask>,
     val visibleFullscreen: Set<NavigationTask>,
-    val active: SplitPair?
+    val active: SplitPair?,
+    val windows: Map<NavigationTask,TaskWindow> = emptyMap()
 ) {
     fun permits(request: SplitRequest) = when (request.action) {
         SplitAction.ENTER -> active == null && request.pair.first in available && request.pair.second in available
@@ -34,19 +35,13 @@ internal object NavigationSplit {
     private val root = Regex("""RootTask id=(\d+) bounds=(\S+) displayId=(\d+) userId=(\d+)""")
     private val leaf = Regex("""  taskId=(\d+): (\S+) bounds=(\S+) userId=(\d+) visible=(true|false)(?: .*)?""")
     private val rect = Regex("""\[(\d+),(\d+)]\[(\d+),(\d+)]""")
-    private data class Bounds(val x: Int, val y: Int, val right: Int, val bottom: Int) {
-        fun inside(box: Bounds) = x >= box.x && y >= box.y && right <= box.right && bottom <= box.bottom
-        fun before(other: Bounds) =
-            (right <= other.x && y == other.y && bottom == other.bottom) ||
-            (bottom <= other.y && x == other.x && right == other.right)
-    }
-    private data class Child(val task: NavigationTask, val bounds: Bounds, val visible: Boolean)
+    private data class Child(val task: NavigationTask, val bounds: WindowBox, val visible: Boolean)
 
-    private fun bounds(value: String): Bounds? {
+    private fun bounds(value: String): WindowBox? {
         val fields = rect.matchEntire(value)?.groupValues ?: return null
         val b = fields.drop(1).map { it.toIntOrNull() ?: return null }
         if (b[0] >= b[2] || b[1] >= b[3]) return null
-        return Bounds(b[0],b[1],b[2],b[3])
+        return WindowBox(b[0],b[1],b[2],b[3])
     }
 
     /** Require a complete command group, including an explicit way out. */
@@ -71,6 +66,7 @@ internal object NavigationSplit {
         val seen = mutableSetOf<Int>()
         val fullscreen = mutableSetOf<NavigationTask>()
         val visible = mutableSetOf<NavigationTask>()
+        val windows = mutableMapOf<NavigationTask,TaskWindow>()
         var active: SplitPair? = null
         for (block in roots) {
             val lines = block.lines()
@@ -104,11 +100,19 @@ internal object NavigationSplit {
             } else if (children.size == 1 && group.size == 1) {
                 val child = group.first()
                 if (header[1].toIntOrNull() != child.task.id || bounds(header[2]) != child.bounds) continue
-                if (lines.none { it.startsWith(" configuration=") && " mWindowingMode=fullscreen " in it }) continue
+                val config = lines.singleOrNull { it.startsWith(" configuration=") } ?: continue
+                val floating = when {
+                    " mWindowingMode=fullscreen " in config -> false
+                    " mWindowingMode=freeform " in config -> true
+                    else -> continue
+                }
+                if (child.task.id in snapshot.singleActivity && " mActivityType=standard " in config)
+                    windows[child.task] = TaskWindow(child.task,child.bounds,floating,child.visible)
+                if (floating) continue
                 fullscreen.add(child.task)
                 if (child.visible) visible.add(child.task)
             }
         }
-        return SplitLayout(snapshot.tasks.filter { it in fullscreen },visible,active)
+        return SplitLayout(snapshot.tasks.filter { it in fullscreen },visible,active,windows)
     }
 }

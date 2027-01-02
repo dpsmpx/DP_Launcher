@@ -21,6 +21,9 @@ import com.dpsmpx.dplauncher.core.TaskAction
 import com.dpsmpx.dplauncher.core.SplitAction
 import com.dpsmpx.dplauncher.core.SplitPair
 import com.dpsmpx.dplauncher.core.SplitRequest
+import com.dpsmpx.dplauncher.core.TaskWindow
+import com.dpsmpx.dplauncher.core.WindowMove
+import com.dpsmpx.dplauncher.core.WindowRequest
 import com.dpsmpx.dplauncher.core.BatchResult
 import kotlin.math.roundToInt
 
@@ -30,6 +33,8 @@ internal sealed interface SwitchTarget {
     object Windows : SwitchTarget
     object ToggleSplit : SwitchTarget
     class Split(val request: SplitRequest) : SwitchTarget
+    class Reframe(val request: WindowRequest) : SwitchTarget
+    class LaunchWindow(val card: NavigationRecents.Card) : SwitchTarget
     object Manager : SwitchTarget
     object LeaveManager : SwitchTarget
     class CloseAll(val tasks: List<NavigationTask>) : SwitchTarget
@@ -168,10 +173,18 @@ internal class NavigationSwitcherView(context: Context, private val choose: (Swi
         if (selection.selected == null || selection.selected?.tag is SwitchTarget.App) clearSelection()
         heading.text = AppLanguage.text(context,R.string.nav_switcher_history)
         rows.removeAllViews()
+        val windowActions = pinned && allowed && NavigationWindowActions.freeformSupported(context)
         if (!allowed || cards.isEmpty()) {
             rows.addView(label(if (allowed) R.string.nav_feedback_empty else R.string.nav_switcher_no_access))
         } else for (card in cards.asReversed()) {
-            addApp(card.label,card.icon,SwitchTarget.App(card))
+            if (!windowActions) addApp(card.label,card.icon,SwitchTarget.App(card))
+            else addWithActions(card.label,card.icon,SwitchTarget.App(card)) {
+                page(card.label) { showHistory(cards,allowed) }
+                info(AppLanguage.text(context,R.string.nav_float_hint))
+                rows.addView(button(R.string.nav_float_request,SwitchTarget.LaunchWindow(card)).apply {
+                    filterTouchesWhenObscured = true
+                })
+            }
         }
         alignBottom = true
     }
@@ -192,6 +205,16 @@ internal class NavigationSwitcherView(context: Context, private val choose: (Swi
 
     private fun addApp(title: String, icon: android.graphics.drawable.Drawable, target: SwitchTarget) {
         rows.addView(appButton(title,icon,target),LinearLayout.LayoutParams(-1,-2))
+    }
+
+    private fun addWithActions(title: String, icon: android.graphics.drawable.Drawable, target: SwitchTarget,
+                               onMore: () -> Unit) {
+        val line = LinearLayout(context)
+        line.addView(appButton(title,icon,target),LinearLayout.LayoutParams(0,-2,1f))
+        line.addView(localButton(R.string.nav_tasks_more,click=onMore).apply {
+            contentDescription = AppLanguage.text(context,R.string.nav_tasks_details,title)
+        },LinearLayout.LayoutParams(dp(56),-2))
+        rows.addView(line,LinearLayout.LayoutParams(-1,-2))
     }
 
     fun loadingTasks() {
@@ -219,12 +242,7 @@ internal class NavigationSwitcherView(context: Context, private val choose: (Swi
             if (!pinned) {
                 addApp(title,group.icon,target)
             } else {
-                val line = LinearLayout(context)
-                line.addView(appButton(title,group.icon,target),LinearLayout.LayoutParams(0,-2,1f))
-                line.addView(localButton(R.string.nav_tasks_more) { details(group) }.apply {
-                    contentDescription = AppLanguage.text(context,R.string.nav_tasks_details,group.label)
-                },LinearLayout.LayoutParams(dp(56),-2))
-                rows.addView(line,LinearLayout.LayoutParams(-1,-2))
+                addWithActions(title,group.icon,target) { details(group) }
             }
         }
         alignBottom = true
@@ -253,6 +271,11 @@ internal class NavigationSwitcherView(context: Context, private val choose: (Swi
         rows.addView(label(R.string.nav_tasks_title).apply { text = group.tasks.first().pkg })
         for (task in group.tasks) {
             rows.addView(button(R.string.nav_tasks_open,SwitchTarget.Task(task),task.id))
+            group.windows[task.id]?.let { window ->
+                rows.addView(localButton(R.string.nav_float_controls,task.id) {
+                    windowPage(group,window) { details(group,previous) }
+                })
+            }
             if (task.id in group.removable) {
                 rows.addView(localButton(R.string.nav_tasks_remove,task.id) { confirm(group,task,TaskAction.REMOVE,previous) })
             }
@@ -261,6 +284,27 @@ internal class NavigationSwitcherView(context: Context, private val choose: (Swi
             confirm(group,group.tasks.first(),TaskAction.STOP,previous)
         })
         if (group.removable.size != group.tasks.size) rows.addView(label(R.string.nav_tasks_system))
+    }
+
+    private fun windowPage(group: NavigationTaskGroup, window: TaskWindow, previous: () -> Unit) {
+        page(group.label,previous)
+        info(AppLanguage.text(context,R.string.nav_float_status,window.task.id,window.box.width,window.box.height))
+        info(AppLanguage.text(context,R.string.nav_float_root))
+        fun action(id: Int, move: WindowMove) {
+            rows.addView(button(id,SwitchTarget.Reframe(WindowRequest(window,move))).apply {
+                filterTouchesWhenObscured = true
+            })
+        }
+        if (!window.floating) action(R.string.nav_float_request,WindowMove.FLOAT)
+        else {
+            action(R.string.nav_float_full,WindowMove.EXPAND)
+            if (window.visible) {
+                action(R.string.nav_float_small,WindowMove.SMALL)
+                action(R.string.nav_float_large,WindowMove.LARGE)
+                action(R.string.nav_float_top,WindowMove.TOP_LEFT)
+                action(R.string.nav_float_bottom,WindowMove.BOTTOM_RIGHT)
+            } else info(AppLanguage.text(context,R.string.nav_float_hidden))
+        }
     }
 
     private fun confirm(group: NavigationTaskGroup, task: NavigationTask, action: TaskAction, previous: () -> Unit) {

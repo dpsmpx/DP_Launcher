@@ -60,8 +60,7 @@ import com.dpsmpx.dplauncher.core.BottomMode
 import com.dpsmpx.dplauncher.core.SideMode
 import com.dpsmpx.dplauncher.core.TaskAction
 import com.dpsmpx.dplauncher.core.SplitAction
-import com.dpsmpx.dplauncher.core.SplitRequest
-import com.dpsmpx.dplauncher.core.SplitResult
+import com.dpsmpx.dplauncher.core.WindowResult
 
 /** Separate local preferences: never enable a global input service by importing a backup. */
 internal object NavigationPrefs {
@@ -293,18 +292,26 @@ class NavigationGestureService:AccessibilityService(){
         }
     }
 
-    private fun performSplit(request: SplitRequest) {
+    private fun changeWindow(target: SwitchTarget) {
         val token = session
         if (!usable() || !rootAllowed(token)) return
         recentFuture = recentWorker.submit {
-            val result = runCatching { NavigationRootTasks(this,{rootAllowed(token)}).performSplit(request) }
-                .getOrDefault(SplitResult.UNCONFIRMED)
+            val result = runCatching {
+                val backend = NavigationRootTasks(this,{rootAllowed(token)})
+                when (target) {
+                    is SwitchTarget.Split -> backend.performSplit(target.request)
+                    is SwitchTarget.Reframe -> backend.performWindow(target.request)
+                    else -> return@submit
+                }
+            }
+                .getOrDefault(WindowResult.UNCONFIRMED)
             handler.post {
                 if (session != token || !usable()) return@post
                 val message = when {
-                    result == SplitResult.UNAVAILABLE -> R.string.nav_split_stale
-                    result == SplitResult.UNCONFIRMED -> R.string.nav_split_unknown
-                    request.action == SplitAction.ENTER -> R.string.nav_split_started
+                    result == WindowResult.UNAVAILABLE && target is SwitchTarget.Reframe -> R.string.nav_float_stale
+                    result == WindowResult.UNAVAILABLE -> R.string.nav_split_stale
+                    result == WindowResult.UNCONFIRMED -> R.string.nav_split_unknown
+                    target is SwitchTarget.Split && target.request.action == SplitAction.ENTER -> R.string.nav_split_started
                     else -> return@post
                 }
                 android.widget.Toast.makeText(this,AppLanguage.text(this,message),android.widget.Toast.LENGTH_LONG).show()
@@ -372,10 +379,16 @@ class NavigationGestureService:AccessibilityService(){
             if(switcher===panel && panel.pinned){
                 when(target){
                     SwitchTarget.Windows->readWindows(panel)
-                    is SwitchTarget.Split->{
+                    is SwitchTarget.Split,is SwitchTarget.Reframe->{
                         if(!usable()||!panel.hasWindowFocus())return@NavigationSwitcherView
                         stopFeedback()
-                        performSplit(target.request)
+                        changeWindow(target)
+                    }
+                    is SwitchTarget.LaunchWindow->{
+                        if(!usable()||!panel.hasWindowFocus())return@NavigationSwitcherView
+                        stopFeedback()
+                        if(usable()&&!recentApps.open(target.card,true))
+                            android.widget.Toast.makeText(this,AppLanguage.text(this,R.string.nav_switcher_refused),android.widget.Toast.LENGTH_SHORT).show()
                     }
                     SwitchTarget.ToggleSplit->{
                         if(!usable()||!panel.hasWindowFocus())return@NavigationSwitcherView
@@ -827,6 +840,7 @@ class NavigationGestureService:AccessibilityService(){
                 is SwitchTarget.App->dispatch(null,target.card)
                 is SwitchTarget.Task->performTask(target)
                 SwitchTarget.Windows,SwitchTarget.ToggleSplit,is SwitchTarget.Split,
+                is SwitchTarget.Reframe,is SwitchTarget.LaunchWindow,
                 SwitchTarget.Manager,SwitchTarget.LeaveManager,SwitchTarget.CancelBatch,
                 is SwitchTarget.CloseAll,SwitchTarget.Cancel,SwitchTarget.Stay->Unit
             }

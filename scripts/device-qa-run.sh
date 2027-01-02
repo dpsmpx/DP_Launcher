@@ -16,7 +16,7 @@ rm -f "$out/compact-catalog-input.json" "$out/compact-catalog-instrumentation.tx
 rm -f "$out/media-qa.txt" "$out/recommendation-qa.txt"
 rm -f "$out/category-io-trials.txt" "$out/window-frame-metrics.txt" "$out/widget-recovery.txt" "$out/notification-qa.txt" "$out/usage-qa.txt"
 capture(){
-    adb logcat -d -s DPPipQA:I DPSplitQA:I '*:S' | tee "$out/pip-qa.txt"
+    adb logcat -d -s DPPipQA:I DPSplitQA:I DPWindowQA:I '*:S' | tee "$out/pip-qa.txt"
     adb logcat -d -s DPNavigationTest:I DPNavigation:W '*:S' || true
     adb logcat -d -s DPWidgetRecovery:I '*:S' | tee "$out/widget-recovery.txt"
     adb logcat -d -s DPNotificationQA:I '*:S' | tee "$out/notification-qa.txt"
@@ -28,6 +28,23 @@ capture(){
         adb logcat -d -s DPCategoryIO:I '*:S' | tee "$out/category-io-trials.txt"
     fi
 }
+# Only the dedicated, disposable freeform job boots with developer support.
+# Neither the production app nor the ordinary device suite changes this setting.
+if [[ "${DP_FREEFORM_QA:-false}" == true ]]; then
+    export ANDROID_SERIAL="$serial"
+    api="$(adb shell getprop ro.build.version.sdk | tr -d '\r')"
+    [[ "$api" == 35 || "$api" == 36 ]] || exit 2
+    [[ "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" == 1 ||
+       "$(adb shell getprop ro.boot.qemu | tr -d '\r')" == 1 ]] || exit 2
+    source scripts/qa-adb-reboot.sh
+    adb shell settings put global enable_freeform_support 1
+    sleep 2 # let SettingsProvider persist the opt-in before power cycling
+    adb reboot
+    sleep 2
+    qa_wait_for_boot "$serial" "$out/freeform-boot.txt" 180
+    [[ "$(adb get-serialno)" == "$serial" ]]
+    [[ "$(adb shell settings get global enable_freeform_support | tr -d '\r')" == 1 ]]
+fi
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard || true
 adb shell input keyevent 82 || true
@@ -45,7 +62,10 @@ runner=(
     "-Pandroid.testInstrumentationRunnerArguments.dpFixtureHome=$home"
     "-Pandroid.testInstrumentationRunnerArguments.dpCategoryIoTrials=$trials"
 )
-if [[ "${DP_PIP_ONLY:-false}" == true ]]; then
+if [[ "${DP_FREEFORM_QA:-false}" == true ]]; then
+    runner+=(-Pandroid.testInstrumentationRunnerArguments.dpFreeform=true
+        -Pandroid.testInstrumentationRunnerArguments.class=com.dpsmpx.dplauncher.NavigationFreeformTest)
+elif [[ "${DP_PIP_ONLY:-false}" == true ]]; then
     runner+=(-Pandroid.testInstrumentationRunnerArguments.class=com.dpsmpx.dplauncher.PipNavigationTest,com.dpsmpx.dplauncher.NavigationSplitTest)
 fi
 bash scripts/gradle-ci.sh run --no-daemon :app:connectedDebugAndroidTest "${runner[@]}" || {
@@ -54,7 +74,7 @@ bash scripts/gradle-ci.sh run --no-daemon :app:connectedDebugAndroidTest "${runn
     exit 1
 }
 capture
-if [[ "${DP_PIP_ONLY:-false}" == true ]]; then exit 0; fi
+if [[ "${DP_PIP_ONLY:-false}" == true || "${DP_FREEFORM_QA:-false}" == true ]]; then exit 0; fi
 bash scripts/report-ui-scale.sh
 if [[ "${DP_COMPACT_CATALOG_QA:-false}" == true ]]; then
     bash scripts/compact-catalog-android-qa.sh

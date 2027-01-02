@@ -2,6 +2,10 @@ name: Android device QA
 on:
   workflow_dispatch:
     inputs:
+      freeform_qa:
+        description: Add isolated freeform emulators on API 35 and 36
+        type: boolean
+        default: false
       pip_matrix:
         description: Add focused HOME, PiP and window tests on API 30, 31 and 36
         type: boolean
@@ -50,12 +54,18 @@ concurrency:
   cancel-in-progress: true
 jobs:
   emulator:
+    name: emulator (${{ matrix.api }}${{ matrix.freeform && ', freeform' || '' }})
     runs-on: ubuntu-latest
     timeout-minutes: ${{ (inputs.installed_catalog_count == '2000' || contains(github.event.head_commit.message, '[catalog-scale-2000]')) && 180 || 60 }}
     strategy:
       fail-fast: false
       matrix:
-        api: ${{ fromJSON(inputs.pip_matrix && '[26, 30, 31, 35, 36]' || '[26, 35]') }}
+        api: ${{ fromJSON(inputs.pip_matrix && '[26, 30, 31, 35, 36]' || inputs.freeform_qa && '[26, 35, 36]' || '[26, 35]') }}
+        freeform: ${{ fromJSON(inputs.freeform_qa && '[false, true]' || '[false]') }}
+        exclude:
+          - {api: 26, freeform: true}
+          - {api: 30, freeform: true}
+          - {api: 31, freeform: true}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -122,6 +132,7 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       - name: Instrumentation on disposable API ${{ matrix.api }}
         env:
+          DP_FREEFORM_QA: ${{ matrix.freeform && 'true' || 'false' }}
           DP_PIP_ONLY: ${{ matrix.api != 26 && matrix.api != 35 && 'true' || 'false' }}
           DP_COMPACT_CATALOG_QA: ${{ (inputs.compact_catalog_qa == true || contains(github.event.head_commit.message, '[compact-catalog-qa]') || contains(github.event.pull_request.title, '[compact-catalog-qa]')) && 'true' || 'false' }}
           DP_SEARXNG_ANDROID: ${{ matrix.api == 35 && 'true' || 'false' }}
@@ -144,7 +155,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: dp-launcher-device-qa-api${{ matrix.api }}
+          name: dp-launcher-device-qa-api${{ matrix.api }}${{ matrix.freeform && '-freeform' || '' }}
           path: |
             app/build/reports/androidTests/
             app/build/outputs/androidTest-results/

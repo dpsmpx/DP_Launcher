@@ -13,6 +13,9 @@ cat > bin/adb <<'EOF'
 #!/bin/bash
 echo "adb $*" >> "$TRACE"
 if [[ "$*" == "shell cmd package resolve-activity "* ]]; then echo "${AVD_HOME:-test.launcher/.Home}"; fi
+if [[ "$*" == "shell getprop ro.build.version.sdk" ]]; then echo "${API:-35}"; fi
+if [[ "$*" == "shell getprop ro.kernel.qemu" ]]; then echo "${QEMU:-1}"; fi
+if [[ "$*" == "shell settings get global enable_freeform_support" ]]; then echo 1; fi
 if [[ "$1" == get-serialno ]]; then echo "${SERIAL:-emulator-5554}"; fi
 EOF
 cat > bin/gradle <<'EOF'
@@ -60,6 +63,17 @@ test ! -e app/build/reports/emulator-benchmark/category-io-trials.txt
 if AVD_HOME=android/.ResolverActivity run false false 50; then exit 1; fi
 grep -q '^catalog-fixture cleanup$' "$TRACE"
 if grep -q '^gradle' "$TRACE"; then exit 1; fi
+: > "$TRACE"
+echo 'qa_wait_for_boot(){ echo "wait-boot $1" >> "$TRACE"; }' > scripts/qa-adb-reboot.sh
+if API=30 DP_FREEFORM_QA=true run false false 50; then exit 1; fi
+if QEMU=0 DP_FREEFORM_QA=true run false false 50; then exit 1; fi
+if grep -q 'settings put\|adb reboot' "$TRACE"; then exit 1; fi
+DP_FREEFORM_QA=true run false false 50
+grep -q 'settings put global enable_freeform_support 1' "$TRACE"
+grep -q 'wait-boot emulator-5554' "$TRACE"
+grep -q 'Arguments.class=com.dpsmpx.dplauncher.NavigationFreeformTest' "$TRACE"
+grep -q '^catalog-fixture cleanup$' "$TRACE"
+if grep -q '^backup-\|^upgrade-qa' "$TRACE"; then exit 1; fi
 : > "$TRACE"
 DP_PIP_ONLY=true run false false 50
 grep -q 'Arguments.class=com.dpsmpx.dplauncher.PipNavigationTest,com.dpsmpx.dplauncher.NavigationSplitTest' "$TRACE"

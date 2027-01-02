@@ -1,5 +1,10 @@
 # DP Launcher changelog
 
+## 0.4.0-dev.241
+
+- On devices with freeform support, choose Open in window from a shortcut or from ⋯ in the pinned app history. Android may still open the app full screen.
+- With optional root on compatible Android 15 and 16 devices, open ⋯ next to a single supported task to switch modes, resize or move its window. DP checks the task and window bounds after each action.
+
 ## 0.4.0-dev.240
 
 - On compatible Android 15 and 16 devices with optional root enabled, choose Stay → Windows in the DP switcher to pair two open tasks. Review both task numbers before splitting the screen.

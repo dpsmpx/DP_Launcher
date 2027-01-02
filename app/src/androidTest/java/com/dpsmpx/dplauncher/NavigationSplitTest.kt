@@ -15,7 +15,7 @@ import com.dpsmpx.dplauncher.core.NavigationTasks
 import com.dpsmpx.dplauncher.core.SplitAction
 import com.dpsmpx.dplauncher.core.SplitPair
 import com.dpsmpx.dplauncher.core.SplitRequest
-import com.dpsmpx.dplauncher.core.SplitResult
+import com.dpsmpx.dplauncher.core.WindowResult
 import com.dpsmpx.dplauncher.core.TaskAction
 import com.dpsmpx.dplauncher.core.TaskCommand
 import org.junit.Assert.*
@@ -109,12 +109,12 @@ class NavigationSplitTest {
             val pair = SplitPair(tasks.single { it.id == docs[0].id },tasks.single { it.id == docs[1].id })
             val enter = SplitRequest(pair,SplitAction.ENTER)
             allowed = false
-            assertEquals(SplitResult.UNAVAILABLE,backend.performSplit(enter))
+            assertEquals(WindowResult.UNAVAILABLE,backend.performSplit(enter))
             allowed = true
             val stale = pair.copy(second=pair.second.copy(token="0"))
-            assertEquals(SplitResult.UNAVAILABLE,backend.performSplit(enter.copy(pair=stale)))
+            assertEquals(WindowResult.UNAVAILABLE,backend.performSplit(enter.copy(pair=stale)))
             assertEquals(0,mutations)
-            assertEquals(SplitResult.VERIFIED,backend.performSplit(enter))
+            assertEquals(WindowResult.VERIFIED,backend.performSplit(enter))
             val shown = observe("split") { a,b -> a.multi && b.multi &&
                 (a.box.bottom <= b.box.top || a.box.right <= b.box.left) }
             assertEquals(docs.map { it.id },shown.map { it.id })
@@ -124,13 +124,13 @@ class NavigationSplitTest {
             tap(shown[1].box)
             observe("second focused") { a,b -> !a.focus && b.focus && b.taps == 1 }
             assertEquals(pair,backend.splitOptions()?.active)
-            assertEquals(SplitResult.VERIFIED,backend.performSplit(SplitRequest(pair,SplitAction.SWAP)))
+            assertEquals(WindowResult.VERIFIED,backend.performSplit(SplitRequest(pair,SplitAction.SWAP)))
             observe("swapped") { a,b -> a.multi && b.multi &&
                 (b.box.bottom <= a.box.top || b.box.right <= a.box.left) }
             SystemClock.sleep(600)
-            assertEquals(SplitResult.UNAVAILABLE,backend.performSplit(SplitRequest(pair,SplitAction.EXPAND_FIRST)))
+            assertEquals(WindowResult.UNAVAILABLE,backend.performSplit(SplitRequest(pair,SplitAction.EXPAND_FIRST)))
             val exit = SplitRequest(pair.reversed(),SplitAction.EXPAND_SECOND)
-            assertEquals(SplitResult.VERIFIED,backend.performSplit(exit))
+            assertEquals(WindowResult.VERIFIED,backend.performSplit(exit))
             val after = observe("restored first") { a,b ->
                 !a.multi && a.focus && a.box == docs[0].box && a.taps == 1 && b.taps == 1
             }

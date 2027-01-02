@@ -55,8 +55,14 @@ class DeviceQaTriggersTest(unittest.TestCase):
 
     def test_actual_workflow(self):
         validate(self.source)
-        self.assertIn("api: ${{ fromJSON(inputs.pip_matrix && '[26, 30, 31, 35, 36]' || '[26, 35]') }}", self.source)
+        self.assertIn("api: ${{ fromJSON(inputs.pip_matrix && '[26, 30, 31, 35, 36]' || inputs.freeform_qa && '[26, 35, 36]' || '[26, 35]') }}", self.source)
         self.assertIn("DP_PIP_ONLY: ${{ matrix.api != 26 && matrix.api != 35 && 'true' || 'false' }}", self.source)
+
+    def test_freeform_is_opt_in_and_separate(self):
+        self.assertIn("freeform: ${{ fromJSON(inputs.freeform_qa && '[false, true]' || '[false]') }}", self.source)
+        for api in (26, 30, 31):
+            self.assertIn("- {api: %d, freeform: true}" % api, self.source)
+        self.assertIn("matrix.freeform && '-freeform' || ''", self.source)
 
     def test_asymmetric_scripts(self):
         altered = self.source.replace("      - 'scripts/**'\n", "", 1)

@@ -15,12 +15,16 @@ import com.dpsmpx.dplauncher.core.BatchResult
 import com.dpsmpx.dplauncher.core.removeTaskBatch
 import com.dpsmpx.dplauncher.core.NavigationTaskPipe
 import com.dpsmpx.dplauncher.core.NavigationTasks
+import com.dpsmpx.dplauncher.core.NavigationFreeform
+import com.dpsmpx.dplauncher.core.WindowMove
+import com.dpsmpx.dplauncher.core.WindowRequest
+import com.dpsmpx.dplauncher.core.TaskWindow
 import com.dpsmpx.dplauncher.core.NavigationSplit
 import com.dpsmpx.dplauncher.core.SplitLayout
 import com.dpsmpx.dplauncher.core.SplitPair
 import com.dpsmpx.dplauncher.core.SplitAction
 import com.dpsmpx.dplauncher.core.SplitRequest
-import com.dpsmpx.dplauncher.core.SplitResult
+import com.dpsmpx.dplauncher.core.WindowResult
 import com.dpsmpx.dplauncher.core.TaskAction
 import com.dpsmpx.dplauncher.core.TaskCommand
 import java.util.concurrent.FutureTask
@@ -35,7 +39,8 @@ internal object NavigationSu {
         val timeout = if (probe) 30000L else 3500L
         // Do not execute a stale action after a slow root-manager prompt.
         val mutating = command is TaskCommand.Focus || command is TaskCommand.Remove || command is TaskCommand.Stop ||
-            command is TaskCommand.Split || command is TaskCommand.ExitSplit || command === TaskCommand.SwapSplit
+            command is TaskCommand.Split || command is TaskCommand.ExitSplit || command === TaskCommand.SwapSplit ||
+            command is TaskCommand.WindowMode || command is TaskCommand.Resize
         val deadline = SystemClock.elapsedRealtime() + if (mutating) 1000L else timeout
         val script = """
             [ "$(/system/bin/id -u)" = 0 ] || exit 1
@@ -73,7 +78,8 @@ internal object NavigationSu {
 
 internal data class NavigationTaskGroup(
     val label: String, val icon: Drawable, val tasks: List<NavigationTask>,
-    val manageable: Boolean, val removable: Set<Int>
+    val manageable: Boolean, val removable: Set<Int>,
+    val windows: Map<Int,TaskWindow> = emptyMap()
 )
 
 internal data class SplitOptions(val labels: Map<NavigationTask,String>, val active: SplitPair?)
@@ -123,8 +129,11 @@ internal class NavigationRootTasks(
                 android.provider.Settings.Secure.DEFAULT_INPUT_METHOD)?.substringBefore('/') != info.packageName
 
     fun load(): List<NavigationTaskGroup>? {
-        val tasks = snapshot()?.tasks ?: return null
+        val recent = snapshot() ?: return null
+        val tasks = recent.tasks
         val stacks = if (Build.VERSION.SDK_INT in 31..36) query(TaskCommand.Stacks).orEmpty() else ""
+        val windows = if (Build.VERSION.SDK_INT in 35..36 && NavigationWindowActions.freeformSupported(context))
+            NavigationSplit.layout(stacks,recent,user)?.windows.orEmpty() else emptyMap()
         return tasks.groupBy { it.pkg }.values.mapNotNull { group ->
             if (Thread.currentThread().isInterrupted || !allowed()) return null
             runCatching {
@@ -133,8 +142,10 @@ internal class NavigationRootTasks(
                 val removable = if (!safe) emptySet() else group.filter {
                     NavigationTasks.standalone(stacks,it,Build.VERSION.SDK_INT)
                 }.map { it.id }.toSet()
+                val controls = if (safe && group.size == 1 && windows.containsKey(group.first()) &&
+                    canReframe(group.first())) mapOf(group.first().id to windows.getValue(group.first())) else emptyMap()
                 NavigationTaskGroup(pm.getApplicationLabel(info).toString().ifBlank { info.packageName },
-                    pm.getApplicationIcon(info),group.filter { it.uid == info.uid },safe,removable)
+                    pm.getApplicationIcon(info),group.filter { it.uid == info.uid },safe,removable,controls)
             }.getOrNull()
         }
     }
@@ -151,6 +162,47 @@ internal class NavigationRootTasks(
         application(task)?.takeIf { manageable(it) }
     }.getOrNull()
 
+    /** Reframe only the exact, publicly launchable entry activity of one live task.
+     * Never invoke a private activity, a deep link or a document via the shell. */
+    private fun canReframe(task: NavigationTask): Boolean = runCatching {
+        if (!NavigationFreeform.safeComponent(task.component) || task.user != user) return false
+        val name = android.content.ComponentName.unflattenFromString(task.component) ?: return false
+        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(task.pkg)
+        val info = pm.queryIntentActivities(intent,0).map { it.activityInfo }.singleOrNull {
+            it.packageName == task.pkg && it.name == name.className
+        } ?: return false
+        info.applicationInfo.uid == task.uid && info.targetActivity == null && info.exported &&
+            info.permission.isNullOrEmpty() && info.enabled && info.documentLaunchMode == 0
+    }.getOrDefault(false)
+
+    private fun taskWindow(task: NavigationTask): TaskWindow? {
+        val recent = snapshot() ?: return null
+        if (recent.tasks.singleOrNull { it.pkg == task.pkg } != task) return null
+        return NavigationSplit.layout(query(TaskCommand.Stacks) ?: return null,recent,user)?.windows?.get(task)
+    }
+
+    fun performWindow(request: WindowRequest): WindowResult {
+        val task = request.previous.task
+        if (Build.VERSION.SDK_INT !in 35..36 || !allowed() || !NavigationWindowActions.freeformSupported(context) ||
+            splitApp(task) == null || !canReframe(task)) return WindowResult.UNAVAILABLE
+        val screen = NavigationWindowActions.screen(context) ?: return WindowResult.UNAVAILABLE
+        val move = request.move
+        val target = NavigationFreeform.place(screen,move,request.previous.box)
+        val command = when (move) {
+            WindowMove.FLOAT, WindowMove.EXPAND -> TaskCommand.WindowMode(task,move == WindowMove.FLOAT)
+            else -> TaskCommand.Resize(task.id,target ?: return WindowResult.UNAVAILABLE)
+        }
+        if (!request.permits(taskWindow(task)) || !canReframe(task) ||
+            screen != NavigationWindowActions.screen(context)) return WindowResult.UNAVAILABLE
+        query(command) ?: return WindowResult.UNCONFIRMED
+        repeat(6) { attempt ->
+            if (transportFailed || !allowed() || Thread.currentThread().isInterrupted) return WindowResult.UNCONFIRMED
+            Thread.sleep(if (attempt == 0) 250 else 200)
+            if (request.confirmed(taskWindow(task),screen,target) && allowed()) return WindowResult.VERIFIED
+        }
+        return WindowResult.UNCONFIRMED
+    }
+
     fun splitOptions(): SplitOptions? {
         if (!splitSupported()) return null
         val layout = layout() ?: return null
@@ -165,19 +217,19 @@ internal class NavigationRootTasks(
         return SplitOptions(labels,layout.active)
     }
 
-    fun performSplit(request: SplitRequest): SplitResult {
+    fun performSplit(request: SplitRequest): WindowResult {
         val (first,second) = request.pair
         if (!splitSupported() || splitApp(first) == null || splitApp(second) == null ||
-            layout()?.permits(request) != true) return SplitResult.UNAVAILABLE
+            layout()?.permits(request) != true) return WindowResult.UNAVAILABLE
         val command = when (request.action) {
             SplitAction.ENTER -> {
                 // The system puts the foreground task in the first stage.
                 // Do not launch an intent, or pair a different foreground app.
-                if (!perform(first,TaskAction.FOCUS)) return SplitResult.UNCONFIRMED
+                if (!perform(first,TaskAction.FOCUS)) return WindowResult.UNCONFIRMED
                 if (splitApp(first) == null || splitApp(second) == null ||
                     layout()?.permits(request) != true ||
                     !NavigationTasks.focused(query(TaskCommand.Foreground).orEmpty(),first))
-                    return SplitResult.UNCONFIRMED
+                    return WindowResult.UNCONFIRMED
                 TaskCommand.Split(second.id)
             }
             SplitAction.SWAP -> TaskCommand.SwapSplit
@@ -186,14 +238,14 @@ internal class NavigationRootTasks(
         }
         // SystemUI can acknowledge an unsupported request or post it asynchronously.
         // Never repeat a mutating command. Observe both tasks in fresh snapshots.
-        query(command) ?: return SplitResult.UNCONFIRMED
+        query(command) ?: return WindowResult.UNCONFIRMED
         repeat(6) { attempt ->
             if (transportFailed || !allowed() || Thread.currentThread().isInterrupted)
-                return SplitResult.UNCONFIRMED
+                return WindowResult.UNCONFIRMED
             Thread.sleep(if (attempt == 0) 250 else 200)
-            if (layout()?.confirms(request) == true && allowed()) return SplitResult.VERIFIED
+            if (layout()?.confirms(request) == true && allowed()) return WindowResult.VERIFIED
         }
-        return SplitResult.UNCONFIRMED
+        return WindowResult.UNCONFIRMED
     }
 
     fun manager(): ManagerSnapshot? {
